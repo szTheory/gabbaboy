@@ -241,9 +241,10 @@ def main() -> int:
             mutant_case_dir = mutant_root / "dense-input-fixture"
             mutant_case_dir.mkdir()
             mutant_script, mutant_case = dense_fixture(mutant_case_dir, mutant_root)
+            # This mutant is intentionally a source archive. Supplying only the legacy
+            # baseline store would also invoke checks that need Git admission-pin objects.
             mutant_configure = run(["cmake", "-S", str(mutant_root), "-B", str(mutant_build),
-                                    "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug", "-DBUILD_TESTING=ON",
-                                    f"-DGABBABOY_FIXTURE_BASELINE_OBJECT_ROOT={baseline_object_root}"],
+                                    "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug", "-DBUILD_TESTING=ON"],
                                    cwd=mutant_root, timeout=180)
             require(mutant_configure.returncode == 0,
                     f"mutant CMake configure failed:\n{mutant_configure.stdout}")
@@ -271,13 +272,25 @@ def main() -> int:
             require("status=pass" not in mutant and "receipt id=" not in mutant,
                     "no-refill mutant emitted success or a successful receipt")
 
-            changed_subject = Path(mutant_name) / "changed-subject"
-            changed_subject.mkdir()
-            copy_tracked_source(changed_subject)
-            changed_fixture = changed_subject / "fixtures/tracer/tracer.gb"
-            require(changed_fixture.is_file(), "fixture-byte negative-control input is missing")
-            changed_fixture.write_bytes(changed_fixture.read_bytes() + b"\ncontrolled mutation\n")
-            check_repository(changed_subject, baseline_object_root, "REJECT record-field-missing:")
+            # Keep the archive mutant gitless; give the separate checker subject its own
+            # checkout so Git pathspecs and admission pins resolve from that repository root.
+            with tempfile.TemporaryDirectory(prefix="dense-input-changed-subject-") as changed_name:
+                changed_subject = Path(changed_name)
+                initialized = run(["git", "init", "--quiet", str(changed_subject)], cwd=ROOT)
+                require(initialized.returncode == 0,
+                        f"changed-subject repository initialization failed:\n{initialized.stdout}")
+                fetched = run(["git", "-C", str(changed_subject), "fetch", "--quiet", "--no-tags",
+                               str(ROOT), "HEAD"], cwd=ROOT)
+                require(fetched.returncode == 0,
+                        f"changed-subject commit fetch failed:\n{fetched.stdout}")
+                checked_out = run(["git", "-C", str(changed_subject), "checkout", "--quiet",
+                                   "--detach", "FETCH_HEAD"], cwd=ROOT)
+                require(checked_out.returncode == 0,
+                        f"changed-subject checkout failed:\n{checked_out.stdout}")
+                changed_fixture = changed_subject / "fixtures/tracer/tracer.gb"
+                require(changed_fixture.is_file(), "fixture-byte negative-control input is missing")
+                changed_fixture.write_bytes(changed_fixture.read_bytes() + b"\ncontrolled mutation\n")
+                check_repository(changed_subject, baseline_object_root, "REJECT record-field-missing:")
 
         print("dense-input status=pass ordered_events=67 same_timestamp=true")
         print("dense-input baseline=pass fields=" + ",".join(comparisons))
