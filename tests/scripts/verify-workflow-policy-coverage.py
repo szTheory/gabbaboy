@@ -168,6 +168,112 @@ def reject(message: str) -> None:
     raise CoverageError(message)
 
 
+def _derive_d209_fixture_checker(trusted_source: bytes) -> bytes:
+    """Apply only the reviewed D-209 notice overlay to the tagged fixture checker."""
+    def replace_once(source: bytes, before: bytes, after: bytes, label: str) -> bytes:
+        if source.count(before) != 1:
+            reject(f"tagged fixture checker lacks one exact D-209 {label} anchor")
+        return source.replace(before, after, 1)
+
+    changes = (
+        (b"""MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+""", b"""NOTICE_ACID2_STATUS_BEFORE = (
+    b"bytes are excluded. Runtime comparison has not been performed yet. See\\n"
+    b"fixtures/acid2/SOURCES.md."
+)
+NOTICE_ACID2_STATUS_AFTER = (
+    b"bytes are excluded. One software comparison was run: DMG-on-DMG and CGB-on-CGB\\n"
+    b"matched, while DMG-on-CGB differed in all 19,840 compared pixels. The failed\\n"
+    b"cross-model result was not replayed; its cause is not established. These results\\n"
+    b"are controlled-composition evidence, not mode-3 timing evidence. See\\n"
+    b"fixtures/acid2/SOURCES.md and the Phase 24 closeout record."
+)
+NOTICE_D209_APPROVED_INDEX_SHA256 = "38820b1dbf48d099438ccc5381d5d75d3b03ea18433e5ea46b7cbd744c1d0011"
+MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+""", "notice constants"),
+        (b"""    if current_notice_index != notice_index:
+        raise Reject("admission-pin-mismatch", index_path)
+""", b"""    if not _notice_index_matches_admission_pin(notice_index, current_notice_index, index_path):
+        raise Reject("admission-pin-mismatch", index_path)
+""", "admission pin comparison"),
+        (b"""    if not _notice_digest_table_matches(notice_index, fixture_id, manifest_digest, license_digest):
+""", b"""    if not _notice_digest_table_matches(current_notice_index, fixture_id, manifest_digest, license_digest):
+""", "notice digest comparison"),
+        (b"""    \"\"\"Allow the reviewed product-policy paragraph while pinning every other notice byte.\"\"\"
+""", b"""    \"\"\"Allow the baseline, reviewed product claim, or the exact D-209 notice snapshot.\"\"\"
+""", "product notice contract"),
+        (b"""    if current_index not in (baseline_index, approved_index):
+        raise Reject("product-source-mismatch", "THIRD_PARTY_NOTICES.md differs outside the approved product-policy paragraph")
+""", b"""    if (current_index not in (baseline_index, approved_index)
+            and sha256(current_index) != NOTICE_D209_APPROVED_INDEX_SHA256):
+        raise Reject("product-source-mismatch", "THIRD_PARTY_NOTICES.md differs from the exact approved D-209 notice snapshot")
+""", "exact product notice snapshot"),
+        (b"""\ndef _product_source_expectations(root: Path, rules: dict, layout: str) -> tuple[dict[str, dict], set[str], bytes]:
+""", b"""\ndef _notice_index_matches_admission_pin(pinned_index: bytes, current_index: bytes,
+                                        index_path: str) -> bool:
+    \"\"\"Permit the exact global Acid2 status update while pinning all other notice bytes.\"\"\"
+    if current_index == pinned_index:
+        return True
+    if (index_path != "THIRD_PARTY_NOTICES.md"
+            or pinned_index.count(NOTICE_ACID2_STATUS_BEFORE) != 1):
+        return False
+    return current_index == pinned_index.replace(NOTICE_ACID2_STATUS_BEFORE,
+                                                  NOTICE_ACID2_STATUS_AFTER, 1)
+
+
+def _product_source_expectations(root: Path, rules: dict, layout: str) -> tuple[dict[str, dict], set[str], bytes]:
+""", "exact admission notice overlay"),
+        (b"""        ("historical-digest-row-change",
+         approved.replace(b"59284b6087dc6cb3bf08169b0c3e58444197494521750fac11839632c652cf5c",
+                          b"09284b6087dc6cb3bf08169b0c3e58444197494521750fac11839632c652cf5c", 1)),
+""", b"""        ("historical-digest-row-change",
+         approved.replace(b"59284b6087dc6cb3bf08169b0c3e58444197494521750fac11839632c652cf5c",
+                          b"09284b6087dc6cb3bf08169b0c3e58444197494521750fac11839632c652cf5c", 1)),
+        ("altered-acid2-status", current.replace(b"19,840", b"19,839", 1)),
+        ("status-update-with-unrelated-edit", current + b"unreviewed\\n"),
+""", "product notice negative controls"),
+        (b"""\ndef self_test_packages(layout: str) -> int:
+""", b"""\ndef _self_test_acid2_notice_admission_overlay() -> int:
+    pinned = b"prefix\\n" + NOTICE_ACID2_STATUS_BEFORE + b"\\nsuffix\\n"
+    approved = b"prefix\\n" + NOTICE_ACID2_STATUS_AFTER + b"\\nsuffix\\n"
+    cases = (
+        ("exact-acid2-status-update", approved, "THIRD_PARTY_NOTICES.md", True),
+        ("status-change-on-other-path", approved, "fixtures/acid2/LICENSE.txt", False),
+        ("altered-status-result", approved.replace(b"19,840", b"19,839", 1),
+         "THIRD_PARTY_NOTICES.md", False),
+        ("unrelated-index-edit", approved + b"unreviewed\\n", "THIRD_PARTY_NOTICES.md", False),
+        ("duplicate-status-anchor", pinned + NOTICE_ACID2_STATUS_BEFORE,
+         "THIRD_PARTY_NOTICES.md", False),
+    )
+    for label, candidate, index_path, expected in cases:
+        actual = _notice_index_matches_admission_pin(pinned, candidate, index_path)
+        if actual is not expected:
+            raise Reject("self-test-acid2-notice-admission-overlay", label)
+    return sum(1 for _, _, _, expected in cases if not expected)
+
+
+def self_test_packages(layout: str) -> int:
+""", "admission overlay negative controls"),
+        (b"""        manifest_controls = _run_manifest_mutations(root) + _run_live_byte_mutations(root)
+""", b"""        manifest_controls = _run_manifest_mutations(root) + _run_live_byte_mutations(root)
+    notice_overlay_controls = _self_test_acid2_notice_admission_overlay()
+""", "overlay self-test registration"),
+        (b"""    print(f"PASS: fixture admission self-test positives=2 negative_controls="
+          f"{manifest_controls + len(cases) + repository_controls + bounded_controls}")
+""", b"""    print(f"PASS: fixture admission self-test positives=2 negative_controls="
+          f"{manifest_controls + notice_overlay_controls + len(cases) + repository_controls + bounded_controls}")
+""", "overlay control count"),
+    )
+    source = trusted_source
+    for before, after, label in changes:
+        source = replace_once(source, before, after, label)
+    return source
+
+
+def _require_d209_fixture_checker(candidate_source: bytes, trusted_source: bytes) -> None:
+    if candidate_source != _derive_d209_fixture_checker(trusted_source):
+        reject("release recovery fixture checker differs from the exact D-209 overlay of the tagged trusted snapshot")
+
 def baseline_source(root: Path) -> bytes:
     result = subprocess.run(["git", "show", f"{BASELINE_COMMIT}:{POLICY_PATH}"], cwd=root,
                             capture_output=True, check=False, timeout=15)
@@ -2435,8 +2541,10 @@ def _self_test(root: Path, revision: str) -> int:
     import shlex
     trusted_fixture = root / "tests/scripts/verify-fixture-admission.py"
     fixture_source = git_text(root, recovery_source, "tests/scripts/verify-fixture-admission.py")
-    if trusted_fixture.read_bytes() != fixture_source:
-        reject("release recovery fixture checker differs from the tagged trusted snapshot")
+    candidate_fixture_source = trusted_fixture.read_bytes()
+    _require_d209_fixture_checker(candidate_fixture_source, fixture_source)
+    rejected_as("D-209 fixture overlay extra byte", "exact D-209 overlay",
+                lambda: _require_d209_fixture_checker(candidate_fixture_source + b"\n", fixture_source))
     spec = importlib.util.spec_from_file_location("release_recovery_fixture_probe", trusted_fixture)
     if spec is None or spec.loader is None:
         reject("release recovery fixture checker cannot be loaded")
@@ -2842,8 +2950,9 @@ def _self_test(root: Path, revision: str) -> int:
             reject(f"runtime completion negative {name} was accepted")
     # Preserve the 640 original cases plus both recovery profiles, the receipt
     # runner regression controls, and four real-Git byte controls.
-    # Retain the original 694 refusals plus the seven publisher identity mutants.
-    if controls != 701:
+    # Retain the original 694 refusals, seven publisher identity mutants, and
+    # the D-209 trusted-checker extra-byte refusal.
+    if controls != 702:
         reject(f"workflow-policy coverage self-test has an unexpected negative-control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the

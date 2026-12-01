@@ -237,11 +237,11 @@ def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
     listing = git_run(repo, "ls-tree", "-r", "--name-only", "-z", rev, "--", phases_path)
     if listing.returncode != 0:
         raise SystemExit(f"plan-cap-rev: {phases_path} cannot be listed at {rev}")
-    # A collapsed roadmap is legitimate only at the recorded milestone boundary. Never
+    # A collapsed roadmap is legitimate only at a recorded milestone boundary. Never
     # hide an incomplete active roadmap by falling back to a previous archive.
     active_paths = [path for path in listing.stdout.split(b"\0") if path]
     placeholder = (PHASES_AT_REV + "/.gitkeep").encode("utf-8")
-    if phase_details(roadmap.stdout.decode("utf-8")) is None and active_paths in ([], [placeholder]):
+    if phase_details(roadmap.stdout.decode("utf-8")) is None:
         state = git_run(repo, "show", f"{rev}:.planning/STATE.md")
         requirements = git_run(repo, "ls-tree", "--name-only", rev, "--", ".planning/REQUIREMENTS.md")
         state_text = state.stdout.decode("utf-8", errors="strict") if state.returncode == 0 else ""
@@ -249,7 +249,8 @@ def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
         fields = frontmatter.group(1) if frontmatter else ""
         versions = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
         statuses = re.findall(r"^status: (.+)$", fields, re.MULTILINE)
-        if statuses == ["milestone_completed"] and len(versions) == 1 and requirements.returncode == 0 and not requirements.stdout:
+        if (active_paths in ([], [placeholder]) and statuses == ["milestone_completed"]
+                and len(versions) == 1 and requirements.returncode == 0 and not requirements.stdout):
             base = f".planning/milestones/{versions[0]}"
             roadmap_path = base + "-ROADMAP.md"
             phases_path = base + "-phases"
@@ -259,6 +260,32 @@ def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
             listing = git_run(repo, "ls-tree", "-r", "--name-only", "-z", rev, "--", phases_path)
             if listing.returncode != 0:
                 raise SystemExit(f"plan-cap-rev: {phases_path} cannot be listed at {rev}")
+        elif (active_paths not in ([], [placeholder]) and statuses == ["completed"]
+              and versions == ["v0.4"] and requirements.returncode == 0 and not requirements.stdout):
+            # D-209 administratively closed v0.4 with accepted gaps: the current roadmap is
+            # intentionally collapsed, requirements moved into the milestone archive, and
+            # the retained phase tree still carries the exact plans whose cap must be checked.
+            # Read the archived cap declarations but keep the plan inventory in this same
+            # immutable commit's retained phase tree. Require the canonical D-209 archive
+            # shape so a generally closed milestone cannot revive arbitrary live plans.
+            archive_root = ".planning/milestones/v0.4"
+            archived_requirements = git_run(
+                repo, "ls-tree", "--name-only", rev, "--", archive_root + "-REQUIREMENTS.md")
+            archived_roadmap_path = archive_root + "-ROADMAP.md"
+            archived_roadmap = git_run(repo, "show", f"{rev}:{archived_roadmap_path}")
+            archived_phases_path = archive_root + "-phases"
+            archived_phases = git_run(
+                repo, "ls-tree", "-r", "--name-only", "-z", rev, "--", archived_phases_path)
+            if archived_requirements.returncode != 0 or not archived_requirements.stdout:
+                raise SystemExit("plan-cap-rev: accepted-gap v0.4 requirements archive is missing")
+            if archived_roadmap.returncode != 0:
+                raise SystemExit(f"plan-cap-rev: archived roadmap {archived_roadmap_path} cannot be read at {rev}")
+            if archived_phases.returncode != 0:
+                raise SystemExit(f"plan-cap-rev: {archived_phases_path} cannot be listed at {rev}")
+            if archived_phases.stdout:
+                raise SystemExit("plan-cap-rev: accepted-gap v0.4 must retain plans only in the canonical live phase tree")
+            roadmap_path = archived_roadmap_path
+            roadmap = archived_roadmap
     prefix = phases_path.split("/")
     tree: PlanTree = {}
     for raw in listing.stdout.split(b"\0"):
@@ -269,10 +296,10 @@ def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
         files = tree.setdefault(directory, {})
         if PLAN_FILE.match(name):
             def reader(path: str = "/".join(parts)) -> str:
-                shown = git_run(repo, "show", f"{rev}:{path}")
-                if shown.returncode != 0:
+                content = commit_file(repo, rev, path)
+                if content is None:
                     raise SystemExit(f"plan-cap-rev: {path} cannot be read at {rev}")
-                return shown.stdout.decode("utf-8", errors="replace")
+                return content.decode("utf-8", errors="replace")
             files[name] = reader
     decisions = git_run(repo, "show", f"{rev}:.planning/context/DECISIONS.md")
     decision_text = decisions.stdout.decode("utf-8", errors="strict") if decisions.returncode == 0 else None
@@ -285,19 +312,20 @@ V04_EVIDENCE_HEAD = "d18db4c56d2a79e6138df37a9d16e3d346a86e13"
 V04_PENDING_OWNERS = {"FIXT-01": "Phase 21", "RIGHTS-01": "Phase 20",
                       "DIAG-01": "Phase 22", "DIAG-02": "Phase 22"}
 V04_GAP_INPUT_REV = "f511baa8c0330f5cd90d56da55d79dbc873b0559"
-V04_GAP_REPORT_PATH = ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-EVIDENCE.md"
+V04_GAP_REPORT_SELFTEST_REV = "883fdbba160b0afcd2b35d8c0363b2cba598c016"
+V04_GAP_REPORT_PATH = f"{PHASES_AT_REV}/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-EVIDENCE.md"
 V04_GAP_AUDIT_PATH = ".planning/v0.4-MILESTONE-AUDIT.md"
 V04_GAP_REQUIREMENTS_PATH = ".planning/REQUIREMENTS.md"
 V04_GAP_SOURCE_PATHS = (
     V04_GAP_REQUIREMENTS_PATH,
     V04_GAP_AUDIT_PATH,
     ".planning/context/DECISIONS.md",
-    ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md",
-    ".planning/phases/GB-20-fixture-admission-tune-up/20-VERIFICATION.md",
-    ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
-    ".planning/phases/GB-22-composition-and-microtest-evidence/22-VERIFICATION.md",
-    ".planning/phases/GB-23-qualified-v0-4-0-release/23-VERIFICATION.md",
-    ".planning/phases/GB-23.1-close-v0-4-requirement-and-verification-gaps/23.1-VERIFICATION.md",
+    f"{PHASES_AT_REV}/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md",
+    f"{PHASES_AT_REV}/GB-20-fixture-admission-tune-up/20-VERIFICATION.md",
+    f"{PHASES_AT_REV}/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
+    f"{PHASES_AT_REV}/GB-22-composition-and-microtest-evidence/22-VERIFICATION.md",
+    f"{PHASES_AT_REV}/GB-23-qualified-v0-4-0-release/23-VERIFICATION.md",
+    f"{PHASES_AT_REV}/GB-23.1-close-v0-4-requirement-and-verification-gaps/23.1-VERIFICATION.md",
 )
 V04_GAP_REQUIREMENT_FIELDS = frozenset((
     "id", "original_criterion", "original_owner", "tracker_status", "milestone_audit_status",
@@ -327,14 +355,14 @@ V04_GAP_EXPECTED = {
                "No requirement-specific gate is recorded; D-103 remains an independent milestone gate."),
 }
 V04_GAP_HISTORICAL_REPORTS = {
-    "GAME-01": ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
-    "GAME-02": ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
-    "FIXT-01": ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
-    "RIGHTS-01": ".planning/phases/GB-20-fixture-admission-tune-up/20-VERIFICATION.md",
-    "DIAG-01": ".planning/phases/GB-22-composition-and-microtest-evidence/22-VERIFICATION.md",
-    "DIAG-02": ".planning/phases/GB-22-composition-and-microtest-evidence/22-VERIFICATION.md",
-    "FEED-01": ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
-    "REL-01": ".planning/phases/GB-23-qualified-v0-4-0-release/23-VERIFICATION.md",
+    "GAME-01": f"{PHASES_AT_REV}/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
+    "GAME-02": f"{PHASES_AT_REV}/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
+    "FIXT-01": f"{PHASES_AT_REV}/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
+    "RIGHTS-01": f"{PHASES_AT_REV}/GB-20-fixture-admission-tune-up/20-VERIFICATION.md",
+    "DIAG-01": f"{PHASES_AT_REV}/GB-22-composition-and-microtest-evidence/22-VERIFICATION.md",
+    "DIAG-02": f"{PHASES_AT_REV}/GB-22-composition-and-microtest-evidence/22-VERIFICATION.md",
+    "FEED-01": f"{PHASES_AT_REV}/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
+    "REL-01": f"{PHASES_AT_REV}/GB-23-qualified-v0-4-0-release/23-VERIFICATION.md",
 }
 V04_GAP_PHASE_IDENTITY_FIELDS = {"20": ("source_head", "verification_head"),
                                  "21": ("verified", "covered_digest")}
@@ -1583,7 +1611,7 @@ def check_v04_gap_assessment(repo: Path, stage: str, rev: str,
                            "21": "CMake, documentation, and test files"}
     for number in ("20", "21"):
         row = phase_rows_by_id.get(number)
-        report_source = f".planning/phases/GB-{number}-" + (
+        report_source = f"{PHASES_AT_REV}/GB-{number}-" + (
             "fixture-admission-tune-up/20-VERIFICATION.md" if number == "20" else
             "cgb-game-progress-and-scene-regressions/21-VERIFICATION.md")
         source_report_raw = source_raw.get(report_source)
@@ -1638,7 +1666,7 @@ def check_v04_gap_assessment(repo: Path, stage: str, rev: str,
 def check_v04_gap_handoff(repo: Path, rev: str, baseline_rev: str, paths: list[str],
                           report_path: str, errors: list[str]) -> tuple[str, list[str]]:
     """Check the committed assessment closure without converting it into phase verification."""
-    phase_dir = ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps"
+    phase_dir = f"{PHASES_AT_REV}/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps"
     expected_paths = {
         "summary": f"{phase_dir}/24-01-SUMMARY.md",
         "validation": f"{phase_dir}/24-VALIDATION.md",
@@ -2137,7 +2165,9 @@ def self_test(rev: str | None = None, repo: Path = Path(".")) -> int:
             if head.returncode != 0:
                 raise SystemExit(f"deferrals-rev: cannot resolve HEAD in {repo}")
             live_revision = head.stdout.decode("ascii").strip()
-        controls += self_test_v04_gap_assessment(base, repo, live_revision)
+        # This contract is for the immutable Phase 24 assessment before D-209
+        # administratively closed the milestone and archived its current tracker.
+        controls += self_test_v04_gap_assessment(base, repo, V04_GAP_REPORT_SELFTEST_REV)
         live_text = read_deferrals(repo, live_revision)
         summary, errors = check_deferrals(live_text)
         if errors or summary != "deferrals pass pins=8":
@@ -2390,7 +2420,7 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
     for phase_dir in sorted(d205_phases.iterdir()):
         if not phase_dir.is_dir():
             continue
-        rel_dir = f".planning/phases/{phase_dir.name}"
+        rel_dir = f"{PHASES_AT_REV}/{phase_dir.name}"
         for plan in sorted(phase_dir.iterdir()):
             if plan.is_file() and PLAN_FILE.match(plan.name):
                 relative = f"{rel_dir}/{plan.name}"
@@ -2418,6 +2448,46 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
     (d205_repo / ".planning/ROADMAP.md").write_text("broken live ROADMAP", encoding="utf-8")
     d205_cli(d205_good, None, "D-205 immutable revision ignores dirty checkout")
 
+    d209_files = {
+        ".planning/ROADMAP.md": "# Roadmap\n\n## Milestones\n\nThe v0.4 milestone is administratively closed.\n",
+        ".planning/STATE.md": "---\nmilestone: v0.4\nstatus: completed\n---\n",
+        ".planning/milestones/v0.4-ROADMAP.md": d205_roadmap,
+        ".planning/milestones/v0.4-REQUIREMENTS.md": "archived v0.4 requirements\n",
+    }
+    d209_good = d205_commit(d209_files, "D-209 accepted-gap closeout archive")
+    d205_cli(d209_good, None, "D-209 uses archived caps and retained immutable plan tree")
+
+    def d209_variant(label: str, files: dict[str, str], expected: str | None = None,
+                     delete: tuple[str, ...] = (), refusal: str | None = None) -> None:
+        d205_git("reset", "-q", "--hard", d209_good)
+        rev = d205_commit(files, label, delete)
+        if refusal is None:
+            d205_cli(rev, expected, label)
+            return
+        try:
+            read_rev(d205_repo, rev)
+        except SystemExit as error:
+            if refusal not in str(error):
+                raise SystemExit(f"planning-hygiene self-test FAIL: {label} refused for the wrong reason: {error}")
+            nonlocal controls
+            controls += 1
+            return
+        raise SystemExit(f"planning-hygiene self-test FAIL: {label} was accepted")
+
+    d209_variant("D-209 status must remain completed",
+                 {".planning/STATE.md": d209_files[".planning/STATE.md"].replace(
+                     "status: completed", "status: milestone_completed", 1)},
+                 expected="plan-cap-vacuous")
+    d209_variant("D-209 root requirements cannot shadow the archive",
+                 {".planning/REQUIREMENTS.md": "active requirements\n"},
+                 expected="plan-cap-vacuous")
+    d209_variant("D-209 requires archived requirements", {},
+                 delete=(".planning/milestones/v0.4-REQUIREMENTS.md",),
+                 refusal="accepted-gap v0.4 requirements archive is missing")
+    d209_variant("D-209 rejects a second archived phase tree",
+                 {".planning/milestones/v0.4-phases/marker": "unexpected archive\n"},
+                 refusal="accepted-gap v0.4 must retain plans only in the canonical live phase tree")
+
     def d205_variant(label: str, files: dict[str, str], expected: str | None, delete: tuple[str, ...] = (),
                      exact_expected_code: bool = False) -> None:
         d205_git("checkout", "-q", "--", ".planning/ROADMAP.md")
@@ -2443,21 +2513,21 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
                  {d205_decision_path: contradictory_decisions}, "plan-cap-approved-exception")
     d205_variant("altered historical cap", {".planning/ROADMAP.md": d205_roadmap.replace(
         "**Plan cap**: 9", "**Plan cap**: 8", 1)}, "plan-cap-approved-exception")
-    d205_variant("41st actual plan", {".planning/phases/GB-24-some-title/24-02-PLAN-extra.md": PRIMARY_FRONTMATTER_TEXT},
+    d205_variant("41st actual plan", {f"{PHASES_AT_REV}/GB-24-some-title/24-02-PLAN-extra.md": PRIMARY_FRONTMATTER_TEXT},
                  "plan-cap-actual-total")
     d205_variant("decorated second Phase 24 plan", {
-        ".planning/phases/GB-24-some-title/24-02-PLAN-extra.md": PRIMARY_FRONTMATTER_TEXT},
+        f"{PHASES_AT_REV}/GB-24-some-title/24-02-PLAN-extra.md": PRIMARY_FRONTMATTER_TEXT},
         "plan-cap-d205-phase24-plan")
     d205_variant("Phase 24 gap plan", {
-        ".planning/phases/GB-24-some-title/24-01-PLAN.md": GAP_FRONTMATTER_TEXT}, "plan-cap-d205-phase24-gap")
+        f"{PHASES_AT_REV}/GB-24-some-title/24-01-PLAN.md": GAP_FRONTMATTER_TEXT}, "plan-cap-d205-phase24-gap")
     quoted_gap_key = GAP_FRONTMATTER_TEXT.replace("gap_closure: true", '"gap_closure": true', 1)
     if quoted_gap_key == GAP_FRONTMATTER_TEXT:
         raise SystemExit("planning-hygiene self-test FAIL: quoted Phase 24 gap key mutant was not seeded")
     d205_variant("Phase 24 quoted gap_closure key", {
-        ".planning/phases/GB-24-some-title/24-01-PLAN.md": quoted_gap_key}, "plan-cap-d205-phase24-gap")
+        f"{PHASES_AT_REV}/GB-24-some-title/24-01-PLAN.md": quoted_gap_key}, "plan-cap-d205-phase24-gap")
     flow_gap_key = "---\n{phase: x, gap_closure: true}\n---\n\n# Gap plan\n"
     d205_variant("Phase 24 flow-map gap_closure key", {
-        ".planning/phases/GB-24-some-title/24-01-PLAN.md": flow_gap_key}, "plan-cap-d205-phase24-gap")
+        f"{PHASES_AT_REV}/GB-24-some-title/24-01-PLAN.md": flow_gap_key}, "plan-cap-d205-phase24-gap")
     phase24_path = d205_dir_paths.get("24-01-PLAN.md")
     canonical_phase24_plan = d205_files.get(phase24_path or "")
     if phase24_path is None or canonical_phase24_plan is None or canonical_phase24_plan.count("gap_closure: false") != 1:
@@ -2487,7 +2557,7 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
 def self_test_v04_gap_assessment(base: Path, source_repo: Path, source_rev: str) -> int:
     """Run report and handoff mutations through the committed production CLI in an alternate-object fixture."""
     controls = 0
-    phase_dir = ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps"
+    phase_dir = f"{PHASES_AT_REV}/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps"
     report_path = V04_GAP_REPORT_PATH
     summary_path = f"{phase_dir}/24-01-SUMMARY.md"
     validation_path = f"{phase_dir}/24-VALIDATION.md"
@@ -2529,8 +2599,8 @@ def self_test_v04_gap_assessment(base: Path, source_repo: Path, source_rev: str)
         V04_GAP_AUDIT_PATH,
         ".planning/context/DECISIONS.md",
         ".planning/ROADMAP.md",
-        ".planning/phases/GB-20-fixture-admission-tune-up/20-VERIFICATION.md",
-        ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
+        f"{PHASES_AT_REV}/GB-20-fixture-admission-tune-up/20-VERIFICATION.md",
+        f"{PHASES_AT_REV}/GB-21-cgb-game-progress-and-scene-regressions/21-VERIFICATION.md",
         f"{phase_dir}/24-01-PLAN.md",
     )
     snapshot: dict[str, bytes] = {}
@@ -2949,7 +3019,7 @@ def self_test_v04_reconciliation(base: Path, source_repo: Path) -> int:
     alternate.parent.mkdir(parents=True, exist_ok=True)
     alternate.write_text(str(object_dir) + "\n", encoding="utf-8")
 
-    phase_dirs = {number: f".planning/phases/GB-{number}-fixture" for number in ("20", "21", "22", "23", "23.1")}
+    phase_dirs = {number: f"{PHASES_AT_REV}/GB-{number}-fixture" for number in ("20", "21", "22", "23", "23.1")}
     roadmap = roadmap_text(list(V04_APPROVED_PHASE_CAPS.items())).replace(
         "## Progress", f"The owner approved one exact exception for the active v0.4 phase set 20/21/22/23/23.1. See D-193.\n\n## Progress")
     requirements = """# Requirements

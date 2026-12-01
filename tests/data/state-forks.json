@@ -6,7 +6,7 @@
     "acceptance_rows": 6,
     "oracle_replay_claim": false,
     "preserve_original_outcomes": true,
-    "note": "The fork matrix covers every ROM row in all 20 admitted fixture manifests plus both existing acceptance lists. Expected failure, pass, prior observation and acceptance negative-control labels remain attached as provenance. Fork equality is snapshot-equivalence; it does not replay the original oracle."
+    "note": "The fork matrix covers every ROM row in all 22 tracked fixture manifests (including two package manifests with zero direct ROM rows) plus both existing acceptance lists. Expected failure, pass, prior observation and acceptance negative-control labels remain attached as provenance. Fork equality is snapshot-equivalence; it does not replay the original oracle."
   },
   "contract": {
     "proof": "snapshot-equivalence",
@@ -579,6 +579,11 @@
   "constant_dispositions": [],
   "fixture_manifests": [
     {
+      "path": "fixtures/acid2/manifest.json",
+      "sha256": "7f198d5964a8547d1a122d5d64d395547ba6f365264cdb00abf190a5880c5da6",
+      "rom_rows": 0
+    },
+    {
       "path": "fixtures/age/manifest.json",
       "sha256": "52a022327cc9b6eb9df2a6383b77cf8c006fca26e789c757c15dc2c58e1e4791",
       "rom_rows": 19
@@ -602,6 +607,11 @@
       "path": "fixtures/cgb-speed/manifest.json",
       "sha256": "5306847c203c018e76752be188658182b16a6efa12347eb8048f8c55d6767383",
       "rom_rows": 2
+    },
+    {
+      "path": "fixtures/gbmicrotest/manifest.json",
+      "sha256": "d3aedaa5d89f583bea2951a9a58a3190ff2314fafbfa53b7e63e98ed6349cb7c",
+      "rom_rows": 0
     },
     {
       "path": "fixtures/libbet/manifest.json",
