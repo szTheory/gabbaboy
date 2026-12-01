@@ -17,9 +17,9 @@ updated: 2026-12-01
 
 ## Current Focus
 
-- **resolution:** The failure set was explained by six repository-contract issues, not a macOS-only defect. The six scoped corrections are recorded in the candidate diff and the independent review is in `24-REVIEW-D209.md`.
-- **validation:** Targeted checker controls passed, including the historical Phase 22 boundary path after CR-01 was corrected and an appended-criterion weakening mutant after CR-02 was corrected. The protected matrix remains the final approved gate.
-- **next_action:** Complete the single replacement protected matrix for the exact candidate; stop if any required check fails, is skipped, stale, or unavailable.
+- **resolution:** The six D-209 repository-contract corrections are committed in `b28c9a9`; the planning-hygiene fixture speedup is in `28c9a2c`. The one independent review's CR-01 and CR-02 are fixed, with evidence and remaining review limitation recorded in `24-REVIEW-D209-DISPOSITION.md`.
+- **validation:** The planning-hygiene self-test passed all 637 controls in 13.09 seconds after reducing repeated Git fixture setup. A final focused CTest set still needs to run against the closeout candidate. The protected PR matrix remains the sole approved remote matrix.
+- **next_action:** Run the final focused local CTest set, record its results, then run the one protected PR matrix for the exact pushed candidate; stop if any required check fails, is skipped, stale, or unavailable.
 
 ## Evidence
 
@@ -29,6 +29,8 @@ updated: 2026-12-01
 - timestamp: 2026-12-01 — Remaining CI and preview-package workflows were canceled after the first required failure. Their cancellation statuses are not test evidence.
 - timestamp: 2026-12-01 — The D-209 correction filled the two zero-ROM package manifests, preserved the historical Phase 22 requirements boundary separately from the current archived tracker, pinned the exact D-207 notes, narrowed the trusted checker to the exact D-209 overlay, and guarded the accepted-gap plan-cap layout.
 - timestamp: 2026-12-01 — The single independent review found two blockers in requirement-path/status validation and criterion suffix handling. Both were fixed in the same scoped checker; direct self-test controls and the immutable historical boundary command passed.
+- timestamp: 2026-12-01 — Focused CTest exposed three additional D-209 integration defects after the review: the current checker rejected the authorized notice overlay, its controls assumed the process working directory was the repository root, and immutable-path validation rejected the changed fixture checker. The correction pins the exact notice and historical checker blobs with mutation controls, and passes the repository path into controls. See the disposition artifact.
+- timestamp: 2026-12-01 — The unchanged 30-second planning-hygiene CTest limit exposed test-fixture overhead. The self-test now uses deterministic in-memory commit snapshots for ordinary mutations while keeping the canonical boundary, historical-checker mutants, and accepted handoff fixture as real Git commits. All 637 controls pass directly in 13.09 seconds; the final CTest run is pending.
 
 ## Eliminated
 
