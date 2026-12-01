@@ -35,4 +35,4 @@ These were discovered after the independent review and corrected within the same
 
 FIXT-01 remains Pending. The unreplayed DMG-on-CGB mismatch, existing 30-second timeout, 125-control minimum, accepted-gap set, and D-210 stop remain unchanged. No Acid2 replay or fixture execution was performed.
 
-The planning-hygiene self-test passed all 637 controls directly in 13.09 seconds. The exact closeout candidate still requires the final focused local CTest run and the one authorized protected PR matrix. The matrix is not permission to merge a revision that has not received the required review; record any required review gate and stop at the existing limit.
+The planning-hygiene self-test passed all 637 controls directly in 13.09 seconds and in CTest in 13.62 seconds. The focused local CTest set passed 22/22 tests in 72.47 seconds on `d9d569f2b07862bdcc73f12bd006512491ad7bcd`. The one authorized protected PR matrix remains. It is not permission to merge a revision that has not received the required exact-revision review; stop at that gate.

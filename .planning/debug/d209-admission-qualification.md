@@ -18,8 +18,8 @@ updated: 2026-12-01
 ## Current Focus
 
 - **resolution:** The six D-209 repository-contract corrections are committed in `b28c9a9`; the planning-hygiene fixture speedup is in `28c9a2c`. The one independent review's CR-01 and CR-02 are fixed, with evidence and remaining review limitation recorded in `24-REVIEW-D209-DISPOSITION.md`.
-- **validation:** The planning-hygiene self-test passed all 637 controls in 13.09 seconds after reducing repeated Git fixture setup. A final focused CTest set still needs to run against the closeout candidate. The protected PR matrix remains the sole approved remote matrix.
-- **next_action:** Run the final focused local CTest set, record its results, then run the one protected PR matrix for the exact pushed candidate; stop if any required check fails, is skipped, stale, or unavailable.
+- **validation:** Commit `d9d569f` passed the focused local CTest set: 22/22 tests in 72.47 seconds. Planning-hygiene controls passed in 13.62 seconds within their unchanged 30-second limit; its direct run also passed all 637 controls in 13.09 seconds. The protected PR matrix remains the sole approved remote matrix.
+- **next_action:** Push the finished branch once, then run the one protected PR matrix for that exact head; stop if any required check fails, is skipped, stale, or unavailable. Do not merge the final candidate without the required exact-revision review.
 
 ## Evidence
 
@@ -31,6 +31,7 @@ updated: 2026-12-01
 - timestamp: 2026-12-01 — The single independent review found two blockers in requirement-path/status validation and criterion suffix handling. Both were fixed in the same scoped checker; direct self-test controls and the immutable historical boundary command passed.
 - timestamp: 2026-12-01 — Focused CTest exposed three additional D-209 integration defects after the review: the current checker rejected the authorized notice overlay, its controls assumed the process working directory was the repository root, and immutable-path validation rejected the changed fixture checker. The correction pins the exact notice and historical checker blobs with mutation controls, and passes the repository path into controls. See the disposition artifact.
 - timestamp: 2026-12-01 — The unchanged 30-second planning-hygiene CTest limit exposed test-fixture overhead. The self-test now uses deterministic in-memory commit snapshots for ordinary mutations while keeping the canonical boundary, historical-checker mutants, and accepted handoff fixture as real Git commits. All 637 controls pass directly in 13.09 seconds; the final CTest run is pending.
+- timestamp: 2026-12-01 — Focused local CTest on `d9d569f2b07862bdcc73f12bd006512491ad7bcd` passed all 22 selected tests in 72.47 seconds, including all 16 state-fork shards, both Phase 22 evidence checks, path and workflow guards, plan cap, and planning hygiene (13.62 seconds).
 
 ## Eliminated
 
