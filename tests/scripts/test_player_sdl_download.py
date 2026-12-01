@@ -4,11 +4,14 @@ import hashlib
 import http.server
 import os
 from pathlib import Path
+from pathlib import PureWindowsPath
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = "tests/scripts/verify-phase3-player.sh"
@@ -23,24 +26,128 @@ def function(source):
     return match.group()
 
 
+def bash_executable(windows=None):
+    """Avoid Windows' WSL launcher: use Bash bundled with the selected Git."""
+    if windows is None:
+        windows = os.name == "nt"
+    if not windows:
+        return "bash"
+    executable = shutil.which("git")
+    if not executable:
+        raise RuntimeError("SDL download test: Git for Windows is unavailable")
+    git = Path(executable).resolve(strict=True)
+    parent = git.parent
+    if git.name.casefold() != "git.exe":
+        raise RuntimeError(f"SDL download test: expected git.exe, got {git}")
+    if parent.name.casefold() in ("cmd", "bin"):
+        root = parent.parent
+        if parent.name.casefold() == "bin" and root.name.casefold() in ("mingw64", "ucrt64", "usr"):
+            root = root.parent
+        for relative in ("bin/bash.exe", "usr/bin/bash.exe", "mingw64/bin/bash.exe"):
+            candidate = root / relative
+            if candidate.is_file() and candidate.resolve().is_relative_to(root):
+                return str(candidate.resolve())
+    raise RuntimeError(f"SDL download test: no bundled Bash for Git executable {git}")
+
+
+def download_command(shell, script, archive, sha):
+    # Bash parameter expansion splits archive paths on '/', including on Windows.
+    return [shell, script.as_posix(), archive.as_posix(), sha]
+
+
+class ShellHarnessTests(unittest.TestCase):
+    def test_git_install_layouts_select_bundled_bash(self):
+        with tempfile.TemporaryDirectory(prefix="gbb-sdl-shell-") as directory:
+            root = Path(directory)
+            for layout in ("cmd", "bin", "mingw64/bin", "ucrt64/bin", "usr/bin"):
+                with self.subTest(layout=layout):
+                    install = root / layout.replace("/", "-")
+                    git = install / layout / "git.exe"
+                    bash = install / "bin/bash.exe"
+                    for path in (git, bash):
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.touch()
+                    with patch.object(shutil, "which", return_value=str(git)) as lookup:
+                        self.assertEqual(bash_executable(windows=True), str(bash.resolve()))
+                    lookup.assert_called_once_with("git")
+
+    def test_missing_bundled_shell_does_not_fall_back_to_path_bash(self):
+        with tempfile.TemporaryDirectory(prefix="gbb-sdl-no-shell-") as directory:
+            git = Path(directory) / "cmd/git.exe"
+            git.parent.mkdir()
+            git.touch()
+            with patch.object(shutil, "which", return_value=str(git)) as lookup:
+                with self.assertRaisesRegex(RuntimeError, "no bundled Bash"):
+                    bash_executable(windows=True)
+            lookup.assert_called_once_with("git")
+        with patch.object(shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "Git for Windows is unavailable"):
+                bash_executable(windows=True)
+
+    def test_posix_keeps_existing_shell_lookup(self):
+        with patch.object(shutil, "which") as lookup:
+            self.assertEqual(bash_executable(windows=False), "bash")
+        lookup.assert_not_called()
+
+    def test_windows_shell_arguments_keep_spaces_and_forward_slashes(self):
+        self.assertEqual(download_command(
+            "bundled-bash", PureWindowsPath("C:/test fixtures/run.sh"),
+            PureWindowsPath("C:/test fixtures/archive.tar.gz"), "digest"),
+            ["bundled-bash", "C:/test fixtures/run.sh", "C:/test fixtures/archive.tar.gz", "digest"])
+
+
 class DownloadTests(unittest.TestCase):
+    def test_download_invokes_selected_shell_and_preserves_diagnostics(self):
+        def child(command, **kwargs):
+            self.assertEqual(command[0], "selected-git-bash")
+            self.assertNotIn(b"\r", Path(command[1]).read_bytes())
+            return subprocess.CompletedProcess(command, 1, "launcher diagnostic", "")
+
+        with patch.dict(self.run_download.__globals__,
+                        bash_executable=lambda: "selected-git-bash"), \
+                patch.object(subprocess, "run", side_effect=child):
+            result, data, partial, calls = self.run_download(self.stub(0))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("selected-git-bash", result.stderr)
+        self.assertIn("launcher diagnostic", result.stderr)
+        self.assertIsNone(data)
+        self.assertFalse(partial)
+        self.assertEqual(calls, "")
+
+    def test_generated_script_bypasses_windows_newline_translation(self):
+        original_write_text = Path.write_text
+
+        def windows_text(path, text, *args, **kwargs):
+            return original_write_text(path, text.replace("\n", "\r\n"), *args, **kwargs)
+
+        with patch.object(Path, "write_text", windows_text):
+            result, data, partial, calls = self.run_download(self.stub(0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(data, PAYLOAD)
+        self.assertFalse(partial)
+        self.assertEqual(calls, "call\n")
+
     def run_download(self, prelude, sha=None, source=None, env=None):
         with tempfile.TemporaryDirectory(prefix="gbb-sdl-download-") as directory:
             root = Path(directory)
             archive = root / "archive.tar.gz"
             script = root / "run.sh"
-            script.write_text(
+            script.write_bytes((
                 "set -euo pipefail\n"
                 + function(SOURCE if source is None else source)
                 + '\nSDL_ARCHIVE="$1"\nSDL_SHA256="$2"\n'
                 + 'SDL_URL="https://example.invalid/pinned-archive"\n'
                 + prelude + "\ndownload_sdl_archive\n"
-            )
+            ).encode("utf-8"))
+            shell = bash_executable()
             result = subprocess.run(
-                ["bash", str(script), str(archive), sha or hashlib.sha256(PAYLOAD).hexdigest()],
+                download_command(shell, script, archive, sha or hashlib.sha256(PAYLOAD).hexdigest()),
                 capture_output=True, text=True, timeout=35,
                 env=dict(os.environ, **(env or {})),
             )
+            # unittest previously hid stdout, including Windows launcher errors.
+            result.stderr = (f"shell={shell!r}; exit={result.returncode}; "
+                             f"stdout={result.stdout!r}; stderr={result.stderr!r}")
             return (result, archive.read_bytes() if archive.exists() else None,
                     Path(str(archive) + ".partial").exists(),
                     (root / "calls").read_text() if (root / "calls").exists() else "")

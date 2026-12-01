@@ -72,6 +72,7 @@ import tarfile
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from unittest.mock import patch
 
 if not __debug__ or sys.flags.optimize:
     raise SystemExit("verify-planning-hygiene must not run with python -O")
@@ -220,6 +221,50 @@ def git_run(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False, env=env, timeout=60)
+
+
+def write_source_alternate(repo: Path, source_repo: Path) -> None:
+    """Share only the source object store with a disposable fixture repository."""
+    result = git_run(source_repo, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+    if result.returncode != 0 or not result.stdout.strip():
+        raise SystemExit("planning-hygiene self-test FAIL: could not locate source object store")
+    alternate = repo / ".git/objects/info/alternates"
+    alternate.parent.mkdir(parents=True, exist_ok=True)
+    # This is Git's LF-delimited byte protocol, not a native text file. Windows
+    # CRLF leaves a literal CR in the object directory; Path also rewrites slashes.
+    alternate.write_bytes(result.stdout.rstrip(b"\n") + b"\n")
+
+
+def self_test_source_alternate(base: Path, source_repo: Path) -> int:
+    """Pin the byte protocol separately from the report/handoff mutation controls."""
+    fixture = base / "alternate-byte-control"
+    raw = b"C:/Git fixtures/source/.git/objects\n"
+    with patch.dict(write_source_alternate.__globals__,
+                    git_run=lambda *args: subprocess.CompletedProcess(args, 0, raw, b"")):
+        write_source_alternate(fixture, source_repo)
+    alternate = fixture / ".git/objects/info/alternates"
+    if alternate.read_bytes() != raw:
+        raise SystemExit("planning-hygiene self-test FAIL: Git alternate path bytes were rewritten")
+
+    # Model Windows text output even on POSIX; byte writes must bypass translation.
+    original_write_text = Path.write_text
+
+    def windows_text(path: Path, text: str, *args, **kwargs):
+        return original_write_text(path, text.replace("\n", "\r\n"), *args, **kwargs)
+
+    with patch.object(Path, "write_text", windows_text):
+        write_source_alternate(fixture, source_repo)
+    if b"\r" in alternate.read_bytes():
+        raise SystemExit("planning-hygiene self-test FAIL: Git alternates contain Windows CRLF")
+    head = git_run(source_repo, "rev-parse", "HEAD").stdout.strip().decode("ascii")
+    git_run(fixture, "init", "-q")
+    if git_run(fixture, "cat-file", "-t", head).stdout.strip() != b"commit":
+        raise SystemExit("planning-hygiene self-test FAIL: LF alternate lost source history")
+    # A malformed alternate must not quietly acquire provenance from elsewhere.
+    alternate.write_bytes(alternate.read_bytes().replace(b"\n", b"\r\n"))
+    if git_run(fixture, "cat-file", "-t", head).returncode == 0:
+        raise SystemExit("planning-hygiene self-test FAIL: CRLF alternate negative control read source history")
+    return 4
 
 
 def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
@@ -1996,6 +2041,7 @@ def self_test(rev: str | None = None, repo: Path = Path(".")) -> int:
 
     with tempfile.TemporaryDirectory(prefix="gbb-hygiene.") as scratch:
         base = Path(scratch)
+        controls += self_test_source_alternate(base, repo)
 
         def phases(name: str, counts: dict[str, int], gaps: dict[str, int] | None = None,
                    extra: dict[str, list[str]] | None = None) -> Path:
@@ -2584,15 +2630,7 @@ def self_test_v04_gap_assessment(base: Path, source_repo: Path, source_rev: str)
         return head or None
 
     git("init", "-q")
-    object_dir_raw = git_run(source_repo, "rev-parse", "--git-path", "objects")
-    if object_dir_raw.returncode != 0:
-        raise SystemExit("planning-hygiene self-test FAIL: could not locate source object store")
-    object_dir = Path(object_dir_raw.stdout.decode("utf-8").strip())
-    if not object_dir.is_absolute():
-        object_dir = source_repo.resolve() / object_dir
-    alternate = repo / ".git/objects/info/alternates"
-    alternate.parent.mkdir(parents=True, exist_ok=True)
-    alternate.write_text(str(object_dir.resolve()) + "\n", encoding="utf-8")
+    write_source_alternate(repo, source_repo)
     fixture_paths = (
         report_path,
         V04_GAP_REQUIREMENTS_PATH,
@@ -3007,12 +3045,6 @@ def self_test_v04_reconciliation(base: Path, source_repo: Path) -> int:
         controls += 1
 
     source_repo = source_repo.resolve()
-    object_result = git_run(source_repo, "rev-parse", "--git-path", "objects")
-    if object_result.returncode != 0:
-        raise SystemExit("planning-hygiene self-test FAIL: could not resolve source Git object directory")
-    object_dir = Path(object_result.stdout.decode("utf-8", errors="replace").strip())
-    if not object_dir.is_absolute():
-        object_dir = (source_repo / object_dir).resolve()
     for needed in (V04_IMPLEMENTATION_HEAD, V04_EVIDENCE_HEAD):
         if git_run(source_repo, "cat-file", "-t", needed).stdout.strip() != b"commit":
             raise SystemExit(f"planning-hygiene self-test FAIL: required immutable Phase 22 object is unavailable: {needed}")
@@ -3053,9 +3085,7 @@ def self_test_v04_reconciliation(base: Path, source_repo: Path) -> int:
         return head or None
 
     git("init", "-q")
-    alternate = repo / ".git" / "objects" / "info" / "alternates"
-    alternate.parent.mkdir(parents=True, exist_ok=True)
-    alternate.write_text(str(object_dir) + "\n", encoding="utf-8")
+    write_source_alternate(repo, source_repo)
 
     phase_dirs = {number: f"{PHASES_AT_REV}/GB-{number}-fixture" for number in ("20", "21", "22", "23", "23.1")}
     roadmap = roadmap_text(list(V04_APPROVED_PHASE_CAPS.items())).replace(
