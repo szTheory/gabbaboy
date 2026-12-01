@@ -5,21 +5,21 @@ created: 2026-12-01
 updated: 2026-12-01
 symptoms:
   expected: "The one newly authorized recovery should make the exact PR candidate's protected required checks pass without changing SDL identity or package scope."
-  actual: "The original PR #155 matrix failed on the macOS SDL package download and a separate Windows planning-hygiene control; all other matrix jobs passed."
-  error: "The job log says curl (56): the requested URL returned HTTP 502; process exit code 56."
-  timeline: "The original run completed on 2026-12-01 as run 46716821838 for head e23c7b1d13d909743c0bfd3f821775d8f623189e."
-  reproduction: "Run 46716821838, job 142891225969, step 'Build, test, and package the optional SDL3 player'; the script's pinned SDL 3.4.18 download uses curl --retry 3."
+  actual: "The reviewed fix made the macOS SDL package job pass, but the one authorized follow-up matrix failed Windows CTest on the new downloader test and a separate planning-hygiene control."
+  error: "On Windows, 16 downloader-test assertions failed because child processes returned exit 1 with empty stderr. planning_hygiene_controls again lacked pinned historical evidence."
+  timeline: "The original run completed as 46716821838 on e23c7b1d13d909743c0bfd3f821775d8f623189e. The one follow-up run completed as 46728122571 on 4131e8daf45ca85986c9470d85ac96be3a0327d4."
+  reproduction: "Run 46728122571, Windows job 142931795937: tests player_sdl_download and planning_hygiene_controls failed. The macOS player package and native macOS/Linux suites passed."
 ---
 
 # Debug Session: D-209 Player Package Recovery
 
 ## Current Focus
 
-- **hypothesis:** Confirmed local retry-policy gap: failed proxy CONNECT 502 bypasses default curl retries. Exact hosted code-56 origin remains unproven because its proxy status and curl version were not captured.
-- **test:** Local investigation closed using the accepted independent review and immutable candidate CTest evidence recorded below; no review or test rerun was performed for this document closeout.
-- **expecting:** Resolution applies only to the reproduced local retry-policy gap. The exact hosted cause remains uncertain, and the one authorized follow-up matrix is pending.
-- **next_action:** Parent pushes the reviewed candidate after the original matrix has completed and advances the single owner-authorized follow-up matrix. No further matrix is authorized by this recovery pass.
-- **bug_class:** Deterministic retry-policy omission under a transient environment trigger; no per-test coverage or local failing suite exists for SBFL.
+- **hypothesis:** Confirmed local retry-policy gap: a proxy CONNECT 502 bypasses curl's default retry classification. Exact original hosted proxy behavior remains unproven. The new regression test also has a Windows-specific execution failure; its shell-level cause is not isolated.
+- **test:** The single authorized follow-up matrix completed. The macOS player package, macOS/Linux native inventories, CMake floor, sanitizer checks, performance gate, and fixture reproduction passed. Windows failed `player_sdl_download` and `planning_hygiene_controls`; dependent preview checks failed because `required-native` failed.
+- **expecting:** The SDL package recovery is verified on macOS. The PR is not mergeable because the Windows required inventory and dependent preview workflow failed.
+- **next_action:** Owner decides whether to authorize a second bounded Windows recovery covering the downloader-test portability failure and the recurring Windows planning-hygiene failure, with one independent review and one new matrix. The existing one-matrix cap is exhausted.
+- **bug_class:** Retry-policy omission under a transient proxy failure, followed by a Windows-only regression-test execution failure; the local macOS checks do not cover that shell portability issue.
 
 reasoning_checkpoint:
   hypothesis: curl default retries do not classify CONNECT 502 as retryable; a transient proxy response therefore ends the download immediately.
@@ -56,6 +56,9 @@ reasoning_checkpoint:
 - timestamp: 2026-12-01 — Review CTest process exited; tests shut down/joined loopback server and removed context-managed per-test directories. Retained result in this debug artifact; isolated harness/log directory and temporary directory locator removed and absence verified. Candidate code tree is clean; debug file remains untracked/pending parent bookkeeping.
 - timestamp: 2026-12-01 — Parent accepted the completed local investigation, independent clean review, and immutable candidate CTest result and directed archival without another human checkpoint or any review/test rerun. Local resolution does not establish the original hosted failure's exact mechanism or a protected remote/end-to-end pass. The parent owns the pending protected matrix handoff and final document commit.
 - timestamp: 2026-12-01 — Owner authorized one new protected PR matrix after the original run completed. The candidate fix and independent review are ready; the original run's Windows planning-hygiene failure is recorded as an unrelated risk. The authorized follow-up is the only new matrix in this recovery pass.
+- timestamp: 2026-12-01 — The one follow-up PR matrix completed at head 4131e8daf45ca85986c9470d85ac96be3a0327d4. `macos-player-package` passed in 6m44s; native macOS passed in 48m57s; native Linux passed in 59m39s; CMake 3.25.3, both sanitizer shards, performance, fixture reproduction, and player gate passed. `native-windows-x64` failed two tests: `player_sdl_download` (16 assertions across the six methods; child processes returned 1 with empty stderr) and `planning_hygiene_controls` (D-200 spaced-key control plus missing pinned historical evidence). The original Windows planning-hygiene failure therefore recurred, and the new downloader test is not portable to that runner as currently written.
+- timestamp: 2026-12-01 — `preview-package-smoke` and its platform children failed after `wait-exact-head-ci.py` observed `required-native` failure at the same SHA. These are dependent failures; the exact SDL package-build job itself passed.
+- timestamp: 2026-12-01 — The remote PR branch remains at 4131e8daf45ca85986c9470d85ac96be3a0327d4 with `mergeStateStatus=BLOCKED`. The one authorized matrix is exhausted. No further code change, review, push, matrix, or merge was performed.
 
 ## Eliminated
 
@@ -84,9 +87,9 @@ verification:
 candidate_commit: 93d1be95acd5042ca16b9b5f839f4e596c2cb43e
 independent_review: clean; no blocking findings and no review edits
 registered_ctest: pass; exact registration extracted from candidate tests/CMakeLists.txt into isolated NONE-language CMake harness, source pinned with --rev 93d1be95acd5042ca16b9b5f839f4e596c2cb43e
-resolution_scope: Completed local investigation and reproduced retry-policy correction only; archived on parent acceptance of automated evidence. Hosted root-cause attribution and end-to-end recovery remain unproven.
-protected_remote_matrix: pending; the original run failed with the SDL download and separate Windows planning-hygiene failures. Parent may advance the owner-authorized single follow-up matrix. No protected check or end-to-end pass is claimed.
-pending: One authorized protected remote matrix; stop after it completes and report any remaining required-check blocker.
+resolution_scope: Implemented and independently reviewed the bounded retry correction; one protected matrix confirmed macOS packaging but exposed Windows test-lane blockers. Hosted proxy attribution and green end-to-end verification remain unproven.
+protected_remote_matrix: complete with failure; the SDL package job passed, but Windows required-native failed the downloader regression and planning-hygiene control; dependent preview checks failed because required-native failed.
+pending: Owner decision on a second bounded Windows recovery, independent review, and one new matrix. No merge or milestone completion is claimed.
 
 ## Prevention
 
@@ -94,4 +97,4 @@ pending: One authorized protected remote matrix; stop after it completes and rep
 - **Code/config branch:** The download policy relied on curl's default retry classification. The bounded fallback now admits only observed CONNECT 502 with exit 22/56; other failures retain their existing treatment, and the unchanged digest gate still controls publication. Both the environmental trigger and missing retry classification are needed for the reproduced immediate failure.
 - **Why not caught:** No dedicated automated gate existed for the proxy CONNECT retry-classification gap; ordinary package success did not exercise this failure path.
 - **Recurrence guard:** `tests/scripts/test_player_sdl_download.py`, registered as `player_sdl_download` in `tests/CMakeLists.txt` and `tests/expected-tests.txt`, covers bounded recovery/exhaustion, unrelated-error refusal, partial-download cleanup, and digest refusal. Its immutable candidate execution and retry-site negative control are recorded above; they were not rerun during archival.
-- **Ownership:** The parent workflow owns this final debug update and the one authorized protected remote matrix. No further matrix is authorized by this recovery pass.
+- **Ownership:** The parent workflow has completed the authorized recovery pass and recorded the blockers. No further matrix, code change, or merge is authorized by this pass.
