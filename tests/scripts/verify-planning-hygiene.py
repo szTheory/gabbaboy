@@ -2900,11 +2900,33 @@ def self_test_v04_gap_assessment(base: Path, source_repo: Path, source_rev: str)
 def self_test_v04_reconciliation(base: Path, source_repo: Path) -> int:
     """Exercise report/handoff contracts through the real CLI in a disposable Git repository."""
     controls = 0
+    repo = base / "v04-reconciliation-repo"
     git_read_cache: dict[tuple[str, tuple[str, ...]], subprocess.CompletedProcess[bytes]] = {}
     source_git_run = git_run
 
     def cached_git_run(repo: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         key = (str(repo.resolve()), args)
+        if repo.resolve() == (base / "v04-reconciliation-repo").resolve():
+            if args and args[0] == "cat-file" and len(args) == 3 and args[1] == "-t":
+                if args[2] in virtual_revisions:
+                    return subprocess.CompletedProcess(args, 0, b"commit\n", b"")
+            if args and args[0] == "show" and len(args) == 2 and ":" in args[1]:
+                revision, path = args[1].split(":", 1)
+                snapshot = COMMIT_SNAPSHOT_CACHE.get((str(repo.resolve()), revision))
+                if snapshot is not None and revision in virtual_revisions:
+                    content = snapshot.get(path)
+                    return subprocess.CompletedProcess(args, 0 if content is not None else 128,
+                                                       content or b"", b"" if content is not None else b"missing path")
+            if args and args[0] == "ls-tree" and len(args) == 7 and args[1:4] == ("-r", "--name-only", "-z"):
+                revision, requested_path = args[4], args[6]
+                snapshot = COMMIT_SNAPSHOT_CACHE.get((str(repo.resolve()), revision))
+                if snapshot is not None and revision in virtual_revisions:
+                    prefix = requested_path.rstrip("/") + "/"
+                    paths = sorted(path for path in snapshot if path.startswith(prefix))
+                    listing = b"\0".join(path.encode("utf-8") for path in paths)
+                    if paths:
+                        listing += b"\0"
+                    return subprocess.CompletedProcess(args, 0, listing, b"")
         if key not in git_read_cache:
             git_read_cache[key] = source_git_run(repo, *args)
         return git_read_cache[key]
@@ -2995,14 +3017,30 @@ def self_test_v04_reconciliation(base: Path, source_repo: Path) -> int:
         if git_run(source_repo, "cat-file", "-t", needed).stdout.strip() != b"commit":
             raise SystemExit(f"planning-hygiene self-test FAIL: required immutable Phase 22 object is unavailable: {needed}")
 
-    repo = base / "v04-reconciliation-repo"
     repo.mkdir()
     env = {key: value for key, value in os.environ.items() if key in ("PATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP")}
     env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="fixture",
                GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_NAME="fixture",
                GIT_COMMITTER_EMAIL="fixture@example.invalid")
 
+    virtual_revisions: set[str] = set()
+    fixture_messages: dict[str, str] = {}
+    logical_head: str | None = None
+
     def git(*args: str) -> str:
+        nonlocal logical_head
+        if args and args[0] == "checkout" and args[-1] in fixture_messages:
+            revision = args[-1]
+            if revision in virtual_revisions:
+                logical_head = revision
+                return ""
+            # Virtual mutants edit this disposable checkout without updating the index.
+            # Re-materializing a pinned fixture must discard only those generated edits.
+            checkout_args = ["checkout", "-q", "-f", revision]
+            done = subprocess.run(["git", "-C", str(repo), *checkout_args], capture_output=True, text=True,
+                                  check=True, env=env, timeout=60)
+            logical_head = repo_head()
+            return done.stdout.strip()
         done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
                               check=True, env=env, timeout=60)
         return done.stdout.strip()
@@ -3063,26 +3101,37 @@ The v0.4 milestone remains open. Four requirements remain Pending.
     for name in V04_PHASE22_SUMMARIES:
         base_files[f"{phase_dirs['22']}/{name}"] = f"{name} immutable summary.\n"
 
-    def commit(files: dict[str, str], message: str, *, stage_new: bool = False) -> str:
-        parent_rev = repo_head()
+    def commit(files: dict[str, str], message: str, *, stage_new: bool = False,
+               materialize: bool = False) -> str:
+        nonlocal logical_head
+        parent_rev = logical_head or repo_head()
         for relative, content in files.items():
             path = repo / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content.encode("utf-8"))
-        if stage_new:
-            git("add", "--", *files)
-            git("commit", "-q", "-m", message)
+        if materialize:
+            if stage_new:
+                git("add", "--", *files)
+                git("commit", "-q", "-m", message)
+            else:
+                # Every later fixture modifies an already committed path. `-a`
+                # avoids a redundant Git process while keeping the same snapshot.
+                git("commit", "-q", "-a", "-m", message)
+            revision = repo_head()
+            if revision is None:
+                raise SystemExit("planning-hygiene self-test FAIL: fixture commit did not create HEAD")
         else:
-            # Every later fixture modifies an already committed path. `-a`
-            # avoids a redundant Git process while keeping the same snapshot.
-            git("commit", "-q", "-a", "-m", message)
-        revision = repo_head()
-        if revision is None:
-            raise SystemExit("planning-hygiene self-test FAIL: fixture commit did not create HEAD")
+            payload = bytearray((parent_rev or "").encode("ascii") + b"\0" + message.encode("utf-8"))
+            for relative, content in sorted(files.items()):
+                payload.extend(b"\0" + relative.encode("utf-8") + b"\0" + content.encode("utf-8"))
+            revision = hashlib.sha1(payload).hexdigest()
+            virtual_revisions.add(revision)
+        fixture_messages[revision] = message
+        logical_head = revision
         cache_fixture_commit_snapshot(repo, parent_rev, revision, files)
         return revision
 
-    baseline_rev = commit(base_files, "fixture baseline", stage_new=True)
+    baseline_rev = commit(base_files, "fixture baseline", stage_new=True, materialize=True)
 
     def artifact_link(name: str) -> str:
         return f"[{name}]({name})"
@@ -3146,7 +3195,7 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
         raise SystemExit(f"planning-hygiene self-test FAIL: missing Phase 22 report was not rejected: {no_report_out[0].getvalue()} {no_report_out[1].getvalue()}")
     controls += 1
 
-    report_rev = commit({report_path: report_content}, "add historical report", stage_new=True)
+    report_rev = commit({report_path: report_content}, "add historical report", stage_new=True, materialize=True)
 
     def cli_check(stage: str, rev: str, expected_code: str | None = None,
                   check_baseline: str | None = None) -> None:
@@ -3163,7 +3212,7 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
         if expected_code is None:
             expected_line = f"v04-reconciliation pass stage={stage}"
             if result != 0 or output.getvalue().strip() != expected_line:
-                commit_message = git("show", "-s", "--format=%s", rev)
+                commit_message = fixture_messages[rev] if rev in fixture_messages else git("show", "-s", "--format=%s", rev)
                 raise SystemExit(f"planning-hygiene self-test FAIL: {stage} CLI positive at {rev}: "
                                  f"{commit_message}: {result} {output.getvalue()} {error.getvalue()}")
         elif result != 1 or expected_code not in error.getvalue():
@@ -3196,10 +3245,12 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
         phase_field,
         "phase: GB-21-cgb-game-progress-and-scene-regressions\n"
         "phase : GB-22-composition-and-microtest-evidence\n", 1)
-    cr03_pre_fix_rev = commit({report_path: cr03_pre_fix}, "reproduce D-200 spaced duplicate-key acceptance")
+    cr03_pre_fix_rev = commit({report_path: cr03_pre_fix}, "reproduce D-200 spaced duplicate-key acceptance",
+                              materialize=True)
     cli_pre_fix_accepts("report", cr03_pre_fix_rev, "a spaced duplicate root key")
     cr04_pre_fix = report_content.replace("status: passed\n", 'status: "passed\n', 1)
-    cr04_pre_fix_rev = commit({report_path: cr04_pre_fix}, "reproduce D-200 unmatched quote acceptance")
+    cr04_pre_fix_rev = commit({report_path: cr04_pre_fix}, "reproduce D-200 unmatched quote acceptance",
+                              materialize=True)
     cli_pre_fix_accepts("report", cr04_pre_fix_rev, "an unmatched leading scalar quote")
 
     # D-201 still accepts both newly reviewed D-202 mutants through the real CLI.
@@ -3215,7 +3266,7 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
         phase_field,
         '"phase": GB-21-cgb-game-progress-and-scene-regressions\n' + phase_field, 1)
     cr05_pre_fix_rev = commit({report_path: cr05_pre_fix},
-                              "reproduce D-201 quoted phase-root alias acceptance")
+                              "reproduce D-201 quoted phase-root alias acceptance", materialize=True)
     cli_pre_fix_accepts("report", cr05_pre_fix_rev,
                         "a conflicting quoted protected phase root", d201_checker)
     cr06_extra_row = ("  - id : EXTRA-01\n    status: Satisfied\n"
@@ -3224,7 +3275,7 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
         "requirement_dispositions:\n" + dispositions,
         "requirement_dispositions:\n" + cr06_extra_row + dispositions, 1)
     cr06_pre_fix_rev = commit({report_path: cr06_pre_fix},
-                              "reproduce D-201 spaced disposition-row acceptance")
+                              "reproduce D-201 spaced disposition-row acceptance", materialize=True)
     cli_pre_fix_accepts("report", cr06_pre_fix_rev,
                         "a complete contradictory disposition row with a spaced item key", d201_checker)
 
@@ -3232,7 +3283,7 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
         "requirement_dispositions:\n" + dispositions,
         "requirement_dispositions:\n" + cr06_extra_row.replace("id :", "id\t:", 1) + dispositions, 1)
     cr06_tab_pre_fix_rev = commit({report_path: cr06_tab_pre_fix},
-                                  "reproduce D-201 tabbed disposition-row acceptance")
+                                  "reproduce D-201 tabbed disposition-row acceptance", materialize=True)
     cli_pre_fix_accepts("report", cr06_tab_pre_fix_rev,
                         "a complete contradictory disposition row with a tabbed item key", d201_checker)
 
@@ -3254,7 +3305,7 @@ No license prohibition or fixture permission is inferred. FIXT-01, RIGHTS-01, DI
     if cr07_mutant == report_content:
         raise SystemExit("planning-hygiene self-test FAIL: could not seed the CR-07 disposition row")
     cr07_mutant_rev = commit({report_path: cr07_mutant},
-                             "reproduce D-202 non-ASCII disposition-row acceptance")
+                             "reproduce D-202 non-ASCII disposition-row acceptance", materialize=True)
     d202_namespace = {
         "__name__": "verify_planning_hygiene_d202",
         "__file__": str(source_repo / "tests/scripts/verify-planning-hygiene.py"),
@@ -4166,7 +4217,7 @@ Completed stage: Phase 23.1 — Close v0.4 requirement and verification gaps. Th
 The next command is owner-only: `/gsd-audit-milestone v0.4`. No next phase or milestone is selected or started.
 """
     handoff_files = {state_path: state_handoff, project_path: project_state, continuation_path: continuation}
-    handoff_rev = commit(handoff_files, "reconcile current handoff", stage_new=True)
+    handoff_rev = commit(handoff_files, "reconcile current handoff", stage_new=True, materialize=True)
     cli_check("handoff", handoff_rev)
     handoff_documents = (
         ("STATE", state_path, state_handoff, "Owner Handoff"),
