@@ -8,6 +8,7 @@ from pathlib import PureWindowsPath
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -17,6 +18,23 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = "tests/scripts/verify-phase3-player.sh"
 PAYLOAD = b"controlled SDL archive bytes\n"
 SOURCE = ""
+CHECKSUM_HELPER = r"""import hashlib
+import os
+import sys
+
+if sys.argv[1:] != ["-a", "256", "--check"]:
+    raise SystemExit("unexpected test checksum invocation")
+line = sys.stdin.buffer.readline()
+expected, separator, filename = line.rstrip(b"\n").partition(b"  ")
+if not separator or not expected or not filename:
+    raise SystemExit("invalid test checksum input")
+filename_text = os.fsdecode(filename)
+with open(filename_text, "rb") as stream:
+    actual = hashlib.sha256(stream.read()).hexdigest().encode("ascii")
+matches = actual == expected
+print(f"{filename_text}: {'OK' if matches else 'FAILED'}")
+raise SystemExit(0 if matches else 1)
+"""
 
 
 def function(source):
@@ -132,18 +150,27 @@ class DownloadTests(unittest.TestCase):
             root = Path(directory)
             archive = root / "archive.tar.gz"
             script = root / "run.sh"
+            checksum_helper = root / "shasum.py"
+            checksum_helper.write_bytes(CHECKSUM_HELPER.encode("utf-8"))
             script.write_bytes((
                 "set -euo pipefail\n"
+                + 'shasum() { "$GBB_TEST_PYTHON" "$GBB_TEST_SHASUM" "$@"; }\n'
                 + function(SOURCE if source is None else source)
                 + '\nSDL_ARCHIVE="$1"\nSDL_SHA256="$2"\n'
                 + 'SDL_URL="https://example.invalid/pinned-archive"\n'
                 + prelude + "\ndownload_sdl_archive\n"
             ).encode("utf-8"))
             shell = bash_executable()
+            child_env = dict(os.environ)
+            child_env.update(env or {})
+            # Direct Git Bash invocation does not guarantee host utilities such as
+            # shasum are on PATH. Use the Python interpreter running this test.
+            child_env["GBB_TEST_PYTHON"] = Path(sys.executable).as_posix()
+            child_env["GBB_TEST_SHASUM"] = checksum_helper.as_posix()
             result = subprocess.run(
                 download_command(shell, script, archive, sha or hashlib.sha256(PAYLOAD).hexdigest()),
                 capture_output=True, text=True, timeout=35,
-                env=dict(os.environ, **(env or {})),
+                env=child_env,
             )
             # unittest previously hid stdout, including Windows launcher errors.
             result.stderr = (f"shell={shell!r}; exit={result.returncode}; "

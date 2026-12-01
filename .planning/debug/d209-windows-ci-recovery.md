@@ -5,36 +5,36 @@ created: 2026-12-01
 updated: 2026-12-01
 symptoms:
   expected: "The exact PR candidate passes the Windows required test inventory, including player_sdl_download and planning_hygiene_controls, and the dependent required checks pass."
-  actual: "The Windows required inventory failed both player_sdl_download and planning_hygiene_controls. Native macOS/Linux and the SDL package job passed; dependent preview jobs failed after required-native failed."
-  error: "player_sdl_download ran six methods with 16 failed assertions; subprocesses returned 1 with empty stderr. planning_hygiene_controls failed its D-200 spaced-key positive control and reported pinned Phase 22 evidence/history unavailable."
-  timeline: "Observed in the one owner-authorized follow-up matrix on 2026-12-01, CI run 46728122571, head 4131e8daf45ca85986c9470d85ac96be3a0327d4."
-  reproduction: "Windows job 142931795937; see the completed run's CTest failure output. The exact-host SDL package job passed on the same head."
+  actual: "The first recovery matrix fixed planning_hygiene_controls, but player_sdl_download still failed on Windows. Native Linux/macOS and the other completed gates passed."
+  error: "Windows CTest ran 1,806 tests with one failing test, player_sdl_download. Seven downloader subassertions failed because the directly invoked Git Bash could not find shasum; planning_hygiene_controls passed."
+  timeline: "Observed in the newly authorized follow-up matrix on 2026-12-01, CI run 46745262424, head 94f6b973971b74ce7ba97586abba0fada9e52234."
+  reproduction: "Windows job 142993194275; its log records 'shasum: command not found' in both the CRLF control and retry-boundary subtests."
 scope:
-  allowed: "Diagnose and fix both Windows failures, run focused local checks, obtain one independent review, and start exactly one new protected PR matrix."
-  stop_after: "If the single new matrix fails, stop without another code round, review, push, or matrix until the owner authorizes more work."
+  allowed: "Fix the remaining Windows checksum-tool dependency in the downloader test harness, run focused local checks, obtain one independent review, and start exactly one protected PR matrix. If it passes, continue the already authorized v0.4 closeout route."
+  stop_after: "If this matrix fails, stop without another code round, review, push, or matrix until the owner authorizes more work."
 ---
 
 # Debug Session: D-209 Windows CI Recovery
 
 ## Current Focus
 
-- **hypothesis:** Confirmed tool-input byte-format defects: Windows CRLF breaks Git alternates and generated Bash source; native backslash archive arguments conflict with the POSIX stub. Bare Windows `bash` selection is also unconstrained and has the repository's known WSL failure pattern; the failed current run did not preserve shell identity.
-- **test:** Scoped fixes and local positive/negative controls are complete. The single independent review passed with no findings; the parent may commit and push the candidate once for the authorized PR matrix.
-- **expecting:** The corrected test harnesses exercise unchanged production SDL behavior and immutable planning provenance on all required hosts; current evidence establishes local behavior and platform-format controls, not a Windows-host pass.
-- **next_action:** Parent commits the reviewed candidate and starts the single authorized PR matrix. If it fails, stop without another code round, review, push, or matrix until the owner authorizes more work.
+- **hypothesis:** The first recovery removed the Windows CRLF, path-format, and shell-selection blockers. The remaining failure is test-tool availability: direct Git Bash does not provide `shasum` on its inherited PATH.
+- **test:** The new harness-local `shasum -a 256 --check` shim uses Python's standard-library `hashlib`; the focused downloader suite passes locally. One independent review and one matrix remain authorized for this fix.
+- **expecting:** Downloader retry, digest acceptance/refusal, and cleanup behavior pass without relying on host `shasum`; production shell policy remains unchanged.
+- **next_action:** Complete the single review, push once, and run the single authorized protected matrix. If it passes, continue the v0.4 closeout route; if it fails, stop at the cap.
 - **bug_class:** Deterministic cross-platform harness defects (Bohrbug); target Windows reproduction is only available through the bounded matrix owned by the parent.
 - **candidate_causes:** code — bare shell lookup, native path serialization and generated CRLF; environment — Windows WSL launcher precedence or missing Git history; data — malformed historical snapshots.
 - **known_pattern_candidate:** GB-CI-014 — native Python can select WSL despite a Git Bash parent shell.
 
 reasoning_checkpoint:
-  hypothesis: "Native Windows text/path defaults break POSIX/Git fixture inputs; downloader additionally resolves bare bash rather than the Git installation's bundled shell."
+  hypothesis: "Native Windows text/path defaults broke fixture inputs; after those fixes, the remaining downloader test fails because directly invoked Git Bash cannot resolve shasum."
   confirming_evidence:
     - "Real Git resolves the source HEAD through an LF alternates file and fails through the identical path plus CRLF. Both fixture writers currently use default-newline write_text."
     - "Real Bash exits 1 at set -euo pipefail in an otherwise valid CRLF script, before executing its body. Downloader writes generated shell source with default-newline write_text."
     - "Downloader passes native backslash paths, but its fake curl locates its call log with the POSIX slash-only ${SDL_ARCHIVE%/*} operation."
     - "Downloader uses bare bash; retained logs show exit 1, empty stderr and zero fake curl calls. Repository lesson GB-CI-014 previously observed WSL under this exact selection pattern. Current shell identity is unavailable."
-  falsification_test: "LF alternates failing to resolve the same known source commit would refute the newline diagnosis. Bundled-Bash/LF/slash-path controls still failing before curl would refute harness sufficiency; the final Windows matrix remains necessary."
-  fix_rationale: "Serialize tool inputs in their required formats, use the recognized Git installation's Bash on Windows, and expose child stdout/executable diagnostics. Leave production SDL policy and immutable provenance validation unchanged."
+  falsification_test: "The target Windows matrix failing after the Python checksum shim is available to the test subprocess would refute this diagnosis. Focused local controls already verify correct and incorrect digest behavior."
+  fix_rationale: "Provide the test's expected shasum interface through the Python interpreter already running the test, using hashlib. Keep production SDL policy and immutable provenance validation unchanged."
   blind_spots: "No local native Windows executor; WSL selection on the failed current run is inference. The parent owns the only authorized Windows matrix."
   candidate_causes:
     - "code: default-newline writes, native path serialization, bare shell lookup"
@@ -69,9 +69,11 @@ reasoning_checkpoint:
 root_cause:
   - "planning_hygiene_controls: both fixture alternates files used Windows-default CRLF text output; Git interprets the CR as part of the object-store path. Native Path round-tripping additionally rewrote Git's path spelling."
   - "player_sdl_download: generated Bash scripts used Windows-default CRLF and native backslash paths although the stub uses slash-only POSIX expansion; bare bash can select WSL independently of the job's Git Bash parent. Current-run WSL identity remains unobserved."
+  - "After the first recovery, player_sdl_download still failed because direct Git Bash could not resolve shasum from its inherited PATH; the Actions log confirmed 'shasum: command not found'."
 fix:
   - "Use one shared fixture writer that obtains Git's absolute object-path bytes and writes exactly an LF terminator at both alternates sites."
   - "Write generated Bash source as UTF-8 bytes, pass slash-form paths, explicitly select bundled Bash from the recognized Git-for-Windows installation, and include selected shell/exit/stdout/stderr in assertion diagnostics."
+  - "Define a test-local shasum-compatible checksum command backed by the already-running Python interpreter and hashlib; keep the production helper unchanged."
 oracle_type: specified
 files_changed:
   - tests/scripts/test_player_sdl_download.py
@@ -79,7 +81,7 @@ files_changed:
 verification:
   target_test:
     result: pass
-    scope: "Focused local Python checks and deterministic Windows-format controls; target Windows CI pending parent."
+    scope: "python3 -I tests/scripts/test_player_sdl_download.py passes all 12 tests locally, including digest success/refusal; target Windows matrix remains pending."
   mutation_check:
     result: skipped
     reason_if_skipped: "Stryker is not configured for these Python checks. Supplemental manual seeded mutants were all rejected."
@@ -98,8 +100,11 @@ verification:
     fixed_on_reapply: true
     method: "Exact original downloader method restored in isolated in-memory module; native newline alternates writer and path writer tested before/after. Working-tree files remained untouched by reversion experiment."
   guardrail_verdict: accepted
-  pending: "The independent review is clean; the single authorized protected PR matrix is owned by the parent. No native Windows pass is claimed until it completes."
-handoff: "Scoped fixes are reviewed and locally validated; parent owns the one commit/push and single PR matrix. No merge or native Windows pass is claimed."
+  pending: "The focused downloader suite passes locally. One independent review and the one newly authorized protected matrix remain; no Windows pass is claimed until that matrix completes."
+handoff: "The harness-only checksum fix is locally validated. Parent owns its single review and matrix; no production code changed."
+
+- timestamp: 2026-12-01 — New bounded matrix on `94f6b973971b74ce7ba97586abba0fada9e52234` completed Windows CTest with 1,805/1,806 tests passing. `planning_hygiene_controls` passed; `player_sdl_download` failed because Git Bash reported `shasum: command not found` in the generated-script digest control and six retry-boundary subcases. No production behavior changed.
+- timestamp: 2026-12-01 — Added a temporary test-only `shasum -a 256 --check` shim using the Python interpreter running the test and standard-library `hashlib`; argument shape is checked, good digests return success, and a bad digest remains terminal. `python3 -I tests/scripts/test_player_sdl_download.py` passed all 12 tests locally; `git diff --check` passed. Independent review and the newly authorized single matrix remain.
 
 - timestamp: 2026-12-01 — The Windows log reports 16 failing downloader assertions across the six test methods; each affected child process returns exit 1 with empty stderr. `test_production_call_keeps_pin_and_uses_helper` passed.
 - timestamp: 2026-12-01 — The same Windows run reports `planning_hygiene_controls` failure: the D-200 checker did not causally accept a spaced duplicate root key, and the pinned implementation/Phase 22 evidence revisions were unavailable.
