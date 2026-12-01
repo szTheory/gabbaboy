@@ -39,6 +39,35 @@ sha256_file() {
   shasum -a 256 "$1" | awk '{print $1}'
 }
 
+# curl's default HTTP retries do not cover a proxy's failed CONNECT. Inspect
+# the proxy status separately: an origin 502 or an unrelated receive error
+# must not acquire another retry budget. Never publish unverified bytes.
+download_sdl_archive() {
+  local attempt connect_status status
+  for attempt in 1 2 3 4; do
+    rm -f -- "$SDL_ARCHIVE.partial"
+    if connect_status=$(curl --fail --location --retry 3 --silent --show-error \
+        --connect-timeout 30 --max-time 120 --retry-max-time 120 \
+        --write-out '%{http_connect}' \
+        --output "$SDL_ARCHIVE.partial" "$SDL_URL"); then
+      if printf '%s  %s\n' "$SDL_SHA256" "$SDL_ARCHIVE.partial" | shasum -a 256 --check; then
+        mv "$SDL_ARCHIVE.partial" "$SDL_ARCHIVE"
+        return 0
+      fi
+      rm -f -- "$SDL_ARCHIVE.partial"
+      return 1
+    else
+      status=$?
+    fi
+    rm -f -- "$SDL_ARCHIVE.partial"
+    if [[ "$connect_status" != 502 || ( "$status" != 22 && "$status" != 56 ) || "$attempt" -eq 4 ]]; then
+      return "$status"
+    fi
+    printf 'SDL download: proxy CONNECT 502; retrying (%s/3)\n' "$attempt" >&2
+    sleep "$attempt"
+  done
+}
+
 verify_checkout() {
   SOURCE_REVISION=$(git -C "$ROOT_DIR" rev-parse HEAD)
   if [[ -n "$EXPECTED_SOURCE_REVISION" ]]; then
@@ -589,10 +618,7 @@ mkdir -p "$BUILD_ROOT"
 if [[ ! -f "$SDL_ARCHIVE" ]] ||
    ! printf '%s  %s\n' "$SDL_SHA256" "$SDL_ARCHIVE" | shasum -a 256 --check --status; then
   rm -f "$SDL_ARCHIVE" "$SDL_ARCHIVE.partial"
-  curl --fail --location --retry 3 --silent --show-error \
-    --output "$SDL_ARCHIVE.partial" "$SDL_URL"
-  printf '%s  %s\n' "$SDL_SHA256" "$SDL_ARCHIVE.partial" | shasum -a 256 --check
-  mv "$SDL_ARCHIVE.partial" "$SDL_ARCHIVE"
+  download_sdl_archive
 fi
 printf '%s  %s\n' "$SDL_SHA256" "$SDL_ARCHIVE" | shasum -a 256 --check
 

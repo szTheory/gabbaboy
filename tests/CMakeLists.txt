@@ -5130,6 +5130,13 @@ endforeach()
 # before the inventory check and before the sanitizer timeout scaling below.
 include("${PROJECT_SOURCE_DIR}/tests/cmake/areas.cmake")
 
+# Controlled loopback transport only; never downloads SDL or builds the player.
+add_test(NAME player_sdl_download
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/test_player_sdl_download.py"
+    --rev "${GBB_STATE_SOURCE_REV}")
+set_tests_properties(player_sdl_download PROPERTIES TIMEOUT 60 LABELS "host")
+
 # Phase 23 D-07/D-08: committed independent review reports bind the implementation source and
 # the qualification comparison permits only the fixed report/evidence allowlist. Register after
 # the configure-time immutable source revision is resolved above.
