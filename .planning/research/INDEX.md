@@ -1,12 +1,16 @@
 # GabbaBoy research index
 
-Updated: 2026-10-26. Target: original C Game Boy / Game Boy Color core. These documents establish research and recommendations; they do not establish an implemented emulator.
+Updated: 2026-12-02. Target: original C Game Boy / Game Boy Color core. These documents establish research and recommendations; they do not establish an implemented emulator.
 
 ## Start here
 
 Read [SUMMARY.md](SUMMARY.md) for the integrated recommendation, six-phase initial DMG proposal, reconciled conflicts and open evidence gaps. [PROJECT.md](../PROJECT.md) defines product intent; [BRIEF.md](../context/BRIEF.md) preserves owner priorities; [WORKFLOW.md](../context/WORKFLOW.md) defines authorization and mandatory phase pauses. [DECISIONS.md](../context/DECISIONS.md) distinguishes adopted constraints from recommendations. [ROADMAP.md](../ROADMAP.md) is active milestone scope and [FUTURE-MILESTONES.md](../context/FUTURE-MILESTONES.md) is revisable direction; research proposals do not automatically add work.
 
 CI runs, workflow changes and release/CD handoffs must apply [CI/CD efficiency](../context/WORKFLOW.md#cicd-efficiency). D-069 remains the standing zero-routine-human-UAT policy; completed unchanged closures are reused.
+
+## v0.5 DMG PPU Timing research (2026-12-02)
+
+Milestone research lives in [v0.5/](v0.5/). Start with [v0.5/SUMMARY.md](v0.5/SUMMARY.md), then use its [stack](v0.5/STACK.md), [feature](v0.5/FEATURES.md), [architecture](v0.5/ARCHITECTURE.md), and [pitfall](v0.5/PITFALLS.md) reports. The recommendation is a bounded fixture-admission phase followed by a DMG fetch-latched FIFO, dot-driven window/object stalls and mode-3 timing, then state-continuation and PPU-heavy performance qualification. The external candidates remain unadmitted, software oracles are not new hardware observations, and CGB timing/FIXT-01/the failed Acid2 comparison remain out of scope. v0.4 phase folders stay at their original paths under D-295 until a path-safe archive migration preserves the old links.
 
 ## v0.3 Save States & Host Contract research (2026-10-24)
 
