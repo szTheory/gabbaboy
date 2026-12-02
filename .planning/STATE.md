@@ -26,14 +26,14 @@ Current Plan: 2
 Total Plans in Phase: 2
 
 **Current Plan:** Not started
-**Status:** Local Phase 24 transition and D-290 ledger reconciliation are complete (7/7 phases, 38/38 plans). Six administrative truths pass. Protected-main Task 3 remains pending; v0.4 closeout is provisional until its exact planning-only handoff passes review and current protected checks.
+**Status:** The local Phase 24 transition and D-290 reconciliation are complete (7/7 phases, 38/38 plan records), and all six administrative truths pass. PR #157 merged the D-291 state output. The first PR #159 head failed required plan-cap CI: restoring active 24-02 created 41 plan files and violated archived D-205’s one-plan Phase 24 rule. D-294 keeps the original exact source in the untouched durable recovery checkout and publishes a sanitized `24-02-PLAN.record` (three local install prefixes only); its source/public-record hashes are recorded in DECISIONS. OpenGSD verification passes; D-209 and `state.json` are unchanged.
 **Last Activity:** 2026-12-02
 
 **Milestone stage:** v0.4 was published and administratively closed under D-209. The current task reconciles its accepted gaps and existing records; it does not reopen qualification or change requirement dispositions.
 **Requirements:** Seven of eight original requirements are Complete; FIXT-01 remains Pending. Phase 24 retains `requirements-completed: []`.
-**Phase state:** Phase 24 is recorded 2/2 Complete in the v0.4 Progress table, which reconciles to 7/7 phases and 38/38 plans. The local administrative transition is complete; the protected-main Task 3 handoff remains pending. Accepted D-209 qualification gaps remain unchanged.
+**Phase state:** Phase 24 remains 2/2 closed plan records in the v0.4 ledger (7/7 phases, 38/38 plans). Under archived D-205, only `24-01-PLAN.md` is an active Phase 24 plan; the exact 24-02 source remains in the durable recovery checkout; the public `24-02-PLAN.record` redacts only three machine-specific install prefixes. D-209 gaps remain unchanged.
 
-**Next route:** Execute only the protected-main Task 3 planning handoff: isolate the 21-path allowlist from live main, review the exact same-head diff, observe the three current required checks, merge only if server protection passes, then confirm expected main head and clean status. Do not merge unrelated PRs or perform qualification, release, v0.5, or native milestone-archive work.
+**Next route:** Finish D-294 in PR #159: retain the exact source in the durable recovery checkout and the sanitized public record outside active plan discovery, retain the passing six-truth verification fingerprint, pass the immutable plan-cap check at 40 plans on the committed candidate, obtain independent same-head review and all current required contexts, then merge only under server protection and confirm clean live main. Do not run a phase or milestone lifecycle command.
 
 **Final diagnostic evidence:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The failed result was not replayed and its cause is unproven. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. Details are in [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
 
@@ -65,14 +65,14 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 24's local administrative transition and 7/7, 38/38 ledger reconciliation are complete. D281 source recovery remains terminal because exact D269 source bytes are unavailable. Six administrative truths and Phase 24.1 saved-evidence verification pass; Task 3 is the remaining protected-main gate.
+**Current stage:** PR #159 applies the D-294 public-path sanitization while keeping D-205 limits intact.
 
-**Next phase:** Phase 24 — Resolve remaining v0.4 evidence and verification gaps; local transition complete, protected-main Task 3 handoff pending.
-**Next route:** Execute only the protected-main Task 3 planning handoff: isolate the 21-path allowlist from live main, review the exact same-head diff, observe the three current required checks, merge only if server protection passes, then confirm expected main head and clean status. Do not merge unrelated PRs or perform qualification, release, v0.5, or native milestone-archive work.
-**Who acts next:** Automation continues the authorized `$gsd-autonomous --from 24` route; no user action is needed unless an actual protected-branch check or external authorization boundary blocks it.
-**Next command:** `$gsd-autonomous --from 24`.
+**Next phase:** None. Phase 24 is the final v0.4 phase; no v0.5 work is authorized.
+**Next route:** Finish D-294 in PR #159: retain the exact source in the durable recovery checkout and the sanitized public record outside active plan discovery, retain the passing six-truth verification fingerprint, pass the immutable plan-cap check at 40 plans on the committed candidate, obtain independent same-head review and all current required contexts, then merge only under server protection and confirm clean live main. Do not run a phase or milestone lifecycle command.
+**Who acts next:** Automation continues the already-authorized cap-safe follow-up. No user action is needed unless the fresh review, required checks, or server protection blocks it.
+**Next command:** None. No GSD phase or milestone lifecycle command is due after the existing Phase 24 transition.
 
-Keep the canonical v0.4 roadmap/requirements archive bytes unchanged. D-286 supersedes D-285's incorrect assumption that live main lacks `.planning/state.json`; it is tracked at the current main base. D-291 allows only the generated STATE frontmatter `last_updated` and state.json `updated_at` timestamps to vary between projection and real output; both real UTC values must fall inside the captured native command interval, and all other ROADMAP/STATE/state JSON bytes must match. Include only the exact reviewed real output in the single protected planning-state PR. Preserve D-209 gaps, FIXT-01 Pending, failed unreplayed Acid2, Task 7, D-103, branch protection, release assets, and no-v0.5.
+D-209 requirement/archive bytes, accepted gaps, all terminal outcomes, release assets, and no-v0.5 remain unchanged. The ignored lock remains local and must never be staged.
 
 ## Accumulated Context
 
@@ -174,21 +174,8 @@ Keep the canonical v0.4 roadmap/requirements archive bytes unchanged. D-286 supe
 
 ## Session
 
-**Last session:** 2026-12-02T00:41:12.125Z
-**Stopped at:** Phase 24 local administrative transition and D-290 ledger reconciliation complete; protected-main Task 3 remains pending.
-**Current stage:** The active v0.4 closeout is source-independent. The Phase 24 local transition and D-290 ledger reconciliation are complete; the protected-main Task 3 handoff remains pending. D281 is terminal because the exact D269 source bytes are unavailable. Phase 24.1 is verified from saved evidence only; do not replay its one-shot. The native post-transition state.json is expected to differ from the pre-transition pin.
-**Resume file:** .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md
-
-### Current route
-Phase 24's local administrative transition and D-290 reconciliation are complete. The authoritative v0.4 Progress table and native state.json record all seven phases complete; STATE frontmatter is reconciled to 7/7 phases and 38/38 plans. D-209 requirements, archive bytes and accepted gaps remain unchanged. D281 is terminal because the exact D269 source bytes are unavailable; no package access, candidate, gate, replay, qualification, release or v0.5 action occurred or is authorized.
-
-**Completed stage:** Phase 24 local administrative transition and D-290 reconciliation; six administrative truths and Phase 24.1 saved-evidence verification pass.
-**Next actor:** Automation continues with the protected-main Task 3 handoff; no user action is needed unless a current protected check or external authorization boundary blocks it.
-**Next phase:** Phase 24 — Resolve remaining v0.4 evidence and verification gaps; local transition complete, protected-main Task 3 handoff pending.
-**Next step:** Isolate the exact 21-path planning-only allowlist from live main, obtain same-head review and all current required checks, merge only the reviewed head if server protection passes, then verify expected main head and clean status.
-**Next command:** $gsd-autonomous --from 24
-
-### Preserved stops
-D-241 rc=127, D-242 rc=2, D-243 T54, D-244/T58, D245 T59 and both D246 collectors are distinct terminal records. Preserve all evidence and do not replay any operation.
-
-The pre-transition .planning/state.json SHA-256 ce9dada6f9691cfb7eac2528abc6bd4ea5222624da52feadda4de4be25ffb4a0 was checked before the authorized transition. Keep the generated post-transition file unmodified; include it in the protected PR only with the reviewed real output, after normalizing only state.json `updated_at` and STATE frontmatter `last_updated` for projection comparison. Both real timestamps are UTC and fall inside the native command interval; record the digests and comparison in the Phase 24 closeout. Preserve D-209 gaps, FIXT-01 Pending, failed unreplayed Acid2, Task 7, D-103, branch protection, release/archive bytes, and all candidate/review/matrix/remote/merge limits.
+**Stopped at:** Phase 24 local transition complete; PR #157 merged; D-294 privacy-safe D-293 correction is in progress.
+**Current stage:** PR #159 applies the D-294 public-path sanitization while keeping D-205 limits intact.
+**Next step:** Prepare a history-clean successor from the protected base, recheck native fingerprint/status and the immutable plan cap, obtain independent review and current required checks, merge only under server protection, then confirm clean local main at the live remote head.
+**Next command:** None. Do not run `$gsd-autonomous`, `$gsd-execute-phase 24`, `phase.complete`, or native milestone completion/archive.
+**Next phase:** None is selected; no v0.5 work is authorized.
