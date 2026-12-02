@@ -4,17 +4,26 @@
 
 GabbaBoy is an original, portable C17 emulator core for Game Boy (DMG) and Game Boy Color (CGB), with an integration path for Playstead and other frontends. It runs a bootless DMG preview and model-qualified CGB software with colour, double-speed switching and general/HBlank VRAM DMA through the same bounded public API that external consumers use. MBC1/2/3/5 cartridges, deterministic RTC, scoped four-channel audio and safe battery continuation are implemented. An optional SDL3 macOS player ships with it. Exact-continuation native save states, player save slots and the POSIX host-process runner contract ship in v0.3.0. Broad game compatibility, physical hardware qualification, further timing qualification and live Playstead integration remain future work.
 
+## Current Milestone: v0.5 DMG PPU Timing
+
+**Goal:** Improve the DMG renderer's pixel-transfer timing with a source-qualified FIFO/fetcher model and variable mode-3 duration, supported by a narrow, rights-clear software corpus.
+
+**Target features:**
+- Admit exact Mealybug Tearoom and Mooneye DMG PPU fixture identities, source/build/output provenance, licenses and notices, with project-owned positive and negative controls.
+- Define and implement DMG pixel FIFO/fetcher behavior and variable mode-3 timing against the admitted corpus.
+- Preserve the existing deterministic performance budget and describe software-model limits; make no hardware claim without hardware evidence.
+
 ## Current State
 
 **Published:** [v0.4.0](https://github.com/szTheory/gabbaboy/releases/tag/v0.4.0), Evidence Floor. Its permanent product source is `3de1b0e427f37a202be4469dd818266f359c8b20`; its 22 published assets and receipts remain unchanged. See [Phase 23 evidence](phases/GB-23-qualified-v0-4-0-release/23-EVIDENCE.md).
 
-**Milestone status:** v0.4 remains administratively closed under D-209 with accepted gaps disclosed. Seven of eight requirements are complete; FIXT-01 remains Pending. Phase 24 Task 7, current Phase 20/21/23.1 verification, and D-103's exact-final-head suite remain incomplete or stale. These are not passes.
+**Milestone status:** v0.4 remains administratively closed under D-209 with accepted gaps disclosed. Seven of eight requirements are complete; FIXT-01 remains Pending. Phase 24 Task 7, current Phase 20/21/23.1 verification, and D-103's exact-final-head suite remain incomplete or stale. These are not passes. The cap-safe Phase 24 handoff merged in PR #159; required contexts passed and this checkout read back clean at the merge commit.
 
-**Active closeout:** D-283 scoped the existing Phase 24-02 administrative work; D-284 separated six-truth verification from the protected-main handoff. D-285 through D-291 completed one bounded Phase 24 transition; the authoritative ledger remains 7/7 phases and 38/38 plan records. PR #157 merged the approved handoff and exact D-291 state output. OpenGSD found verification stale because covered `24-02-PLAN.md` was absent. Its active-path restoration failed archived D-205’s immutable 40-plan/one-Phase-24-plan limits in PR #159. D-293 moved the record outside active plan discovery; D-294 keeps the original exact bytes in the untouched durable recovery checkout and sanitizes only three machine-specific install prefixes in public `24-02-PLAN.record`. The source hash is `6bc8e0b8b575860200f10cc016905f46d8a704fc356e6eda170cd94837aab7f9`; the public record hash is `74a9e7bb2627edbadc0e0f50957d2b5b3361adcfa918518438f71b9b0b243913`. OpenGSD status passes; the archived cap and state.json remain unchanged. D-209 gaps and the no-v0.5 boundary remain.
+**Completed v0.4 closeout reconciliation:** D-283 through D-294 completed the source-independent administrative reconciliation while preserving D-209 dispositions and the 7/7-phase, 38/38-plan ledger. PR #159 merged the cap-safe public record at `2fe75d635e54299f35f9936750c50754af82eccd`; its required contexts passed. The exact `24-02` source remains in the durable recovery checkout; the public `24-02-PLAN.record` replaces only three machine-specific install prefixes. The source hash is `6bc8e0b8b575860200f10cc016905f46d8a704fc356e6eda170cd94837aab7f9`; the public-record hash is `74a9e7bb2627edbadc0e0f50957d2b5b3361adcfa918518438f71b9b0b243913`. The v0.4 archive, requirements, accepted gaps, and release remain unchanged.
 
 **Diagnostic results:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The cross-model result remains a failure with no proven cause. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md) retains the full scope.
 
-**Next direction:** Finish D-294 in PR #159: keep the exact 24-02 source in the durable local recovery checkout, publish only its path-sanitized `24-02-PLAN.record`, keep the archived D-205 cap unchanged, retain the passing OpenGSD verification status, pass the immutable plan-cap check, obtain independent same-head review and current required contexts, and merge only under server protection. Then confirm clean protected `main`. No phase or milestone lifecycle command or v0.5 work is authorized.
+**Active work:** Define and plan v0.5 DMG PPU Timing using the accepted milestone scope above and the source-backed research under `.planning/research/v0.5/`. Preserve the v0.4 accepted gaps and exact archived roadmap/requirements bytes.
 
 ## Closed Milestone: v0.4 Evidence Floor
 
@@ -22,7 +31,7 @@ v0.4 delivered the qualified release, CGB progress/scene contracts, bounded diag
 
 ## Next Milestone Goals
 
-Recommended direction after closeout reconciliation: **v0.5 DMG PPU Timing**. Begin with exact admission of a narrow, rights-clear Mooneye/Mealybug DMG oracle set, then implement the pixel FIFO/fetcher and variable mode-3 timing within the existing performance budget. Write independent renderer controls before implementation, keep hardware claims out without hardware evidence, and avoid adding a dependency unless the accepted scope requires one. This remains future direction only; the current authorization ends with the D-209-compatible v0.4 closeout on clean `main` and does not start v0.5.
+No later milestone is selected. Revisit the rolling roadmap at v0.5 closeout; v0.6+ entries remain proposals, not authorization.
 
 <details>
 <summary>Completed v0.3 scope and kickoff context</summary>
@@ -129,6 +138,12 @@ Run Game Boy software faithfully through a deterministic, understandable core th
 
 All v0.3 requirements are validated in the [requirements archive](milestones/v0.3-REQUIREMENTS.md). The v0.4 requirements are archived in [v0.4-REQUIREMENTS.md](milestones/v0.4-REQUIREMENTS.md): seven of eight are complete and FIXT-01 remains Pending and deferred.
 
+### Active
+
+- [ ] Admit a narrow DMG PPU software corpus with exact source, build, fixture, license and notice identities plus negative controls.
+- [ ] Implement and verify DMG FIFO/fetcher and variable mode-3 timing against that corpus.
+- [ ] Preserve the deterministic performance budget and state the software-only evidence boundary.
+
 Ongoing project principles: dependency-light C API with explicit contracts; headless core independent of the player; reproducible tests, sanitizers, fuzzing, and baselines; tested artifacts through PR and release automation; source-linked decisions, current docs, and transferable lessons.
 
 ### Out of Scope
@@ -139,6 +154,8 @@ Ongoing project principles: dependency-light C API with explicit contracts; head
 - Universal compatibility, unmeasured “fastest” claims, or instruction-test pass rates presented as game compatibility.
 - JIT, plugin frameworks, a generic multi-console bus, and broad scripting before demonstrated need.
 - SGB/SGB2, additional silicon revisions, uncommon cartridge peripherals, link accessories, rewind/runahead, and web/mobile ports in v0.1–v0.2 — retain as revisable future scope.
+- CGB-specific PPU timing changes and hardware qualification — v0.5 targets a DMG software corpus and has no hardware test authorization or evidence.
+- FIXT-01 game admission, replay of the failed cross-model Acid2 comparison, and changes to any v0.4 requirement disposition — remain outside this milestone.
 
 ## Context
 
@@ -206,5 +223,7 @@ At each phase boundary, update delivered requirements, evidence, limitations, de
 
 At each milestone boundary, audit this document and the active requirements, summarize compatibility by tested model/corpus, refresh the near/mid/long-term roadmap, and prepare a concise lesson transfer for sibling emulator projects. Keep unverified external advice separate until reproduced locally.
 
+For v0.5 startup, keep the completed v0.4 phase paths stable while immutable v0.4 roadmap links still target them. Do not move those records until their consumers and archived links have a path-safe migration that preserves the v0.4 archive bytes.
+
 ---
-Last updated: 2026-11-17 after the D-210 candidate review blocked before PR creation.
+Last updated: 2026-12-02 after the PR #159 clean-main readback and v0.5 milestone authorization.

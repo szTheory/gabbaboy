@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.4",
+  "milestone": "v0.5",
   "phases": [
     {
       "number": "20",
@@ -44,5 +44,5 @@
     "label": "Resume work",
     "reason": "Work is paused — pick up where you left off"
   },
-  "updated_at": "2026-12-02T11:35:40.133Z"
+  "updated_at": "2026-12-02T23:19:55.349Z"
 }

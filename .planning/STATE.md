@@ -1,43 +1,26 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.4
-current_plan: Not started
-status: completed
-stopped_at: Phase 24 complete — all phases complete
-last_updated: "2026-12-02T11:35:40.123Z"
+milestone: v0.5
+milestone_name: DMG PPU Timing
+status: planning
+last_updated: "2026-12-02T23:19:55.346Z"
 last_activity: 2026-12-02
-state_head: a322f7b80a074c7726a2c20d42b171adf69dd374
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 38
-  completed_plans: 38
-  percent: 100
-milestone_name: Evidence Floor
-current_phase: 24
-current_phase_name: Resolve remaining v0.4 evidence and verification gaps
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Current Position
 
-Current Plan: 2
-Total Plans in Phase: 2
-
-**Current Plan:** Not started
-**Status:** The local Phase 24 transition and D-290 reconciliation are complete (7/7 phases, 38/38 plan records), and all six administrative truths pass. PR #157 merged the D-291 state output. The first PR #159 head failed required plan-cap CI: restoring active 24-02 created 41 plan files and violated archived D-205’s one-plan Phase 24 rule. D-294 keeps the original exact source in the untouched durable recovery checkout and publishes a sanitized `24-02-PLAN.record` (three local install prefixes only); its source/public-record hashes are recorded in DECISIONS. OpenGSD verification passes; D-209 and `state.json` are unchanged.
-**Last Activity:** 2026-12-02
-
-**Milestone stage:** v0.4 was published and administratively closed under D-209. The current task reconciles its accepted gaps and existing records; it does not reopen qualification or change requirement dispositions.
-**Requirements:** Seven of eight original requirements are Complete; FIXT-01 remains Pending. Phase 24 retains `requirements-completed: []`.
-**Phase state:** Phase 24 remains 2/2 closed plan records in the v0.4 ledger (7/7 phases, 38/38 plans). Under archived D-205, only `24-01-PLAN.md` is an active Phase 24 plan; the exact 24-02 source remains in the durable recovery checkout; the public `24-02-PLAN.record` redacts only three machine-specific install prefixes. D-209 gaps remain unchanged.
-
-**Next route:** Finish D-294 in PR #159: retain the exact source in the durable recovery checkout and the sanitized public record outside active plan discovery, retain the passing six-truth verification fingerprint, pass the immutable plan-cap check at 40 plans on the committed candidate, obtain independent same-head review and all current required contexts, then merge only under server protection and confirm clean live main. Do not run a phase or milestone lifecycle command.
-
-**Final diagnostic evidence:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The failed result was not replayed and its cause is unproven. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. Details are in [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
-
-The preceding D-206 and D-207 blocks are historical checkpoints. D-208 reconciled the literal diagnostic criteria; D-209 records v0.4's accepted-gap administrative closeout. D-283 supersedes D282's no-further-action route only for this source-independent reconciliation; D-284 separates its local administrative verification from the final remote handoff.
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-02 — Milestone v0.5 started
 
 ## Qualified Release
 
