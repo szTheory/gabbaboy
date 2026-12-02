@@ -4,7 +4,7 @@
 
 **Product release:** Qualified `v0.4.0` was published on 2026-11-14 and was not changed by this closeout.
 
-**Phases and plans:** Six phases, 33 plans; 32 plan summaries remain. Phase 24 Task 7 was not completed.
+**Phases and plans:** Seven phases, 38 plan records in the v0.4 Progress ledger. Phase 24 Task 7 was not completed.
 **Requirements:** 7/8 original v1 requirements are complete. FIXT-01 remains Pending and is deferred; see the archived traceability table.
 **Closeout type:** `override_closeout`, directed by the owner on 2026-11-17. This records an administrative milestone close, not a claim that every phase verification is current.
 **Known verification overrides:** 3 newly acknowledged, 2 carried forward from an earlier close (see STATE.md Deferred Items).
@@ -18,7 +18,7 @@
 - Set the next recommended emulator scope to DMG PPU FIFO/fetcher and mode-3 timing, using a narrow source-qualified oracle set.
 
 **Archive:** [roadmap](milestones/v0.4-ROADMAP.md) · [requirements](milestones/v0.4-REQUIREMENTS.md) · [audit](v0.4-MILESTONE-AUDIT.md) · [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
-**Next:** `$gsd-new-milestone` — define v0.5 DMG PPU Timing and its exact fixture admission plan.
+**Next:** Run `$gsd-update` to align the Codex OpenGSD runtime, then establish a phase-history-preserving v0.5 transition. The installed GSD 1.23.0 detector reads v0.4 as v0.3, and the standard new-milestone workflow archives live phase directories; do not run `$gsd-new-milestone` until that behavior is safely addressed. Recommended direction remains v0.5 DMG PPU Timing.
 
 ## v0.3 Save States & Host Contract (Shipped: 2026-10-31)
 

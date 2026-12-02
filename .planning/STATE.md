@@ -26,14 +26,14 @@ Current Plan: 2
 Total Plans in Phase: 2
 
 **Current Plan:** Not started
-**Status:** Local Phase 24 transition and D-290 ledger reconciliation are complete (7/7 phases, 38/38 plans). Six administrative truths pass. Protected-main Task 3 remains pending; v0.4 closeout is provisional until its exact planning-only handoff passes review and current protected checks.
+**Status:** v0.4 Phase 24 closeout is complete. PR #157 merged to protected `main` at `ddae0a1e3c44962c13465d35c1fd219231136b97` with the required checks passing. D-209's accepted gaps remain unchanged; no emulator fix or D269 qualification is claimed.
 **Last Activity:** 2026-12-02
 
 **Milestone stage:** v0.4 was published and administratively closed under D-209. The current task reconciles its accepted gaps and existing records; it does not reopen qualification or change requirement dispositions.
 **Requirements:** Seven of eight original requirements are Complete; FIXT-01 remains Pending. Phase 24 retains `requirements-completed: []`.
-**Phase state:** Phase 24 is recorded 2/2 Complete in the v0.4 Progress table, which reconciles to 7/7 phases and 38/38 plans. The local administrative transition is complete; the protected-main Task 3 handoff remains pending. Accepted D-209 qualification gaps remain unchanged.
+**Phase state:** Phase 24 is recorded 2/2 Complete in the v0.4 Progress table, which reconciles to 7/7 phases and 38/38 plans. Its protected-main handoff is merged. Accepted D-209 qualification gaps remain unchanged.
 
-**Next route:** Execute only the protected-main Task 3 planning handoff: isolate the 21-path allowlist from live main, review the exact same-head diff, observe the three current required checks, merge only if server protection passes, then confirm expected main head and clean status. Do not merge unrelated PRs or perform qualification, release, v0.5, or native milestone-archive work.
+**Next route:** Prepare the recommended v0.5 DMG PPU Timing milestone only after aligning the Codex OpenGSD runtime and establishing a phase-history-preserving transition. The installed runtime is 1.23.0; its milestone detector reads v0.4 as v0.3, and its standard new-milestone workflow always archives live phase directories. Do not run `$gsd-new-milestone` until that archive behavior is safely addressed.
 
 **Final diagnostic evidence:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The failed result was not replayed and its cause is unproven. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. Details are in [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
 
@@ -65,14 +65,14 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 24's local administrative transition and 7/7, 38/38 ledger reconciliation are complete. D281 source recovery remains terminal because exact D269 source bytes are unavailable. Six administrative truths and Phase 24.1 saved-evidence verification pass; Task 3 is the remaining protected-main gate.
+**Current stage:** v0.4 is closed with accepted gaps. Phase 24's local administrative transition and protected-main handoff are complete; PR #157 merged at `ddae0a1`. D281 source recovery remains terminal because exact D269 source bytes are unavailable. The Phase 24.1 saved-evidence verification remains as recorded.
 
-**Next phase:** Phase 24 — Resolve remaining v0.4 evidence and verification gaps; local transition complete, protected-main Task 3 handoff pending.
-**Next route:** Execute only the protected-main Task 3 planning handoff: isolate the 21-path allowlist from live main, review the exact same-head diff, observe the three current required checks, merge only if server protection passes, then confirm expected main head and clean status. Do not merge unrelated PRs or perform qualification, release, v0.5, or native milestone-archive work.
-**Who acts next:** Automation continues the authorized `$gsd-autonomous --from 24` route; no user action is needed unless an actual protected-branch check or external authorization boundary blocks it.
-**Next command:** `$gsd-autonomous --from 24`.
+**Next phase:** Recommended v0.5 DMG PPU Timing milestone setup; not started.
+**Next route:** Update and identify the active Codex runtime, then verify a supported way to preserve the existing v0.4 phase history before creating v0.5. The current runtime's standard new-milestone command would move those directories into a native archive, which the v0.4 closeout forbids.
+**Who acts next:** The owner runs `$gsd-update` after clearing context; Codex then checks the installed runtime and resumes from a clean `main` checkout.
+**Next command:** `$gsd-update`.
 
-Keep the canonical v0.4 roadmap/requirements archive bytes unchanged. D-286 supersedes D-285's incorrect assumption that live main lacks `.planning/state.json`; it is tracked at the current main base. D-291 allows only the generated STATE frontmatter `last_updated` and state.json `updated_at` timestamps to vary between projection and real output; both real UTC values must fall inside the captured native command interval, and all other ROADMAP/STATE/state JSON bytes must match. Include only the exact reviewed real output in the single protected planning-state PR. Preserve D-209 gaps, FIXT-01 Pending, failed unreplayed Acid2, Task 7, D-103, branch protection, release assets, and no-v0.5.
+Keep the canonical v0.4 roadmap/requirements archive bytes unchanged. D-286 established that live main tracks `.planning/state.json`; D-291's timestamp-only comparison is retained as projection evidence. PR #157 included the exact reviewed real output and merged the planning closeout to protected main. No further state/archive rewrite is needed for v0.4. Preserve D-209 gaps, FIXT-01 Pending, failed unreplayed Acid2, Task 7, D-103, branch protection, and release assets.
 
 ## Accumulated Context
 
@@ -174,19 +174,19 @@ Keep the canonical v0.4 roadmap/requirements archive bytes unchanged. D-286 supe
 
 ## Session
 
-**Last session:** 2026-12-02T00:41:12.125Z
-**Stopped at:** Phase 24 local administrative transition and D-290 ledger reconciliation complete; protected-main Task 3 remains pending.
-**Current stage:** The active v0.4 closeout is source-independent. The Phase 24 local transition and D-290 ledger reconciliation are complete; the protected-main Task 3 handoff remains pending. D281 is terminal because the exact D269 source bytes are unavailable. Phase 24.1 is verified from saved evidence only; do not replay its one-shot. The native post-transition state.json is expected to differ from the pre-transition pin.
-**Resume file:** .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md
+**Last session:** 2026-12-02T17:10:02Z
+**Stopped at:** v0.4 closeout merged in PR #157; Phase 24 is complete with D-209 gaps unchanged.
+**Current stage:** The exact D269 source bytes remain unavailable, so source recovery is terminal. PR #157 merged the planning-only closeout to `main` at `ddae0a1`; no emulator fix or qualification is claimed. The active Codex runtime is 1.23.0 and its new-milestone workflow would move live phase history into a native archive.
+**Resume file:** .planning/.continue-here.md
 
 ### Current route
-Phase 24's local administrative transition and D-290 reconciliation are complete. The authoritative v0.4 Progress table and native state.json record all seven phases complete; STATE frontmatter is reconciled to 7/7 phases and 38/38 plans. D-209 requirements, archive bytes and accepted gaps remain unchanged. D281 is terminal because the exact D269 source bytes are unavailable; no package access, candidate, gate, replay, qualification, release or v0.5 action occurred or is authorized.
+v0.4 closeout is complete. The authoritative progress ledger records 7/7 phases and 38/38 plans; PR #157 passed required checks and merged at `ddae0a1`. D-209 requirements, archive bytes and accepted gaps remain unchanged. D281 is terminal because the exact D269 source bytes are unavailable. The recommended next milestone is v0.5 DMG PPU Timing, but its kickoff waits until the runtime is aligned and a safe phase-history-preserving transition is established.
 
-**Completed stage:** Phase 24 local administrative transition and D-290 reconciliation; six administrative truths and Phase 24.1 saved-evidence verification pass.
-**Next actor:** Automation continues with the protected-main Task 3 handoff; no user action is needed unless a current protected check or external authorization boundary blocks it.
-**Next phase:** Phase 24 — Resolve remaining v0.4 evidence and verification gaps; local transition complete, protected-main Task 3 handoff pending.
-**Next step:** Isolate the exact 21-path planning-only allowlist from live main, obtain same-head review and all current required checks, merge only the reviewed head if server protection passes, then verify expected main head and clean status.
-**Next command:** $gsd-autonomous --from 24
+**Completed stage:** v0.4 Phase 24 closeout, merged through PR #157.
+**Next actor:** The owner runs `$gsd-update` after clearing context; Codex verifies the active runtime and continues from a clean `main` checkout.
+**Next phase:** Recommended v0.5 DMG PPU Timing milestone setup; not started.
+**Next step:** Align the Codex runtime, then establish a supported way to preserve the current v0.4 phase directories before starting a new milestone.
+**Next command:** `$gsd-update`
 
 ### Preserved stops
 D-241 rc=127, D-242 rc=2, D-243 T54, D-244/T58, D245 T59 and both D246 collectors are distinct terminal records. Preserve all evidence and do not replay any operation.
