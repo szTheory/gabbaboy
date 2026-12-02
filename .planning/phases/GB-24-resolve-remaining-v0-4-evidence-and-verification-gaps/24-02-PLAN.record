@@ -1,0 +1,289 @@
+---
+phase: GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps
+plan: "02"
+type: execute
+wave: 1
+depends_on: []
+files_modified:
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-01-SUMMARY.md
+  - .planning/state.json
+  - .planning/milestone.lock
+  - AGENTS.md
+  - .planning/PROJECT.md
+  - .planning/ROADMAP.md
+  - .planning/STATE.md
+  - .planning/.continue-here.md
+  - .planning/context/DECISIONS.md
+  - .planning/context/WORKFLOW.md
+  - .planning/context/LESSONS.md
+  - .planning/context/FUTURE-MILESTONES.md
+  - .planning/v0.4-MILESTONE-AUDIT.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-DISCUSSION-LOG.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-PLAN-CHECK.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-PLAN-CHECK-FOLLOWUP.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VALIDATION.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-SECURITY.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-UAT.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VERIFICATION.md
+  - .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/.continue-here.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-VERIFICATION.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-UAT.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-01-SUMMARY.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-02-SUMMARY.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-03-SUMMARY.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-04-SUMMARY.md
+  - .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/.continue-here.md
+autonomous: true
+requirements: []
+requirement_boundary: "D-283 and ROADMAP assign no original requirement. Preserve seven Complete and FIXT-01 Pending; requirements-completed stays empty."
+active_task_ids:
+  - 24-02-D283-reconcile
+  - 24-02-D283-verify
+  - 24-02-D283-main-handoff
+estimate:
+  tokens: 24000
+  raw_tokens: 24000
+  tasks: 3
+  confidence: low
+must_haves:
+  truths:
+    - "D-283 reconciles D-209's administrative closeout: seven original requirements remain Complete, FIXT-01 remains Pending, and Phase 24 completes no original requirement or qualification."
+    - "The failed unreplayed 19,840/19,840 Acid2 comparison, unproven cause, one eligible/executed and 512 excluded microtests, Task 7, D-103 and stale Phase 20/21/23.1 verification remain explicit."
+    - "D281 and all preceding terminal outcomes remain immutable history; no missing-source reconstruction, frozen D277-D280 package access, candidate, gate, matrix, T65/D259 action, ROM execution, release change or v0.5 work occurs."
+    - "Phase 24.1 is assessed from four saved summaries and original transcript evidence only; the prelaunch refusal and successful single run remain distinct, and no one-shot or source helper is replayed."
+    - "Phase 24 administrative summary, UAT and formal verification are machine-checked with causal negative controls; 24-01 remains halted and requirements-completed remains empty."
+    - "The pre-transition state SHA-256, exact expired milestone-lock digest, and both v0.4 archive blobs match their recorded identities; the active v0.4 Progress table records seven phases and 38 plans; the native transition plus bounded D290 ROADMAP/STATE reconciliation marks Phase 24 complete with 7/7 phases and 38/38 plans, updates only ROADMAP, STATE, and local state.json, and removes only that lock; ROADMAP matches projection exactly, STATE matches after normalizing only generated frontmatter last_updated, and state.json matches after normalizing only updated_at; both real timestamps are UTC and within the native command interval, while archive blobs remain exact and automatic advance stays disabled."
+    - "Only the reviewed, exact planning-only scope may reach main through one protected PR; required checks and same-head review/merge are enforced, unrelated dirty work is preserved, and final cleanliness is claimed only from observed evidence. The local Phase 24 transition is provisional for milestone closure until this protected handoff passes."
+  artifacts:
+    - path: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md
+      provides: "Append-only D283 disposition, machine-readable reconciliation contract, protected-byte checks, negative-control evidence and native lifecycle compatibility boundary."
+    - path: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md
+      provides: "Truthful administrative deliverables with block-schema coverage and requirements-completed: []; no D269 or runtime qualification."
+    - path: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-UAT.md
+      provides: "Shared-writer automated closure from both Phase 24 summaries, preserving the halted summary."
+    - path: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VERIFICATION.md
+      provides: "Current formal verification of the D283 administrative goal, separately retaining all historical qualification gaps."
+    - path: .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-VERIFICATION.md
+      provides: "Saved-evidence verification of local receipt work and the sole original Plan 04 operation; no rerun."
+    - path: .planning/v0.4-MILESTONE-AUDIT.md
+      provides: "Supplementary D209-compatible closeout audit; canonical archived audit/roadmap/requirements remain historical."
+  key_links:
+    - from: .planning/milestones/v0.4-REQUIREMENTS.md
+      to: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md
+      via: "Exact D209 archive dispositions, checked against immutable archive blobs."
+    - from: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md
+      to: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-UAT.md
+      via: "Existing verify-uat-closure.py writer/checker and causal controls, with 24-01 halted coverage preserved."
+    - from: .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-04-SUMMARY.md
+      to: .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-VERIFICATION.md
+      via: "Original transcript outcome bytes, payload equality, protected-input and recovery evidence; no one-shot execution."
+    - from: .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VERIFICATION.md
+      to: .planning/ROADMAP.md
+      via: "Only the D283 administrative goal may pass; original requirement freshness and qualification gaps remain disclosed."
+---
+
+<objective>
+Per D-283, finish the existing source-independent administrative closeout of already-published v0.4 under D-209, and conditionally reconcile the exact approved documentation to main. D281 is terminal because exact D269 bytes are unavailable. This replacement supersedes its executable task route, not its historical evidence.
+
+Purpose: give the owner a truthful current closure record and a protected main handoff without retrying failed qualification or erasing accepted gaps.
+Output: reconciled active planning records, Phase 24 summary/UAT/formal verification, saved-evidence Phase 24.1 verification, supplemental audit, and an evidence-supported planning-state main reconciliation or an explicit blocker.
+</objective>
+
+<execution_context>
+@<installed-gsd-core>/workflows/execute-plan.md
+@<installed-gsd-core>/templates/summary.md
+@<installed-gsd-core>/references/gsd-run-resolver.md
+</execution_context>
+
+<context>
+@AGENTS.md
+@.planning/PROJECT.md
+@.planning/STATE.md
+@.planning/ROADMAP.md
+@.planning/context/DECISIONS.md
+@.planning/context/WORKFLOW.md
+@.planning/research/SUMMARY.md
+@.planning/milestones/v0.4-ROADMAP.md
+@.planning/milestones/v0.4-REQUIREMENTS.md
+@.planning/milestones/v0.4-MILESTONE-AUDIT.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-DISCUSSION-LOG.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-01-SUMMARY.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-01-RESUME-RECONCILIATION.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VALIDATION.md
+@.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-SECURITY.md
+@.planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-01-SUMMARY.md
+@.planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-02-SUMMARY.md
+@.planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-03-SUMMARY.md
+@.planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-04-SUMMARY.md
+@.planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-VERIFICATION.md
+@.planning/forensics/24-02-PLAN-D281-terminal-20261202.md
+@.planning/forensics/report-20261202T0302Z.md
+@tests/scripts/verify-summary-coverage.py
+@tests/scripts/verify-uat-closure.py
+</context>
+
+<scope_contract>
+D-283 replaces only the existing 24-02 objective. Exactly the existing two Phase 24 plan slots remain; 24-02 has no dependency on halted 24-01. Preserve 24-01's halted summary, empty coverage and all earlier source/operation evidence. The archived D281 plan is terminal read-only history; never inspect or reuse frozen D277-D280 packages.
+
+No emulator/source/test/workflow/checker code edits, dependency install, CTest registration or test suite, D269 reconstruction/qualification, candidate/gate/matrix, T65/D259 operation, ROM/Acid2 replay, Task 7, D-103 suite, requirement/release promotion, new phase/plan, v0.5 or budget renewal. The one planning-only PR may receive its existing required checks automatically; it is not authority to dispatch a qualification matrix or retry a failed required context. Keep terminal, spent, unspent and unreserved allowances unchanged.
+
+Protected archive invariants: v0.4-ROADMAP.md Git blob bd710ffb3158b9fef42b531560c29445637a6cb3 and v0.4-REQUIREMENTS.md Git blob fc86255cef47ac9296cb62bbc0a3038f733acf0a remain exact. D-285 supersedes the prior `.planning/state.json` pin only for one current-runtime Phase 24 lifecycle transition and authorizes its derived local state output. Require `requirements_updated: false`, `auto_pruned: false`, and changes limited to updates of `.planning/ROADMAP.md`, `.planning/STATE.md`, and local `.planning/state.json` plus deletion of only the observed expired `.planning/milestone.lock`; preserve published v0.4.0 tag/assets and original archive bytes. D-286 corrects the base-tree premise: live main at 73bdc6f tracks .planning/state.json as blob 2695d2f. Under D-288/D-291, include the actual post-transition `.planning/state.json` in the single planning-only PR only after ROADMAP bytes match exactly, STATE bytes match after normalizing only generated frontmatter `last_updated`, and full state JSON matches after normalizing only `updated_at`; both real timestamps must be valid UTC and within the native command interval. The actual transitioned bytes are the PR content, and pre-transition local state bytes are excluded. Do not stage unrelated dirty source, local research patches, or private transcript data. Keep both automatic-advance flags and auto-pruning false.
+
+Use installed OpenGSD and verify runtime identity before queries. The prior projection used 1.23.0; the current `gsd_run` is 1.24.0, so use 1.24.0 consistently for the fresh projection and one real command. Do not invoke milestone complete or a native archival wrapper: v0.4 is already archived under D-209. D-285/D-287 authorize one `phase.complete 24` invocation after the disposable projection reproduces the current report/input context and confirms only updates to `.planning/ROADMAP.md`, `.planning/STATE.md`, `.planning/state.json`, plus deletion of the exact expired `.planning/milestone.lock` (SHA-256 `99a2d9ecda5728f66db2f103dca3ff761aaa315d1e5e8419fd4122dd3a2e1a86`). After native completion, D-290 authorizes one deterministic standard-library reconciliation of the current Phase 24 status prose in ROADMAP and the STATE progress counters/handoff prose to the authoritative seven-row/38-plan table. Apply the identical reconciliation only in the projection and after the one real native command. Require `requirements_updated: false`, `auto_pruned: false`, no archive or unrelated path changes, and no warnings that leave current verification indeterminate. Include the live phase's existing `24-VALIDATION.md` and `24-SECURITY.md` in the projection. The validation artifact now has `status: validated` and records the D-285 administrative scope; the security audit must retain zero open threats. Review every projected text/state difference before the real call. Preserve auto-advance, auto-chain, and auto-pruning as false. Never patch the runtime or overwrite then restore real protected files. If projected output differs from D-285/D-287's allowlist or protected archive/requirement bytes, leave the native command unrun and stop.
+
+Metadata exception per D-283/D-284/D-285/D-287/D-291 and AGENTS.md: this existing plan keeps `requirements: []` because no original requirement is assigned and groups documentation outputs without a new plan. Phase 24.1 saved-evidence verification and UAT remain local recovery records; the D283 closeout embeds sanitized facts for the milestone record. The formal verifier covers the six administrative truths; protected-main delivery remains Task 3. D-285/D-287 permit one bounded Phase 24 lifecycle transition and exact expired-lock cleanup; D-290 permits only the same-path ROADMAP/STATE reconciliation described above. D-291 permits comparison normalization of only the runtime-generated STATE frontmatter `last_updated` and state.json `updated_at` fields; it adds no native call, file, or content change. These decisions add no source behavior, qualification, dependency, requirement, phase, plan, resource allowance, or milestone archive operation. The final-plan review allowance remains exhausted; use native structure and deterministic ownership checks only. Discovery level 0: existing tools and documented patterns only. Calibration observed factor 1, sample_count 0, confidence low.
+</scope_contract>
+
+<tasks>
+
+<task type="auto">
+  <name>Reconcile D209 dispositions through a machine-checked D283 closeout record</name>
+  <files>.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md, .planning/v0.4-MILESTONE-AUDIT.md, .planning/PROJECT.md</files>
+  <precondition>The exact protected state and two archive identities in scope_contract match before editing; D-283 and the terminal D281 predecessor are durable records.</precondition>
+  <action>Per D-283, begin with read-only status/index, protected-byte, archive-disposition and runtime-identity checks. Capture the pre-existing dirty and untracked inventory in sanitized closeout evidence; exclude source changes and pre-transition protected state from staging; Task 3 may stage the actual post-transition state output under D-286 only after D-288 normalized projection equality passes. Validate the archived D-209 final seven-Complete/one-Pending disposition rather than older superseded audit tables. Append a clearly dated D283 reconciliation to 24-CLOSEOUT and the active milestone audit, keeping previous failure chronology intact; update PROJECT's active route and limitations. Restore a milestone-scoped `## Progress` table in the active ROADMAP covering v0.4 phases 20, 21, 22, 23, 23.1, 24 and 24.1 from the archived table and saved summaries. Its pre-transition rows must total 7 phases, 38 plans, six complete phases and 37 completed plans, with Phase 24 at 1/2 In progress; native completion must update that row to 2/2 Complete; D-290 then reconciles only ROADMAP current Next/status prose and Phase 24 plan accounting, plus named STATE progress, handoff and Session fields to 7/7 phases, 38/38 plans and 100%, from that authoritative table. Preserve FIXT-01 Pending, the exact failed unreplayed 19,840-pixel result and unproven cause, one eligible/executed versus 512 excluded microtests, incomplete Task 7/D-103, and stale Phase 20/21/23.1 verification. State that D281 ended without a package, controls or exact-byte review and T65/D259 remain unspent; do not infer any candidate or release success.
+
+In 24-CLOSEOUT append exactly one current JSON object between the literal marker lines &lt;!-- D283-CONTRACT-BEGIN --&gt; and &lt;!-- D283-CONTRACT-END --&gt;, each on its own line. The object has decision D-283; requirements mapping GAME-01/GAME-02/RIGHTS-01/DIAG-01/DIAG-02/FEED-01/REL-01 to Complete and FIXT-01 to Pending; requirements_completed and qualification_claims as empty arrays; D281 terminal-source-unavailable; T65 and D259 unspent; phase24_1_one_shot terminal-success-once-no-replay. accepted_gaps is the ordered eight-string list read by this task's command. This object describes preserved dispositions, not new emulator evidence. The command must check the object against the actual immutable archive table, protected bytes and disabled workflow flags, then reject six single-property false-completion/budget/replay mutations in memory, including a changed-state byte string. Record observed output in the closeout. Do not add a checker file or new test identity.</action>
+  <verify>
+    <automated>PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import copy,hashlib,json,pathlib,subprocess; root=pathlib.Path("."); p=root/".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md"; text=p.read_text(); data=json.loads(text.split("<!-- D283-CONTRACT-BEGIN -->\n",1)[1].split("\n<!-- D283-CONTRACT-END -->",1)[0]); wanted={"GAME-01":"Complete","GAME-02":"Complete","FIXT-01":"Pending","RIGHTS-01":"Complete","DIAG-01":"Complete","DIAG-02":"Complete","FEED-01":"Complete","REL-01":"Complete"}; gaps=["FIXT-01","Acid2:19840/19840:failed:unreplayed:cause-unproven","Task7:incomplete","D103:unfulfilled","Phase20:stale","Phase21:stale","Phase23.1:stale","gbmicrotest:1-eligible:1-executed:512-excluded"]; valid=lambda d:d.get("decision")=="D-283" and d.get("requirements")==wanted and d.get("requirements_completed")==[] and d.get("accepted_gaps")==gaps and d.get("qualification_claims")==[] and d.get("D281")=="terminal-source-unavailable" and d.get("T65")=="unspent" and d.get("D259")=="unspent" and d.get("phase24_1_one_shot")=="terminal-success-once-no-replay"; assert valid(data),"D283 contract mismatch"; mutants=[dict(data,requirements_completed=["FIXT-01"]),dict(data,accepted_gaps=[]),dict(data,D281="qualified"),dict(data,T65="renewed"),dict(data,phase24_1_one_shot="rerun")]; assert all(not valid(m) for m in mutants),"negative control accepted"; archived=(root/".planning/milestones/v0.4-REQUIREMENTS.md").read_text(); assert all("| "+k+" | Phase " in archived and any(line.startswith("| "+k+" |") and line.endswith("| "+v+" |") for line in archived.splitlines()) for k,v in wanted.items()),"archive disposition drift"; state_raw=(root/".planning/state.json").read_bytes(); state_ok=lambda raw:hashlib.sha256(raw).hexdigest()=="ce9dada6f9691cfb7eac2528abc6bd4ea5222624da52feadda4de4be25ffb4a0"; assert state_ok(state_raw),"protected state changed"; assert not state_ok(state_raw+b"\n"),"changed-state negative control accepted"; hashes=subprocess.check_output(["git","--no-replace-objects","hash-object",".planning/milestones/v0.4-ROADMAP.md",".planning/milestones/v0.4-REQUIREMENTS.md"],text=True).split(); assert hashes==["bd710ffb3158b9fef42b531560c29445637a6cb3","fc86255cef47ac9296cb62bbc0a3038f733acf0a"],"archive bytes changed"; flags=json.loads((root/".planning/config.json").read_text())["workflow"]; assert flags["auto_advance"] is False and flags["_auto_chain_active"] is False; print("D283 reconciliation pass; six causal refusals; protected bytes unchanged")'</automated>
+    <fails_when>Non-zero exit, missing D283 reconciliation pass output, accepted false-completion/budget/replay mutant, archive disposition mismatch, changed protected bytes or enabled automatic advance.</fails_when>
+[VALIDATED: bash-n exit 0; python-ast exit 0]
+  </verify>
+  <done>A reader can trace the current administrative disposition to unchanged D209 bytes and machine-checked controls; the active audit and project description disclose every accepted gap and make no qualification claim.</done>
+</task>
+
+<task type="auto">
+  <name>Close only the approved administrative evidence with native summary, UAT and formal verification</name>
+  <files>AGENTS.md, .planning/ROADMAP.md, .planning/STATE.md, .planning/.continue-here.md, .planning/context/DECISIONS.md, .planning/context/WORKFLOW.md, .planning/context/LESSONS.md, .planning/context/FUTURE-MILESTONES.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-DISCUSSION-LOG.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-PLAN-CHECK.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-PLAN-CHECK-FOLLOWUP.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-UAT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VERIFICATION.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/.continue-here.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-VERIFICATION.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-UAT.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/.continue-here.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-01-SUMMARY.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-02-SUMMARY.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-03-SUMMARY.md, .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-04-SUMMARY.md, .planning/state.json, .planning/milestone.lock, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VALIDATION.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-SECURITY.md</files>
+  <action>Per D-283 and D-209, reconcile only active route/status paragraphs across the listed records; retain historical decisions, terminal results and original limits. Keep requirements-completed: [] in 24-02-SUMMARY, and keep 24-01 halted with coverage: []. Write at least two substantive administrative coverage entries using the project's block schema: id, description, human_judgment false, block verification entries with kind other, durable existing evidence ref, status pass. Cover the checked disposition and protected-byte/control evidence separately. Never create passing coverage for missing qualification, future protected merge or deferred work. Record completion of the local administrative evidence while tracking the main handoff as conditional until actually observed.
+
+Use the existing four saved Phase 24.1 summaries, reviewed patch digests, evidence and original Nov 24 execution transcript. If its current formal report already passes and binds unchanged saved evidence, retain it and record the current native verification status rather than rerunning the verifier. Resolve any concrete evidence gap by read-only transcript inspection only: identify exactly one original session by ordered command content/date without recording a private path or UUID. Independently validate initial prelaunch target_status_not_exact refusal with verifier null, unspent operation and restored checkout; original successful outcome JSON-plus-LF SHA-256 5ad79ee1d1409183e6686835901f09ce0e71c48de9c5e9454e1f7287ef58cb89; stdout digest 7c10b7c37f1aeb8087706689182caf7004fda6b7bf8808a6f5252977754f985f and empty stderr; exit 0, exact eleven-field expected/parsed payload equality, success contract, equal protected inputs and restored branch/head/index/status/all forty paths. Validate initial spent-terminal attempt-state JSON-plus-LF c3c6fb34ad168350d68bc664259e36913f317266fb33dd2c50ad8dd7e1ddfdec and operation phase24.1-04-verify-successor. Where supported by the original later command, distinguish its recorded transition to verified and matching final digest 0fee94d516781eb0bf9c23cbf4697a011cbd955d3c184add4ff96053f677abdf from the initial spent-terminal state; do not silently replace either. No temporary outcome/attempt file is reconstructed and no helper, gate or one-shot is executed. If saved evidence cannot establish any required fact, leave verification incomplete and stop before remote reconciliation.
+
+Before writing either UAT, replace the vanished temporary-output ref in Phase 24.1 Plan 04's summary with `24.1-VERIFICATION.md#plan-04-saved-outcome`, state that the attempt ended `spent-terminal` while the saved execution contract passed, and point its continuation note at the same durable evidence. Change Phase 24.1 Plans 01–03 coverage refs from executable helper commands to the included saved evidence/review Markdown; replace Plan 02's patch link and Plan 03's absent plan-file ref with their included review/boundary records. Rebase the Phase 24.1 formal report over this Markdown allowlist, repoint the launch link to its saved-outcome section, and label local-only patch/helper files as excluded from main. Do not copy `/tmp` or executable Python content into active records. Generate Phase 24.1's existing UAT from all four saved summaries with verify-uat-closure.py and check/self-test it; cited commands remain historical references and are never dispatched by this documentation writer. Explicitly validate its writer, checker, and negative-control self-test. Generate canonical Phase 24 UAT from both untouched summaries using the shared writer and normal checker. The shared self-test assumes its first summary has coverage, while halted 24-01 intentionally has none. For self-test only, copy the phase into one task-owned temporary directory, rename the copied halted summary after 24-02, regenerate that disposable closure, and invoke the unchanged self-test there. Do not alter live 24-01 or the checker. The canonical closure still cites both original summary names. Include at least two 24-02 coverage entries so missing/duplicate-row controls are active. Always remove the disposable copy in finally-style cleanup, including after failure; verify removal.
+
+Run existing summary schema/native summary checks, then obtain native GSD formal verification against the six D283/D284 administrative truths using saved evidence only. Its report may pass this administrative scope while separately declaring all original gaps; it cannot claim Task 7, D-103, D269 or stale phases passed. The live protected-main PR/merge is excluded from this report and remains the final Task 3 gate. The native Phase 24 transition records local administrative completion; the v0.4 milestone remains provisional until Task 3 passes. Use native fingerprint/status queries with the actual phase directory. Read structured verdicts as well as process exit: verify-summary must report passed true and verification.status must report passed with no human checkpoints. Before any lifecycle call, check the active v0.4 Progress table: seven exact phase rows, 38 total plans, six complete phases/37 completed plans, and Phase 24 at 1/2 In progress. Its in-memory negative control must reject a premature Phase 24 completion and accept the expected 2/2 Complete post-transition row. Use a task-owned disposable planning projection to prove the D-285/D-290 phase transition and same-path normalization before any real lifecycle call. Copy the active `.planning/` tree and covered root `AGENTS.md`, preserving relative paths, report fingerprints, config and exact original protected bytes; do not copy/access frozen D277-D280 packages or write the original Git directory. Any required immutable Git reads remain read-only. Record the exact runtime identity/source identity, selected inputs, clock/day and config used. Inspect installed phase.complete and its state-publication/auto-prune paths. Simulate completion only inside that disposable projection. Review the exact projected changes. D-285/D-287 permit only the three planning-file updates and deletion of the exact expired `.planning/milestone.lock`; D-291 permits comparison normalization of only generated STATE frontmatter `last_updated` and state.json `updated_at` timestamps between projection and real output; both real timestamps must be UTC and inside the captured native command interval; D-289 requires the authoritative roadmap table to total seven phases and 38 plans. D-290 requires a checked post-native reconciliation of ROADMAP status prose and STATE counters/prose to 7/7 and 38/38; the native JSON remains unedited except for its generated timestamp. No requirement update, archive change, or other path is permitted. Compare the real output with the projection and do not restore local generated state. Refresh formal verification if these authorized text changes affect its fingerprint.
+
+D-290 normalization contract: after native phase completion, parse the seven `v0.4` rows in `## Progress`; require their phase identities, 38 total plans, and Phase 24 `2/2 Complete`. In the same two output files only, reconcile ROADMAP's Phase 24 post-criteria plan summary to `2/2 plan records closed` with both plan records listed accurately (24-01 halted before preflight; 24-02 D283 administrative closeout complete), and update the sole `## Next` paragraph and Phase 24 `**Status:**` paragraph. Set STATE progress frontmatter to `total_phases: 7`, `completed_phases: 7`, `total_plans: 38`, `completed_plans: 38`, and `percent: 100`; update Current Position `**Status:**`, `**Phase state:**`, `**Next route:**`; Owner Handoff `**Current stage:**`, `**Next phase:**`, `**Next route:**`; Session `**Stopped at:**`, `**Current stage:**`, the `### Current route` block through just before `### Preserved stops`, and the preserved-state pin sentence. State the local transition is complete while protected-main Task 3 remains pending, and replace the obsolete claim that the pre-transition state pin is still live. Each target paragraph/value/block must match exactly once. Negative controls must reject the native 1/2 totals, pre-transition 7/37 counters, premature Phase 24 table row, and stale state-pin sentence. Do not edit `state.json` in this postprocessor. Apply the identical standard-library transformation to the projection and real post-command files, then require ROADMAP bytes exact and STATE bytes equal after normalizing only generated frontmatter `last_updated`; normalize state.json `updated_at` only. Require each timestamp valid UTC and within its command interval. This is a one-plan same-path documentation-state correction, with no new dependency, helper file, phase, plan, or product change.
+
+Create one fresh disposable projection from the final real inputs using the identity-checked current runtime (`@opengsd/gsd-core` 1.24.0), unchanged config/day, the current six-truth report, root `AGENTS.md`, and the live `24-VALIDATION.md` and `24-SECURITY.md` files. First confirm validation has `status: validated`, security has `threats_open: 0`, auto-prune and auto-advance settings remain false, the v0.4 Progress table invariant passes, and the D-209 archive/requirement blobs are exact. Run `phase.complete 24` only inside the disposable projection, then apply and verify the D-290 normalization contract above inside that projection. Require the native structured result to show `requirements_updated: false`, `auto_pruned: false`, and changed files limited to `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/state.json`, with deletion only of the observed expired `.planning/milestone.lock`; require ROADMAP bytes exact, STATE bytes equal after normalizing only generated frontmatter `last_updated`, and state.json byte-equal after normalizing only `updated_at`. Validate both real UTC timestamps against command start/end and require archive/requirement bytes and all terminal dispositions unchanged. Record any advisory or preservation warnings. Stop if they indicate stale/indeterminate verification, or if progress totals leave completed phases/plans above totals. Always remove the projection and verify cleanup. D-285, narrowly extended by D-287 for the exact expired lock, authorizes one real `phase.complete 24` invocation only after this exact projection and output review. Immediately compare the real result and changed paths against the projection; require exact ROADMAP bytes, STATE bytes after normalizing only generated frontmatter `last_updated`, and state.json bytes after normalizing only `updated_at`; validate both real UTC timestamps within the captured command interval, require `requirements_updated: false`, `auto_pruned: false`, archive/requirement identity unchanged, auto flags false, and no extra path writes. Do not restore state after the authorized transition. Native milestone completion/archive remains excluded because v0.4 is already archived under D-209.
+
+Complete the required read-only sibling emulator-core/Playstead lesson scan and issue/PR triage, reusing current evidence where sufficient and recording any access limit honestly. Add evidence-bound XFER lessons and refresh future direction without authorizing v0.5. Perform cheap checks first; no broad local suite, CTest or runtime regression follows. Use background task-owned commands where checks need time, track their ownership, and stop/clean only attributable resources.</action>
+  <verify>
+    <automated>PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'import os,pathlib,shutil,subprocess,tempfile
+root=pathlib.Path.cwd()
+source=root/".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps"
+checker=root/"tests/scripts/verify-uat-closure.py"
+env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1")
+run=lambda *a:subprocess.run(["python3","-I",str(checker),*map(str,a)],check=True,env=env)
+run(source,"--write",source/"24-CLOSEOUT.md")
+run(source)
+with tempfile.TemporaryDirectory(prefix="gbb-d283-uat-") as scratch:
+ fixture=pathlib.Path(scratch)/source.name
+ shutil.copytree(source,fixture)
+ (fixture/"24-01-SUMMARY.md").rename(fixture/"z24-01-SUMMARY.md")
+ run(fixture,"--write",source/"24-CLOSEOUT.md")
+ run(fixture,"--self-test")
+assert not pathlib.Path(scratch).exists()
+print("D283 canonical closure and disposable-fixture controls pass")'</automated>
+    <fails_when>Non-zero exit, missing canonical closure/self-test pass, inactive mutation, accepted weakened closure, changed live halted summary, or retained task-owned scratch resources.</fails_when>
+[VALIDATED: bash-n exit 0; python-ast exit 0]
+    <automated>PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'from pathlib import Path; p=Path(".planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-04-SUMMARY.md"); text=p.read_text(); assert "/tmp/" not in text and "outcome.json" not in text; assert "24.1-VERIFICATION.md#plan-04-saved-outcome" in text; print("Phase 24.1 Plan 04 evidence ref is durable")' && PYTHONDONTWRITEBYTECODE=1 python3 -I tests/scripts/verify-uat-closure.py .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally --write .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally/24.1-VERIFICATION.md && PYTHONDONTWRITEBYTECODE=1 python3 -I tests/scripts/verify-uat-closure.py .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally && PYTHONDONTWRITEBYTECODE=1 python3 -I tests/scripts/verify-uat-closure.py .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally --self-test</automated>
+    <fails_when>Non-zero exit; Plan 04 points to a missing temporary artifact instead of its saved verification section; any of the four summaries is omitted from the generated UAT; the checker rejects the generated closure; or a weakened UAT/summary passes a negative control.</fails_when>
+[VALIDATED: bash-n exit 0]
+    <automated>PYTHONDONTWRITEBYTECODE=1 python3 -I tests/scripts/verify-summary-coverage.py --file .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md</automated>
+    <fails_when>Non-zero exit or schema refusal for either administrative coverage entry; empty requirements-completed must remain exact.</fails_when>
+[VALIDATED: bash-n exit 0]
+    <automated>PYTHONDONTWRITEBYTECODE=1 python3 -I -c 'from pathlib import Path; text=Path(".planning/ROADMAP.md").read_text(); sec=text.split("## Progress\n",1)[1].split("\n### Phase 24:",1)[0]; cell=lambda line:[v.strip() for v in line.split("|")[1:-1]]; phaseid=lambda c:(lambda a:a[0]+("."+a[1] if len(a)>2 and a[1].isdigit() else ""))(c[1].split(".",2)); rows=[(phaseid(c),int(c[2].split("/")[0]),int(c[2].split("/")[1]),c[3],c[4]) for line in sec.splitlines() if line.startswith("| v0.4 |") for c in [cell(line)]]; ids=["20","21","22","23","23.1","24","24.1"]; pre={"20":(9,9,"Complete"),"21":(8,8,"Complete"),"22":(5,5,"Complete"),"23":(9,9,"Complete"),"23.1":(1,1,"Complete"),"24":(1,2,"In progress"),"24.1":(4,4,"Complete")}; post={**pre,"24":(2,2,"Complete")}; valid=lambda r,w,cp,cf:len(r)==7 and [x[0] for x in r]==ids and all((x[1],x[2],x[3])==w[x[0]] for x in r) and sum(x[1] for x in r)==cp and sum(x[2] for x in r)==38 and sum(x[3]=="Complete" for x in r)==cf; assert valid(rows,pre,37,6),rows; mutant=[(x[0],2,2,"Complete",x[4] or "2026-12-02") if x[0]=="24" else x for x in rows]; assert not valid(mutant,pre,37,6) and valid(mutant,post,38,7) and not valid(rows,post,38,7); print("v0.4 Progress invariant and premature-completion negative control pass")'</automated>
+    <fails_when>Non-zero exit, incorrect phase/plan totals, wrong Phase 24 pre/post status, or a negative-control mutation accepted.</fails_when>
+[VALIDATED: bash-n exit 0; python-ast exit 0]
+    <automated>gsd_run query verify-summary .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md</automated>
+    <fails_when>Non-zero exit, passed false, missing summary, missing declared evidence, or failed self-check; inspect the structured verdict even on exit zero.</fails_when>
+[VALIDATED: bash-n exit 0]
+    <automated>gsd_run query verification.status .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps</automated>
+    <fails_when>Non-zero exit or structured status other than passed; a stale, incomplete, missing or scope-mismatched report blocks the main handoff.</fails_when>
+[VALIDATED: bash-n exit 0]
+    <automated>gsd_run query verification.status .planning/phases/GB-24.1-authenticate-the-phase-24-receipt-locally</automated>
+    <fails_when>Non-zero exit or structured status other than passed; saved-evidence ambiguity must not be resolved by replay.</fails_when>
+[VALIDATED: bash-n exit 0]
+    <automated>gsd_run query phase.complete 24</automated>
+    <fails_when>Non-zero exit, runtime identity mismatch, stale/missing validation or security audit, requirements_updated not false, auto_pruned not false, auto-advance/auto-chain/pruning enabled, any real changed path outside the D-285/D-287 allowlist or any state.json change beyond the normalized `updated_at` scalar, changed archive/requirement bytes, changed terminal disposition, or disagreement between projected and real outputs blocks completion. A changed local state.json digest is expected and must be recorded; do not restore it.</fails_when>
+[VALIDATED: bash-n exit 0]
+  </verify>
+  <done>Current active records, supplementary audit, refreshed validation/security artifacts, summary, automated UAT and native formal verification agree on the six administrative truths and retained gaps; saved Phase 24.1 evidence is verified without replay; D-209 archive/requirement bytes remain exact; the one D-285/D-287 transition changed only the three allowed planning files and removed only the exact expired lock, with STATE differing only in its validated generated frontmatter `last_updated` and state.json differing only in its validated `updated_at` value. Task 3 separately completes or explicitly blocks the protected-main handoff.</done>
+</task>
+
+<task type="auto">
+  <name>Reconcile the exact reviewed planning-only scope through protection and report the observed main state</name>
+  <files>.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-01-SUMMARY.md, AGENTS.md, .planning/PROJECT.md, .planning/ROADMAP.md, .planning/STATE.md, .planning/.continue-here.md, .planning/context/DECISIONS.md, .planning/context/WORKFLOW.md, .planning/context/LESSONS.md, .planning/context/FUTURE-MILESTONES.md, .planning/v0.4-MILESTONE-AUDIT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-DISCUSSION-LOG.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-UAT.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VERIFICATION.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/.continue-here.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-VALIDATION.md, .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-SECURITY.md, .planning/state.json</files>
+  <precondition>Task 1's D283 contract, Task 2 summary/UAT, and six-truth administrative formal verification pass with no human checkpoints. The final plan's native structure and deterministic ownership checks pass. The bounded plan-review allowance is exhausted after the independent checker found an unowned unchanged local path; the path was removed and the required halted summary was declared and assigned. Under D-284/D-285/D-286/D-287/D-288/D-289, no additional internal plan-review cycle is opened. D-285 permits the bounded Phase 24 lifecycle outputs; D-286 allows the exact projected state output as one protected planning path; D-287 allows only deletion of the exact expired ignored milestone lock; D-288 requires normalized state timestamp equality; D-289 rejects the first projection; D-290 records the second active-scope mismatch and requires the same-path post-native reconciliation to authoritative 7/7 and 38/38 totals. Existing validation/security artifacts remain required; no source, requirement, resource, phase, plan, or milestone-archive allowance changes. The PR itself still requires same-head review, all current required statuses, server-enforced protection, merge, and observed clean-main evidence. The approved planning-only result can be isolated while preserving the protected archive/requirement bytes and unrelated work.</precondition>
+  <action>Per D-283, inspect the live remote main identity and the branch response protection fields before choosing a reconciliation base; local origin/main may be stale and the existing recovery branch contains historical source changes. Record `protected` and every reported required status context. If the dedicated branch-protection endpoint is inaccessible, disclose that extra protection rules remain unknown and let the server enforce them; do not claim they are absent. Do not merge or push that recovery branch wholesale. Project only the approved planning paths from this plan onto the live protected main base, preserving each path's pre-existing unrelated work and all saved historical evidence. Use an existing suitable clean checkout or a task-owned temporary worktree when necessary; never reset, clean, stash or discard another worktree's changes. If the original plan/evidence paths cannot be retained on main within a planning-only diff and exact archive/requirement byte parity, record the concrete scope conflict and stop before a push. Include the existing halted `24-01-SUMMARY.md` byte-for-byte because the canonical Phase 24 UAT references it; main does not currently contain this summary. Do not introduce patches, Python helpers, the launch transcript, plan-check scratch or forensic source snapshots into the planning-only PR; preserve them locally. Phase 24.1 saved-evidence records remain local to this recovery checkout. The PR allowlist contains only the D283 administrative documents listed in this task plus the exact D-285 `.planning/state.json` output authorized by D-286. The ignored `.planning/milestone.lock` deletion remains local and must never be staged; embed all facts needed to understand D283 directly in the Markdown records and do not link to local-only Phase 24.1 or forensic artifacts. Enumerate staged and full main-relative diff paths/modes and require every changed path to belong to this plan's 21-path planning allowlist. Stage `.planning/state.json` only when its actual post-transition bytes pass D-291 normalized equality against the reviewed D-290 projection; keep archives, source, tests, workflow files and unrelated dirty records outside the staged set.
+
+Prepare the full truthful reviewable documentation and run required internal review/fixes before opening the single planning-only PR; recheck its immutable head/tree and main-base identity immediately before open. Preserve existing protection, all required contexts and the actual reviewed/tested head. Observe checks automatically required for this one planning-only PR through the existing workflow, and perform read-only issue/PR triage; do not dispatch a candidate/qualification matrix, bypass or weaken a required check, retry an unchanged failing run, reserve a candidate, or reopen a spent allowance. If ordinary required checks need execution outside D-283's exclusions, the safe result is a specific authorization/scope blocker. A failure, skipped/stale/missing context, unexpected source diff, changed protection, or unresolved correctness/security issue stops before merge. Remote unavailability is reported honestly.
+
+Merge only the identical approved head after every required context and review is current and passing. Reconcile an appropriate clean main checkout to the observed protected merge and exact live remote `main` head, using a read-only live query such as `git ls-remote --exit-code origin refs/heads/main`; do not rely only on `refs/remotes/origin/main`. Preserve the original dirty recovery checkout, its unrelated source work, protected state and frozen evidence; do not remove it merely to claim all worktrees clean. Before the final PR, active records may truthfully say main reconciliation pending and identify the conditional handoff; do not predeclare a merge. After the actual merge, report observed PR/head/required-check/clean-main evidence in the final handoff without creating an unreviewed follow-up commit or a second PR. Clearly distinguish the clean main checkout from the retained dirty recovery checkout. Remove only task-owned disposable resources after retaining required evidence, verify cleanup, and leave active/shared resources untouched. No subsequent phase or milestone command is due; no v0.5 action is authorized. If isolation, protection or required checks cannot support this exact route, leave main reconciliation incomplete with its blocker and who acts next.</action>
+  <verify>
+    <automated>live_main_line="$(git ls-remote --exit-code origin refs/heads/main)" && test -n "$live_main_line" && live_main_sha="${live_main_line%%[[:space:]]*}" && test -n "$live_main_sha" && git diff --exit-code HEAD -- && git diff --cached --exit-code HEAD -- && test -z "$(git ls-files --others --exclude-standard)" && test "$(git branch --show-current)" = main && test "$(git rev-parse HEAD)" = "$live_main_sha"</automated>
+    <fails_when>Non-zero exit, failed or empty live remote-main read, tracked/staged/untracked changes in the selected main checkout, branch other than main, or local main not equal to the freshly observed remote main head. In addition, absence of live same-head protection/review/required-context and merge readback evidence blocks completion even if this local command passes.</fails_when>
+[VALIDATED: bash-n exit 0]
+  </verify>
+  <done>The exact planning-only result is protected and merged, the selected main checkout is clean at the observed remote merge, and the original recovery work and protected evidence remain preserved; otherwise a concrete blocked handoff replaces any completion claim.</done>
+</task>
+
+</tasks>
+
+<threat_model>
+## Trust Boundaries
+
+| Boundary | Description |
+|----------|-------------|
+| Historical evidence to current closure | Old reports include superseded tables and missing temporary files; administrative evidence cannot imply new qualification. |
+| Native lifecycle to protected archive/state | Generic completion writers would mutate pinned records. |
+| Dirty recovery checkout to protected main | Unrelated source changes must not enter the approved planning-only PR. |
+| Private session transcript to public record | Only sanitized hash/field facts may be carried into documentation. |
+
+## STRIDE Threat Register
+
+| Threat ID | Category | Component | Severity | Disposition | Mitigation Plan |
+|-----------|----------|-----------|----------|-------------|-----------------|
+| T-24-116 | Tampering | D283 disposition and protected bytes | high | mitigate | Validate archive table and exact state/archive identities; six causal in-memory mutants reject promotion, omitted gaps, budget renewal and replay. |
+| T-24-117 | Repudiation | Phase 24.1 saved one-shot | high | mitigate | Authenticate original transcript JSON-plus-LF/payload/state/recovery facts, preserve prelaunch refusal and both recorded state stages, never reconstruct or replay absent outputs. |
+| T-24-118 | Elevation of privilege | Native completion/archive commands | high | mitigate | Review a fresh current-runtime disposable projection; permit only exact D-285 ROADMAP/STATE outputs, state.json equality after normalizing only `updated_at`, STATE equality after normalizing only frontmatter `last_updated`, D-290's checked Next/status/plan-accounting/handoff/session prose and final 7/7/38/38 table-derived totals, and D-287 deletion of the observed expired lock, with requirements_updated=false and auto_pruned=false; compare real outputs to the projection and preserve D-209 archive/requirement bytes. Never run milestone archival. |
+| T-24-119 | Tampering | Planning-only PR and main checkout | high | mitigate | Live base/protection readback, explicit path/mode projection, internal review before open, current same-head required contexts, protected merge, clean-main evidence and preservation of unrelated dirty work. |
+| T-24-120 | Information disclosure | Transcript and public evidence | medium | mitigate | Extract only necessary verified field/hash facts; omit local session path/UUID, private data, personal paths and source-package bytes. |
+| T-24-SC | Tampering | Package installs | high | accept | No package install or dependency change is authorized; any install requirement stops this route. |
+</threat_model>
+
+<verification>
+Run cheap immutable-byte/disposition/runtime/plan checks before UAT and native formal verification. All verification is documentation or saved-evidence checking; no source/ROM helper, CTest, broad suite, package/gate/candidate operation or one-shot is dispatched.
+
+Native phase.complete is conditional on the complete D-285/D-287/D-288 disposable projection and exact output review; ordinary query status success is insufficient authority for state publication. Record the actual bounded transition result or its fail-closed compatibility stop in 24-CLOSEOUT. The task commands are root-relative and shell-validated; inline Python is AST-validated. Native queries require the identity-checked gsd_run resolver from execution_context. Structured false/stale verdicts are failures even if a tool exits zero. A passed administrative report does not erase the accepted qualification gaps.
+
+At the final reviewed planning head, repeat the D-209 archive/requirement and disposition checks plus current summary/UAT/report status checks; confirm ROADMAP matches the projection exactly, STATE matches after normalizing only frontmatter `last_updated`, and state.json matches after normalizing only `updated_at`; both real timestamps must fall within the recorded command interval. Do not rerun the pre-transition state-pin check, refresh earlier emulator phases, or replay saved work. For Phase 24.1 run only the existing closure writer/checker/self-test against saved summaries and evidence, never commands cited by its coverage refs. Confirm no task-owned process or temporary directory remains. Final protected PR/merge evidence is live readback, not a local substitute.
+</verification>
+
+<source_audit>
+| Source | Item | Coverage | Disposition |
+|--------|------|----------|-------------|
+| GOAL | D283 administrative D209 reconciliation and planning-state main handoff | Tasks 1–3 | Covered; no qualification or requirement status change. |
+| REQ | ROADMAP requirements [] | Frontmatter and Tasks 1–2 | No original requirement assigned; preserve all eight archive dispositions. |
+| RESEARCH | Existing standard-library tools, immutable evidence and cheap-first/no-replay constraints | Tasks 1–3 | Covered without a new dependency or source implementation. |
+| RESEARCH | Historical package/predicate/candidate recovery recommendations | scope_contract and Task 1 | Superseded by D-282/D-283; terminal history is preserved, not executed. |
+| CONTEXT | D-283 administrative rescope, protected-state/archive compatibility, D-286 tracked-state correction, D-287 expired lock release, and D-288 timestamp comparison | Tasks 1–3 | Covered explicitly. |
+| CONTEXT | D-209 accepted gaps and requirement boundary | Tasks 1–2 | Covered explicitly. |
+| CONTEXT | D-282 terminal missing-source result; D281/D277-D280 and all preceding stops | scope_contract and Tasks 1–2 | Preserved as terminal evidence; no allowance renewed. |
+| CONTEXT | D-290 native active-scope denominator mismatch and bounded same-path normalization | Tasks 2–3 | Preserves the authoritative archived-milestone table without changing GSD runtime or adding paths. |
+| CONTEXT | Saved Phase 24.1 transcript, no one-shot replay, closure/schema controls | Task 2 | Covered with missing-evidence stop. |
+| CONTEXT | Existing phase/plan/output caps and no-v0.5 | All tasks | Existing slots only; native destructive archive is excluded. |
+</source_audit>
+
+<success_criteria>
+The D283 administrative evidence is verified and reconciled through the single authorized planning-only protected PR. All D209 accepted gaps, original requirement statuses, terminal outcomes, operation limits and exact protected bytes remain unchanged. No D269 qualification, replay, new test/dependency, original requirement completion or release claim is made. A missing saved-evidence fact, native compatibility requirement, dirty-work isolation conflict or failed required remote check remains an explicit blocker. Native milestone archival is never rerun.
+</success_criteria>
+
+<output>
+Create .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-02-SUMMARY.md with requirements-completed: [], truthful block-schema administrative coverage and actual command evidence. Keep 24-01 halted. Preserve the immutable D281 predecessor in its existing forensic record. Final handoff states the actual administrative verification result, observed protected main reconciliation or concrete blocker, retained qualification gaps, and that no next milestone action is authorized.
+</output>

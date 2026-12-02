@@ -1583,3 +1583,24 @@ The follow-up read-only scan found Schwaystation advanced from the recorded 2026
 - **Remedy:** Treat the archived milestone ledger as authoritative for milestone-wide status. In an already-authorized same-path closeout, project and apply one exact standard-library reconciliation of ROADMAP status prose and STATE counters/prose after the native command; compare those final bytes between projection and real execution. Do not edit generated state.json or patch the GSD runtime.
 - **Applicability:** Closeouts where GSD's active phase scan no longer contains all archived plans represented in the milestone ledger.
 - **Verification:** D-290's final projection and real-output checks require seven exact v0.4 rows, 7/7 phases, 38/38 plans, 100%, negative controls for the native 1/2 and preserved 7/37 states, unchanged archive blobs, exact paths and timestamp-normalized state.json.
+
+## D-292 lesson — Check covered plan files on the protected tree (2026-12-02)
+
+**Cause:** The approved planning/state PR merged, but its allowlist omitted an existing phase plan listed in the formal report's `covered_files`; clean main therefore reported stale verification. **Evidence:** PR #157 merged at `ddae0a1`; OpenGSD 1.24.0 identified absent `24-02-PLAN.md` as a stale input, while exact bytes remained in the durable recovery checkout. **Remedy:** Before merging a planning-only closeout, compare every verification `covered_files` entry with the projected protected tree and run the GSD status query from that exact tree. Restore an existing plan artifact and refresh its report when the plan cap allows; never rerun a spent lifecycle transition to fix missing documentation. **Applicability:** Future phase and milestone handoffs that publish verification digests. **Verification:** The D-292 follow-up must pass same-head review, all current required contexts, and clean-main GSD readback without invoking `phase.complete`.
+
+## CI-066 — Check archived plan caps before restoring omitted plan sources
+
+- **Cause:** A stale verification report named an omitted Phase 24 plan. Restoring the exact file at its active `*-PLAN.md` path made OpenGSD status current but violated the authoritative archived cap: Phase 24 allows one active plan and the milestone allows 40 actual plan files.
+- **Evidence:** PR #159 head `b46e778c87af3ced9b2661a405f0f415f5a6ec10` failed CTest `plan_cap` with Phase 24 at 2/1 and actual plan files at 41/40. `required-native` and the package-smoke aggregator failed downstream; `fixture-repro` passed.
+- **Remedy:** Before restoring a plan, run the immutable plan-cap checker against the exact candidate tree and consult its archived authority. If the source must remain recoverable without remaining an active plan, preserve exact bytes in a durable non-plan record, update `covered_files` and its native fingerprint, then recheck OpenGSD status and plan cap before hosted CI. Do not raise or weaken the archived cap.
+- **Applicability:** Planning-only recovery where verification references a plan omitted from protected main and the milestone’s plan budget is frozen.
+- **Verification:** D-293 keeps the source hash unchanged in `24-02-PLAN.record`; the successor head must show one active Phase 24 plan and 40 actual plan files before push.
+
+
+## CI-067 — Sanitize machine-local paths in preserved public source records
+
+- **Cause:** A byte-preserving plan record carried three absolute paths into a personal GSD installation. A hash match proved byte identity but did not establish that the bytes were suitable for publication.
+- **Evidence:** Independent review found a developer-specific home-install prefix at three lines in the non-active Phase 24 record. The original exact bytes remain available in the untouched durable recovery checkout; the public record needs only those local prefixes replaced.
+- **Remedy:** Before publishing preserved source, scan it for user home paths. Keep the exact source in a durable controlled local copy, redact only environment-specific prefixes in the public record, record both hashes and the exact substitution, and verify all other bytes remain equal.
+- **Applicability:** Public review-bound planning records or source snapshots copied from a developer machine.
+- **Verification:** D-294 confirms the original source hash, sanitized public-record hash, three exact substitutions, and no other byte differences.
