@@ -390,6 +390,7 @@ acceptance_parse_cases_bounds
 acceptance_parse_cases_errors
 acceptance_parse_paths
 acceptance_unknown_model_refused
+acceptance_diagnostic_receipt_refused
 acceptance_libbet_excluded_cgb-cpu-e
 cgb_runner_profile_manifest_cgb_excluded
 cgb_runner_profile_unknown
@@ -1940,3 +1941,4 @@ contract_rev_wiring_bare_prefix_control
 contract_rev_default_head
 contract_rev_unreadable_ref_control
 ci_floor_relocated_suite_contract
+player_sdl_download

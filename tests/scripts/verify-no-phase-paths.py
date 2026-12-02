@@ -51,6 +51,8 @@ ALLOWLIST = (
      "six fixed report paths plus four disposable committed-fixture paths, never live-tree path traversal"),
     ("tests/data/support-claims-v0.4.json", 4,
      "version-bound Phase 21/22 verification, UAT, and evidence paths read at pinned historical commits, not from the live planning tree"),
+    ("tests/data/v04-closeout.json", 2,
+     "historical Phase 22 context paths stored as inert evidence labels; closeout consumers do not dereference them"),
     ("docs/support/v0.4.0.md", 4,
      "four generated immutable Phase 21/22 GitHub blob links from pinned evidence revisions, not live-tree reads"),
     ("tests/scripts/state_boundary.py", 1,

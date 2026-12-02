@@ -2,33 +2,34 @@
 gsd_state_version: "1.0"
 milestone: v0.4
 milestone_name: Evidence Floor
-current_phase: 23
-current_phase_name: Qualified v0.4.0 Release
-current_plan: 8
-status: complete
-last_updated: "2026-11-14T00:56:49.143Z"
-state_head: 293c9fa7743b10f130a99514d6fdf091c9d4761e
+current_phase: 24
+current_phase_name: Resolve remaining v0.4 evidence and verification gaps
+current_plan: v0.4 closed with accepted gaps; Phase 24 Task 7 remains unfinished
+status: completed
+stopped_at: Owner-directed v0.4 closeout with FIXT-01 and D-103 deferred
+last_updated: "2026-11-17T19:25:51Z"
+state_head: 226712193515b8cef08228a99045c14d178d065d
 progress:
-  total_phases: 4
-  completed_phases: 4
-  total_plans: 31
-  completed_plans: 31
-  percent: 100
-last_activity: Qualified v0.4.0 publication, public-byte reconciliation and final nine-plan software closure.
-stopped_at: Completed Phase 23 — Qualified v0.4.0 Release; stop before the owner-controlled milestone audit.
+  total_phases: 6
+  completed_phases: 5
+  total_plans: 33
+  completed_plans: 32
+  percent: 97
+last_activity: 2026-11-17
 ---
 
 # Project State
 
 ## Current Position
 
-**Current Phase:** 23
-**Current Phase Name:** Qualified v0.4.0 Release
-**Current Plan:** 8 (final plan in the nine-plan dependency order)
-**Status:** Complete
-**Progress:** [██████████] 100%
+**Closed stage:** v0.4 — Evidence Floor, administratively closed with accepted gaps on 2026-11-17. The qualified v0.4.0 product release remains unchanged.
+**Requirements:** 7/8 original requirements are complete. RIGHTS-01, DIAG-01 and DIAG-02 are complete for the exact admitted diagnostic scope; FIXT-01 remains Pending and deferred.
+**Phase state:** Phase 24 Task 7 and its plan summary were not completed. Phase 20, 21, and 23.1 verification is stale. D-103's exact-final-head suite was not run. These are disclosed closeout overrides, not passes.
+**Next command:** `$gsd-new-milestone` to define v0.5 DMG PPU Timing. The recommendation is to begin with exact DMG oracle admission, then plan FIFO/fetcher and mode-3 work under the existing performance budget. Both automatic-advance flags remain false.
 
-Completed stage: **Phase 23 — Qualified v0.4.0 Release**. All nine plan summaries and automated software acceptance are present. The normal protected planning PR enclosing this record must pass its latest exact-head checks before merge; the agent finishes that authorized closeout, then yields. No next phase or milestone starts.
+**Final diagnostic evidence:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The failed result was not replayed and its cause is unproven. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. Details are in [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
+
+The preceding D-206 and D-207 blocks are historical checkpoints. D-208 reconciled the literal diagnostic criteria; D-209 is the current owner direction to close v0.4 with FIXT-01 and stale/incomplete verification disclosed.
 
 ## Qualified Release
 
@@ -36,16 +37,79 @@ Completed stage: **Phase 23 — Qualified v0.4.0 Release**. All nine plan summar
 
 Fresh readback reconciles all 22 public downloads, actual pre-publish inventory, preserved original 20 tuples/notes, source archive, final receipt/checksums, product positives/game-insertion refusals, six owner evidence families and actual native consumer byte bindings. REL-01 is complete. The one conditional publication request is spent; no retry, tag move or asset replacement is authorized. [23-EVIDENCE.md](phases/GB-23-qualified-v0-4-0-release/23-EVIDENCE.md) records the actual source/run/receipt links and retained failure chronology.
 
+## Deferred Items
+
+Items acknowledged at the v0.4 closeout, most recent first:
+
+| Category | Item | Status | Deferred At | Milestone |
+|----------|------|--------|-------------|-----------|
+| uat_gaps | GB-21 / 21-UAT-EVIDENCE.md | unknown; no open scenarios | 2026-11-17 | v0.4 |
+| uat_gaps | GB-23 / 23-UAT-EVIDENCE.md | unknown; no open scenarios | 2026-11-17 | v0.4 |
+| deferred_items | GB-21 / deferred-items.md: hosted PR qualification protocol | acknowledged; carried-forward note | 2026-11-17 | v0.4 |
+
+Two items had already been acknowledged by an earlier closeout; the audit recorded five acknowledged items total after this close.
+
 ## Preserved Limits
 
-FIXT-01, RIGHTS-01, DIAG-01 and DIAG-02 remain Pending. Neither named CGB game candidate was built or run; exact source/component-rights no-go reasons remain and do not imply a license ban. Diagnostics remain 513 named cases, seven unresolved gates, zero newly admitted/executed real fixtures. Hardware, perception, mode-3 timing, general games, Linux player, Steam Deck and live Playstead integration remain unqualified. Products are unsigned and not notarized.
+FIXT-01 remains Pending: neither Potion Panic nor µCity has a complete source/build/ROM/header/mode/runtime chain. Do not introduce a third game candidate under the v0.4 requirement. Do not replay the Acid2 comparison or claim its cause. The v0.4.0 tag/assets and published claims remain unchanged. No hardware, perception, mode-3 timing, general compatibility, Linux player, Steam Deck, or live Playstead claim is established by this closeout.
 
-The unclassified REL-01 edge and two descriptor-less transparency prohibitions remain unresolved/flagged-unverified workflow items. Historical reports/receipts keep their original source and outcome; no manual UAT or classification dismissal was invented. Both auto flags remain false. No broad local suite or third local lifecycle retest is permitted by this record.
+The exact-final-head D-103 broad-suite gate remains unfulfilled. Phase 20, 21, and 23.1 verification is stale; Phase 24 is incomplete. These are accepted deferred gaps, not passes. No external outreach, release retry, tag/asset change, broad-suite run, or worktree cleanup occurred here. Both automatic advance flags remain false.
 
 ## Owner Handoff
 
-The next owner-controlled stage is the **v0.4 milestone audit**. Exact command:
+Completed stage: **v0.4 Evidence Floor administrative closeout**, after the qualified v0.4.0 release. The closeout records seven completed requirements and one Pending requirement, with Phase 24 Task 7 and D-103 deferred. The next actor is the owner/workflow runner: start the fresh v0.5 milestone definition with `$gsd-new-milestone`. Do not resume Phase 24 automatically or restart stale phases. Keep the Phase 24 artifacts as historical evidence and reconcile this closeout through the approved branch/PR route before deleting the worktree.
 
-`/gsd-audit-milestone`
+## Accumulated Context
 
-After the enclosing protected closeout passes, the owner acts next when ready. The agent does not execute the audit or advance automatically. Reuse the qualified release and completed phase; do not restart implementation/publication. [Continuation](phases/GB-23-qualified-v0-4-0-release/.continue-here.md), [verification](phases/GB-23-qualified-v0-4-0-release/23-VERIFICATION.md), [roadmap](ROADMAP.md) and [project](PROJECT.md) retain the evidence and Pending limits.
+### Roadmap Evolution
+
+- Phase 23.1 complete; owner chose to keep v0.4 open after the refreshed `gaps_found` audit and authorized one Phase 24 rescope under D-205. The single Phase 24 plan passed independent review. No requirement gaps were accepted and no milestone archival is authorized. Next: `$gsd-execute-phase 24`; fixture/rights actions and all other preserved limits remain outside scope.
+- Phase 23.1 inserted after Phase 23: Close v0.4 requirement and verification gaps (URGENT)
+- Phase 23.1 Task 5 and the sole D-196 review completed; two Critical checker issues remain open. Owner acts next with `$gsd-discuss-phase 23.1` to define bounded recovery, then `$gsd-autonomous --from 23.1` after scope authorization. The milestone remains open; finish on a clean `main` after approved reconciliation.
+- Phase 23.1 recovery-scoped: D-198 records one Task 6 and one independent review for CR-01/CR-02; next route is $gsd-autonomous --from 23.1.
+- Phase 23.1 D-198 Task 6 and its sole review completed. The review found a Critical YAML block-scalar U+2028 bypass; the cap is exhausted, Phase 23.1 is incomplete, and no verifier ran. Owner next runs `$gsd-discuss-phase 23.1` to decide on a new scope; no next phase/milestone is selected.
+- Phase 23.1 recovery scope authorized: D-199 completes the recovery discussion and authorizes exactly one final same-plan Task 7 plus one independent review for the D-198 YAML block-scalar bypass. Resume with $gsd-autonomous --from 23.1; if the review finds a Critical or new blocker, stop before phase verification.
+- Phase 23.1 D-200 recovery authorized: One same-plan Task 8 and one exact-candidate review; plan 4fbc33d passed static plan checks. Task 8 implementation has not started; next: $gsd-autonomous --from 23.1.
+- Phase 23.1 blocked after Phase 23: D-200 sole exact-candidate review found Critical CR-03 and CR-04 after closing D-199 CR-01 and D-196 CR-02; the one-review allowance is exhausted, no phase verifier or further correction/review follows, and the owner acts next with $gsd-discuss-phase 23.1.
+- Phase 23.1 verification stopped: Task 11 and the sole D-203 independent review are complete and clean; Nyquist/security pass and the existing Phase 23 UAT has no gaps. Stop at Phase 23.1's configured regression gate because it runs the broad phase1 build and full CTest suite, prohibited by D-103/D-203. Owner next: -discuss-phase 23.1 to decide a bounded gate or explicit scope change; no phase verifier ran.
+- Phase 23.1 verification stopped: Task 11 and the sole D-203 independent review are complete and clean; Nyquist/security pass and the existing Phase 23 UAT has no gaps. Stop at Phase 23.1 regression gate because the configured command runs the broad full preset suite prohibited by D-103/D-203. Owner next: $gsd-discuss-phase 23.1 to decide a bounded gate or explicit scope change; no phase verifier ran.
+- Phase 23.1 focused regression gate passed: The approved one-time gate override ran only plan_cap and planning_hygiene_controls; both passed. The original full-suite workflow.test_command was restored, the prohibited broad suite did not run, and the phase verifier is next. All four requirements remain Pending and v0.4 open.
+
+## Performance Metrics
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 23.1 P01 | about 57 min | 3 tasks | 9 files |
+| Phase GB-23.1 P01 | about 34 min (D-194 amendment) | 3 tasks | 9 files |
+| Phase 24 P01 | 98 min | 3 tasks | 8 files |
+
+## Decisions
+
+- [Phase 23.1]: D-193 permits only the exact active v0.4 phase set and cap allocation; all normal caps remain unchanged.
+- [Phase 23.1]: D-141's historical synthetic-plus-metadata scope is documented without satisfying FIXT-01, RIGHTS-01, DIAG-01, or DIAG-02.
+- [Phase GB-23.1]: D-194 permits exactly one same-plan correction and independent review for CR-01, CR-02, and WR-01; all other D-193 stops remain.
+- [Phase 23.1]: D-195: one final same-plan CR-01/CR-02 recovery and independent review authorized; preserve all other stops; next route is -plan-phase 23.1 --skip-research.
+- [Phase 23.1]: D-195: one final same-plan CR-01/CR-02 recovery and independent review authorized; preserve all other stops; next route is $gsd-plan-phase 23.1 --skip-research. Use this corrected route; the immediately preceding note had a shell-expanded command.
+- [Phase 23.1]: D-196 authorizes exactly one same-plan Task 5 for the two D-195 findings, followed by one independent review of its committed candidate. The plan passed review; next: -execute-phase 23.1 (Task 5 only). Any unresolved Critical/correctness/security finding or new blocker stops the phase without further code, review, or phase verification.
+- [Phase 23.1]: D-196 route correction: an earlier state-entry attempt expanded the literal dollar sign. The exact current command is `$gsd-execute-phase 23.1`, resuming Task 5 only.
+- [Phase 23.1]: D-198 authorizes one same-plan Task 6 for the two D-196 Critical findings and one independent review; next: $gsd-autonomous --from 23.1.
+- [Phase 23.1]: D-198 Task 6 checks passed, but the sole review at `12fcb174885d7682cade9c88a5316c00fa4b0c0a` found a Critical YAML block-scalar U+2028 bypass. The review cap is exhausted; no fix or verifier follows. Owner next: `$gsd-discuss-phase 23.1`.
+- [Phase 23.1]: D-199 authorizes exactly one same-plan Task 7 for the D-198 YAML block-scalar bypass and one independent review. The current Critical remains open; next: $gsd-autonomous --from 23.1. Stop before phase verification if review finds any Critical or new blocker. — This preserves the one-plan cap and all D-193–D-198 limits while allowing the owner-directed v0.4 continuation. At milestone closeout, reconcile reviewed work to main and verify a clean worktree.
+- [Phase 23.1]: D-201 authorizes one formal rescope of the existing plan for CR-03/CR-04, with one correction task and one independent review. — Keep the fixed Phase 22 report contract and standard-library checker; preserve every unrelated D-193–D-200 limit and stop before verification if any Critical remains.
+- [Phase 23.1]: D-202 authorizes one same-plan Task 10 for CR-05/CR-06 and one exact-candidate independent review. — Keep the fixed Phase 22 report schema and standard-library checker; preserve all other D-193–D-201 limits and stop before verification if any Critical or new blocker remains.
+- [Phase 23.1]: D-203 authorizes exactly one same-plan Task 11 correction for CR-07 and one independent exact-candidate review; preserve every other D-193–D-202 stop and budget. — The owner directed a multi-perspective fan-out and instructed the agent to follow the synthesized recommendation.
+- [Phase 24]: Phase 24 assessment keeps each original v0.4 criterion, owner, tracker status, audit status, historical outcome, freshness, boundary, and remaining gate distinct.
+- [Phase 24]: D-205 remains the exact one-plan Phase 24 exception within the 40-plan ceiling; the assessment completes no original requirement and does not satisfy D-103.
+- [Phase 24]: The configured phase1 tests are restricted to plan_cap and planning_hygiene_controls at the committed candidate; preserve the 30-second timeout and 125-control floor.
+- [Phase 24]: D-07–D-10 authorized exactly one same-plan Task 4 and one independent exact-candidate review for the BOM plan-cap bypass. Task 4, the clean review, the two focused CTests, and Phase 24 verification passed; all phase plans are complete. Continue the existing v0.4 authorization with `$gsd-autonomous --from 23.1`, preserving the four Pending requirements and D-103 stop.
+- [Phase 23.1]: Phase 23.1 verification remains a historical 18/18 result and stale after Phase 24 changed the shared checker; no new recovery scope is authorized. — Phase 24 passed its own focused checks and verification under D-205. Refreshing Phase 23.1 would conflate its former fifth-phase criterion with the approved six-phase cap. Keep the four requirements Pending, v0.4 open, and D-103 unfulfilled.
+- [v0.4 closeout]: D-209 closes the milestone with accepted gaps. RIGHTS-01, DIAG-01, and DIAG-02 are complete for the exact admitted diagnostics; FIXT-01 remains Pending. Phase 24 Task 7, stale verification, and D-103 remain disclosed. The next command is `$gsd-new-milestone` for v0.5 DMG PPU Timing.
+
+## Session
+
+**Last session:** 2026-11-17T19:25:51Z
+**Stopped at:** v0.4 administrative closeout; next command is `$gsd-new-milestone`
+**Resume file:** .planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/.continue-here.md (historical closeout handoff)
+
+### Blockers
+No active v0.4 work remains. FIXT-01 is an accepted deferred requirement, Phase 24 Task 7 and D-103 remain incomplete, and the Acid2 mismatch remains a preserved failed result. The next actor is the owner/workflow runner, starting v0.5 with `$gsd-new-milestone`; do not resume Phase 24 automatically.

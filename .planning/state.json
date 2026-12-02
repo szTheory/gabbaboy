@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.4 — Evidence Floor",
+  "milestone": "v0.4 \u2014 Evidence Floor",
   "phases": [
     {
       "number": "20",
@@ -21,13 +21,23 @@
     {
       "number": "23",
       "name": "Qualified v0.4.0 Release",
+      "status": "complete"
+    },
+    {
+      "number": "23.1",
+      "name": "Close v0.4 requirement and verification gaps",
+      "status": "complete"
+    },
+    {
+      "number": "24",
+      "name": "Resolve remaining v0.4 evidence and verification gaps",
       "status": "in_progress"
     }
   ],
   "next": {
-    "command": "$gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "$gsd-new-milestone",
+    "label": "Start v0.5 DMG PPU Timing",
+    "reason": "D-209 closes v0.4 administratively with seven requirements complete and FIXT-01 Pending. Phase 24 Task 7, stale Phase 20/21/23.1 verification, and D-103 remain disclosed deferred gaps. Start a fresh milestone; do not resume Phase 24 automatically."
   },
-  "updated_at": "2026-11-04T12:49:20.186Z"
+  "updated_at": "2026-11-17T19:25:51Z"
 }
