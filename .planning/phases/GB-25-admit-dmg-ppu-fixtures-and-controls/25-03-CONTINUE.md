@@ -45,6 +45,8 @@ The D-300 one-time verification route is:
 ```sh
 cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'
 ```
+
+**Observed result:** Configure and build passed. The direct runner launched, then failed `bg_scx_fine_wrap_tile_planes` at pixel `(1,8)`: `got 1 expected 0` (`tests/test_ppu.c:302`, call at line 378). The direct self-test exited 1; no boundary observations or CTests ran. D-300's no-retry stop applies. Preserve this failure for rescope without changing core or expectations.
 ```
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
