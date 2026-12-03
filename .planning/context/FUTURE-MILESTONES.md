@@ -1,6 +1,6 @@
 # Rolling product roadmap
 
-Reviewed: 2026-12-02 · Direction revision: 10 · Last completed milestone: **v0.4 Evidence Floor** (administratively closed with accepted gaps); v0.5 DMG PPU Timing is authorized and in planning; qualified product release `v0.4.0` remains unchanged.
+Reviewed: 2026-12-02 · Direction revision: 11 · Last completed milestone: **v0.4 Evidence Floor** (administratively closed with accepted gaps); v0.5 DMG PPU Timing is authorized and in planning; qualified product release `v0.4.0` remains unchanged.
 
 This is revisable direction, not authorization to advance beyond the current owner-approved milestone boundary. [ROADMAP.md](../ROADMAP.md) is the execution contract for the owner-approved v0.5 phases. Planning milestone numbers are not package versions. The owner closed v0.4 on 2026-11-17 after recording seven completed requirements and deferring FIXT-01. Phase 24 Task 7 and D-103's exact-final-head suite remain incomplete; Phase 20, 21, and 23.1 verification is stale. On 2026-12-02 the owner authorized and approved v0.5 DMG PPU Timing; Phase 25 context fixes the fixture admission and reporting decisions before planning.
 
@@ -19,7 +19,7 @@ Measured G5 Windows CTest 66.20 minutes and product-S corpus 42.65 minutes ident
 
 | Horizon | Planning depth | Milestones |
 |---|---|---|
-| Immediate | v0.5 DMG PPU Timing is in planning; the four-phase roadmap awaits owner approval | v0.4 remains closed with FIXT-01 deferred; no v0.5 phase has started |
+| Immediate | v0.5 DMG PPU Timing is in planning; its four-phase roadmap is owner-approved | v0.4 remains closed with FIXT-01 deferred; Phase 25 context is complete and planning is next |
 | Near | Outcome, scope direction, acceptance direction, triggers | v0.5 |
 | Mid | Outcome and promotion trigger | v0.6–v0.8 |
 | Long | Outcome and the evidence that would schedule it | v1.0 and later |
