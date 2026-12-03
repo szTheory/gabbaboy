@@ -1296,7 +1296,8 @@ def check_admission(root: pathlib.Path, rev: str) -> int:
         return 1
 
 
-def runner_snapshot(path: pathlib.Path, destination: pathlib.Path) -> tuple[pathlib.Path, str, int]:
+def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
+                    target_name: str = "test_ppu_corpus") -> tuple[pathlib.Path, str, int]:
     path = pathlib.Path(os.path.abspath(path))
     try:
         metadata = path.lstat()
@@ -1324,7 +1325,7 @@ def runner_snapshot(path: pathlib.Path, destination: pathlib.Path) -> tuple[path
     finally:
         if descriptor is not None:
             os.close(descriptor)
-    target = destination / "test_ppu_corpus"
+    target = destination / target_name
     target.write_bytes(raw)
     target.chmod(metadata.st_mode & 0o777)
     if not os.access(target, os.X_OK):
@@ -2123,6 +2124,131 @@ def self_test_protocol(scope: str | None) -> int:
         return 1
 
 
+OWNED_PIXEL_EXPECTATIONS = {
+    "bg_signed_wrap_map_palette": [[0, 0, 2], [1, 0, 0], [8, 0, 0], [9, 0, 2]],
+    "bg_unsigned_map_select": [[0, 0, 2], [7, 0, 2], [8, 0, 2]],
+    "bg_scx_fine_wrap_tile_planes": [[0, 0, 3], [1, 0, 1], [2, 0, 2],
+                                      [8, 0, 0], [9, 0, 1], [10, 0, 2]],
+    "window_wx0_wy1_internal_line": [[0, 0, 1], [0, 1, 2], [1, 1, 1], [0, 2, 3]],
+    "sprites_8x8_flip_palettes": [[0, 0, 2], [8, 0, 0], [15, 0, 2],
+                                   [16, 0, 3], [24, 0, 2]],
+    "sprites_8x16_even_tile": [[0, 0, 1], [0, 7, 1], [0, 8, 3], [0, 15, 3]],
+    "sprites_8x16_flip_pair": [[0, 0, 2], [7, 0, 0], [0, 15, 0], [7, 15, 1]],
+    "priority_transparency_x_and_oam": [[0, 0, 1], [4, 0, 3], [8, 0, 3], [12, 0, 1]],
+    "priority_ten_objects_per_line": [[0, 0, 1], [79, 0, 1], [80, 0, 0]],
+}
+OWNED_BOUNDARY_EXPECTATIONS = {
+    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 504, 4, 0],
+                         ["next-mode2", 912, 4, 2]],
+    "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 504, 5, 0xE2],
+                              ["next-mode2", 1416, 5, 0xE2]],
+    "stat-lyc-interrupt": [["lyc-equals-one", 912, 5, 0xE2]],
+    "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE1], ["ly-wrap", 154 * 912, 6, 0]],
+}
+MAX_OWNED_OBSERVATION_BYTES = 64 * 1024
+
+
+def parse_owned_observations(raw: bytes, scope: str) -> list[dict[str, Any]]:
+    if len(raw) > MAX_OWNED_OBSERVATION_BYTES:
+        raise Reject("owned PPU observations exceeded the 64 KiB cap")
+    try:
+        lines = raw.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("owned PPU observations are not UTF-8") from None
+    records = []
+    for index, line in enumerate(lines):
+        try:
+            record = json.loads(line, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+        except (json.JSONDecodeError, ValueError, RecursionError, Reject) as error:
+            raise Reject(f"owned observation {index} is invalid JSON: {str(error)[:128]}") from None
+        family = "pixel" if scope == "pixel" else "boundary"
+        record = keys(record, {"schema_version", "family", "id", "samples"}, f"owned observation {index}")
+        if type(record["schema_version"]) is not int or record["schema_version"] != 1 or record["family"] != family:
+            raise Reject(f"owned observation {index} has an unsupported schema or family")
+        text(record["id"], f"owned observation {index}.id", limit=128)
+        samples = record["samples"]
+        if not isinstance(samples, list) or not samples or len(samples) > 256:
+            raise Reject(f"owned observation {record['id']} has invalid sample bounds")
+        for sample in samples:
+            if scope == "pixel":
+                if (not isinstance(sample, list) or len(sample) != 3 or
+                        any(type(value) is not int for value in sample) or
+                        not 0 <= sample[0] < 160 or not 0 <= sample[1] < 144 or not 0 <= sample[2] <= 3):
+                    raise Reject(f"owned pixel observation {record['id']} has an invalid sample")
+            elif (not isinstance(sample, list) or len(sample) != 4 or not isinstance(sample[0], str) or
+                  any(type(value) is not int for value in sample[1:]) or
+                  not 0 <= sample[1] <= 1_000_000_000 or not 0 <= sample[2] <= 255 or
+                  not 0 <= sample[3] <= 255):
+                raise Reject(f"owned boundary observation {record['id']} has an invalid sample")
+        records.append(record)
+    if not records:
+        raise Reject("owned PPU runner emitted no observations")
+    return records
+
+
+def compare_owned_observations(records: list[dict[str, Any]], scope: str) -> None:
+    expected = OWNED_PIXEL_EXPECTATIONS if scope == "pixel" else OWNED_BOUNDARY_EXPECTATIONS
+    found: dict[str, list[Any]] = {}
+    for record in records:
+        case_id = record["id"]
+        if case_id in found:
+            raise Reject(f"duplicate owned observation: {case_id}")
+        found[case_id] = record["samples"]
+    if set(found) != set(expected):
+        raise Reject(f"owned {scope} observation IDs differ from the fixed control set")
+    for case_id, samples in expected.items():
+        if found[case_id] != samples:
+            raise Reject(f"owned {scope} expectation mismatch for {case_id}: {found[case_id]}")
+
+
+def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> int:
+    mutants = 0
+    for record_index, record in enumerate(records):
+        mutated = copy.deepcopy(records)
+        sample = mutated[record_index]["samples"][0]
+        if scope == "pixel":
+            sample[2] = (sample[2] + 1) % 4
+        else:
+            sample[1] += 1
+        try:
+            compare_owned_observations(mutated, scope)
+        except Reject:
+            mutants += 1
+        else:
+            raise Reject(f"owned {scope} comparator accepted a changed observation in {record['id']}")
+    return mutants
+
+
+def run_owned_control_scope(runner: pathlib.Path, snapshot: pathlib.Path, scope: str) -> tuple[int, int]:
+    try:
+        result = subprocess.run([str(snapshot), "--owned-observations", scope], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
+    except subprocess.TimeoutExpired:
+        raise Reject(f"owned {scope} guest exceeded its 30-second control bound") from None
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"owned {scope} guest controls failed with exit {result.returncode}: {detail}")
+    records = parse_owned_observations(result.stdout, scope)
+    compare_owned_observations(records, scope)
+    mutants = assert_owned_mutants_rejected(records, scope)
+    print(f"PASS: owned {scope} observations match independent expectations; causal negatives={mutants}")
+    return len(records), mutants
+
+
+def self_test_owned_controls(ppu_runner: pathlib.Path, scope: str | None) -> int:
+    try:
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-25-03-owned-") as temporary:
+            workspace = pathlib.Path(temporary)
+            runner, _sha, _size = runner_snapshot(ppu_runner, workspace, target_name="test_ppu")
+            scopes = (scope,) if scope is not None else ("pixel", "boundary")
+            for selected_scope in scopes:
+                run_owned_control_scope(runner, workspace, selected_scope)
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU owned controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
@@ -2136,13 +2262,24 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--self-test-runner-tracer", action="store_true")
     modes.add_argument("--self-test-outcomes", action="store_true")
     modes.add_argument("--self-test-protocol", action="store_true")
+    modes.add_argument("--self-test-owned-controls", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--runner", type=pathlib.Path)
+    parser.add_argument("--ppu-runner", type=pathlib.Path)
     parser.add_argument("--candidate-root", type=pathlib.Path)
     parser.add_argument("--stage", choices=("source",))
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
+    parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
     args = parser.parse_args(argv)
+    if args.self_test_owned_controls:
+        if (args.ppu_runner is None or args.rev is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None):
+            parser.error("--self-test-owned-controls requires only --ppu-runner")
+        return self_test_owned_controls(args.ppu_runner, args.owned_scope)
+    if args.ppu_runner is not None or args.owned_scope is not None:
+        parser.error("--ppu-runner/--owned-scope apply only to --self-test-owned-controls")
     if args.self_test_protocol:
         if (args.rev is not None or args.report is not None or args.runner is not None or
                 args.candidate_root is not None or args.stage is not None):
