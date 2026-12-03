@@ -942,6 +942,13 @@ add_test(NAME ppu_fixed_inventory
           --check-inventory --candidate-root "${PROJECT_SOURCE_DIR}")
 set_tests_properties(ppu_fixed_inventory PROPERTIES TIMEOUT 30 LABELS "ppu;fixture-controls")
 
+# Build-only bounded runner: the external Mooneye corpus is invoked explicitly by its
+# evidence workflow and is intentionally not registered as an ordinary CTest.
+add_executable(test_ppu_corpus test_ppu_corpus.c)
+target_link_libraries(test_ppu_corpus PRIVATE GabbaBoy::core)
+target_compile_features(test_ppu_corpus PRIVATE c_std_17)
+set_target_properties(test_ppu_corpus PROPERTIES C_EXTENSIONS OFF)
+
 add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
 target_compile_features(test_dma PRIVATE c_std_17)

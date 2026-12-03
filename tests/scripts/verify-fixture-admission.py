@@ -71,6 +71,16 @@ MAX_PRODUCT_ENTRIES = 16384
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 COMPONENTS = ("code", "art", "audio_driver", "build_inputs", "notices")
+PPU_ADMITTED_FILES = {
+    "fixtures/ppu/manifest.json",
+    "fixtures/ppu/SOURCES.md",
+    "fixtures/ppu/NOTICES.txt",
+    "fixtures/ppu/history/phase25-original-nine-case-manifest.json",
+    "fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb",
+    "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb",
+    "fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb",
+    "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb",
+}
 
 
 class Reject(Exception):
@@ -821,9 +831,17 @@ def check_manifest(root: Path, manifest_path: str) -> dict:
 
 
 def check_ppu_inventory(root: Path) -> None:
+    """Delegate fixed PPU admission to its checker at the exact committed tree."""
     checker = Path(__file__).with_name("verify-ppu-fixtures.py")
+    revision = git(root, "rev-parse", "--verify", "HEAD").decode("ascii", "strict").strip()
+    revision = check_commit(root, revision, "ppu-admission-revision-invalid")
+    for path in sorted(PPU_ADMITTED_FILES):
+        current = read_regular(root, path)
+        pinned = blob(root, revision, path)
+        if current != pinned:
+            raise Reject("ppu-admission-worktree-mismatch", path)
     result = subprocess.run(
-        [sys.executable, "-I", str(checker), "--check-inventory", "--candidate-root", str(root)],
+        [sys.executable, "-I", str(checker), "--check-admission", "--rev", revision],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
     )
     if result.returncode != 0:
@@ -859,18 +877,16 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
                     break
         if identical:
             continue
-        # The PPU inventory is source-stage metadata governed by its own fixed-ID
-        # verifier. Until that verifier admits payloads, the repository-wide product
-        # fixture gate permits only these two records and no ROM/image/asset bytes.
-        # This keeps the independent PPU schema out of the product-admission policy.
+        # The PPU inventory has its own fixed-ID/source/rights/payload verifier. Keep
+        # this repository-wide gate limited to that verifier's exact admitted paths;
+        # it must never admit arbitrary PPU ROMs, images, or assets.
         if fixture_id == "ppu":
-            expected_metadata = {"fixtures/ppu/manifest.json", "fixtures/ppu/SOURCES.md"}
-            if new != expected_metadata:
-                extra = sorted(new ^ expected_metadata)
-                detail = extra[0] if extra else "fixtures/ppu"
-                raise Reject("ppu-fixture-payload-requires-source-admission", detail)
-            read_regular(root, "fixtures/ppu/manifest.json")
-            read_regular(root, "fixtures/ppu/SOURCES.md")
+            if new != PPU_ADMITTED_FILES:
+                extra = sorted(new - PPU_ADMITTED_FILES)
+                missing = sorted(PPU_ADMITTED_FILES - new)
+                if extra:
+                    raise Reject("ppu-fixture-payload-requires-source-admission", extra[0])
+                raise Reject("ppu-inventory-invalid", missing[0] if missing else "fixtures/ppu")
             check_ppu_inventory(root)
             changed += 1
             continue
