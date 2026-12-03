@@ -6,10 +6,10 @@ current_phase: 25
 current_phase_name: not started; first of four v0.5 phases
 status: planning
 stopped_at: Phase 25 context gathered
-last_updated: "2026-12-03T02:22:00.472Z"
+last_updated: "2026-12-03T02:25:56.016Z"
 last_activity: 2026-12-02
-last_activity_desc: v0.5 research and requirements complete; proposed Phase 25–28 roadmap written
-state_head: cff59dcd5b281b77636f5dfc42c20cbd7332cb56
+last_activity_desc: Phase 25 context gathered; owner-approved roadmap is active.
+state_head: f6538ffa34eccc05cbf6371879e0477de4737f61
 progress:
   total_phases: 4
   completed_phases: 0
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Define v0.5 DMG PPU Timing; roadmap approval precedes Phase 25.
+**Current focus:** Plan Phase 25 DMG PPU fixture admission and controls.
 
 ## Current Position
 
 Phase: 25 of 28 (Admit DMG PPU Fixtures and Controls) — not started; first of four v0.5 phases
 Plan: —
-Status: Awaiting roadmap approval
-Last activity: 2026-12-02 — v0.5 research and requirements complete; proposed Phase 25–28 roadmap written
+Status: Planning
+Last activity: 2026-12-02 — Phase 25 context gathered; owner-approved roadmap is active.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,12 +62,12 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Milestone v0.5 research and requirement definition are complete. The four-phase roadmap is proposed and awaits owner approval; no phase has started.
+**Current stage:** Roadmap approved and Phase 25 context complete; Phase 25 planning is next.
 
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
-**Next route:** The working-tree D-295 cap check and negative controls pass. The owner approves or adjusts the roadmap; after approval and commit, run the immutable plan-cap check against that revision before Phase 25 planning. Then discuss Phase 25. Fixture source/rights/model/oracle admission gates implementation.
-**Who acts next:** The owner reviews and approves or adjusts the concrete roadmap. No Phase 25 discussion or planning starts before approval.
-**Next command after roadmap approval:** `$gsd-discuss-phase 25`.
+**Next route:** Phase 25 context is complete. Plan its bounded fixture admission and controls with the decisions in 25-CONTEXT.md. Preserve v0.4 dispositions and D-295 constraints.
+**Who acts next:** Continue with the Phase 25 planning workflow; no roadmap approval is pending.
+**Next command after roadmap approval:** $gsd-plan-phase 25
 
 D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 
@@ -176,7 +176,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 **Last session:** 2026-12-03T02:22:00.447Z
 **Stopped at:** Phase 25 context gathered
 **Current stage:** Milestone roadmap approval; no phase has started.
-**Next step:** Automation closes the D-295 cap prerequisite and presents the roadmap; owner approves or adjusts it before Phase 25 discussion.
+**Next step:** Continue with Phase 25 planning using the recorded context.
 **Next command after roadmap approval:** `$gsd-discuss-phase 25`.
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
 **Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md
