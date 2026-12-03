@@ -4,12 +4,12 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 25
 current_phase_name: Admit DMG PPU Fixtures and Controls
-status: Phase 25 halted at source qualification; owner rescope required
-stopped_at: Phase 25 context gathered
-last_updated: "2026-12-03T15:35:39.349Z"
+status: blocked
+stopped_at: Phase 25 planning refresh inconclusive
+last_updated: "2026-12-03T17:02:15.654Z"
 last_activity: 2026-12-03
-last_activity_desc: Phase GB-25-01 halted at source qualification after clean review-fix re-review
-state_head: 5aa3d95cf81912ae85af3f8097b71068a4def6f0
+last_activity_desc: Phase 25 planning refresh inconclusive; owner kept the fixed goal and execution stop unchanged.
+state_head: 8ed34f10c3ed181634aa13fe9ab785a2602315c3
 progress:
   total_phases: 4
   completed_phases: 0
@@ -31,8 +31,8 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 Phase: GB-25 (Admit DMG PPU Fixtures and Controls) — EXECUTING
 Plan: 1 of 5
-Status: Phase 25 halted at source qualification; owner rescope required
-Last activity: 2026-12-03 — Phase GB-25-01 halted at source qualification after clean review-fix re-review
+Status: blocked
+Last activity: 2026-12-03 — Phase 25 planning refresh inconclusive; owner kept the fixed goal and execution stop unchanged.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,12 +62,12 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 execution halted at plan 25-01 source qualification. The review-fix round and clean re-review are complete; zero of nine cases qualify, and plans 25-02 through 25-05 remain blocked.
+**Current stage:** Phase 25 planning refresh is inconclusive; owner kept the fixed goal and execution stop unchanged; 0/9 cases qualify.
 
-**Next phase:** Phase 25 — owner rescope before execution resumes; Phase 26 remains blocked.
-**Next route:** Run $gsd-discuss-phase 25 to define a bounded source-qualification recovery or revise the phase scope. Preserve all nine IDs and keep PPU-01/PPU-02 Pending.
-**Who acts next:** The owner rescope is the next action; no plan execution continues until that route is recorded.
-**Next command:** $gsd-discuss-phase 25
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls remains active; Phase 26 remains blocked.
+**Next route:** Owner supplies affirmative qualification evidence for the fixed nine cases; if unavailable, owner may later authorize a revised phase contract.
+**Who acts next:** Owner supplies the evidence or explicitly opens a new scope decision. No downstream execution resumes until both fixture families have a qualified nonzero denominator.
+**Next command:** After qualifying evidence is available: $gsd-plan-phase 25 --research.
 
 D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 
@@ -173,10 +173,10 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-03T15:35:39.331Z
-**Stopped at:** Phase 25 context gathered
+**Last session:** 2026-12-03T17:02:15.635Z
+**Stopped at:** Phase 25 planning refresh inconclusive
 **Current stage:** Phase 25 plan 25-01 halted at source qualification with 0/9 eligible cases. Review fixes passed and the independent re-review is clean; plans 25-02 through 25-05 remain blocked.
-**Next step:** Owner rescope of Phase 25 source qualification with $gsd-discuss-phase 25; do not resume downstream plans until both fixture families have a qualified nonzero denominator.
+**Next step:** Owner supplies affirmative source, rights, model, boot/capture, and finite-budget evidence; otherwise an explicit scope revision is required.
 **Next command:** `$gsd-discuss-phase 25`.
 **Next phase:** Phase 25 — owner rescope before execution resumes; Phase 26 remains blocked.
 **Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md
