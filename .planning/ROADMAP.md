@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03; the original Phase 25 plan 25-01 halt remains historical, and the reviewed four-case route is ready for execution under the documented one-plan size exception.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Plan 25-01's original halt remains historical. Plan 25-02 is complete: four pinned Mooneye ROMs passed source qualification, repeat-build, and immutable admission checks; owned runner controls passed. No external ROM has been executed, and PPU-01/PPU-02 remain pending.
 
 ## Overview
 
@@ -42,9 +42,9 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Nothing
 **Requirements**: PPU-01, PPU-02
 **Plan cap**: 6
-**Plans**: 1/5 plans summarized; 25-01 is halted, and 25-02 through 25-05 are not started
+**Plans**: 2/5 plan summaries recorded; 25-01 is halted, 25-02 is complete, and 25-03 through 25-05 are not started
 - [x] 25-01-PLAN.md
-- [ ] 25-02-PLAN.md
+- [x] 25-02-PLAN.md
 - [ ] 25-03-PLAN.md
 - [ ] 25-04-PLAN.md
 - [ ] 25-05-PLAN.md
@@ -53,6 +53,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
   2. The offline PPU runner records all four rows and derived eligible/executed totals with distinct pass, fail, invalid, wrong-model, missing, and timeout outcomes. Missing inputs and deliberately wrong outputs cannot produce a successful run.
   3. Independent project-owned timing/pixel controls accept known outputs and reject changed outputs across fetch, scroll, window, object, palette/priority, and boundary behavior; the existing CPU/timer-only Mooneye admission contract remains intact.
   4. Reports label Mooneye author-attested model expectations, project-owned software controls, and GabbaBoy software execution separately; they disclose excluded Mealybug cases and retain current renderer failures without converting them into passes.
+
+**Current progress**: Plan 25-02 qualified and repeat-built the four approved ROMs, and immutable admission reports 4/4 eligible. The owned software runner's full-signature positive and changed-signature negative controls passed. No external ROM has run; actual execution belongs to Plan 25-05, so PPU-01 and PPU-02 remain pending.
 
 ### Phase 26: Fetch-Latched DMG Pixels
 
@@ -96,19 +98,19 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 
 Phases execute in numeric order, with an owner boundary after each phase.
 
-| Phase | Milestone | Plans Complete | Status | Completed |
+| Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 1/5 | In Progress | — |
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 2/5 | In Progress | — |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** D-297 replaces the active nine-case corpus with four pinned Mooneye cases and preserves five Mealybug exclusions. The original 25-01 result remains 0/9 historical evidence. All replacement plans pass GSD schema/structure checks; the final review's only remaining note, the 10-file Plan 25-02 count, is covered by the standing one-plan exception in 25-PLAN-EXCEPTION.md. No ROM payload has been built or admitted.
+**Current stage:** Plan 25-02 is complete. All four pinned Mooneye ROMs passed the source gate, repeat-build comparison, and immutable admission check; all five Mealybug cases remain excluded. Owned software-runner controls accept the full register signature and reject a changed signature. No external ROM has been executed, no renderer result is claimed, and PPU-01/PPU-02 remain pending. The original 25-01 result remains historical 0/9 evidence.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls. Phase 26 follows only after all four active cases qualify and execute and the protected handoff passes.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-03 is next. Phase 26 follows only after Phase 25's required controls, package checks, four actual ROM runs, and protected handoff.
 
 **Next command:** `$gsd-execute-phase 25`.
 
-Phase 25 retains five plan files plus its reserved gap slot. Plan 25-01 halted under the original nine-case scope and is not rewritten as successful. The active D-297 route requires exact 4/4 Mooneye eligibility and execution; the five Mealybug exclusions do not count toward active totals. No gameplay test is needed for source, rights, or model provenance. No fixture payload has been built or admitted yet.
+Phase 25 retains five plan files plus its reserved gap slot. Plan 25-01 halted under the original nine-case scope and is not rewritten as successful. The active D-297 route requires exact 4/4 Mooneye eligibility and execution; the five Mealybug exclusions do not count toward active totals. No gameplay test is needed for source, rights, or model provenance. Plan 25-05 owns external ROM execution; do not infer renderer success from build or owned-runner controls.

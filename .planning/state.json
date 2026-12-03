@@ -27,7 +27,7 @@
   "next": {
     "command": "$gsd-execute-phase 25",
     "label": "Execute Phase 25",
-    "reason": "The D-297 plan set is ready; Plan 25-02 starts with its source gate"
+    "reason": "Plan 25-02 is complete; Plan 25-03 is next in the active Phase 25."
   },
-  "updated_at": "2026-12-03T18:29:47Z"
+  "updated_at": "2026-12-03T20:06:59.773Z"
 }
