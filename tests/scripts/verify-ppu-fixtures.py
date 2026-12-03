@@ -51,6 +51,14 @@ MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 SOURCE_CANDIDATE_FILES = (MANIFEST_PATH, SOURCES_PATH)
 
+
+def fixed_payload_paths(expected: tuple[str, str, str, str]) -> tuple[str, str | None]:
+    _case_id, family, source_path, _oracle_class = expected
+    name = pathlib.PurePosixPath(source_path).stem
+    rom_path = f"fixtures/ppu/payloads/{family}/{name}.gb"
+    reference_path = f"fixtures/ppu/references/mealybug/{name}.png" if family == "mealybug" else None
+    return rom_path, reference_path
+
 TOP_KEYS = {"schema_version", "inventory"}
 CASE_KEYS = {"id", "family", "source_path", "expected_model", "oracle_class", "eligibility", "qualification"}
 ELIGIBILITY_KEYS = {"status", "reason"}
@@ -199,7 +207,8 @@ def fixed_pin(family: str) -> tuple[str, str]:
     return (MEALYBUG_COMMIT, MEALYBUG_TREE) if family == "mealybug" else (MOONEYE_COMMIT, MOONEYE_TREE)
 
 
-def case_record(value: object, expected: tuple[str, str, str, str], sources: str) -> dict[str, Any]:
+def case_record(value: object, expected: tuple[str, str, str, str], sources: str,
+                root: pathlib.Path, rev: str) -> dict[str, Any]:
     case = keys(value, CASE_KEYS, f"case {expected[0]}")
     case_id, family, source_path, oracle_class = expected
     if (case["id"], case["family"], case["source_path"], case["expected_model"], case["oracle_class"]) != (
@@ -308,12 +317,23 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
     payload_complete = payload["status"] == "admitted"
     if payload_complete:
         rom_path = safe_relative(payload["rom_path"], f"{case_id}.payload.rom_path")
+        expected_rom_path, expected_reference_path = fixed_payload_paths(expected)
+        if rom_path != expected_rom_path:
+            raise Reject(f"{case_id}: ROM payload path differs from its fixed PPU location")
         rom_size = positive_int(payload["rom_size_bytes"], f"{case_id}.payload.rom_size_bytes", MAX_ROM_BYTES)
         rom_sha = digest(payload["rom_sha256"], f"{case_id}.payload.rom_sha256")
+        rom_bytes = bounded_git_blob(root, rev, rom_path, MAX_ROM_BYTES)
+        if len(rom_bytes) != rom_size or hashlib.sha256(rom_bytes).hexdigest() != rom_sha:
+            raise Reject(f"{case_id}: committed ROM payload size or SHA-256 mismatch")
         if family == "mealybug":
-            safe_relative(payload["reference_path"], f"{case_id}.payload.reference_path")
-            positive_int(payload["reference_size_bytes"], f"{case_id}.payload.reference_size_bytes", MAX_REFERENCE_BYTES)
-            digest(payload["reference_sha256"], f"{case_id}.payload.reference_sha256")
+            reference_path = safe_relative(payload["reference_path"], f"{case_id}.payload.reference_path")
+            if reference_path != expected_reference_path:
+                raise Reject(f"{case_id}: image reference path differs from its fixed PPU location")
+            reference_size = positive_int(payload["reference_size_bytes"], f"{case_id}.payload.reference_size_bytes", MAX_REFERENCE_BYTES)
+            reference_sha = digest(payload["reference_sha256"], f"{case_id}.payload.reference_sha256")
+            reference_bytes = bounded_git_blob(root, rev, reference_path, MAX_REFERENCE_BYTES)
+            if len(reference_bytes) != reference_size or hashlib.sha256(reference_bytes).hexdigest() != reference_sha:
+                raise Reject(f"{case_id}: committed image reference size or SHA-256 mismatch")
         elif any(payload[field] is not None for field in ("reference_path", "reference_size_bytes", "reference_sha256")):
             raise Reject(f"{case_id}: Mooneye protocol case cannot add an image reference")
     elif any(payload[field] is not None for field in ("rom_path", "rom_size_bytes", "rom_sha256", "reference_path", "reference_size_bytes", "reference_sha256")):
@@ -339,7 +359,8 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
     }
 
 
-def validate_manifest(raw: bytes, sources_raw: bytes) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def validate_manifest(raw: bytes, sources_raw: bytes, root: pathlib.Path,
+                      rev: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     try:
         sources = sources_raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError:
@@ -358,7 +379,7 @@ def validate_manifest(raw: bytes, sources_raw: bytes) -> tuple[dict[str, Any], l
     audited = []
     for raw_case, expected in zip(rows, INVENTORY):
         try:
-            audited.append(case_record(raw_case, expected, sources))
+            audited.append(case_record(raw_case, expected, sources, root, rev))
         except Reject as error:
             case_id, family, _source_path, oracle_class = expected
             audited.append({"id": case_id, "family": family, "expected_model": "DMG-CPU-B",
@@ -383,7 +404,7 @@ def immutable_check(root: pathlib.Path, rev: str) -> tuple[dict[str, Any], list[
     rev = revision(root, rev)
     manifest_raw = bounded_git_blob(root, rev, MANIFEST_PATH, MAX_MANIFEST_BYTES)
     sources_raw = bounded_git_blob(root, rev, SOURCES_PATH, MAX_SOURCES_BYTES)
-    return validate_manifest(manifest_raw, sources_raw)
+    return validate_manifest(manifest_raw, sources_raw, root, rev)
 
 
 def fallback_report(rev: str | None, message: str) -> dict[str, Any]:
@@ -479,7 +500,8 @@ def fixture_env() -> dict[str, str]:
     return env
 
 
-def init_candidate(path: pathlib.Path, manifest: dict[str, Any], sources: str) -> str:
+def init_candidate(path: pathlib.Path, manifest: dict[str, Any], sources: str,
+                   payloads: dict[str, bytes] | None = None) -> str:
     path.mkdir(parents=True, exist_ok=True)
     git_run(path, "init", "--quiet", env=fixture_env())
     manifest_path = path / MANIFEST_PATH
@@ -487,7 +509,14 @@ def init_candidate(path: pathlib.Path, manifest: dict[str, Any], sources: str) -
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     sources_path.write_text(sources, encoding="utf-8")
-    git_run(path, "add", "--", MANIFEST_PATH, SOURCES_PATH, env=fixture_env())
+    files = [MANIFEST_PATH, SOURCES_PATH]
+    for relative, data in (payloads or {}).items():
+        relative = safe_relative(relative, "synthetic payload path")
+        target = path.joinpath(*pathlib.PurePosixPath(relative).parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        files.append(relative)
+    git_run(path, "add", "--", *files, env=fixture_env())
     git_run(path, "commit", "--quiet", "-m", "fixture source qualification snapshot", env=fixture_env())
     return git_run(path, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
 
@@ -600,9 +629,10 @@ def source_stage_controls(temp: pathlib.Path) -> None:
 
 
 def audit_case(root: pathlib.Path, manifest: dict[str, Any], sources: str, label: str,
-               *, raw_override: bytes | None = None, expect_source_pass: bool = False) -> None:
+               *, raw_override: bytes | None = None, expect_source_pass: bool = False,
+               payloads: dict[str, bytes] | None = None) -> None:
     temp_repo = root / label
-    rev = init_candidate(temp_repo, manifest, sources)
+    rev = init_candidate(temp_repo, manifest, sources, payloads)
     if raw_override is not None:
         target = temp_repo / MANIFEST_PATH
         target.write_bytes(raw_override)
@@ -625,6 +655,46 @@ def audit_case(root: pathlib.Path, manifest: dict[str, Any], sources: str, label
         assert_check(temp_repo, rev, True, f"{label}-source-positive")
 
 
+def synthetic_admitted_payloads() -> tuple[dict[str, Any], str, dict[str, bytes]]:
+    manifest, sources = synthetic_complete()
+    payloads: dict[str, bytes] = {}
+    for case, expected in zip(manifest["inventory"], INVENTORY):
+        rom_path, reference_path = fixed_payload_paths(expected)
+        rom_bytes = f"synthetic ROM bytes for {case['id']}\n".encode("utf-8")
+        payload = case["qualification"]["payload"]
+        payload.update({"status": "admitted", "rom_path": rom_path,
+                        "rom_size_bytes": len(rom_bytes),
+                        "rom_sha256": hashlib.sha256(rom_bytes).hexdigest()})
+        payloads[rom_path] = rom_bytes
+        if reference_path is not None:
+            reference_bytes = f"synthetic image bytes for {case['id']}\n".encode("utf-8")
+            payload.update({"reference_path": reference_path,
+                            "reference_size_bytes": len(reference_bytes),
+                            "reference_sha256": hashlib.sha256(reference_bytes).hexdigest()})
+            payloads[reference_path] = reference_bytes
+        case["eligibility"] = {"status": "eligible", "reason": None}
+    return manifest, sources, payloads
+
+
+def audit_positive_case(root: pathlib.Path, manifest: dict[str, Any], sources: str,
+                        payloads: dict[str, bytes]) -> None:
+    repo = root / "complete-payload-positive"
+    rev = init_candidate(repo, manifest, sources, payloads)
+    report = root / "complete-payload-positive.report.json"
+    result = run_cli(repo, "--audit", "--rev", rev, "--report", str(report))
+    if result.returncode != 0:
+        detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:240]
+        raise Reject(f"audit rejected committed payload positive: {detail}")
+    try:
+        emitted = json.loads(report.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise Reject("audit payload positive report is invalid") from None
+    if (len(emitted.get("cases", [])) != len(INVENTORY) or
+            any(not case.get("payload_admitted") or not case.get("eligible")
+                for case in emitted["cases"])):
+        raise Reject("audit did not verify every committed synthetic payload")
+
+
 def self_test_admission() -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-01-admission-") as temporary:
@@ -632,6 +702,25 @@ def self_test_admission() -> int:
             source_stage_controls(temp)
             manifest, sources = synthetic_complete()
             audit_case(temp, manifest, sources, "complete-source-stage", expect_source_pass=True)
+
+            admitted, admitted_sources, payloads = synthetic_admitted_payloads()
+            audit_positive_case(temp, admitted, admitted_sources, payloads)
+
+            missing_payload, missing_sources, missing_files = synthetic_admitted_payloads()
+            missing_path = next(iter(missing_files))
+            del missing_files[missing_path]
+            audit_case(temp, missing_payload, missing_sources, "missing-committed-payload",
+                       payloads=missing_files)
+
+            changed_digest, changed_sources, changed_files = synthetic_admitted_payloads()
+            changed_digest["inventory"][0]["qualification"]["payload"]["rom_sha256"] = "f" * 64
+            audit_case(temp, changed_digest, changed_sources, "payload-digest-mismatch",
+                       payloads=changed_files)
+
+            redirected, redirected_sources, redirected_files = synthetic_admitted_payloads()
+            redirected["inventory"][0]["qualification"]["payload"]["rom_path"] = "fixtures/ppu/elsewhere.gb"
+            audit_case(temp, redirected, redirected_sources, "payload-path-mismatch",
+                       payloads=redirected_files)
 
             missing = copy.deepcopy(manifest)
             missing["inventory"].pop()
@@ -659,7 +748,7 @@ def self_test_admission() -> int:
             audit_case(temp, traversal, sources, "traversal")
             oversized = json.dumps(manifest).encode() + b" " * (MAX_MANIFEST_BYTES + 1)
             audit_case(temp, manifest, sources, "oversized", raw_override=oversized)
-        print("PPU admission controls passed: source-stage positive, 15 source-binding negatives, and 8 immutable audit negatives")
+        print("PPU admission controls passed: source-stage and committed-payload controls")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU admission controls failed: {error}", file=sys.stderr)
