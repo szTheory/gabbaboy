@@ -2,9 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
+current_phase: 25
+current_phase_name: not started; first of four v0.5 phases
 status: planning
-last_updated: "2026-12-02T23:53:12.000Z"
+stopped_at: Phase 25 context gathered
+last_updated: "2026-12-03T02:22:00.472Z"
 last_activity: 2026-12-02
+last_activity_desc: v0.5 research and requirements complete; proposed Phase 25–28 roadmap written
+state_head: cff59dcd5b281b77636f5dfc42c20cbd7332cb56
 progress:
   total_phases: 4
   completed_phases: 0
@@ -168,9 +173,10 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Stopped at:** v0.5 research and requirements complete; proposed roadmap written. PR #159's v0.4 handoff is merged and reconciled.
+**Last session:** 2026-12-03T02:22:00.447Z
+**Stopped at:** Phase 25 context gathered
 **Current stage:** Milestone roadmap approval; no phase has started.
 **Next step:** Automation closes the D-295 cap prerequisite and presents the roadmap; owner approves or adjusts it before Phase 25 discussion.
 **Next command after roadmap approval:** `$gsd-discuss-phase 25`.
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
-**Resume file:** [.continue-here.md](.continue-here.md).
+**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md
