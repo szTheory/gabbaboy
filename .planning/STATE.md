@@ -4,12 +4,12 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 25
 current_phase_name: Admit DMG PPU Fixtures and Controls
-status: blocked
-stopped_at: Phase 25 planning refresh inconclusive
-last_updated: "2026-12-03T17:02:15.654Z"
+status: in_progress
+stopped_at: Phase 25 plan ready for execution
+last_updated: "2026-12-03T18:28:46Z"
 last_activity: 2026-12-03
-last_activity_desc: Phase 25 planning refresh inconclusive; owner kept the fixed goal and execution stop unchanged.
-state_head: 8ed34f10c3ed181634aa13fe9ab785a2602315c3
+last_activity_desc: D-297 plans pass GSD structure checks; the narrow Plan 25-02 size exception is recorded and the plan is ready.
+state_head: 30abe77c2db806490c275c69194c10ee644becd9
 progress:
   total_phases: 4
   completed_phases: 0
@@ -30,9 +30,9 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: GB-25 (Admit DMG PPU Fixtures and Controls) — EXECUTING
-Plan: 1 of 5
-Status: blocked
-Last activity: 2026-12-03 — Phase 25 planning refresh inconclusive; owner kept the fixed goal and execution stop unchanged.
+Plan: 2 of 5
+Status: in progress
+Last activity: 2026-12-03 — D-297 plans pass GSD structure checks; the narrow Plan 25-02 size exception is recorded and the plan is ready.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,14 +62,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 planning refresh is inconclusive; owner kept the fixed goal and execution stop unchanged; 0/9 cases qualify.
+**Current stage:** D-297's Phase 25 rescope is planned and ready for execution. The original 25-01 source gate remains a historical 0/9 result. The active corpus is exactly four pinned Mooneye timing ROMs; five Mealybug cases remain explicitly excluded because screenshot/font rights and CPU-B image provenance are unresolved. All five plan files pass GSD schema/structure checks. The final review's only remaining note, the 10-file count in 25-02, is covered by the standing narrow one-plan exception. No ROM has been qualified or admitted.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls remains active; Phase 26 remains blocked.
-**Next route:** Static source tracing is recorded in `25-RESEARCH.md` and `fixtures/ppu/SOURCES.md`. No gameplay check is needed. The remaining known blocker is Mealybug screenshot/font permission and the missing link between its `DMG-blob` images and DMG-CPU-B. The active phase rules do not permit author contact or replacement fixtures.
-**Who acts next:** The assistant completed the bounded source tracing. The owner acts only if they want a separate scope discussion; otherwise the stop remains and no owner action is needed.
-**Next command:** If changing scope, run `$gsd-discuss-phase 25`. If keeping the fixed contract and stop, no command is due. Replan with `$gsd-plan-phase 25 --research` only after a new evidence-backed route exists.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls. Phases 26–28 remain required and will execute in order under the owner's explicit autonomous milestone authorization.
 
-D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
+**Next route:** Execute Phase 25. Build and run only the four pinned Mooneye ROMs under the adopted finite software budgets and source gate. No gameplay check is needed for the source/rights/model question. Project-owned independent pixel controls remain required in later phases. Preserve every actual renderer failure and every excluded Mealybug reason.
+
+**Who acts next:** The assistant continues autonomously; no owner action is needed. Stop only for a real safety, correctness, security, or external protected-branch gate.
+
+**Next command:** `$gsd-execute-phase 25`.
+
+D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
 ## Accumulated Context
 
@@ -173,14 +176,14 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-03T17:02:15.635Z
-**Stopped at:** Phase 25 planning refresh inconclusive
-**Current stage:** Phase 25 plan 25-01 halted at source qualification with 0/9 eligible cases. Review fixes passed and the independent re-review is clean; plans 25-02 through 25-05 remain blocked.
-**Next step:** Owner supplies affirmative source, rights, model, boot/capture, and finite-budget evidence; otherwise an explicit scope revision is required.
-**Next command:** `$gsd-discuss-phase 25`.
-**Next phase:** Phase 25 — owner rescope before execution resumes; Phase 26 remains blocked.
+**Last session:** 2026-12-03T18:28:46Z
+**Stopped at:** Phase 25 plans ready for execution
+**Current stage:** D-297 replacement plans are reconciled and pass GSD structure checks. The only review note, the 10-file Plan 25-02 count, is covered by the standing one-plan exception. Original 25-01 remains halted at 0/9; the four-case route has not built or admitted ROMs.
+**Next step:** Execute Plan 25-02 through the source gate.
+**Next command:** `$gsd-execute-phase 25`.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls; Phase 26 follows after the Phase 25 protected handoff.
 **Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md
 
 ### Blockers
 
-- Phase GB-25-01 halted at source qualification: 0/9 PPU cases eligible. Mealybug asset rights and DMG-CPU-B mapping remain unqualified; RGBDS, bootless PPU setup, and finite budgets remain unresolved. Mooneye bootless setup and finite budgets remain unresolved. Do not start plans 25-02 through 25-05 or Phase 26; owner must rescope with $gsd-discuss-phase 25.
+- No owner action or current scope blocker is pending. Plan 25-02 is ready; its source qualification gate must pass before any external ROM is fetched, built, or executed.

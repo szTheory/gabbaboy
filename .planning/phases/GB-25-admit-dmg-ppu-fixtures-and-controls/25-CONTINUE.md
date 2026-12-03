@@ -1,27 +1,19 @@
-# Phase 25 Continuation
+# Phase 25 Continuation — D-297 Route
 
 ## Completed
 
-Phase 25 — Admit DMG PPU Fixtures and Controls — has five plans that passed independent plan checks. Execution started in 25-01. Task 1 added fixed PPU source audit controls; Task 2 halted at the source qualification gate with 0/9 cases eligible. Task 3 was not started, and plans 25-02 through 25-05 remain blocked.
-
-The first code review found one blocker and two warnings. All three were fixed, focused checks passed, and the independent second review was clean. The fixes strengthen committed payload byte verification, validate the live nine-case inventory in the repository gate, and correct the Mooneye tree pin. No ROM or image payloads were admitted; PPU-01 and PPU-02 remain Pending.
+Phase 25 — Admit DMG PPU Fixtures and Controls — has five plan slots, with 25-01 halted at its original 0/9 source gate. That result remains historical. The owner authorized D-297 to update the active corpus to exactly four pinned Mooneye timing cases, keep all five Mealybug cases excluded/unqualified, and continue autonomously through v0.5 closeout. The Phase 25 replacement plans are being reconciled to that route; no ROM was built or run during planning.
 
 ## Next
 
-The plan refresh is inconclusive; no replacement plans were written. The owner followed the recommendation to keep the fixed nine-case goal and execution stop unchanged. Existing plans 25-02 through 25-05 remain blocked. A further source-only review clarified a possible Mooneye launch/capture protocol and conservative simulated-time caps; it did not build or run ROMs.
+Finish the remaining plan consistency fixes, run the GSD structure/index checks, and obtain the final independent plan review. If it passes, start Plan 25-02. Its source qualification check must pass before any external ROM is fetched or built; reproduction then binds exact outputs before the runner can execute them. An incomplete or failing case remains a real stop for Phase 25, with no automatic cap increase.
 
-**In plain terms:** no one needs to play a game or run these ROMs now. The remaining blocker is the five Mealybug screenshots: the pinned project does not say they were produced on a CPU-B Game Boy or give a clear permission record for redistributing the screenshots and embedded font. A gameplay check cannot establish either fact. The active phase rules also prohibit contacting the author or substituting different fixtures.
+**In plain terms:** there is no gameplay test for you to do. The remaining work is source review, reproducible ROM building, and software checks. The old Mealybug screenshot rights/model problem is kept visible as an exclusion; it is no longer part of the active denominator.
 
-**Who acts next:** The assistant has completed the bounded source tracing. The owner acts only if they want to open a separate scope discussion that changes the fixed corpus or evidence rules; otherwise the stop remains in place and no action is needed.
+**Who acts next:** The assistant continues with planning validation and, after a clean review, Phase 25 execution. No owner action is needed unless an actual correctness, security, resource, or protected-branch gate blocks progress.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls remains active; Phase 26 remains blocked.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls is active. Phase 26 — Fetch-Latched DMG Pixels follows only after Phase 25 completes its local evidence and protected PR handoff.
 
-**Next command:** If the owner chooses to change the phase contract, run `$gsd-discuss-phase 25` to review the scope change. If the fixed contract and stop stay unchanged, no command is due. Replan with `$gsd-plan-phase 25 --research` only after a new evidence-backed route exists.
+**Next command:** `$gsd-plan-phase 25 --skip-research` resumes the already researched plan review route; after it passes, execute with `$gsd-execute-phase 25`.
 
-Do not resume execution until the source, rights, toolchain, bootless protocol, and finite-budget blockers have an evidence-backed route. Do not start plans 25-02 through 25-05 or Phase 26. Phase 25 is incomplete and must not be verified or marked complete.
-
-## Qualification stop
-
-Keep all nine fixed corpus cases in the ledger. A case remains ineligible until its exact source and asset bytes, redistribution rights, toolchain/build, ROM/reference identity, notice, model applicability, boot/capture protocol, and finite budgets are qualified. Stop and rescope if either fixture family lacks a nonzero eligible denominator. Preserve wrong-model, missing, invalid, timeout, and renderer-failure outcomes as distinct non-passes. Do not claim hardware-backed evidence from author-emulator images or software execution.
-
-Keep the D-295 cap gate and all v0.4 dispositions unchanged. Do not enable automatic phase advance.
+Keep v0.4 dispositions/archive bytes, D-209 gaps, CGB limits, no-hardware-claim rules, plan/review/gap caps, and protected branch conditions unchanged. Auto-advance and auto-chain remain false; autonomous continuation applies only to the user-authorized v0.5 milestone.

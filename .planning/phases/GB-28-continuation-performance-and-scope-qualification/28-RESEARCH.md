@@ -1,0 +1,386 @@
+# Phase 28: Continuation, Performance, and Scope Qualification - Research
+
+**Researched:** 2026-12-03
+**Domain:** Native C PPU continuation, state compatibility, CGB isolation, deterministic cost, and scoped evidence
+**Confidence:** MEDIUM
+
+## User Constraints
+
+No Phase 28 CONTEXT.md was supplied by `init.phase-op 28`; this research uses the current requirements, roadmap and D-297. This is forward research, not authorization to execute Phase 28 before its dependencies. [VERIFIED: OpenGSD init.phase-op 28 output; .planning/ROADMAP.md:82-95]
+
+<!-- DATA_f4a39c1e_START -->
+The roadmap requires: “Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.” [VERIFIED: .planning/ROADMAP.md:27]
+
+D-297 fixes the external cases to `intr_2_mode3_timing.s`, `intr_2_mode0_timing.s`, `hblank_ly_scx_timing-GS.s`, and `intr_2_mode0_timing_sprites.s`; all four must be admitted and executed. The five Mealybug cases are excluded, never eligible/executed/passed, with their rights/model refusal history preserved. Evidence classes remain Mooneye author-attested expectations, independently authored project controls, and GabbaBoy software execution. [VERIFIED: .planning/context/DECISIONS.md:1132-1140]
+<!-- DATA_f4a39c1e_END -->
+
+Use the existing C17/CMake/CTest/Python-standard-library stack. Preserve the existing performance limit, CGB path, physical-hardware exclusion, v0.4 accepted gaps and unreplayed failed Acid2 disposition. No fixture search, author contact, physical-console test, CGB timing rewrite, extra phase/plan slot, or protected-branch bypass is authorized. [VERIFIED: .planning/context/DECISIONS.md:1132-1140; .planning/ROADMAP.md:20-28; .planning/REQUIREMENTS.md:19-40]
+
+## Project Constraints (from AGENTS.md)
+
+The following directives govern planning and execution; this document makes no implementation or test-pass claim. [VERIFIED: AGENTS.md, read this session]
+
+- Communicate plainly; keep detailed IDs, hashes and audit metadata in artifacts. Report the actual outcome, blocker, next action and actor; state when no user action is needed. Give factual progress updates, and ask only for a material scope, authority, risk, resource, cost, irreversible-action or real boundary decision. Apply already authorized routine steps and metadata exceptions without micro-approvals. Record explicit owner corrections durably. [VERIFIED: AGENTS.md, Working preferences]
+- Preserve unresolved safety stops, exact resource limits and no-retry instructions. Investigate attributable test failures before retrying; use targeted cleanup rather than whole-machine disruption. Run apps/tests in the background; explain and bound any necessary foreground check, and never enable native full-screen mode without instruction. [VERIFIED: AGENTS.md, Working preferences]
+- Use the identity-checked installed OpenGSD runtime. Keep automatic advance/chaining false; respect phase/milestone boundaries, protected review/check/merge gates and exact reviewed revision. New milestone scope is governed by D-297; old v0.4 completion allowances are spent. [VERIFIED: AGENTS.md, Workflow contract; .planning/context/DECISIONS.md:1132-1140]
+- Preserve archived v0.4 bytes, its requirement statuses, accepted gaps, source recovery restrictions, and failed Acid2 disposition. Do not reconstruct unavailable sources or run spent phase/milestone completion operations. No later milestone is selected here. [VERIFIED: AGENTS.md, Workflow contract; .planning/ROADMAP.md:16-18]
+- Research independent domain/security/test/operations concerns when useful; use existing research unless a concrete gap requires revisiting it. Independent research delegation is authorized; lightweight work prefers the configured efficient model. [VERIFIED: AGENTS.md, Workflow contract]
+- Stay within the phase cap and reserved gap slot, two review-fix rounds and one gap round; rescope unresolved correctness/security findings or a 50% overrun. Do not use quotas, clocks or counters as proof. Checkers belong in the shared test-script area, inspect immutable source, and register with CTest. Qualify the final integrated head once. [VERIFIED: AGENTS.md, Workflow contract; .planning/ROADMAP.md:20-28,82-88]
+- Every deliverable needs a meaningful automated check and negative control. Do not invent manual UAT. Preserve the required SUMMARY coverage schema; use the shared UAT-closure checker. Boundary checks must inspect boundary-commit facts. [VERIFIED: AGENTS.md, Workflow contract]
+- Follow the project CI efficiency policy: cheap local checks first, required hosted coverage/release gates retained. Track and clean only task-owned processes/resources; use task-specific temporary directories and preserve authoritative source packages durably. Never discard another agent's edits or active shared services. [VERIFIED: AGENTS.md, Working preferences and Workflow contract]
+- Use phase branches/PRs when a remote exists. Merge only the independently reviewed/tested revision after server protection passes. At a milestone boundary, transfer lessons, refresh the rolling roadmap, reconcile onto clean main and verify cleanup; this research does not perform that boundary. [VERIFIED: AGENTS.md, Workflow contract]
+- Maintain an original portable C core, explicit ownership/error behavior, bounded public operations and no hidden globals. Host timing/filesystem/UI/audio/environment belong in adapters. Prefer direct code and explain hardware invariants. Add performance complexity only after evidence with revision/build/hardware/workload/model/digest/warm-up/samples/uncertainty. [VERIFIED: AGENTS.md, Engineering rules]
+- Protect ROM/save/state input against overflow, truncation, excess work/allocation and partial mutation. Use explicit portable serialization. Distinguish hardware, differential, metamorphic, regression and private observations; declare applicability/exclusions. Keep unlicensed fixtures, Nintendo boot ROMs, commercial games, private information and mandatory telemetry out of the repository. Pin third-party redistribution rights/digests. [VERIFIED: AGENTS.md, Engineering rules]
+- Use ignored local secret storage and automation credentials; do not expose home paths, personal addresses, machine identifiers or secrets. Keep memory/navigation, decisions, roadmap, lessons, source/API/docs/examples/tests/limitations coherent. Inspect current verification and traceability before completion; written documents or a plausible screenshot are insufficient. [VERIFIED: AGENTS.md, Engineering rules and Durable memory]
+
+<phase_requirements>
+## Phase Requirements
+
+<!-- DATA_98ca317f_START -->
+| ID | Description, verbatim from REQUIREMENTS.md | Research Support |
+|---|---|---|
+| PPU-07 | A native state saved during a background fetch, FIFO push, window restart, or object fetch resumes with the same future pixels and timing as uninterrupted execution, and the state codec validates every new in-flight field before mutation. | Complete continuation census; witnessed fork cuts; hostile CRC-correct states and omitted-assignment controls. |
+| PPU-08 | The existing CGB rendering/timing path remains outside the DMG timing change and passes focused CGB regression controls at the final milestone head. | Explicit profile routing plus native/compatibility colour, live palette, priority, partition, HDMA and state controls. |
+| PPU-09 | The existing deterministic Cachegrind instruction-count limit is unchanged, and a fixed representative DMG PPU-heavy workload records its build/model identity, emulated work, output digest, and Ir result. | Preserve immutable legacy gate; add one separately identified PPU workload measurement. |
+| PPU-10 | Published documentation identifies the exact admitted corpus and software model results, preserves the v0.4 accepted gaps and failed Acid2 disposition, and makes no physical-hardware, broad-compatibility, or CGB mode-3 claim without separate evidence. | Final source-bound corpus/evidence report and non-claim controls. |
+<!-- DATA_98ca317f_END -->
+
+[VERIFIED: .planning/REQUIREMENTS.md:23-26]
+</phase_requirements>
+
+## Summary
+
+Extend the existing state descriptor/validator/fork system. The current queue holds screen-coordinate tokens and the compositor samples graphics data on output, so its present fields cannot represent the future fetched-data pipeline completely. Phases 26–27 must introduce, serialize and validate their actual fetch latches/FIFO metadata immediately; Phase 28 then qualifies that integrated state at witnessed cuts. Do not invent final member names or a frozen descriptor count in this forward research. [VERIFIED: src/core/gabbaboy.c:519-549,854-877,3535-3561,3622-3678; .planning/ROADMAP.md:27,60-80]
+
+Keep compatibility failure explicit. The existing loader rejects a format/release/behavior mismatch before applying state, and the pin checker requires an immutable-base disposition when tokens or goldens change. Preserve the old CGB-native and CGB-compatibility execution paths behind the physical profile boundary. Keep the legacy Cachegrind gate byte-for-byte in policy and report one additional PPU-heavy software workload separately. [VERIFIED: src/core/gabbaboy.c:4908-4945; tests/scripts/verify-state-pins.py:250-307,330-364; tests/baseline/perf-gate-v1.txt:3-25,40-56]
+
+**Primary recommendation:** qualify the exact final pipeline with a field-to-cut matrix, transactional hostile-state negatives, native/compatibility CGB observations, unchanged cumulative cost gate, and a source-bound report that asserts only the results actually obtained. This is the recommended implementation of the locked acceptance criteria, not a pass claim. [VERIFIED: .planning/ROADMAP.md:89-95]
+
+## Architectural Responsibility Map
+
+| Capability | Primary tier | Secondary tier | Rationale |
+|---|---|---|---|
+| Fetch/FIFO/window/object continuation | Portable core instance | State descriptor/validator | In-flight PPU data and clock phase already belong to the instance. [VERIFIED: src/core/gabbaboy.c:519-549] |
+| State acceptance and compatibility | Portable core codec | Build version + immutable pin checker | Decode/validate before apply; exact identity/token checks. [VERIFIED: src/core/gabbaboy.c:4908-4945] |
+| Continuation and CGB evidence | CTest C harnesses | Python immutable-source readers | Existing fork harness loads a poisoned target and compares future public outputs. [VERIFIED: tests/test_state_fork.c:961-1045,1100-1174] |
+| Cost measurement | Host adapter/tooling | CI Linux runner | Existing profiler driver compiles paired trees and collects counts outside the core. [VERIFIED: tests/scripts/run-perf-gate.sh:72-101,144-162; .github/workflows/ci.yml:635-670] |
+| Support claims | Source-bound reports/docs | Automated claim checker | Versioned ledgers and pending evidence are distinct. [VERIFIED: docs/support/unreleased.md:1-7; tests/scripts/verify-support-ledger.py, read relevant rendering/check entry points] |
+
+## Standard Stack
+
+| Component | Version/policy | Use |
+|---|---|---|
+| Existing portable C core | C17 | Add bounded private state and direct continuation checks; no external library. The targets declare `c_std_17`. [VERIFIED: tests/CMakeLists.txt:928-931,5394-5400] |
+| Existing CMake/CTest | Local probe: 4.4.3; project minimum `3.25` | Reuse current build/test presets and timeout/fixture wiring. Local version is an observation, not a new required minimum. [VERIFIED: tool version probe; CMakePresets.json:2-8] |
+| Existing Python standard library | Local probe: Python 3.15.2 | Immutable source/report validation and self-tests; do not install dependencies. This is a local availability observation, not a claimed support range. [VERIFIED: tool version probe; tests/scripts/verify-state-forks.py:65-120] |
+| Existing Cachegrind driver | Runner-selected Valgrind, exact version recorded in receipt | Unchanged instruction-count gate and separately scoped PPU measurement. [VERIFIED: tests/scripts/run-perf-gate.sh:85-101,139-162] |
+
+**Installation:** none for the core or local controls. Use the already existing Linux CI Valgrind installation for real counts. No external package installation is proposed, so no package-legitimacy audit applies. [VERIFIED: .github/workflows/ci.yml:635-656; .planning/ROADMAP.md:16]
+
+## Architecture Patterns
+
+```mermaid
+flowchart TD
+    A[Bounded guest execution] --> B{Witness target in-flight cut}
+    B -->|not reached| X[Fail setup explicitly]
+    B -->|reached| C[Save via public state API]
+    C --> D[Continue original instance]
+    C --> E[Poison distinct target; load exact bytes]
+    E --> F{Header, identity, CRC, fields and relations valid?}
+    F -->|no| G[Reject without target mutation]
+    F -->|yes| H[Apply; run identical future inputs]
+    D --> I[Compare pixels, timing, outputs and final state]
+    H --> I
+    I --> J[Source-bound final qualification report]
+    K[Unchanged CGB controls and Linux Cachegrind gate] --> J
+```
+
+This is the recommended composition of the existing public fork and loader seams. [VERIFIED: tests/test_state_fork.c:845-858,961-1045,1100-1174; src/core/gabbaboy.c:4908-4945]
+
+### Source and test seams
+
+| Source seam | Responsibility and planning consequence |
+|---|---|
+| Core instance + descriptor ledger + transfer functions | The current state is per instance; extend the same census and validators for every actual future latch/FIFO field. Preserve separate CGB routing. [VERIFIED: src/core/gabbaboy.c:519-549,854-877,3517-3678] |
+| Scalar and relational validators | Enforce domains and combined stage/index/occupancy/model invariants before state application. Old slot-token validation cannot validate colour-index FIFO contents. [VERIFIED: src/core/gabbaboy.c:4337-4360,4557-4649] |
+| `test_state_codec` | Round-trip/canonical/malformed/identity/reachable-state and descriptor census. Extend both new-field domains and cross-field invalid states. [VERIFIED: tests/test_state_codec.c:145-161,714-753; tests/CMakeLists.txt:5273-5299] |
+| `test_state_fork` + immutable fork checker | Nondefault field witnesses, poisoned targets, continuation comparison and per-field omitted-load mutants. Extend existing immutable spec and actual cut predicates. [VERIFIED: tests/test_state_fork.c:787-829,961-1068,1100-1174; tests/scripts/verify-state-forks.py:65-113] |
+| State contract and pin readers | Update the current format/census/maximum-size expectations and pin dispositions atomically with the new wire ledger. Preserve historical evidence references. [VERIFIED: tests/scripts/verify-state-contract.py:327-340,988-1005; tests/scripts/verify-state-pins.py:250-307,330-364] |
+| Colour/HDMA/partition C harnesses | Use existing model-specific cases and causal mutants; supplement missing old-path timing observations rather than broadening the model claim. [VERIFIED: tests/CMakeLists.txt:3373-3459,4982-5023; tests/test_cgb_hdma_partition.c:629-637] |
+| Legacy performance driver/evaluator | Keep limits, three workloads, consumed-work and output pins unchanged. Add PPU-heavy collection without replacing legacy inputs. [VERIFIED: tests/scripts/run-perf-gate.sh:23-34,89-101,144-162; tests/scripts/verify-perf-gate.py:270-287] |
+| PPU inventory/report and support surfaces | Read the Phase 25 final admitted report at its actual immutable source; current checker still contains the earlier nine-case inventory, so it is not yet the D-297 final authority. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:37-51; .planning/context/DECISIONS.md:1132-1140] |
+
+### Exact current continuation fields
+
+The following are actual member declarations, not proposed future fields. They are the current state census that must be audited when new fetch semantics are added. [VERIFIED: src/core/gabbaboy.c:523-545]
+
+<!-- DATA_a58d2f94_START -->
+```c
+uint64_t frame_generation;
+uint64_t frame_completion_half_dots;
+uint16_t ppu_dot;
+uint8_t ppu_half_phase;
+uint8_t ppu_mode;
+uint8_t ppu_stat_line;
+uint8_t ppu_fifo[GBB_PPU_FIFO_CAPACITY];
+uint8_t ppu_fifo_head, ppu_fifo_count;
+uint8_t ppu_fetch_stage, ppu_fetch_phase;
+uint16_t ppu_fetch_enqueued;
+uint8_t ppu_transfer_age, ppu_output_x, ppu_scroll_discard, ppu_fine_scroll;
+uint8_t ppu_mode3_stall, ppu_window_started, ppu_transfer_complete;
+uint16_t ppu_objects_stalled;
+uint32_t ppu_object_tiles_fetched;
+uint8_t ppu_selected_objects[GBB_LINE_OBJECT_LIMIT];
+uint8_t ppu_selected_y[GBB_LINE_OBJECT_LIMIT];
+uint8_t ppu_selected_x[GBB_LINE_OBJECT_LIMIT];
+uint8_t ppu_selected_tile[GBB_LINE_OBJECT_LIMIT];
+uint8_t ppu_selected_attributes[GBB_LINE_OBJECT_LIMIT];
+uint8_t ppu_selected_object_count;
+uint8_t ppu_scan_index;
+uint8_t ppu_window_line;
+uint8_t ppu_window_line_drawn;
+```
+<!-- DATA_a58d2f94_END -->
+
+Required **semantic continuation checklist** for the new implementation: fetch source selection and coordinates; map/tile/address selection already sampled; low/high plane bytes already read; partial fetch stage/subphase; decoded pending push; FIFO order/occupancy and pixel/priority/palette metadata; fine-scroll discard; output coordinate/startup progress; window trigger/restart/source position/internal line; selected object identity/attributes, active object-fetch progress/latches, merge alignment and ordering metadata; transfer completion, mode/STAT edge state and timeline phase; partial/completed frame storage. This is a proposed review checklist, not a claim that these are final source members or that every item needs independent storage. Final fields must come from the Phase 26–27 source and its declared latching rules. [ASSUMED: A1]
+
+Prescribe a field-to-cut matrix: for each actual new descriptor, identify a reachable cut with a distinguishable nondefault value, a legal poison, an omitted-assignment negative and an observable consequence or explicit save-rejection relation. Use different tile/plane bytes and output patterns so omission cannot coincide with reset defaults. Do not reconstruct sampled data from live VRAM/registers after loading. These recommendations extend the existing witness/poison/mutant pattern. [VERIFIED: tests/test_state_fork.c:676-742,787-805,981-1068; tests/scripts/verify-state-forks.py:85-113]
+
+### State compatibility decision — resolve before the first pipeline edit
+
+<!-- DATA_58f0c932_START -->
+The current tokens are `#define GBB_STATE_FORMAT_VERSION 1u` and `#define GBB_STATE_BEHAVIOR_VERSION 1u`. The loader's mismatch result is `GBB_STATE_UNSUPPORTED_VERSION`. Current pin-disposition kinds are `"format-change"`, `"behavior-change"`, `"release-change"`; they require `"format_version"`, `"behavior_version"`, `"release"` respectively to change. [VERIFIED: src/core/gabbaboy.c:757-758,4913-4919; tests/scripts/verify-state-pins.py:302-306]
+<!-- DATA_58f0c932_END -->
+
+**Recommendation requiring a recorded compatibility decision:** increment format for a changed descriptor layout and behavior for changed future PPU semantics, retain strict token/release/profile/mode/ROM matching, and reject old snapshots rather than inventing missing in-flight latches. Keep battery saves as the persistence path across incompatible state contracts. Exact target tokens and any later token transition must be recorded by the implementation owner before the affected edit. This document does not adopt a token value. [ASSUMED: A2; grounded in docs/state-format.md:37-44,69-75 and tests/scripts/verify-state-pins.py:250-307]
+
+The strongest alternative is release-only rejection: published states already require the same exact release, so a new release can separate published versions. That is insufficient by itself when intermediate pipeline commits retain the old release triplet, and does not describe a changed wire body or execution semantics. A migration would be useful to consumers only if the old sampled values could be recovered exactly; no such recovery is established for the new latches. The small, explicit format/behavior decision is therefore recommended. [ASSUMED: A2]
+
+Pin-disposition records must bind the immutable base, before/after tokens, old/new golden digests, semantic rationale and evidence; the checker accepts delegated phase-orchestrator authority. This is routine execution bookkeeping under the existing project authorization once the compatibility policy is adopted, not a reason to prompt for each field. [VERIFIED: tests/scripts/verify-state-pins.py:250-289; AGENTS.md, Working preferences]
+
+**Important coupled edits:** current tests and documentation checks encode the original field count and sizes. Do not merely append descriptors and bless new hashes. Update the current census expectations from the actual ledger while preserving independent ordering/width/domain and missing-field negatives. Do not rewrite historical evidence to claim that old snapshots covered new fields. [VERIFIED: tests/test_state_codec.c:152-161,1605-1616; tests/scripts/verify-state-contract.py:327-340,988-1005]
+
+<!-- DATA_c4719d83_START -->
+Examples of existing strict expectations are `if (descriptor_count != 198u) return 0;`, `if len(rows) != 198:`, `"198 typed descriptors"`, `"maximum admitted descriptor body is 320184 bytes"`, and `"maximum emitted state is 320248 bytes"`. These are current expectations, not target values for the new codec. [VERIFIED: tests/test_state_codec.c:152-155; tests/scripts/verify-state-contract.py:337-340,998-1000]
+<!-- DATA_c4719d83_END -->
+
+### CGB regression boundary
+
+<!-- DATA_0a2dc8f5_START -->
+The existing output dispatch is `if (model_is_dmg(m))`, then `else if (model_is_cgb(m) && m->exec_mode == GBB_MODE_CGB)`, then `else if (model_is_cgb(m))`. The compatibility mode is `GBB_MODE_CGB_DMG_COMPAT`; its allowed physical profile is `GBB_PROFILE_CGB_CPU_E`, while the DMG profile is `GBB_PROFILE_DMG_CPU_B`. [VERIFIED: src/core/gabbaboy.c:3667-3676,4590-4595]
+<!-- DATA_0a2dc8f5_END -->
+
+Gate the new transfer path on the DMG physical profile. A DMG cartridge executing on CGB is a CGB-compatibility regression case, not permission to route through the new physical-DMG fetcher. Review shared transfer initialization, mode/STAT/bus-lock handling and HBlank-triggered HDMA as well as the compositor. A colour-only frame test cannot prove those shared paths stayed unchanged. [VERIFIED: src/core/gabbaboy.c:3517-3532,3564-3571,3622-3678; tests/test_cgb_hdma_partition.c:629-637]
+
+Use the existing native and compatibility colour/priority/palette cases plus HDMA partition and canonical state controls. Add only missing focused observations of the old CGB path: per-line mode/STAT/HBlank timestamps, frame metadata/digest, live-CRAM behavior and video-memory access around boundaries, in normal/double-speed execution where applicable. Bind expected old-path observations to the pre-change immutable source; characterize these as regression comparisons, not hardware timing qualification. The exact subset/observation receipt is a planning choice to finalize after Phase 27 reveals the changed shared seams. [ASSUMED: A3; supporting seams: tests/CMakeLists.txt:3373-3459,4982-5023; tests/test_cgb_hdma_partition.c:629-637]
+
+### Deterministic cost and PPU-heavy workload
+
+<!-- DATA_77ea391b_START -->
+Preserve these exact legacy limit values and workload pins: `ir_ratio_limit=110/100`, `ir_floor=100000000`, `determinism_limit=2/10000`, `realtime_floor=4.02`; `rom.tracer.consumed_half_dots=1000000`, `rom.libbet.consumed_half_dots=1000000`, and `rom.visible-demo.consumed_half_dots=999992`. The gated set is `ROMS=(tracer libbet visible-demo)`. [VERIFIED: tests/baseline/perf-gate-v1.txt:40-56; tests/scripts/run-perf-gate.sh:29]
+<!-- DATA_77ea391b_END -->
+
+The existing driver uses a same-job v0.2.0 build, one base Ir run and two head Ir runs, plus the native realtime floor. Do not replace a workload, change any correctness/consumption pin, widen tolerance or use a later faster baseline to make the new path pass. Retain seeded-regression and no-op-twin controls. [VERIFIED: tests/scripts/run-perf-gate.sh:144-162; tests/scripts/verify-perf-gate.py:270-287; .github/workflows/ci.yml:654-670]
+
+The old measurement digest covers WRAM/HRAM, not frame pixels. Its own limitation note says the three ROMs barely exercise PPU/sprite/DMA/banking paths. A legacy gate pass therefore does not establish correctness or representative cost of the new PPU pipeline. [VERIFIED: tests/measure_core.c:41-47,128-144; tests/baseline/perf-gate-v1.txt:20-25]
+
+**Recommended added workload:** reuse project-owned Phase 26–27 guest-generation/expectation helpers for one fixed, non-vacuous DMG scene with active scrolling background, window restart, selected visible objects, and ongoing frame output. Freeze the ROM bytes/generator identity, initialization, exact finite emulated budget and expected output before measuring. Prefer the same legacy emulated budget where it covers enough complete frames; record actual consumed work, not just requested work. Do not introduce new third-party fixtures. No new Ir pass/fail ratio is authorized for this supplemental measurement. [ASSUMED: A4]
+
+Record source revision/tree, exact executable digest, compiler/flags/optimization, Valgrind version and host architecture, physical profile/execution mode, ROM/generator digest, requested/consumed half-dots, completed frames, pixel digest and frame/timing metadata digest, exact Cachegrind command/measurement boundary, raw Ir files and repeated counts. Retain raw values and repeat variation; do not claim host realtime from Ir. The official manual identifies Ir as executed instructions and recommends optimized profiling; counts are reproducible for fixed programs/inputs, while cache/branch simulation is separate. [CITED: https://valgrind.org/docs/manual/cg-manual.html]
+
+For the supplemental workload, measure the whole fixed harness consistently, including any output validation/digest work, and label that boundary. Do not compare it numerically with a core-only interval. A workload with LCD disabled, early stop, blank output or changed digest must fail its correctness/non-vacuity check before its cost is accepted. This is the recommended evidence design, not an existing harness feature. [ASSUMED: A4]
+
+## Don't Hand-Roll
+
+| Problem | Use instead | Why |
+|---|---|---|
+| Snapshot encoding | Existing typed descriptor walker, scalar/relation validators and transactional loader | Keeps portable byte order and pre-mutation rejection in one place. [VERIFIED: src/core/gabbaboy.c:4515-4520,4557-4649,4908-4945] |
+| Continuation proof | Existing poisoned-target fork and omitted-assignment source seam | A simple save/load/resave can pass when both sides omit a field; nondefault witnesses and a live divergent target discriminate omission. [VERIFIED: tests/test_state_fork.c:787-805,981-1068] |
+| Performance judgment | Existing immutable limit ratchet and evaluator | Preserves workload/digest/work-count policy and real paired measurement. [VERIFIED: tests/scripts/verify-perf-gate.py:270-287; tests/scripts/run-perf-gate.sh:144-162] |
+| New scene assets | Existing project-owned PPU guest helpers | Avoids reopening excluded external asset/model questions. [VERIFIED: .planning/context/DECISIONS.md:1132-1140; tests/CMakeLists.txt:928-935] |
+| Claim acceptance | Extend source-bound PPU reporting and existing managed support validation | Keep executed results distinct from eligibility, oracle provenance and historical claims. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:37-73; docs/support/unreleased.md:1-7] |
+
+## Runtime State Inventory
+
+This is a state-format/behavior migration, not an application rename. No user state files, services, secrets or OS registrations were inspected or changed during research. Unknown external holdings are reported as unknown, not absent. [VERIFIED: this research's read-only command record]
+
+| Category | Items found / observation boundary | Action required |
+|---|---|---|
+| Stored data | Native snapshot buffers and canonical golden records are part of the public contract; frontend-held states/slots may exist outside the repo and were not enumerated. [VERIFIED: docs/state-format.md:3-12,37-44; tests/scripts/verify-state-pins.py:14-15] | Record exact incompatibility, reject old tokens before mutation, regenerate current goldens under the adopted decision. No silent data conversion; communicate battery-save continuity. [ASSUMED: A2] |
+| Live service config | No service-config rename is required by the scoped portable codec change; external service holdings were not queried. [VERIFIED: .planning/REQUIREMENTS.md:23-26] | No service migration proposed. Retain required CI gate wiring. |
+| OS-registered state | No registration rename is in scope; registrations were not queried. [VERIFIED: .planning/REQUIREMENTS.md:23-26] | None proposed; do not infer an OS inventory pass. |
+| Secrets/env vars | No secret/env rename is in scope; values were not read. [VERIFIED: .planning/REQUIREMENTS.md:23-26] | Preserve existing credential handling; no secret migration. |
+| Build artifacts/installed packages | Source-copy mutant executables and immutable-revision readers are generated by CMake. [VERIFIED: tests/CMakeLists.txt:5394-5442] | Reconfigure/rebuild at the final immutable revision; do not reuse artifacts from the old descriptor layout. Preserve released packages. |
+
+## Common Pitfalls
+
+1. **A valid-looking but incomplete snapshot.** Reinitializing latches or reading present VRAM after load loses already sampled bytes. Require witnessed pre/post-fetch cuts, distinct data and omitted-field controls. [VERIFIED: src/core/gabbaboy.c:3535-3561,3664-3678; tests/test_state_fork.c:787-805,981-1068]
+2. **Named cuts without evidence.** The existing broad category is only FIFO-nonempty plus window-started; it does not separately prove background fetch, pending push, restart and object-fetch cuts. Add predicates that establish the actual new stage and nondefault data. [VERIFIED: tests/test_state_fork.c:809-829]
+3. **Only scalar bounds.** Individually legal phase/index/count values may form an impossible state. Validate combined stage, latch availability, FIFO occupancy, alignment and active-model relationships using the new pipeline's actual reachability rules. Keep reachable-state saveability controls so validation does not reject legitimate states. [VERIFIED: src/core/gabbaboy.c:4557-4649; tests/CMakeLists.txt:5273-5298]
+4. **Corrupt CRC masks a missing validator.** Recompute CRC after a semantic mutation so rejection reaches content validation; assert the entire target and observer projections remain unchanged. Existing semantic-bound tests use the unchanged-target rejection helper. [VERIFIED: src/core/gabbaboy.c:4934-4944; tests/test_state_codec.c:730-753]
+5. **Default base hides compatibility evolution.** The CMake pin base defaults to the configured source revision; that compares a commit to itself. Qualification must explicitly name the pre-change immutable base and its exact disposition. [VERIFIED: tests/CMakeLists.txt:5301-5313]
+6. **CGB pixels pass while timing changes.** The transfer scaffold is shared before output dispatch. Preserve native/compatibility timing and HDMA boundary observations separately from colour truth tables. [VERIFIED: src/core/gabbaboy.c:3517-3678; tests/test_cgb_hdma_partition.c:629-637]
+7. **A green checker becomes a corpus pass.** Fixture-admission/refusal controls can pass while required ROM runs fail. Report all required rows and actual outcomes, and require all four eligible/executed cases for final corpus qualification. [VERIFIED: .planning/context/DECISIONS.md:1132-1140]
+
+## Code Examples
+
+These are existing source patterns to preserve, not implementations of the future pipeline.
+
+### Validate before mutation
+
+<!-- DATA_d61f8a03_START -->
+```c
+const uint8_t *body = bytes + GBB_STATE_HEADER_BYTES;
+if (!state_validate(instance, body, body_size)) return GBB_STATE_INVALID_CONTENT;
+
+const uint8_t old_rumble = instance->cart.rumble_on;
+const int battery_changed = !state_battery_equal_projected(instance, body, body_size);
+state_apply(instance, body, body_size);
+state_apply_observers(instance, old_rumble, battery_changed);
+return GBB_OK;
+```
+<!-- DATA_d61f8a03_END -->
+
+[VERIFIED: src/core/gabbaboy.c:4938-4945]
+
+### Assert changed pins against an explicit immutable base
+
+<!-- DATA_eb72f4a9_START -->
+Existing CMake test arguments are `--rev "${GBB_STATE_SOURCE_REV}" --base "${GBB_STATE_PIN_BASE_REV}" --check "$<TARGET_FILE:test_state_codec>" --repo "${PROJECT_SOURCE_DIR}"`; planning uses `--planning-check` with the same revision/base binding. Do not substitute current HEAD for both ends. [VERIFIED: tests/CMakeLists.txt:5301-5313]
+<!-- DATA_eb72f4a9_END -->
+
+## State of the Art
+
+| Existing project approach | Required v0.5 change | Consequence |
+|---|---|---|
+| Screen-slot FIFO with live composition | Fetched-data FIFO with partial latches | Saved state must describe sampled data and its exact progress. [VERIFIED: src/core/gabbaboy.c:3535-3561,3664-3678; .planning/REQUIREMENTS.md:16-19] |
+| Broad FIFO/window fork category | Four separately witnessed pipeline cuts | Do not count a broad category label as new-cut coverage. [VERIFIED: tests/test_state_fork.c:809-829; .planning/REQUIREMENTS.md:23] |
+| Legacy CPU/device-heavy cost tripwire | Same tripwire plus representative PPU measurement | Preserve old limit; add distinct rendering/timing evidence. [VERIFIED: tests/baseline/perf-gate-v1.txt:20-25; .planning/REQUIREMENTS.md:25] |
+| Earlier nine-candidate research | D-297 four-required/five-excluded corpus | Refresh final report language from adopted scope, not stale candidate totals. [VERIFIED: .planning/research/v0.5/SUMMARY.md:40-45; .planning/context/DECISIONS.md:1132-1140] |
+
+## Final Support and Evidence Wording
+
+Publish only a result template filled from the final immutable report: exact source/build/profile/mode, four admitted Mooneye identities, all per-row statuses, independently derived eligible/executed totals, actual pass/fail result, control evidence, state continuation cuts, CGB regression comparison scope, unchanged legacy cost result and supplemental PPU workload identity/Ir. A final failed or missing required case prevents successful corpus qualification; do not turn it into a passing expected-failure row. [VERIFIED: .planning/ROADMAP.md:89-95; .planning/context/DECISIONS.md:1132-1140]
+
+Required limitations: Mooneye is author-attested suite evidence; project controls are independent software expectations; GabbaBoy observations are software execution under the declared bootless model. No new physical-console observation, hardware-equivalent boot claim, broad game compatibility, or CGB mode-3 qualification follows. Excluded Mealybug images retain their exact refusal reasons outside active totals. [VERIFIED: .planning/context/DECISIONS.md:1132-1140; .planning/REQUIREMENTS.md:26-40]
+
+Preserve all v0.4 gaps independently: FIXT-01 Pending; Phase 24 Task 7 incomplete; Phase 20/21/23.1 verification stale; D-103 final-head gate unfulfilled; failed DMG-on-CGB Acid2 comparison unreplayed with cause unproven. New software tests do not retroactively close those records. Keep published release and archived source bytes untouched; update pending/current evidence surfaces rather than old versioned ledgers. [VERIFIED: .planning/STATE.md, Preserved Limits; .planning/ROADMAP.md:16-18; docs/support/unreleased.md:1-7]
+
+## Environment Availability
+
+| Dependency | Observed availability | Planning consequence |
+|---|---|---|
+| C compiler | Apple clang 21.0.0 found by version probe | Local compile controls available; no build executed in this research. [VERIFIED: command/version probe] |
+| CMake/CTest | Both 4.4.3 | Existing local test tooling available. [VERIFIED: command/version probe] |
+| Python | 3.15.2 | Local interpreter found; compatibility/support range was not inferred. [VERIFIED: command/version probe] |
+| Valgrind | `command -v valgrind` returned no path | Real Ir measurement cannot be claimed locally. Existing Linux CI installs it and runs the actual gate; use that route. [VERIFIED: availability probe; .github/workflows/ci.yml:635-656] |
+| Context7 | No callable tool and no `ctx7` command found | Official Valgrind and OWASP docs fetched with web tooling instead; no install proposed. [VERIFIED: tool inventory and availability probe] |
+
+No external state/service endpoint is needed for continuation correctness. Native graphical apps, physical hardware and private games are unnecessary for the proposed automated qualification. No tests, builds, services or containers were started during this research. [VERIFIED: research command record; .planning/REQUIREMENTS.md:23-40]
+
+## Validation Architecture
+
+Validation is enabled in the active config. The following commands are proposed future validation, not results from this research. The phase's exact new test names must be assigned after the final pipeline/runner seams exist. [VERIFIED: .planning/config.json, workflow.nyquist_validation; ASSUMED: A1,A3,A4]
+
+### Test framework
+
+<!-- DATA_3046bd9a_START -->
+The existing preset is `phase1`, with `binaryDir` `${sourceDir}/build`; build and test presets also use `phase1`. [VERIFIED: CMakePresets.json:5,11,17]
+<!-- DATA_3046bd9a_END -->
+
+| Property | Value |
+|---|---|
+| Framework | Existing CMake/CTest and C test programs; Python standard-library contract readers. [VERIFIED: tests/CMakeLists.txt:5273-5316,5394-5441] |
+| Quick command | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(state_semantic_bounds\|state_canonical\|state_field_census\|state_portable_pins)$'` — existing test names; build/configure the exact intended revision first. [VERIFIED: tests/CMakeLists.txt:5273-5288,5303-5316] |
+| Focused CGB command | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(cgb_attr_.*\|cgb_compat_internal_.*\|cgb_priority_.*\|cgb_hdma_partition_.*\|palette_cram_.*)$'` — supplement with the chosen exact old-path timing cases. [VERIFIED: tests/CMakeLists.txt:507-517,3373-3459] |
+| Full suite command | `ctest --preset phase1 --output-on-failure --no-tests=error` after configure/build at the final immutable source. [VERIFIED: CMakePresets.json:17; .planning/config.json, workflow.test_command] |
+| Cost command | `bash tests/scripts/run-perf-gate.sh --gate` in the existing Linux job; canned tests establish checker sensitivity, not a real count for the new core. [VERIFIED: .github/workflows/ci.yml:654-673; tests/cmake/perf.cmake:1-5] |
+
+### Phase requirements → test map
+
+| Requirement | Behavior | Test type and seam | Automated command / gap |
+|---|---|---|---|
+| PPU-07 | Exact future pixels/timing at each of four cuts | Integration: public state API + fork witness/mutant system | Existing `state_fork_matrix`, `state_fork_census`, `state_fork_mutants`, `state_slice_invariance`; new stage predicates and per-field witnesses are required. CTest fixture dependencies can fan out to existing shards; do not call that whole fixture chain a sub-30-second check. [VERIFIED: tests/CMakeLists.txt:5394-5441,5462-5484] |
+| PPU-07 | Hostile fields reject before mutation | Unit/integration: codec bounds/relations and unchanged-target helper | Existing `state_semantic_bounds`, `state_canonical`, `state_field_census`, `state_portable_pins`; add CRC-correct scalar/relational cases for every new field. [VERIFIED: tests/CMakeLists.txt:5273-5316; tests/test_state_codec.c:730-753] |
+| PPU-08 | Existing CGB native/compat rendering/timing unchanged | Regression/metamorphic: colour/priority/palette, speed/HDMA partitions, state matrix | Focused CGB selection above; new old-path timestamp/digest comparison only for uncovered shared boundaries. [VERIFIED: tests/CMakeLists.txt:3373-3459,4982-5023; ASSUMED: A3] |
+| PPU-09 | Legacy budget unchanged and passing | Linux integration with actual Cachegrind plus evaluator negatives | Existing gate command; local `perf_gate_controls`, `perf_gate_canned_ir_over_limit` and `perf_gate_limits_schema` are fast policy controls, not measurement. [VERIFIED: tests/cmake/perf.cmake:73-106] |
+| PPU-09 | PPU-heavy cost binds correct finite work/output | Integration + source-bound receipt check | New supplemental workload/receipt required; adopt A4 parameters first. No existing command claims this coverage. [ASSUMED: A4] |
+| PPU-10 | Exact report rows, denominators, limitations and retained gaps | Contract: immutable final PPU report and claim controls | Extend Phase 25's final report/claim checks, rejecting missing rows, changed result/digest, omitted exclusions, hardware overclaim and erased v0.4 gaps. Exact new command depends on that final interface. [VERIFIED: .planning/context/DECISIONS.md:1132-1140; ASSUMED: A5] |
+
+**Sampling:** run cheap local field/codec/report controls per task; run the relevant CGB/fork/negative controls per implementation wave; run the final integrated qualification once at the final implementation head, then satisfy separate fresh protected PR contexts. New quick checks should target under 30 seconds, while existing explicitly bounded shard/full suites retain their honest budgets. No manual UAT is necessary for these machine-observable contracts. [VERIFIED: AGENTS.md, Workflow contract; tests/CMakeLists.txt:5414-5441]
+
+### Wave 0 gaps
+
+- Complete the field-to-cut/nondefault/poison/mutant matrix from the actual Phase 26–27 descriptors; no extra fixture corpus or test framework. [ASSUMED: A1]
+- Record the compatibility choice, immutable pre-change baseline and current token/golden disposition before the affected implementation phase, not deferred to Phase 28. [ASSUMED: A2; VERIFIED: .planning/ROADMAP.md:27]
+- Select/pin the focused CGB old-path timing observations without adopting new hardware expectations. [ASSUMED: A3]
+- Freeze the PPU-heavy workload, correctness digest contract and receipt validation; use existing Linux tooling. [ASSUMED: A4]
+- Ground final corpus/claim validation in the finalized D-297 Phase 25 interface; do not plan against its currently obsolete nine-row checker interface. [ASSUMED: A5; VERIFIED: tests/scripts/verify-ppu-fixtures.py:37-49]
+
+## Security Domain
+
+Security enforcement is enabled. The exposed boundary is untrusted serialized state, plus bounded local reports/fixture metadata, rather than a web login service. Preserve transactional rejection and portable size/index arithmetic. [VERIFIED: .planning/config.json, workflow.security_enforcement; src/core/gabbaboy.c:4908-4945]
+
+ASVS is a web-application standard; use relevant controls as guidance, not a claim of complete ASVS conformance. Version its categories rather than copying the older template numbering. [CITED: https://owasp.org/www-project-application-security-verification-standard/]
+
+| ASVS 5.0.0 area | Applicability to this phase | Standard control |
+|---|---|---|
+| V1.4 Memory, String, and Unmanaged Code | Yes | Checked bounds/overflow and safe pointer arithmetic for descriptor sizes, FIFO indexes and fixed arrays. |
+| V1.5 Safe Deserialization | Yes | Fixed allowed field schema and domains; validate fully before apply. |
+| V2 Validation and Business Logic | Yes | Document scalar and contextual/relational state invariants; reject malformed combinations. |
+| Authentication/session/authorization | No new such feature | No remote identity/session mechanism is introduced by this native codec work. |
+| Cryptography | No new cryptographic design | Existing CRC is corruption detection, ROM SHA is identity; neither authenticates state. |
+
+Category names and unmanaged-code/deserialization guidance are from the official versioned standard. The applicability judgments are this research's mapping to the observed native codec, not certification. [CITED: https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.json] [VERIFIED: docs/state-format.md:37-50; src/core/gabbaboy.c:4908-4945]
+
+| Threat pattern | STRIDE | Mitigation / negative control |
+|---|---|---|
+| Forged stage/count/index or oversized/truncated body | Tampering / denial of service | Validate sizes and every field/relationship before mutation; CRC-correct hostile fields, truncation and unchanged-target controls. [VERIFIED: src/core/gabbaboy.c:4911-4939; tests/test_state_codec.c:730-753] |
+| Valid scalar combination causing invalid object/FIFO indexing | Tampering / denial of service | Extend relational invariants from actual pipeline state; reject before state_apply. [VERIFIED: src/core/gabbaboy.c:4557-4649,4938-4943] |
+| Missing restore assignment hidden by reset defaults | Tampering / integrity loss | Nondefault witness, distinct poisoned target, omitted-assignment proof and future-output comparison. [VERIFIED: tests/test_state_fork.c:787-805,981-1068,1150-1174] |
+| Report row omission or unsupported claim | Repudiation / evidence integrity | Checker-owned fixed four-ID active inventory, independent counts and causal mutation controls; preserve excluded/history data. [VERIFIED: .planning/context/DECISIONS.md:1132-1140] |
+
+## Assumptions Log
+
+These are unresolved implementation choices/checkpoint inputs, not newly locked user requirements. The implementation owner should resolve them in the relevant phase decision record under existing authorization; request owner input only if the consequence exceeds that authorization. [VERIFIED: AGENTS.md, Working preferences]
+
+| ID | Claim/recommendation | Where | Risk if wrong |
+|---|---|---|---|
+| A1 | Semantic continuation checklist and exact cut/field matrix must be translated from final 26–27 code; no final member names exist in this research. | Continuation/validation | Missing or overspecified field semantics; unusable fork cuts. |
+| A2 | Increment format and behavior for layout/future-semantics changes; strict rejection, no state migration. | Compatibility/inventory | Intermediate cross-build acceptance or unnecessary compatibility break if adopted without exact policy. |
+| A3 | Exact focused CGB timing observation subset and immutable baseline to finalize after shared changes are known. | CGB/validation | Colour pass could conceal changed timing or compatibility-mode routing. |
+| A4 | Reuse one project-owned PPU guest scene, fixed finite budget, full-harness repeated Ir and pixel/timing digest receipt; no new cost threshold. | Performance/validation | Vacuous workload or incomparable counts. |
+| A5 | Final PPU report/claim checker interface is owned by Phase 25 and may differ from the current source-stage checker. | Evidence/validation | Planning against stale nine-candidate assumptions or inventing nonexistent commands. |
+
+## Open Questions
+
+1. **Which compatibility tokens, base and disposition cover each pipeline change?** Exact-match policy and disposition schema exist; a future pipeline decision was not present in the source read. Adopt and record the smallest explicit format/behavior transition before Phase 26 changes serialized meaning. Do not leave this as a Phase 28 repair. [VERIFIED: src/core/gabbaboy.c:757-758; tests/data/state-compatibility.json:138-182; ASSUMED: A2]
+2. **Which final fields and publicly reachable cuts discriminate all four in-flight stages?** Present members encode the old scaffold; derive final predicates and legal nondefault witnesses from the implementation rather than assuming instruction-return boundaries expose every sub-dot stage. If a cut requires a private test seam, label it separately and retain public API save/load/future execution. [VERIFIED: tests/test_state_fork.c:845-858,911-921; ASSUMED: A1]
+3. **Which PPU-heavy scene and run boundary are fixed?** The legacy harness hashes RAM only. Choose one independent project-owned scene and finite budget, freeze correctness before measuring, and document exactly what host work Ir includes. [VERIFIED: tests/measure_core.c:41-47; ASSUMED: A4]
+4. **What final support destination is appropriate?** Pending evidence can live in unreleased/current docs; no new release/tag/publication is implied by Phase 28. Use the actual milestone publication decision, preserving old ledgers. [VERIFIED: docs/support/unreleased.md:1-7; .planning/ROADMAP.md:82-95]
+
+## Sources
+
+### Primary local source — verified this session
+
+- Active AGENTS.md, state/project/roadmap/requirements/config, D-297, v0.5 summary/architecture and v0.4 retained-limit sections; current source governs over earlier nine-candidate research. [VERIFIED: files opened during this session]
+- Core instance, transfer/output dispatch, descriptor ledger, scalar/relation validation and public loader; exact line citations appear beside claims. [VERIFIED: src/core/gabbaboy.c:519-549,754-758,854-877,3517-3678,4337-4360,4557-4649,4908-4945]
+- State format, compatibility data, codec/fork C tests, immutable pin/fork/contract readers, CMake registration, CGB colour/HDMA/partition tests, performance limits/driver/evaluator and Linux workflow. [VERIFIED: source excerpts cited above]
+
+### Official documentation — MEDIUM confidence
+
+- [Valgrind Cachegrind manual](https://valgrind.org/docs/manual/cg-manual.html): Ir interpretation, reproducibility, optimized profiling and measurement options; read 2026-12-03. [CITED: https://valgrind.org/docs/manual/cg-manual.html]
+- [OWASP ASVS project](https://owasp.org/www-project-application-security-verification-standard/) and [version 5.0.0 JSON](https://raw.githubusercontent.com/OWASP/ASVS/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.json): versioned native-memory/deserialization applicability guidance; read 2026-12-03. [CITED: official links]
+
+Research-plan seam selected Context7 for Valgrind and websearch for ASVS. Context7 tool/CLI were unavailable; official documentation was read via web fallback. The confidence classifier returned MEDIUM for verified websearch; digests were cached with that tier. No external package was discovered/recommended. Graph context was disabled. [VERIFIED: research-plan, classify-confidence, research-store, graphify status and availability outputs]
+
+## Metadata
+
+| Area | Confidence | Reason |
+|---|---|---|
+| Existing stack and codec/test seams | HIGH for directly read local facts | Source and test definitions opened this session; no execution pass inferred. |
+| Final field inventory and CGB coverage subset | MEDIUM | Acceptance is fixed; concrete 26–27 fields and shared-code changes have not yet been implemented/qualified. |
+| Performance policy | HIGH for local policy; MEDIUM for official tool interpretation | Exact limits and paired driver read; no local Valgrind measurement available or attempted. |
+| Final evidence wording | HIGH for adopted constraints; MEDIUM for report interface | D-297/requirements fix allowed claims; actual corpus outputs remain future evidence. |
+
+**Research date:** 2026-12-03. Recheck against the immutable Phase 27 output before Phase 28 planning; do not spend effort refreshing unchanged upstream background or old qualification matrices. No source/test implementation, build, test execution, commit, PR, service or native app was performed by this research agent. [VERIFIED: task scope and command record]

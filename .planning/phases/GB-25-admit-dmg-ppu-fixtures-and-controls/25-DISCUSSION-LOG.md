@@ -75,3 +75,13 @@ No new product gray area was reopened. The fixed nine-case corpus, per-asset rig
 
 **User's choice:** “follow ur recs.”
 **Notes:** The owner followed the recommendation to keep the current goal and execution stop unchanged. No scope revision or evidence waiver was authorized. The replan remains inconclusive with no replacement plans.
+
+## Owner authorization and bounded rescope — 2026-12-03
+
+The owner clarified that they did not understand “qualifying evidence,” that they can play a game for ordinary hands-on validation but cannot perform deep forensic source/rights work, and asked for a recommendation followed by autonomous fan-out and milestone completion.
+
+**Assistant recommendation:** make the four already-pinned Mooneye timing cases the exact active external corpus; retain the five Mealybug IDs and unresolved screenshot/font-rights and model-provenance reasons as explicit exclusions; use independent project-owned pixel/timing controls for image behavior; continue through Phases 25–28 under the existing caps and safety boundaries.
+
+**Owner's choice:** “Go ahead and follow your recommendations. Fan out, unblock us. We need to finish this milestone.”
+
+**Disposition:** D-297 records this as authorization to supersede the fixed-nine active corpus and the prior execution stop. This is a bounded requirements/roadmap revision, not a waiver of evidence. The original 0/9 result and earlier fixed-nine choice remain history. The assistant proceeds with no further routine approval prompt. No human gameplay check is required for source rights or model provenance; the active route uses machine-verifiable evidence and software tests.

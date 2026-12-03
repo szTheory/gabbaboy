@@ -2,7 +2,7 @@
 
 ## Decision
 
-The fixed nine-case inventory remains visible and ineligible. This is a source qualification refusal, not corpus admission. No ROM, PNG, or upstream font bytes were added. The audit is not complete enough to start reproduction.
+The original nine-case source gate refused all candidates at 0/9; that remains historical evidence, not an admission result. Under D-297, the active v0.5 external set is exactly the four pinned Mooneye timing ROMs. Source, rights, model-family, and builder records support a bounded reproduction attempt, but the PPU ROMs have not been built, their output digests do not yet exist, and the software protocol and finite runtime limits are not yet exercised/admitted. The five Mealybug cases remain explicitly excluded because selected image/font rights and the DMG-CPU-B image mapping are unresolved. No Mealybug ROM or image is included in the active denominator.
 
 ## Pinned repositories
 
@@ -12,7 +12,7 @@ The fixed nine-case inventory remains visible and ineligible. This is a source q
 
 These pins identify the reviewed source bytes. They do not imply that every source, artwork asset, output, or execution profile is qualified.
 
-## Fixed source mapping
+## Original nine-case source mapping (historical audit)
 
 | ID | Pinned source | Mealybug expected image, when applicable |
 |---|---|---|
@@ -25,6 +25,19 @@ These pins identify the reviewed source bytes. They do not imply that every sour
 | `mooneye:acceptance/ppu/intr_2_mode0_timing.s` | `acceptance/ppu/intr_2_mode0_timing.s` | — |
 | `mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s` | `acceptance/ppu/hblank_ly_scx_timing-GS.s` | — |
 | `mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s` | `acceptance/ppu/intr_2_mode0_timing_sprites.s` | — |
+
+## D-297 active source set
+
+Only the four Mooneye rows in the historical mapping above are required for v0.5. Their exact helper closure, rights/model evidence, and candidate execution limits are recorded below. Eligibility remains false until the replacement plan reproduces and binds each ROM and exercises the finite software launch/result protocol.
+
+| Active ID | Source revision | Model evidence | Current status |
+|---|---|---|---|
+| `mooneye:acceptance/ppu/intr_2_mode3_timing.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Not yet payload-qualified |
+| `mooneye:acceptance/ppu/intr_2_mode0_timing.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Not yet payload-qualified |
+| `mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested DMG-family result; suite includes DMG-CPU-B | Not yet payload-qualified |
+| `mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Not yet payload-qualified |
+
+The five Mealybug rows above are historical candidates and out of the active denominator. Their exact IDs and current rights/model refusal reasons remain in `fixtures/ppu/history/phase25-original-nine-case-manifest.json`.
 
 ## Mealybug source, rights, and model review
 

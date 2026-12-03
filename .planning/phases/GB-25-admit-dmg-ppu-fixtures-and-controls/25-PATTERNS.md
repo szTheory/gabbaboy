@@ -4,9 +4,9 @@
 **Files analyzed:** 10 planned create/modify targets in 25-02 through 25-05
 **Analogs found:** 8 / 10 (two targets have no close tracked analog)
 
-## Current planning gate
+## Historical planning gate (superseded by D-297)
 
-The executed 25-01 source audit remains immutable history: all nine fixed IDs were retained with `source_qualified=0/9` and `eligible=0/9`; no ROM or PNG payload was built or admitted. PPU-01 and PPU-02 remain Pending. Keep the nine IDs, exact evidence classes, source/rights/model/tool/protocol/budget gates, and the no-payload/no-build stop. Do not execute the existing 25-02 through 25-05 actions until an owner rescope records an evidence-backed route and both fixture families have nonzero eligible denominators. This map does not qualify inputs or renderer results.
+The executed 25-01 source audit remains immutable history: all nine original IDs were retained with `source_qualified=0/9` and `eligible=0/9`; no ROM or PNG payload was built or admitted. D-297 now authorizes the active four-case Mooneye route and preserves five Mealybug IDs as excluded/unqualified metadata. Use the active scope in the plans below; the historical nine-case code excerpts in this map are patterns to migrate, not current acceptance rules. This map does not qualify inputs or renderer results.
 
 ## File Classification
 
@@ -19,7 +19,7 @@ The executed 25-01 source audit remains immutable history: all nine fixed IDs we
 | `CMakeLists.txt` | config | file-I/O / packaging | Existing install allowlist in `CMakeLists.txt` | exact |
 | `docs/ppu-corpus.md` | documentation | batch, transform | — | none |
 | `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md` | documentation / evidence record | batch | `25-01-SUMMARY.md`; Phase 23 `23-EVIDENCE.md` | role-match |
-| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` | config / result ledger | batch, file-I/O | None for an executed, fixed nine-case DMG PPU ledger | none |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` | config / result ledger | batch, file-I/O | None for an executed, fixed four-case DMG PPU ledger | none |
 | `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-VALIDATION.md` | documentation / validation record | batch | Phase 23 `23-VALIDATION.md` | role-match |
 | `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/.continue-here.md` | documentation / handoff record | batch | Current `25-CONTINUE.md` | partial; planned path is stale |
 
@@ -56,7 +56,7 @@ Use `test_ppu.c`'s small owned guest builder and DMG-CPU-B setup for protocol co
 
 **Analog:** the same tracked checker is the source-of-truth for inventory and admission. Supplement narrowly from `tests/scripts/verify-age-m3-pixels.py` for bounded image decoding, and from `tests/scripts/verify-fixture-admission.py` only for archive/install boundary checks.
 
-The trusted inventory is code-owned; the manifest cannot remove or rename its nine rows (lines 37-50):
+At the original research baseline, the trusted checker hard-coded nine candidate rows (lines 37-50). Under D-297 it must be migrated to four active Mooneye IDs plus a separate five-ID excluded record; the historical snippet below must not be copied as the active inventory:
 
 ```python
 INVENTORY = (
@@ -82,9 +82,9 @@ if [row.get("id") if isinstance(row, dict) else None for row in rows] != list(EX
     raise Reject("manifest inventory IDs/order differ from the fixed nine-case inventory")
 ```
 
-Current `source_check` prints the qualified denominator and exits nonzero unless all nine qualify (lines 471-479). Preserve this refusal direction. For report output, use same-directory temporary bytes plus `os.replace`, then remove any leftover temporary file (lines 456-468). Keep eligibility separate from execution and terminal outcome; a protocol-control pass must not become a corpus pass.
+The original `source_check` printed a nine-case denominator and refused incomplete qualification (lines 471-479). Preserve the fail-closed direction while changing the active denominator to exactly four; keep five exclusions outside the active outcome totals. For report output, use same-directory temporary bytes plus `os.replace`, then remove any leftover temporary file (lines 456-468). Keep eligibility separate from execution and terminal outcome; a protocol-control pass must not become a corpus pass.
 
-The existing PNG parser bounds input bytes/chunk count/raw dimensions and checks chunk CRC before decoding (`tests/scripts/verify-age-m3-pixels.py`, lines 32-39, 106-145). Adapt only the needed Mealybug PNG format after the source gate opens. Its AGE/CGB palette and model rules are not DMG reference policy.
+Historical analog only: the existing PNG parser bounds input bytes/chunk count/raw dimensions and checks chunk CRC before decoding (`tests/scripts/verify-age-m3-pixels.py`, lines 32-39, 106-145). D-297 excludes Mealybug images from the active route, so do not adapt this parser for Phase 25. Its AGE/CGB palette and model rules are not DMG reference policy.
 
 ### `tests/CMakeLists.txt` and `tests/expected-tests.txt` (config, batch)
 
@@ -102,7 +102,7 @@ Install rules enumerate public headers, core/runner binaries, host contract, lic
 
 **No close tracked user-facing documentation analog.** `25-CONTEXT.md` supplies the phase boundary and locked evidence terminology; Phase 23 `23-EVIDENCE.md` supplies a tracked pattern for keeping claims and unresolved dispositions separate. These are planning/evidence records, not an existing public corpus guide.
 
-Preserve the context's scope: identify the five Mealybug author-emulator images, four Mooneye author-attested expectations, GabbaBoy software execution, and project-owned controls separately (25-CONTEXT.md D-01/D-03/D-07). Document exact input identities and commands only after they are qualified; retain actual `fail`, `invalid`, `wrong_model`, `missing`, and `timeout` outcomes. Do not imply hardware evidence, CGB timing, broad compatibility, or completion from a control pass.
+Preserve the amended scope: identify four Mooneye author-attested timing expectations, independent project-owned pixel/timing controls, GabbaBoy software execution, and five excluded Mealybug candidates separately (25-CONTEXT.md D-297). Document exact active input identities and commands only after they are qualified; retain actual `fail`, `invalid`, `wrong_model`, `missing`, and `timeout` outcomes. Do not imply hardware evidence, image-oracle coverage, CGB timing, broad compatibility, or completion from a control pass.
 
 ### `25-EVIDENCE.md` and `25-VALIDATION.md` (documentation, batch)
 
@@ -112,11 +112,11 @@ The current summary records the exact source-gate refusal and explicitly says no
 
 ### `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` (result ledger)
 
-**No safe analog for an executed nine-case DMG PPU result baseline.** `fixtures/mooneye/pre-admission-baseline.json` records admitted CPU/timer identities and counts, not PPU execution outcomes; `tests/external/cgb-ppu-dispositions.json` is a CGB AGE disposition record, not this DMG corpus. Neither can fill the baseline. Do not create or claim an admitted renderer baseline from the current 0/9 source state. The fixed rows may be recorded as source-audit ineligible rows only if a later rescope defines that artifact and preserves the no-payload/no-build boundary.
+**No safe analog for an executed four-case DMG PPU result baseline.** `fixtures/mooneye/pre-admission-baseline.json` records admitted CPU/timer identities and counts, not PPU execution outcomes; `tests/external/cgb-ppu-dispositions.json` is a CGB AGE disposition record, not this DMG corpus. Neither can fill the baseline. Do not create or claim an admitted renderer baseline before the four-case source gate and exact payload admission pass. Keep actual non-pass rows in the later immutable baseline without turning them into success.
 
 ### `.continue-here.md` (planned handoff record)
 
-**Current analog:** tracked `25-CONTINUE.md` lines 9-23. It names the owner rescope command and says explicitly not to resume 25-02 through 25-05 or Phase 26. The existing plan's `.continue-here.md` target is absent and stale; if planning refresh retains a handoff deliverable, reconcile it to the existing continuation path instead of creating a second competing route.
+**Current analog:** tracked `25-CONTINUE.md`. Reconcile its former owner-rescope stop to the D-297 plan/review/execute route; do not create a second active handoff that contradicts it.
 
 ## Shared Patterns
 
@@ -125,7 +125,7 @@ The current summary records the exact source-gate refusal and explicitly says no
 **Sources:** `tests/scripts/verify-ppu-fixtures.py` lines 37-50, 362-389, 471-479; `fixtures/ppu/SOURCES.md`; `25-01-SUMMARY.md` lines 105-124.
 **Apply to:** checker, corpus runner, evidence, baseline, and documentation.
 
-Keep every one of the five Mealybug and four Mooneye IDs visible. Missing source, rights, model mapping, tool/build identity, ROM/reference bytes, boot/capture protocol, or finite budget leaves the case ineligible and blocks downstream execution. Do not infer a Mealybug CPU-B mapping from `DMG-blob`; do not infer asset rights from the repository license. The Mooneye zero-font replacement is an asset-identity precedent only.
+Keep exactly four Mooneye IDs active and five Mealybug IDs explicitly excluded. Missing active-case source, rights, model, tool/build identity, ROM bytes, software protocol, or finite budget leaves that case ineligible and blocks downstream execution. Do not infer a Mealybug CPU-B mapping from `DMG-blob`; do not infer asset rights from the repository license. The Mooneye zero-font replacement requires exact recipe and byte evidence.
 
 ### Evidence class and outcome integrity
 
@@ -139,7 +139,7 @@ Eligibility, execution, terminal outcome, oracle class, and physical evidence ar
 **Sources:** `tests/test_age_m3.c` lines 210-249; `verify-ppu-fixtures.py` lines 21-30 and 456-468; `tests/CMakeLists.txt` lines 937-943; `tests/scripts/reproduce-mooneye.sh` lines 1-15.
 **Apply to:** any future runner, parser, and packaging controls.
 
-Use independent finite emulated-work and parent wall-time limits, bounded file/child output, strict standard-library parsing, atomic report writes, and task-owned temporary data. Reproduction remains separately invoked; ordinary builds/tests remain offline and need no assembler or new dependency. Do not run or build ROMs under the current gate.
+Use independent finite emulated-work and parent wall-time limits, bounded file/child output, strict standard-library parsing, atomic report writes, and task-owned temporary data. Reproduction remains separately invoked; ordinary builds/tests remain offline and need no assembler or new dependency. Under D-297, build only the four pinned Mooneye ROMs after the active source gate passes.
 
 ### Test and package boundaries
 
@@ -153,7 +153,7 @@ Name protocol controls so they cannot be mistaken for renderer correctness. Pres
 | File | Role | Data Flow | Reason |
 |---|---|---|---|
 | `docs/ppu-corpus.md` | documentation | batch, transform | No tracked public corpus guide exists; the phase context and evidence records define the claims but are not a user-facing corpus manual. |
-| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` | result ledger | batch, file-I/O | No existing fixed nine-case DMG PPU execution ledger exists; nearest records are either pre-admission CPU/timer metadata or CGB-only dispositions and cannot stand in for it. |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` | result ledger | batch, file-I/O | No existing fixed four-case DMG PPU execution ledger exists; nearest records are either pre-admission CPU/timer metadata or CGB-only dispositions and cannot stand in for it. |
 
 ## Metadata
 

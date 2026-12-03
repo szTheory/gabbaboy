@@ -6,24 +6,24 @@
 - ✅ **v0.2 Color & Cartridge Breadth** — Phases 7–15 and 15.1; shipped 2026-10-24; [archive](milestones/v0.2-ROADMAP.md).
 - ✅ **v0.3 Save States & Host Contract** — Phases 16–19; shipped 2026-10-31; [archive](milestones/v0.3-ROADMAP.md).
 - ⚠️ **v0.4 Evidence Floor** — administratively closed with accepted gaps after the qualified v0.4.0 release; [archive](milestones/v0.4-ROADMAP.md).
-- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02. Phase 25 execution is halted at the 25-01 source qualification gate; owner rescope is next.
+- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. The owner authorized autonomous completion of this milestone.
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02; Phase 25 plan 25-01 is halted at source qualification, with owner rescope next.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03; the original Phase 25 plan 25-01 halt remains historical, and the reviewed four-case route is ready for execution under the documented one-plan size exception.
 
 ## Overview
 
-v0.5 qualifies a bounded DMG software corpus, then replaces the synthetic transfer queue with fetched pixel data and dot-driven background, window, and object progress. The last phase qualifies exact state continuation, CGB isolation, deterministic cost, and the limits of the resulting software evidence. The existing C17 core, half-dot machine coordinator, CMake/CTest, and Python standard library remain the implementation seams. Research is [recorded here](research/v0.5/SUMMARY.md); requirements are [tracked here](REQUIREMENTS.md).
+v0.5 qualifies exactly four pinned Mooneye DMG timing ROMs, then replaces the synthetic transfer queue with fetched pixel data and dot-driven background, window, and object progress. The five researched Mealybug screenshot cases remain recorded as excluded because their image/font rights and DMG-CPU-B provenance are unresolved. Independent project-owned pixel and timing controls cover rendered behavior; Mooneye timing results do not stand in for image comparisons. The last phase qualifies exact state continuation, CGB isolation, deterministic cost, and the limits of the resulting software evidence. The existing C17 core, half-dot machine coordinator, CMake/CTest, and Python standard library remain the implementation seams. Research is [recorded here](research/v0.5/SUMMARY.md); requirements are [tracked here](REQUIREMENTS.md).
 
 v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its unreplayed failed DMG-on-CGB Acid2 comparison, deferred Phase 24 Task 7, stale Phase 20/21/23.1 verification, and unfulfilled D-103 final-head gate remain disclosed. PR #159 completed the protected-main administrative handoff. The exact archived v0.4 roadmap/requirements, six retained phase directories, and non-active `24-02-PLAN.record` keep their existing bytes and paths.
 
 ## Planning and Approval Boundary
 
 - This roadmap proposes four phases with plan caps totaling 32. Each cap includes one slot reserved for the single gap round; no phase has more than 12 plans. At most two review-fix rounds and one gap round apply per phase. A 50% overrun or unresolved correctness/security finding requires a rescope.
-- Phase 25 execution started; plan 25-01 halted at source qualification with 0/9 eligible cases. Plans 25-02 through 25-05 and Phase 26 remain blocked pending owner rescope. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins.
+- Phase 25 plan 25-01 recorded the original fixed-nine source gate stopping at 0/9. D-297 explicitly supersedes that active corpus boundary with exactly four Mooneye cases while preserving the Mealybug refusal history. Revise only the four unstarted Phase 25 plans; retain the existing plan cap and reserved gap slot. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins under this explicit autonomous milestone authorization.
 - **D-295 prerequisite:** The immutable plan-cap gate passed on the committed, approved roadmap revision before Phase 25 discussion. It validates the retained v0.4 tree against its exact archived authority, distinguishes only those six known directories from v0.5 plans, and rejects unknown orphans. This remains a bounded continuation prerequisite, not a product requirement or permission to move/rewrite v0.4 records or bypass the cap.
-- Phase 25 must admit a nonzero model-applicable denominator for both external fixture families, including cases that discriminate the required background/window/object behavior. If source, rights, build, model, or oracle closure cannot support the planned behavior, stop and rescope before implementation; a missing case is not a pass and no unbounded replacement search is authorized.
+- Phase 25 must bind and admit all four exact Mooneye cases with source, rights, build, model, software protocol, payload, and finite-budget evidence. Preserve all five Mealybug cases as excluded/unqualified history; do not count them toward active denominators. Project-owned independent expected pixels/timestamps and causal negative controls cover image behaviors; no external image-oracle claim is made. A missing or failed required Mooneye case is not a pass and no replacement search is authorized.
 - Public save states and model boundaries must remain coherent at each implementation phase. Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.
 - Keep routine controls local and focused, with negative controls. Qualify the integrated final implementation head once; preserve earlier phase evidence without repeatedly refreshing it. Protected PR review and required checks remain separate merge gates.
 
@@ -49,10 +49,10 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [ ] 25-04-PLAN.md
 - [ ] 25-05-PLAN.md
 **Success Criteria** (what must be TRUE):
-  1. Each required Mealybug/Mooneye case has immutable source/asset, toolchain/build, ROM/reference, notice, model, boot, capture, and finite-budget identities; the eligible denominator is nonzero for each family.
-  2. The offline PPU runner records eligible/executed totals and distinct pass, fail, invalid, wrong-model, missing, and timeout results. Missing inputs and deliberately wrong outputs cannot produce a successful run.
-  3. Hand-authored GabbaBoy timing/pixel controls prove the harness accepts a known result and rejects a changed result, and the existing CPU/timer-only Mooneye admission contract remains intact.
-  4. A report labels Mealybug author-emulator images, Mooneye author-attested model expectations, and GabbaBoy software execution separately, and records current renderer outcomes without converting failures into passes or silently excluding them.
+  1. All four required Mooneye cases have immutable source/helper, tool/build, ROM, notice, model, software launch/result protocol, and finite-budget identities; exactly four of four are admitted. The five Mealybug cases remain in the excluded inventory with their unresolved rights/model reasons.
+  2. The offline PPU runner records all four rows and derived eligible/executed totals with distinct pass, fail, invalid, wrong-model, missing, and timeout outcomes. Missing inputs and deliberately wrong outputs cannot produce a successful run.
+  3. Independent project-owned timing/pixel controls accept known outputs and reject changed outputs across fetch, scroll, window, object, palette/priority, and boundary behavior; the existing CPU/timer-only Mooneye admission contract remains intact.
+  4. Reports label Mooneye author-attested model expectations, project-owned software controls, and GabbaBoy software execution separately; they disclose excluded Mealybug cases and retain current renderer failures without converting them into passes.
 
 ### Phase 26: Fetch-Latched DMG Pixels
 
@@ -63,7 +63,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Plans**: TBD
 **Success Criteria** (what must be TRUE):
   1. Project-owned boundary cases demonstrate that tile-map and low/high plane-byte writes affect only data whose fetch has not yet occurred; changing VRAM after fetch cannot rewrite queued pixels.
-  2. The supported DMG background/window path emits decoded pixel data from a bounded per-instance FIFO, with startup and fine-scroll discard matching independent expected pixels/timestamps and admitted baseline/fine-scroll references.
+  2. The supported DMG background/window path emits decoded pixel data from a bounded per-instance FIFO, with startup and fine-scroll discard matching independent project-owned expected pixels/timestamps. The four Mooneye ROMs provide timing observations only and are not represented as pixel-image references.
   3. Split execution and focused state save/load checks preserve partial fetch and FIFO state as it is introduced, under an explicit format/behavior compatibility decision; per-instance controls reject hidden cross-instance state.
 
 ### Phase 27: Window and Object Timing
@@ -74,7 +74,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Plan cap**: 10
 **Plans**: TBD
 **Success Criteria** (what must be TRUE):
-  1. Admitted window/object/register-write cases and independent controls match the declared transparency, palette, and priority rules using fetched background/object data.
+  1. Independent project-owned window/object/register-write cases match the declared transparency, palette, and priority rules using fetched background/object data. No Mealybug screenshot is treated as admitted evidence.
   2. Fine-scroll discard, window restart, and supported object fetch stalls produce the expected variable mode-3 duration, and HBlank starts after exactly 160 visible outputs. Negative controls reject fixed-duration or constant per-object substitutes.
   3. STAT interrupts, mode readback, LY timing, and CPU VRAM/OAM access agree at the observed transfer-to-HBlank boundary, including cases where window/object work moves that boundary.
   4. Window and object fetch continuation fields are serialized and validated when introduced, and unsupported edge/model behavior remains explicit rather than inferred from unrelated fixture passes.
@@ -105,10 +105,10 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 ## Next
 
-**Current stage:** Phase 25 plan 25-01 halted at source qualification with 0/9 eligible cases. All three review findings were fixed and the independent re-review is clean. Plans 25-02 through 25-05 remain blocked; no fixture payloads were admitted.
+**Current stage:** D-297 replaces the active nine-case corpus with four pinned Mooneye cases and preserves five Mealybug exclusions. The original 25-01 result remains 0/9 historical evidence. All replacement plans pass GSD schema/structure checks; the final review's only remaining note, the 10-file Plan 25-02 count, is covered by the standing one-plan exception in 25-PLAN-EXCEPTION.md. No ROM payload has been built or admitted.
 
-**Next phase:** Phase 25 — owner rescope before execution resumes. Phase 26 remains blocked.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls. Phase 26 follows only after all four active cases qualify and execute and the protected handoff passes.
 
-**Next command:** `$gsd-discuss-phase 25`.
+**Next command:** `$gsd-execute-phase 25`.
 
-Phase 25 planning produced five plans. Execution added metadata-only audit controls and halted before source qualification; no fixture payloads, hardware test, or release have been admitted. Phase 26 remains blocked until Phase 25 qualifies a nonzero eligible denominator for both fixture families with complete source, rights, model, and result evidence.
+Phase 25 retains five plan files plus its reserved gap slot. Plan 25-01 halted under the original nine-case scope and is not rewritten as successful. The active D-297 route requires exact 4/4 Mooneye eligibility and execution; the five Mealybug exclusions do not count toward active totals. No gameplay test is needed for source, rights, or model provenance. No fixture payload has been built or admitted yet.
