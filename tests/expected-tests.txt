@@ -212,6 +212,7 @@ ppu_timing_lcd
 ppu_timing_fetch
 ppu_timing_partition
 ppu_protocol_admission_controls
+ppu_fixed_inventory
 frame_copy_failures
 frame_generation_lifecycle
 dma_progress

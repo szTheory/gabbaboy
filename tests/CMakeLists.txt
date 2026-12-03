@@ -937,6 +937,10 @@ endforeach()
 add_test(NAME ppu_protocol_admission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
 set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_fixed_inventory
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --check-inventory --candidate-root "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_fixed_inventory PROPERTIES TIMEOUT 30 LABELS "ppu;fixture-controls")
 
 add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
@@ -1448,7 +1452,7 @@ gbb_add_v02_contract(fixture_admission_controls 90
   verify-fixture-admission.py --self-test)
 set_tests_properties(fixture_admission_controls PROPERTIES PROCESSORS 4)
 gbb_add_v02_contract(fixture_admission_repository 30
-  [=[PASS: fixture admission repository legacy_files=[1-9][0-9]* admitted_changes=2 baseline=[0-9a-f]+]=]
+  [=[PASS: fixture admission repository legacy_files=[1-9][0-9]* admitted_changes=3 baseline=[0-9a-f]+]=]
   verify-fixture-admission.py --check-repository --repo-root "${PROJECT_SOURCE_DIR}")
 gbb_add_v02_contract(fixture_product_core_controls 120
   [=[PASS: fixture admission product layout=core positive=1 negative_controls=[1-9][0-9]*]=]

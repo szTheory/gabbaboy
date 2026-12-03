@@ -820,6 +820,17 @@ def check_manifest(root: Path, manifest_path: str) -> dict:
     return {"fixture": fixture_dir, "pin": pin, "files": len(files)}
 
 
+def check_ppu_inventory(root: Path) -> None:
+    checker = Path(__file__).with_name("verify-ppu-fixtures.py")
+    result = subprocess.run(
+        [sys.executable, "-I", str(checker), "--check-inventory", "--candidate-root", str(root)],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).decode("utf-8", "replace").strip()[:200]
+        raise Reject("ppu-inventory-invalid", detail or "fixed PPU metadata validation failed")
+
+
 def check_repository(root: Path, baseline: str, baseline_root: Path | None = None) -> dict:
     # The subject supplies current bytes and policy; only immutable baseline objects may
     # come from a separate trusted object store used by source-only mutant harnesses.
@@ -860,6 +871,7 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
                 raise Reject("ppu-fixture-payload-requires-source-admission", detail)
             read_regular(root, "fixtures/ppu/manifest.json")
             read_regular(root, "fixtures/ppu/SOURCES.md")
+            check_ppu_inventory(root)
             changed += 1
             continue
         manifest_path = prefix + "manifest.json"
@@ -1916,8 +1928,8 @@ def _run_repository_controls() -> int:
         (ppu_dir / "manifest.json").write_text('{"schema_version":1,"inventory":[]}\n', encoding="utf-8")
         (ppu_dir / "SOURCES.md").write_text("# Source-stage metadata only\n", encoding="utf-8")
         result = _run_repository_cli(root)
-        if result.returncode != 0 or "PASS: fixture admission repository" not in result.stdout:
-            raise Reject("self-test-ppu-metadata-positive", result.stderr.strip() or result.stdout.strip())
+        if result.returncode == 0 or "REJECT ppu-inventory-invalid:" not in result.stderr:
+            raise Reject("self-test-ppu-inventory", result.stderr.strip() or "malformed PPU inventory was accepted")
 
         ppu_payload = ppu_dir / "unqualified.gb"
         ppu_payload.write_bytes(b"unqualified synthetic ROM bytes\n")

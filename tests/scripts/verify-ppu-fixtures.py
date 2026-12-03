@@ -628,6 +628,118 @@ def source_stage_controls(temp: pathlib.Path) -> None:
         assert_check(candidate, rev, False, label)
 
 
+def candidate_file_bytes(root: pathlib.Path, relative: str, limit: int) -> bytes:
+    source = root.joinpath(*pathlib.PurePosixPath(relative).parts)
+    try:
+        metadata = source.lstat()
+    except OSError as error:
+        raise Reject(f"candidate evidence unavailable: {relative}: {error.strerror}") from None
+    if source.is_symlink() or not source.is_file():
+        raise Reject(f"candidate evidence is not a regular non-symlink file: {relative}")
+    resolved = source.resolve(strict=True)
+    try:
+        resolved.relative_to(root)
+    except ValueError:
+        raise Reject(f"candidate evidence escapes root: {relative}") from None
+    if metadata.st_size > limit:
+        raise Reject(f"candidate evidence exceeds bound: {relative}")
+    data = source.read_bytes()
+    if len(data) != metadata.st_size:
+        raise Reject(f"candidate evidence changed while being read: {relative}")
+    return data
+
+
+def validate_inventory_candidate(manifest_raw: bytes, sources_raw: bytes) -> None:
+    try:
+        sources = sources_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("SOURCES.md is not valid UTF-8") from None
+    if len(sources_raw) > MAX_SOURCES_BYTES:
+        raise Reject(f"SOURCES.md exceeds {MAX_SOURCES_BYTES} bytes")
+    manifest = keys(strict_json(manifest_raw, "candidate manifest"), TOP_KEYS, "candidate manifest")
+    if type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1:
+        raise Reject("candidate schema_version must be integer 1")
+    rows = manifest["inventory"]
+    if not isinstance(rows, list) or len(rows) != len(INVENTORY):
+        raise Reject("candidate inventory must contain exactly nine rows")
+    if [row.get("id") if isinstance(row, dict) else None for row in rows] != list(EXPECTED_IDS):
+        raise Reject("candidate inventory IDs/order differ from the fixed nine-case inventory")
+
+    for row, expected in zip(rows, INVENTORY):
+        case_id, family, source_path, oracle_class = expected
+        case = keys(row, CASE_KEYS, f"candidate case {case_id}")
+        if (case["id"], case["family"], case["source_path"], case["expected_model"], case["oracle_class"]) != (
+            case_id, family, source_path, "DMG-CPU-B", oracle_class
+        ):
+            raise Reject(f"{case_id}: fixed candidate identity changed")
+        eligibility = keys(case["eligibility"], ELIGIBILITY_KEYS, f"{case_id}.eligibility")
+        if eligibility["status"] not in ("pending", "ineligible"):
+            raise Reject(f"{case_id}: repository inventory cannot mark an unqualified case eligible")
+        text(eligibility["reason"], f"{case_id}.eligibility.reason", limit=MAX_REASON_CHARS)
+
+        qualification = keys(case["qualification"], QUALIFICATION_KEYS, f"{case_id}.qualification")
+        source = keys(qualification["source"], SOURCE_KEYS, f"{case_id}.source")
+        keys(qualification["rights"], RIGHTS_KEYS, f"{case_id}.rights")
+        keys(qualification["model"], MODEL_KEYS, f"{case_id}.model")
+        keys(qualification["tool"], TOOL_KEYS, f"{case_id}.tool")
+        keys(qualification["protocol"], PROTOCOL_KEYS, f"{case_id}.protocol")
+        keys(qualification["budget"], BUDGET_KEYS, f"{case_id}.budget")
+        payload = keys(qualification["payload"], PAYLOAD_KEYS, f"{case_id}.payload")
+        fixed_commit, fixed_tree = fixed_pin(family)
+        if source["commit"] != fixed_commit or source["tree"] != fixed_tree:
+            raise Reject(f"{case_id}: source commit/tree differ from the fixed reviewed pin")
+        evidence_ref(source["evidence_ref"], sources, f"{case_id}.source.evidence_ref")
+        closure = source["closure"]
+        if not isinstance(closure, list) or not closure or len(closure) > 256:
+            raise Reject(f"{case_id}: source closure must contain 1..256 entries")
+        for index, raw_entry in enumerate(closure):
+            entry = keys(raw_entry, CLOSURE_KEYS, f"{case_id}.source.closure[{index}]")
+            entry_path = safe_relative(entry["path"], f"{case_id}.source.closure[{index}].path")
+            size = positive_int(entry["size_bytes"], f"{case_id}.source.closure[{index}].size_bytes", MAX_CLOSURE_FILE_BYTES)
+            entry_digest = digest(entry["sha256"], f"{case_id}.source.closure[{index}].sha256")
+            notice = evidence_ref(entry["notice_ref"], sources, f"{case_id}.source.closure[{index}].notice_ref")
+            if any(marker not in sources for marker in (entry_path, str(size), entry_digest, notice)):
+                raise Reject(f"{case_id}: source closure is not bound in SOURCES.md ({entry_path})")
+        if payload["status"] != "pending" or any(
+            payload[field] is not None for field in (
+                "rom_path", "rom_size_bytes", "rom_sha256", "reference_path",
+                "reference_size_bytes", "reference_sha256"
+            )
+        ):
+            raise Reject(f"{case_id}: repository inventory must keep unqualified payload bytes pending")
+
+
+def check_candidate_inventory(candidate_root: pathlib.Path) -> int:
+    try:
+        root = candidate_root.resolve(strict=True)
+        fixture_parent = root / "fixtures"
+        fixture_dir = root / "fixtures/ppu"
+        if fixture_parent.is_symlink() or fixture_dir.is_symlink() or not fixture_dir.is_dir():
+            raise Reject("candidate fixtures/ppu is missing or linked")
+        found = set()
+        for current, dirs, files in os.walk(fixture_dir, topdown=True, followlinks=False):
+            current_path = pathlib.Path(current)
+            for name in dirs:
+                if (current_path / name).is_symlink():
+                    raise Reject("candidate PPU inventory contains a linked directory")
+            for name in files:
+                file_path = current_path / name
+                if file_path.is_symlink() or not file_path.is_file():
+                    raise Reject("candidate PPU inventory contains a non-regular file")
+                found.add(file_path.relative_to(root).as_posix())
+        if found != set(SOURCE_CANDIDATE_FILES):
+            extra = sorted(found ^ set(SOURCE_CANDIDATE_FILES))
+            raise Reject(f"candidate PPU file inventory differs from fixed metadata set: {extra[0] if extra else 'fixtures/ppu'}")
+        manifest_raw = candidate_file_bytes(root, MANIFEST_PATH, MAX_MANIFEST_BYTES)
+        sources_raw = candidate_file_bytes(root, SOURCES_PATH, MAX_SOURCES_BYTES)
+        validate_inventory_candidate(manifest_raw, sources_raw)
+        print(f"PASS: PPU fixture inventory count={len(INVENTORY)}")
+        return 0
+    except (Reject, OSError) as error:
+        print(f"PPU inventory rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def audit_case(root: pathlib.Path, manifest: dict[str, Any], sources: str, label: str,
                *, raw_override: bytes | None = None, expect_source_pass: bool = False,
                payloads: dict[str, bytes] | None = None) -> None:
@@ -653,6 +765,21 @@ def audit_case(root: pathlib.Path, manifest: dict[str, Any], sources: str, label
         raise Reject(f"audit report lost a fixed identity for {label}")
     if expect_source_pass:
         assert_check(temp_repo, rev, True, f"{label}-source-positive")
+
+
+def inventory_case(root: pathlib.Path, manifest: dict[str, Any], sources: str, label: str,
+                   should_pass: bool, *, raw_override: bytes | None = None) -> None:
+    candidate = root / label
+    fixture_dir = candidate / "fixtures/ppu"
+    fixture_dir.mkdir(parents=True)
+    manifest_path = fixture_dir / "manifest.json"
+    manifest_path.write_bytes(raw_override if raw_override is not None else
+                              (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8"))
+    (fixture_dir / "SOURCES.md").write_text(sources, encoding="utf-8")
+    result = run_cli(candidate, "--check-inventory", "--candidate-root", str(candidate))
+    if (result.returncode == 0) != should_pass:
+        detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:240]
+        raise Reject(f"inventory control {label} returned {result.returncode}: {detail}")
 
 
 def synthetic_admitted_payloads() -> tuple[dict[str, Any], str, dict[str, bytes]]:
@@ -702,6 +829,18 @@ def self_test_admission() -> int:
             source_stage_controls(temp)
             manifest, sources = synthetic_complete()
             audit_case(temp, manifest, sources, "complete-source-stage", expect_source_pass=True)
+
+            inventory_manifest, inventory_sources = synthetic_complete()
+            inventory_case(temp, inventory_manifest, inventory_sources, "inventory-positive", True)
+            missing_inventory = copy.deepcopy(inventory_manifest)
+            missing_inventory["inventory"].pop()
+            inventory_case(temp, missing_inventory, inventory_sources, "inventory-missing-id", False)
+            duplicate_inventory = copy.deepcopy(inventory_manifest)
+            duplicate_inventory["inventory"][1]["id"] = duplicate_inventory["inventory"][0]["id"]
+            inventory_case(temp, duplicate_inventory, inventory_sources, "inventory-duplicate-id", False)
+            malformed_inventory = b'{"schema_version":1,"schema_version":1,"inventory":[]}'
+            inventory_case(temp, inventory_manifest, inventory_sources, "inventory-duplicate-key", False,
+                           raw_override=malformed_inventory)
 
             admitted, admitted_sources, payloads = synthetic_admitted_payloads()
             audit_positive_case(temp, admitted, admitted_sources, payloads)
@@ -832,6 +971,7 @@ def main(argv: list[str] | None = None) -> int:
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--audit", action="store_true")
     modes.add_argument("--check-source", action="store_true")
+    modes.add_argument("--check-inventory", action="store_true")
     modes.add_argument("--self-test-admission", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--report", type=pathlib.Path)
@@ -846,6 +986,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.rev is not None or args.report is not None:
             parser.error("--rev and --report do not apply to --self-test-admission")
         return self_test_admission()
+    if args.check_inventory:
+        if args.rev is not None or args.report is not None or args.stage is not None:
+            parser.error("--rev, --report, and --stage do not apply to --check-inventory")
+        if args.candidate_root is None:
+            parser.error("--candidate-root is required for --check-inventory")
+        return check_candidate_inventory(args.candidate_root)
     if args.rev is None:
         parser.error("--rev is required for immutable checks")
     if args.candidate_root is not None or args.stage is not None:
