@@ -5,11 +5,11 @@ milestone_name: DMG PPU Timing
 current_phase: 25
 current_phase_name: Admit DMG PPU Fixtures and Controls
 status: Phase 25 halted at source qualification; owner rescope required
-stopped_at: Phase 25 execution halted at plan 25-01 source qualification; owner rescope is next.
-last_updated: "2026-12-03T15:21:37.825Z"
+stopped_at: Phase 25 context gathered
+last_updated: "2026-12-03T15:35:39.349Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase GB-25-01 halted at source qualification after clean review-fix re-review
-state_head: 994daf9f4e5f251b83766b73cbaf74bbc195e442
+state_head: 5aa3d95cf81912ae85af3f8097b71068a4def6f0
 progress:
   total_phases: 4
   completed_phases: 0
@@ -173,13 +173,13 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-03T15:18:01.292Z
-**Stopped at:** Phase 25 execution halted at plan 25-01 source qualification; owner rescope is next.
+**Last session:** 2026-12-03T15:35:39.331Z
+**Stopped at:** Phase 25 context gathered
 **Current stage:** Phase 25 plan 25-01 halted at source qualification with 0/9 eligible cases. Review fixes passed and the independent re-review is clean; plans 25-02 through 25-05 remain blocked.
 **Next step:** Owner rescope of Phase 25 source qualification with $gsd-discuss-phase 25; do not resume downstream plans until both fixture families have a qualified nonzero denominator.
 **Next command:** `$gsd-discuss-phase 25`.
 **Next phase:** Phase 25 — owner rescope before execution resumes; Phase 26 remains blocked.
-**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTINUE.md
+**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md
 
 ### Blockers
 
