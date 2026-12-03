@@ -2,11 +2,11 @@
 phase: "25"
 plan: "03"
 status: continuation
-failure-direction: preserve the initial fixture failure and stop on any corrected-control failure
+failure-direction: "preserve all earlier failures and stop on any new failure"
 validate-only: true
 ---
 
-# Plan 25-03 Continuation — D-299 Fixture and D-300 Runner
+# Plan 25-03 Continuation — D-299 Fixture, D-300 Runner, D-301 Expectation
 
 ## Preserved first result
 
@@ -34,19 +34,22 @@ After the approved commit, `cmake --preset phase1` and `cmake --build --preset p
 
 The parent authorized one final environment-only continuation using `TMPDIR=/Users/jon/projects/gabbaboy/build`, an existing project build directory. That direct command exited 1 before the copied runner launched: `PPU owned controls failed: [Errno 13] Permission denied` at `build/gabbaboy-gb25-25-03-owned-*`. No pixel or boundary observation/assertion ran, and CTest was not started. This was the final allowed temp-root attempt; stop with no further path changes or retries. No code or core changes are authorized for this temp-path issue.
 
-## Remaining verification
+## Preserved D-300 result
 
-All three D-299 temporary-root attempts failed inside `TemporaryDirectory` before `runner_snapshot`, `subprocess.run`, or any `test_ppu` observation. D-300 authorizes one narrow harness change: run the supplied built `test_ppu` path directly, with bounded regular/non-symlink/executable/size/read checks (`O_NOFOLLOW` where supported) and identity plus SHA-256 checks before and after each run. Preserve the 30-second timeout, parser, expected records, and causal negatives. Do not create or try another temp path; do not change core or expectations.
+The direct D-300 run failed at `bg_scx_fine_wrap_tile_planes`, pixel `(1,8)`: `got 1 expected 0`. The runner launched; this failure is retained, and no boundary observations or CTests ran.
 
-The exact Plan 25-03 code and D-300 records must be committed through native GSD before the sole actual control pass. Then run configure/build, the direct self-test, and both registered CTests once. Any configuration, build, setup, launch, assertion, or CTest failure is preserved and stops with no retry. No external ROM or Plan 25-04 work is authorized.
+## D-301 narrow correction
 
-The D-300 one-time verification route is:
+Static derivation from the original guest fixture shows the expected image only fills row 0. Generate every visible pixel independently: `sourceX=(x+255)&255`, `sourceY=y`; use map base `$9800`, zero map entries except row 0/column 31 = tile 1; select map row/column from the upper source coordinates; select tile-local row/column from the low three bits; decode the low/high planes from `tile_zero` and `edge_tile`; and apply `$E4` palette mapping. In particular, sourceY 8 uses map row 1 and tile-local row 0, so tile 0's `$80/$40` bytes produce color 1 and shade 1 at `(1,8)`. This conclusion comes from the authored guest data, not actual frame bytes.
+
+Change only the incomplete expected-frame generator in `tests/test_ppu.c` to this full-frame calculation. Preserve all earlier failures; keep core, other expected values, timing/IF records, and comparator rules unchanged. This is `validate-only: true`. Commit only `tests/test_ppu.c`, `.planning/context/DECISIONS.md`, and this continuation note via native GSD. Then run configure/build/direct self-test and the two registered CTests once at the committed head. Any new failure is retained and stops without retry; no external ROMs or Plan 25-04.
+
+The single corrected verification route is:
 
 ```sh
 cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'
 ```
 
-**Observed result:** Configure and build passed. The direct runner launched, then failed `bg_scx_fine_wrap_tile_planes` at pixel `(1,8)`: `got 1 expected 0` (`tests/test_ppu.c:302`, call at line 378). The direct self-test exited 1; no boundary observations or CTests ran. D-300's no-retry stop applies. Preserve this failure for rescope without changing core or expectations.
-```
+The D-300 result above is historical. Do not repeat it; the D-301 pass is the only authorized corrected attempt.
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.

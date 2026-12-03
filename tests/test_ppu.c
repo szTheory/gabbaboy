@@ -362,17 +362,22 @@ static int frame_composition_bg(void) {
     emit_reg(&p, 0x47, 0xE4);
     emit_reg(&p, 0x42, 0);
     emit_reg(&p, 0x43, 255);           /* fine scroll 7 wraps from map column 31 */
-    memset(expected, 0, sizeof(expected));
-    for (unsigned x = 0; x < WIDTH; ++x) {
-        const unsigned world_x = (255u + x) & 255u;
-        const unsigned map_column = (world_x >> 3) & 31u;
-        const unsigned tile_x = world_x & 7u;
-        if (map_column == 31u) {
-            if (tile_x == 7u) expected[x] = 3;
-        } else if (tile_x == 0u) {
-            expected[x] = 1;
-        } else if (tile_x == 1u) {
-            expected[x] = 2;
+    for (unsigned y = 0; y < HEIGHT; ++y) {
+        const unsigned source_y = y;  /* SCY=0; visible rows do not wrap */
+        const unsigned map_row = (source_y >> 3) & 31u;
+        const unsigned tile_y = source_y & 7u;
+        for (unsigned x = 0; x < WIDTH; ++x) {
+            const unsigned source_x = (x + 255u) & 255u;
+            const unsigned map_column = (source_x >> 3) & 31u;
+            const unsigned tile_x = source_x & 7u;
+            const unsigned tile_id = map_row == 0u && map_column == 31u ? 1u : 0u;
+            const uint8_t *tile_data = tile_id == 1u ? edge_tile : tile_zero;
+            const unsigned plane_offset = tile_y * 2u;
+            const unsigned bit = 7u - tile_x;
+            const unsigned color =
+                ((tile_data[plane_offset] >> bit) & 1u) |
+                (((tile_data[plane_offset + 1u] >> bit) & 1u) << 1u);
+            expected[(size_t)y * WIDTH + x] = (uint8_t)((0xE4u >> (color * 2u)) & 3u);
         }
     }
     REQUIRE(run_image("bg_scx_fine_wrap_tile_planes", &p, 0x91, expected, 0) == 0);
