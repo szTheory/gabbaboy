@@ -7,8 +7,83 @@
       "source_path": "src/ppu/m3_bgp_change.asm",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_emulator_image",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4", "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e", "evidence_ref": "SOURCES.md#mealybug-m3-bgp-change", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+          "evidence_ref": "SOURCES.md#mealybug-m3-bgp-change",
+          "closure": [
+            {
+              "path": "src/ppu/m3_bgp_change.asm",
+              "size_bytes": 3414,
+              "sha256": "bb2a204824bc89f55d42997593d8bac53e24804ac9ef88d7b20e978ce06cb35e",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/hardware.inc",
+              "size_bytes": 16189,
+              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/utils.asm",
+              "size_bytes": 6551,
+              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/old_skool_outline_thick.asm",
+              "size_bytes": 8922,
+              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
+              "notice_ref": "SOURCES.md#mealybug-font-rights"
+            }
+          ]
+        },
+        "rights": {
+          "status": "unresolved",
+          "evidence_ref": null,
+          "notice_ref": null,
+          "notice_sha256": null
+        },
+        "model": {
+          "status": "unresolved",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
+          "claim": null
+        },
+        "tool": {
+          "name": "RGBDS",
+          "source_ref": "SOURCES.md#mealybug-builder",
+          "revision": null,
+          "tree": null,
+          "version": null,
+          "command": null,
+          "flags": [],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
+          "result_signature": null
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mealybug:m3_scx_low_3_bits",
@@ -16,8 +91,83 @@
       "source_path": "src/ppu/m3_scx_low_3_bits.asm",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_emulator_image",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4", "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e", "evidence_ref": "SOURCES.md#mealybug-m3-scx-low-3-bits", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+          "evidence_ref": "SOURCES.md#mealybug-m3-scx-low-3-bits",
+          "closure": [
+            {
+              "path": "src/ppu/m3_scx_low_3_bits.asm",
+              "size_bytes": 3235,
+              "sha256": "a026569ba3c7db126a42a89e8818ee8207d92b5b2ca238b33027a5f685c7d711",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/hardware.inc",
+              "size_bytes": 16189,
+              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/utils.asm",
+              "size_bytes": 6551,
+              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/old_skool_outline_thick.asm",
+              "size_bytes": 8922,
+              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
+              "notice_ref": "SOURCES.md#mealybug-font-rights"
+            }
+          ]
+        },
+        "rights": {
+          "status": "unresolved",
+          "evidence_ref": null,
+          "notice_ref": null,
+          "notice_sha256": null
+        },
+        "model": {
+          "status": "unresolved",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
+          "claim": null
+        },
+        "tool": {
+          "name": "RGBDS",
+          "source_ref": "SOURCES.md#mealybug-builder",
+          "revision": null,
+          "tree": null,
+          "version": null,
+          "command": null,
+          "flags": [],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
+          "result_signature": null
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mealybug:m3_lcdc_tile_sel_change",
@@ -25,8 +175,83 @@
       "source_path": "src/ppu/m3_lcdc_tile_sel_change.asm",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_emulator_image",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4", "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e", "evidence_ref": "SOURCES.md#mealybug-m3-lcdc-tile-sel-change", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+          "evidence_ref": "SOURCES.md#mealybug-m3-lcdc-tile-sel-change",
+          "closure": [
+            {
+              "path": "src/ppu/m3_lcdc_tile_sel_change.asm",
+              "size_bytes": 3914,
+              "sha256": "df3083aca796b6e7e8a7521994992aba6d600c253c1066b267c0d1d23aaa4d49",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/hardware.inc",
+              "size_bytes": 16189,
+              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/utils.asm",
+              "size_bytes": 6551,
+              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/old_skool_outline_thick.asm",
+              "size_bytes": 8922,
+              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
+              "notice_ref": "SOURCES.md#mealybug-font-rights"
+            }
+          ]
+        },
+        "rights": {
+          "status": "unresolved",
+          "evidence_ref": null,
+          "notice_ref": null,
+          "notice_sha256": null
+        },
+        "model": {
+          "status": "unresolved",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
+          "claim": null
+        },
+        "tool": {
+          "name": "RGBDS",
+          "source_ref": "SOURCES.md#mealybug-builder",
+          "revision": null,
+          "tree": null,
+          "version": null,
+          "command": null,
+          "flags": [],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
+          "result_signature": null
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mealybug:m3_window_timing_wx_0",
@@ -34,8 +259,83 @@
       "source_path": "src/ppu/m3_window_timing_wx_0.asm",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_emulator_image",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4", "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e", "evidence_ref": "SOURCES.md#mealybug-m3-window-timing-wx-0", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+          "evidence_ref": "SOURCES.md#mealybug-m3-window-timing-wx-0",
+          "closure": [
+            {
+              "path": "src/ppu/m3_window_timing_wx_0.asm",
+              "size_bytes": 3538,
+              "sha256": "802d3778dc594d21fdf815c4f3374f851f3da99f258072d045b9f03f2c08ae2d",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/hardware.inc",
+              "size_bytes": 16189,
+              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/utils.asm",
+              "size_bytes": 6551,
+              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/old_skool_outline_thick.asm",
+              "size_bytes": 8922,
+              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
+              "notice_ref": "SOURCES.md#mealybug-font-rights"
+            }
+          ]
+        },
+        "rights": {
+          "status": "unresolved",
+          "evidence_ref": null,
+          "notice_ref": null,
+          "notice_sha256": null
+        },
+        "model": {
+          "status": "unresolved",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
+          "claim": null
+        },
+        "tool": {
+          "name": "RGBDS",
+          "source_ref": "SOURCES.md#mealybug-builder",
+          "revision": null,
+          "tree": null,
+          "version": null,
+          "command": null,
+          "flags": [],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
+          "result_signature": null
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mealybug:m3_lcdc_obj_size_change_scx",
@@ -43,8 +343,83 @@
       "source_path": "src/ppu/m3_lcdc_obj_size_change_scx.asm",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_emulator_image",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4", "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e", "evidence_ref": "SOURCES.md#mealybug-m3-lcdc-obj-size-change-scx", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+          "evidence_ref": "SOURCES.md#mealybug-m3-lcdc-obj-size-change-scx",
+          "closure": [
+            {
+              "path": "src/ppu/m3_lcdc_obj_size_change_scx.asm",
+              "size_bytes": 3802,
+              "sha256": "bbe9f266a6c6a139e63e00a4b6ad84b95fc69470d27bd7af9531006a661f4389",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/hardware.inc",
+              "size_bytes": 16189,
+              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/utils.asm",
+              "size_bytes": 6551,
+              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
+              "notice_ref": "SOURCES.md#mealybug-source-license"
+            },
+            {
+              "path": "inc/old_skool_outline_thick.asm",
+              "size_bytes": 8922,
+              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
+              "notice_ref": "SOURCES.md#mealybug-font-rights"
+            }
+          ]
+        },
+        "rights": {
+          "status": "unresolved",
+          "evidence_ref": null,
+          "notice_ref": null,
+          "notice_sha256": null
+        },
+        "model": {
+          "status": "unresolved",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
+          "claim": null
+        },
+        "tool": {
+          "name": "RGBDS",
+          "source_ref": "SOURCES.md#mealybug-builder",
+          "revision": null,
+          "tree": null,
+          "version": null,
+          "command": null,
+          "flags": [],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
+          "result_signature": null
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
@@ -52,8 +427,251 @@
       "source_path": "acceptance/ppu/intr_2_mode3_timing.s",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "31510e12eea6286d36eea060a6adde755e1067aa", "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa", "evidence_ref": "SOURCES.md#mooneye-intr-2-mode3-timing", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "31510e12eea6286d36eea060a6adde755e1067aa",
+          "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa",
+          "evidence_ref": "SOURCES.md#mooneye-intr-2-mode3-timing",
+          "closure": [
+            {
+              "path": "acceptance/ppu/intr_2_mode3_timing.s",
+              "size_bytes": 2054,
+              "sha256": "7a07f9dd6d0d3259f95a9c85ee2997f68139652b22b6c9f075287cf0950b2ab0",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/common.s",
+              "size_bytes": 3052,
+              "sha256": "fea1406cc70f130c98d71823586679fe377cadbf5e9ed9a9932e60dff9d09936",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/hardware.s",
+              "size_bytes": 3639,
+              "sha256": "2a44117cc35869c349b065a305d509f54c0cdec56c7a97fb5bfd92f6744b4060",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/macros.s",
+              "size_bytes": 3320,
+              "sha256": "169c89937f2c71130bf1bb50e1f5f6fb5edac873c801f9494556bbc3878a1991",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/check_asserts_cb.s",
+              "size_bytes": 4537,
+              "sha256": "f0549bfce170689efa78949023a4d0c46e67ce4ef762405ad376cd70113ddbf3",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_oam.s",
+              "size_bytes": 1322,
+              "sha256": "269587a7f124d970ba810dce7307f6bfca6d63e724a5ca53d3e84c515ec6e3da",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_vram.s",
+              "size_bytes": 1327,
+              "sha256": "07f2a1661e0f32b188b5e6d43523394ba626c7b3bf320976481dd8e46ac00686",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_wram.s",
+              "size_bytes": 1327,
+              "sha256": "51f839b501d5cab834f1b8205759b19ac0832f62b72c45a2dfe364a6d8bf7b58",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/disable_ppu_safe.s",
+              "size_bytes": 1412,
+              "sha256": "c90920e4732a44f6567f5ab6c848a81f50d21e6cf55bcb310c182d08136633bd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_ppu_broken.s",
+              "size_bytes": 1426,
+              "sha256": "8007587cf6afa7601dff9d2ee8086308cf340a8bd369cafc7a814f847176e1c2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_serial_broken.s",
+              "size_bytes": 1454,
+              "sha256": "d97a8d537834c84aa386792487d8c6d4ef12c0a4b7b4ab6d8e5225b5808cef6c",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcmp.s",
+              "size_bytes": 1454,
+              "sha256": "65266c5cfa251507ed674200b13008f06df0720e361644aa2f205adfff168b00",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcpy.s",
+              "size_bytes": 1401,
+              "sha256": "21da8a0abefbc65c596ef0a6ae93a7bcefeb1dde7b6a2af0da1b4ed18986aa6f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memset.s",
+              "size_bytes": 1406,
+              "sha256": "10cfe43bf020e0f8a49f38a277e275c80de42a7306f6f4d671c0e2e60b97b7fb",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin1.s",
+              "size_bytes": 1393,
+              "sha256": "450bd47325b42c72fbade5d9b51a063bd34eb8222bd3dd76930138966e39a8ad",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin4.s",
+              "size_bytes": 1438,
+              "sha256": "05560d975006b3dde544f1f7ed8d3485445494d16b371cdb434b121725ca3c13",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin8.s",
+              "size_bytes": 1380,
+              "sha256": "1dad63a67b05a7d2f5eaa30fb39c8d38e52e2f2ff4534cbac184480bc938343a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex4.s",
+              "size_bytes": 1387,
+              "sha256": "14280b89af30a22a8fd13ba22ce7c4a01bbdab93bcbcc983599a2ea119f0eacd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex8.s",
+              "size_bytes": 1380,
+              "sha256": "f194959baca2e5f80fa7217889d3a25aafa042d3606cf164b1d2a75363e45eb6",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_inline_string.s",
+              "size_bytes": 1374,
+              "sha256": "cf5a964f379ee49921e8e507e6565c8f741e6636a37f3278ef3979d9a71ad758",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_load_font.s",
+              "size_bytes": 1355,
+              "sha256": "46dbb94510d4a5519b535ecf8fde66fa6a467f18079ecdd74984130ea1937c89",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_newline.s",
+              "size_bytes": 1394,
+              "sha256": "47681bb57746e39571f053f9e99c02e230169accce4410a569688c6db39e816a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_reg_dump.s",
+              "size_bytes": 1712,
+              "sha256": "208e0aeca5c99e2067aa1ba2c8e39c30c949cfd7ff832251dd57e3cd6171310f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_string.s",
+              "size_bytes": 1531,
+              "sha256": "44f894e330594b92cb95750bcedba51d58fb06de66fcfa84a59c44c9486948e2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit.s",
+              "size_bytes": 2880,
+              "sha256": "efc278fd0f3a42a83aba1a3d41d84272228ae2a2bf41ec42cbf9c9f75c8ddbc4",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit_dump_mem.s",
+              "size_bytes": 1910,
+              "sha256": "ba1175d5cc73e6b80ba4756522947bea78b8509dc0c7df4b2ba73acf82558fb5",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/reset_screen.s",
+              "size_bytes": 1510,
+              "sha256": "ed07f9b1d16b0c262092fbcf749d9db4a14280ba64df75226c434a554b6edfe0",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/serial_send_byte.s",
+              "size_bytes": 1564,
+              "sha256": "172ddaca547ca8d394f56f13e0611aa9788ba73bb69c72233e2dc925f1f52884",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/wait_ly_with_timeout.s",
+              "size_bytes": 1543,
+              "sha256": "774057eb2bbe271fd76b475584602297601828bbef2a559f2357c4a898b0e59f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "fixtures/mooneye/font-source.c",
+              "size_bytes": 873,
+              "sha256": "5e5b21a1ff66f226e0e3d3ea1630ad4e2d16edbc9fcbb76b70a26b44c2271f52",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            },
+            {
+              "path": "common/font.bin",
+              "size_bytes": 2032,
+              "sha256": "23ba65cb93433b65e7ddcae5f8a7dd2ca232491793848644e625875c6dd6ae43",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            }
+          ]
+        },
+        "rights": {
+          "status": "affirmative",
+          "evidence_ref": "SOURCES.md#mooneye-source-license",
+          "notice_ref": "SOURCES.md#mooneye-font-replacement",
+          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+        },
+        "model": {
+          "status": "affirmative",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mooneye-model",
+          "claim": "all test ROMs are manually run with these devices"
+        },
+        "tool": {
+          "name": "WLA-DX",
+          "source_ref": "SOURCES.md#mooneye-builder",
+          "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
+          "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "version": "wla-gb 10.7; wlalink 5.22",
+          "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
+          "flags": [
+            "-I <suite>/common",
+            "-o <object>",
+            "-nS",
+            "-d",
+            "-S"
+          ],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "at `LD B,B`",
+          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mooneye:acceptance/ppu/intr_2_mode0_timing.s",
@@ -61,8 +679,251 @@
       "source_path": "acceptance/ppu/intr_2_mode0_timing.s",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "31510e12eea6286d36eea060a6adde755e1067aa", "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa", "evidence_ref": "SOURCES.md#mooneye-intr-2-mode0-timing", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "31510e12eea6286d36eea060a6adde755e1067aa",
+          "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa",
+          "evidence_ref": "SOURCES.md#mooneye-intr-2-mode0-timing",
+          "closure": [
+            {
+              "path": "acceptance/ppu/intr_2_mode0_timing.s",
+              "size_bytes": 2047,
+              "sha256": "1de078883f24be4136bc7b572caee36815eea9443d1466370763e16e8ab35750",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/common.s",
+              "size_bytes": 3052,
+              "sha256": "fea1406cc70f130c98d71823586679fe377cadbf5e9ed9a9932e60dff9d09936",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/hardware.s",
+              "size_bytes": 3639,
+              "sha256": "2a44117cc35869c349b065a305d509f54c0cdec56c7a97fb5bfd92f6744b4060",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/macros.s",
+              "size_bytes": 3320,
+              "sha256": "169c89937f2c71130bf1bb50e1f5f6fb5edac873c801f9494556bbc3878a1991",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/check_asserts_cb.s",
+              "size_bytes": 4537,
+              "sha256": "f0549bfce170689efa78949023a4d0c46e67ce4ef762405ad376cd70113ddbf3",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_oam.s",
+              "size_bytes": 1322,
+              "sha256": "269587a7f124d970ba810dce7307f6bfca6d63e724a5ca53d3e84c515ec6e3da",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_vram.s",
+              "size_bytes": 1327,
+              "sha256": "07f2a1661e0f32b188b5e6d43523394ba626c7b3bf320976481dd8e46ac00686",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_wram.s",
+              "size_bytes": 1327,
+              "sha256": "51f839b501d5cab834f1b8205759b19ac0832f62b72c45a2dfe364a6d8bf7b58",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/disable_ppu_safe.s",
+              "size_bytes": 1412,
+              "sha256": "c90920e4732a44f6567f5ab6c848a81f50d21e6cf55bcb310c182d08136633bd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_ppu_broken.s",
+              "size_bytes": 1426,
+              "sha256": "8007587cf6afa7601dff9d2ee8086308cf340a8bd369cafc7a814f847176e1c2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_serial_broken.s",
+              "size_bytes": 1454,
+              "sha256": "d97a8d537834c84aa386792487d8c6d4ef12c0a4b7b4ab6d8e5225b5808cef6c",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcmp.s",
+              "size_bytes": 1454,
+              "sha256": "65266c5cfa251507ed674200b13008f06df0720e361644aa2f205adfff168b00",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcpy.s",
+              "size_bytes": 1401,
+              "sha256": "21da8a0abefbc65c596ef0a6ae93a7bcefeb1dde7b6a2af0da1b4ed18986aa6f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memset.s",
+              "size_bytes": 1406,
+              "sha256": "10cfe43bf020e0f8a49f38a277e275c80de42a7306f6f4d671c0e2e60b97b7fb",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin1.s",
+              "size_bytes": 1393,
+              "sha256": "450bd47325b42c72fbade5d9b51a063bd34eb8222bd3dd76930138966e39a8ad",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin4.s",
+              "size_bytes": 1438,
+              "sha256": "05560d975006b3dde544f1f7ed8d3485445494d16b371cdb434b121725ca3c13",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin8.s",
+              "size_bytes": 1380,
+              "sha256": "1dad63a67b05a7d2f5eaa30fb39c8d38e52e2f2ff4534cbac184480bc938343a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex4.s",
+              "size_bytes": 1387,
+              "sha256": "14280b89af30a22a8fd13ba22ce7c4a01bbdab93bcbcc983599a2ea119f0eacd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex8.s",
+              "size_bytes": 1380,
+              "sha256": "f194959baca2e5f80fa7217889d3a25aafa042d3606cf164b1d2a75363e45eb6",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_inline_string.s",
+              "size_bytes": 1374,
+              "sha256": "cf5a964f379ee49921e8e507e6565c8f741e6636a37f3278ef3979d9a71ad758",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_load_font.s",
+              "size_bytes": 1355,
+              "sha256": "46dbb94510d4a5519b535ecf8fde66fa6a467f18079ecdd74984130ea1937c89",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_newline.s",
+              "size_bytes": 1394,
+              "sha256": "47681bb57746e39571f053f9e99c02e230169accce4410a569688c6db39e816a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_reg_dump.s",
+              "size_bytes": 1712,
+              "sha256": "208e0aeca5c99e2067aa1ba2c8e39c30c949cfd7ff832251dd57e3cd6171310f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_string.s",
+              "size_bytes": 1531,
+              "sha256": "44f894e330594b92cb95750bcedba51d58fb06de66fcfa84a59c44c9486948e2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit.s",
+              "size_bytes": 2880,
+              "sha256": "efc278fd0f3a42a83aba1a3d41d84272228ae2a2bf41ec42cbf9c9f75c8ddbc4",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit_dump_mem.s",
+              "size_bytes": 1910,
+              "sha256": "ba1175d5cc73e6b80ba4756522947bea78b8509dc0c7df4b2ba73acf82558fb5",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/reset_screen.s",
+              "size_bytes": 1510,
+              "sha256": "ed07f9b1d16b0c262092fbcf749d9db4a14280ba64df75226c434a554b6edfe0",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/serial_send_byte.s",
+              "size_bytes": 1564,
+              "sha256": "172ddaca547ca8d394f56f13e0611aa9788ba73bb69c72233e2dc925f1f52884",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/wait_ly_with_timeout.s",
+              "size_bytes": 1543,
+              "sha256": "774057eb2bbe271fd76b475584602297601828bbef2a559f2357c4a898b0e59f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "fixtures/mooneye/font-source.c",
+              "size_bytes": 873,
+              "sha256": "5e5b21a1ff66f226e0e3d3ea1630ad4e2d16edbc9fcbb76b70a26b44c2271f52",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            },
+            {
+              "path": "common/font.bin",
+              "size_bytes": 2032,
+              "sha256": "23ba65cb93433b65e7ddcae5f8a7dd2ca232491793848644e625875c6dd6ae43",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            }
+          ]
+        },
+        "rights": {
+          "status": "affirmative",
+          "evidence_ref": "SOURCES.md#mooneye-source-license",
+          "notice_ref": "SOURCES.md#mooneye-font-replacement",
+          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+        },
+        "model": {
+          "status": "affirmative",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mooneye-model",
+          "claim": "all test ROMs are manually run with these devices"
+        },
+        "tool": {
+          "name": "WLA-DX",
+          "source_ref": "SOURCES.md#mooneye-builder",
+          "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
+          "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "version": "wla-gb 10.7; wlalink 5.22",
+          "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
+          "flags": [
+            "-I <suite>/common",
+            "-o <object>",
+            "-nS",
+            "-d",
+            "-S"
+          ],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "at `LD B,B`",
+          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s",
@@ -70,8 +931,251 @@
       "source_path": "acceptance/ppu/hblank_ly_scx_timing-GS.s",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "31510e12eea6286d36eea060a6adde755e1067aa", "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa", "evidence_ref": "SOURCES.md#mooneye-hblank-ly-scx-timing-gs", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "31510e12eea6286d36eea060a6adde755e1067aa",
+          "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa",
+          "evidence_ref": "SOURCES.md#mooneye-hblank-ly-scx-timing-gs",
+          "closure": [
+            {
+              "path": "acceptance/ppu/hblank_ly_scx_timing-GS.s",
+              "size_bytes": 3249,
+              "sha256": "8cb56a85050955930cb38b7ffb29df370559c425f84390b7cf4eb8b3f2e1664f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/common.s",
+              "size_bytes": 3052,
+              "sha256": "fea1406cc70f130c98d71823586679fe377cadbf5e9ed9a9932e60dff9d09936",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/hardware.s",
+              "size_bytes": 3639,
+              "sha256": "2a44117cc35869c349b065a305d509f54c0cdec56c7a97fb5bfd92f6744b4060",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/macros.s",
+              "size_bytes": 3320,
+              "sha256": "169c89937f2c71130bf1bb50e1f5f6fb5edac873c801f9494556bbc3878a1991",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/check_asserts_cb.s",
+              "size_bytes": 4537,
+              "sha256": "f0549bfce170689efa78949023a4d0c46e67ce4ef762405ad376cd70113ddbf3",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_oam.s",
+              "size_bytes": 1322,
+              "sha256": "269587a7f124d970ba810dce7307f6bfca6d63e724a5ca53d3e84c515ec6e3da",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_vram.s",
+              "size_bytes": 1327,
+              "sha256": "07f2a1661e0f32b188b5e6d43523394ba626c7b3bf320976481dd8e46ac00686",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_wram.s",
+              "size_bytes": 1327,
+              "sha256": "51f839b501d5cab834f1b8205759b19ac0832f62b72c45a2dfe364a6d8bf7b58",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/disable_ppu_safe.s",
+              "size_bytes": 1412,
+              "sha256": "c90920e4732a44f6567f5ab6c848a81f50d21e6cf55bcb310c182d08136633bd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_ppu_broken.s",
+              "size_bytes": 1426,
+              "sha256": "8007587cf6afa7601dff9d2ee8086308cf340a8bd369cafc7a814f847176e1c2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_serial_broken.s",
+              "size_bytes": 1454,
+              "sha256": "d97a8d537834c84aa386792487d8c6d4ef12c0a4b7b4ab6d8e5225b5808cef6c",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcmp.s",
+              "size_bytes": 1454,
+              "sha256": "65266c5cfa251507ed674200b13008f06df0720e361644aa2f205adfff168b00",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcpy.s",
+              "size_bytes": 1401,
+              "sha256": "21da8a0abefbc65c596ef0a6ae93a7bcefeb1dde7b6a2af0da1b4ed18986aa6f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memset.s",
+              "size_bytes": 1406,
+              "sha256": "10cfe43bf020e0f8a49f38a277e275c80de42a7306f6f4d671c0e2e60b97b7fb",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin1.s",
+              "size_bytes": 1393,
+              "sha256": "450bd47325b42c72fbade5d9b51a063bd34eb8222bd3dd76930138966e39a8ad",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin4.s",
+              "size_bytes": 1438,
+              "sha256": "05560d975006b3dde544f1f7ed8d3485445494d16b371cdb434b121725ca3c13",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin8.s",
+              "size_bytes": 1380,
+              "sha256": "1dad63a67b05a7d2f5eaa30fb39c8d38e52e2f2ff4534cbac184480bc938343a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex4.s",
+              "size_bytes": 1387,
+              "sha256": "14280b89af30a22a8fd13ba22ce7c4a01bbdab93bcbcc983599a2ea119f0eacd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex8.s",
+              "size_bytes": 1380,
+              "sha256": "f194959baca2e5f80fa7217889d3a25aafa042d3606cf164b1d2a75363e45eb6",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_inline_string.s",
+              "size_bytes": 1374,
+              "sha256": "cf5a964f379ee49921e8e507e6565c8f741e6636a37f3278ef3979d9a71ad758",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_load_font.s",
+              "size_bytes": 1355,
+              "sha256": "46dbb94510d4a5519b535ecf8fde66fa6a467f18079ecdd74984130ea1937c89",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_newline.s",
+              "size_bytes": 1394,
+              "sha256": "47681bb57746e39571f053f9e99c02e230169accce4410a569688c6db39e816a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_reg_dump.s",
+              "size_bytes": 1712,
+              "sha256": "208e0aeca5c99e2067aa1ba2c8e39c30c949cfd7ff832251dd57e3cd6171310f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_string.s",
+              "size_bytes": 1531,
+              "sha256": "44f894e330594b92cb95750bcedba51d58fb06de66fcfa84a59c44c9486948e2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit.s",
+              "size_bytes": 2880,
+              "sha256": "efc278fd0f3a42a83aba1a3d41d84272228ae2a2bf41ec42cbf9c9f75c8ddbc4",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit_dump_mem.s",
+              "size_bytes": 1910,
+              "sha256": "ba1175d5cc73e6b80ba4756522947bea78b8509dc0c7df4b2ba73acf82558fb5",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/reset_screen.s",
+              "size_bytes": 1510,
+              "sha256": "ed07f9b1d16b0c262092fbcf749d9db4a14280ba64df75226c434a554b6edfe0",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/serial_send_byte.s",
+              "size_bytes": 1564,
+              "sha256": "172ddaca547ca8d394f56f13e0611aa9788ba73bb69c72233e2dc925f1f52884",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/wait_ly_with_timeout.s",
+              "size_bytes": 1543,
+              "sha256": "774057eb2bbe271fd76b475584602297601828bbef2a559f2357c4a898b0e59f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "fixtures/mooneye/font-source.c",
+              "size_bytes": 873,
+              "sha256": "5e5b21a1ff66f226e0e3d3ea1630ad4e2d16edbc9fcbb76b70a26b44c2271f52",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            },
+            {
+              "path": "common/font.bin",
+              "size_bytes": 2032,
+              "sha256": "23ba65cb93433b65e7ddcae5f8a7dd2ca232491793848644e625875c6dd6ae43",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            }
+          ]
+        },
+        "rights": {
+          "status": "affirmative",
+          "evidence_ref": "SOURCES.md#mooneye-source-license",
+          "notice_ref": "SOURCES.md#mooneye-font-replacement",
+          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+        },
+        "model": {
+          "status": "affirmative",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mooneye-model",
+          "claim": "all test ROMs are manually run with these devices"
+        },
+        "tool": {
+          "name": "WLA-DX",
+          "source_ref": "SOURCES.md#mooneye-builder",
+          "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
+          "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "version": "wla-gb 10.7; wlalink 5.22",
+          "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
+          "flags": [
+            "-I <suite>/common",
+            "-o <object>",
+            "-nS",
+            "-d",
+            "-S"
+          ],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "at `LD B,B`",
+          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     },
     {
       "id": "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s",
@@ -79,8 +1183,251 @@
       "source_path": "acceptance/ppu/intr_2_mode0_timing_sprites.s",
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
-      "eligibility": {"status": "ineligible", "reason": "Source closure, rights, exact model applicability, recipe, protocol, and output bytes are not yet qualified."},
-      "qualification": {"source": {"commit": "31510e12eea6286d36eea060a6adde755e1067aa", "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa", "evidence_ref": "SOURCES.md#mooneye-intr-2-mode0-timing-sprites", "closure": []}, "rights": {"status": "unresolved", "evidence_ref": null, "notice_ref": null, "notice_sha256": null}, "model": {"status": "unresolved", "expected_model": "DMG-CPU-B", "evidence_ref": null, "claim": null}, "tool": {"name": null, "source_ref": null, "revision": null, "tree": null, "version": null, "command": null, "flags": [], "patches": []}, "protocol": {"boot_path": null, "capture_protocol": null, "result_signature": null}, "budget": {"max_half_dots": null, "wall_timeout_seconds": null}, "payload": {"status": "pending", "rom_path": null, "rom_size_bytes": null, "rom_sha256": null, "reference_path": null, "reference_size_bytes": null, "reference_sha256": null}}
+      "eligibility": {
+        "status": "ineligible",
+        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+      },
+      "qualification": {
+        "source": {
+          "commit": "31510e12eea6286d36eea060a6adde755e1067aa",
+          "tree": "2b8c52424a49a2a7466cf631fd8992c53d0de2fa",
+          "evidence_ref": "SOURCES.md#mooneye-intr-2-mode0-timing-sprites",
+          "closure": [
+            {
+              "path": "acceptance/ppu/intr_2_mode0_timing_sprites.s",
+              "size_bytes": 8380,
+              "sha256": "454d9b3d12a29ab8380388d4b0c67cffd6788d80a1dd47956cc996e0302b7955",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/common.s",
+              "size_bytes": 3052,
+              "sha256": "fea1406cc70f130c98d71823586679fe377cadbf5e9ed9a9932e60dff9d09936",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/hardware.s",
+              "size_bytes": 3639,
+              "sha256": "2a44117cc35869c349b065a305d509f54c0cdec56c7a97fb5bfd92f6744b4060",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/macros.s",
+              "size_bytes": 3320,
+              "sha256": "169c89937f2c71130bf1bb50e1f5f6fb5edac873c801f9494556bbc3878a1991",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/check_asserts_cb.s",
+              "size_bytes": 4537,
+              "sha256": "f0549bfce170689efa78949023a4d0c46e67ce4ef762405ad376cd70113ddbf3",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_oam.s",
+              "size_bytes": 1322,
+              "sha256": "269587a7f124d970ba810dce7307f6bfca6d63e724a5ca53d3e84c515ec6e3da",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_vram.s",
+              "size_bytes": 1327,
+              "sha256": "07f2a1661e0f32b188b5e6d43523394ba626c7b3bf320976481dd8e46ac00686",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/clear_wram.s",
+              "size_bytes": 1327,
+              "sha256": "51f839b501d5cab834f1b8205759b19ac0832f62b72c45a2dfe364a6d8bf7b58",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/disable_ppu_safe.s",
+              "size_bytes": 1412,
+              "sha256": "c90920e4732a44f6567f5ab6c848a81f50d21e6cf55bcb310c182d08136633bd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_ppu_broken.s",
+              "size_bytes": 1426,
+              "sha256": "8007587cf6afa7601dff9d2ee8086308cf340a8bd369cafc7a814f847176e1c2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/is_serial_broken.s",
+              "size_bytes": 1454,
+              "sha256": "d97a8d537834c84aa386792487d8c6d4ef12c0a4b7b4ab6d8e5225b5808cef6c",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcmp.s",
+              "size_bytes": 1454,
+              "sha256": "65266c5cfa251507ed674200b13008f06df0720e361644aa2f205adfff168b00",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memcpy.s",
+              "size_bytes": 1401,
+              "sha256": "21da8a0abefbc65c596ef0a6ae93a7bcefeb1dde7b6a2af0da1b4ed18986aa6f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/memset.s",
+              "size_bytes": 1406,
+              "sha256": "10cfe43bf020e0f8a49f38a277e275c80de42a7306f6f4d671c0e2e60b97b7fb",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin1.s",
+              "size_bytes": 1393,
+              "sha256": "450bd47325b42c72fbade5d9b51a063bd34eb8222bd3dd76930138966e39a8ad",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin4.s",
+              "size_bytes": 1438,
+              "sha256": "05560d975006b3dde544f1f7ed8d3485445494d16b371cdb434b121725ca3c13",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_bin8.s",
+              "size_bytes": 1380,
+              "sha256": "1dad63a67b05a7d2f5eaa30fb39c8d38e52e2f2ff4534cbac184480bc938343a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex4.s",
+              "size_bytes": 1387,
+              "sha256": "14280b89af30a22a8fd13ba22ce7c4a01bbdab93bcbcc983599a2ea119f0eacd",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_hex8.s",
+              "size_bytes": 1380,
+              "sha256": "f194959baca2e5f80fa7217889d3a25aafa042d3606cf164b1d2a75363e45eb6",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_inline_string.s",
+              "size_bytes": 1374,
+              "sha256": "cf5a964f379ee49921e8e507e6565c8f741e6636a37f3278ef3979d9a71ad758",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_load_font.s",
+              "size_bytes": 1355,
+              "sha256": "46dbb94510d4a5519b535ecf8fde66fa6a467f18079ecdd74984130ea1937c89",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_newline.s",
+              "size_bytes": 1394,
+              "sha256": "47681bb57746e39571f053f9e99c02e230169accce4410a569688c6db39e816a",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_reg_dump.s",
+              "size_bytes": 1712,
+              "sha256": "208e0aeca5c99e2067aa1ba2c8e39c30c949cfd7ff832251dd57e3cd6171310f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/print_string.s",
+              "size_bytes": 1531,
+              "sha256": "44f894e330594b92cb95750bcedba51d58fb06de66fcfa84a59c44c9486948e2",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit.s",
+              "size_bytes": 2880,
+              "sha256": "efc278fd0f3a42a83aba1a3d41d84272228ae2a2bf41ec42cbf9c9f75c8ddbc4",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/quit_dump_mem.s",
+              "size_bytes": 1910,
+              "sha256": "ba1175d5cc73e6b80ba4756522947bea78b8509dc0c7df4b2ba73acf82558fb5",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/reset_screen.s",
+              "size_bytes": 1510,
+              "sha256": "ed07f9b1d16b0c262092fbcf749d9db4a14280ba64df75226c434a554b6edfe0",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/serial_send_byte.s",
+              "size_bytes": 1564,
+              "sha256": "172ddaca547ca8d394f56f13e0611aa9788ba73bb69c72233e2dc925f1f52884",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "common/lib/wait_ly_with_timeout.s",
+              "size_bytes": 1543,
+              "sha256": "774057eb2bbe271fd76b475584602297601828bbef2a559f2357c4a898b0e59f",
+              "notice_ref": "SOURCES.md#mooneye-source-license"
+            },
+            {
+              "path": "fixtures/mooneye/font-source.c",
+              "size_bytes": 873,
+              "sha256": "5e5b21a1ff66f226e0e3d3ea1630ad4e2d16edbc9fcbb76b70a26b44c2271f52",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            },
+            {
+              "path": "common/font.bin",
+              "size_bytes": 2032,
+              "sha256": "23ba65cb93433b65e7ddcae5f8a7dd2ca232491793848644e625875c6dd6ae43",
+              "notice_ref": "SOURCES.md#mooneye-font-replacement"
+            }
+          ]
+        },
+        "rights": {
+          "status": "affirmative",
+          "evidence_ref": "SOURCES.md#mooneye-source-license",
+          "notice_ref": "SOURCES.md#mooneye-font-replacement",
+          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+        },
+        "model": {
+          "status": "affirmative",
+          "expected_model": "DMG-CPU-B",
+          "evidence_ref": "SOURCES.md#mooneye-model",
+          "claim": "all test ROMs are manually run with these devices"
+        },
+        "tool": {
+          "name": "WLA-DX",
+          "source_ref": "SOURCES.md#mooneye-builder",
+          "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
+          "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "version": "wla-gb 10.7; wlalink 5.22",
+          "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
+          "flags": [
+            "-I <suite>/common",
+            "-o <object>",
+            "-nS",
+            "-d",
+            "-S"
+          ],
+          "patches": []
+        },
+        "protocol": {
+          "boot_path": null,
+          "capture_protocol": "at `LD B,B`",
+          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+        },
+        "budget": {
+          "max_half_dots": null,
+          "wall_timeout_seconds": null
+        },
+        "payload": {
+          "status": "pending",
+          "rom_path": null,
+          "rom_size_bytes": null,
+          "rom_sha256": null,
+          "reference_path": null,
+          "reference_size_bytes": null,
+          "reference_sha256": null
+        }
+      }
     }
   ]
 }
