@@ -6,11 +6,11 @@
 - ✅ **v0.2 Color & Cartridge Breadth** — Phases 7–15 and 15.1; shipped 2026-10-24; [archive](milestones/v0.2-ROADMAP.md).
 - ✅ **v0.3 Save States & Host Contract** — Phases 16–19; shipped 2026-10-31; [archive](milestones/v0.3-ROADMAP.md).
 - ⚠️ **v0.4 Evidence Floor** — administratively closed with accepted gaps after the qualified v0.4.0 release; [archive](milestones/v0.4-ROADMAP.md).
-- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02, Phase 25 planned and ready to execute.
+- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02. Phase 25 execution is halted at the 25-01 source qualification gate; owner rescope is next.
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02; Phase 25 planning is complete and execution is next.
+**Status:** Owner-approved 2026-12-02; Phase 25 plan 25-01 is halted at source qualification, with owner rescope next.
 
 ## Overview
 
@@ -21,7 +21,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 ## Planning and Approval Boundary
 
 - This roadmap proposes four phases with plan caps totaling 32. Each cap includes one slot reserved for the single gap round; no phase has more than 12 plans. At most two review-fix rounds and one gap round apply per phase. A 50% overrun or unresolved correctness/security finding requires a rescope.
-- No phase has started. The owner approved the roadmap on 2026-12-02 and Phase 25 discussion is complete. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins.
+- Phase 25 execution started; plan 25-01 halted at source qualification with 0/9 eligible cases. Plans 25-02 through 25-05 and Phase 26 remain blocked pending owner rescope. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins.
 - **D-295 prerequisite:** The immutable plan-cap gate passed on the committed, approved roadmap revision before Phase 25 discussion. It validates the retained v0.4 tree against its exact archived authority, distinguishes only those six known directories from v0.5 plans, and rejects unknown orphans. This remains a bounded continuation prerequisite, not a product requirement or permission to move/rewrite v0.4 records or bypass the cap.
 - Phase 25 must admit a nonzero model-applicable denominator for both external fixture families, including cases that discriminate the required background/window/object behavior. If source, rights, build, model, or oracle closure cannot support the planned behavior, stop and rescope before implementation; a missing case is not a pass and no unbounded replacement search is authorized.
 - Public save states and model boundaries must remain coherent at each implementation phase. Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.
@@ -42,8 +42,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Nothing
 **Requirements**: PPU-01, PPU-02
 **Plan cap**: 6
-**Plans**: 0/5 plans executed
-- [ ] 25-01-PLAN.md
+**Plans**: 1/5 plans summarized; 25-01 is halted, and 25-02 through 25-05 are not started
+- [x] 25-01-PLAN.md
 - [ ] 25-02-PLAN.md
 - [ ] 25-03-PLAN.md
 - [ ] 25-04-PLAN.md
@@ -98,17 +98,17 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 0/5 | Planned     | — |
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 1/5 | In Progress | — |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Milestone research, requirements, owner-approved roadmap, Phase 25 context, research, and planning are complete. Phase 25 has not started execution; the committed D-295 cap gate passed before Phase 25 discussion.
+**Current stage:** Phase 25 plan 25-01 halted at source qualification with 0/9 eligible cases. All three review findings were fixed and the independent re-review is clean. Plans 25-02 through 25-05 remain blocked; no fixture payloads were admitted.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (execution stage).
+**Next phase:** Phase 25 — owner rescope before execution resumes. Phase 26 remains blocked.
 
-**Next command:** `$gsd-execute-phase 25`.
+**Next command:** `$gsd-discuss-phase 25`.
 
-Phase 25 planning produced five plans. No Phase 25 execution, fixture admission, hardware test, or release has occurred. Phase 26 remains blocked until Phase 25 qualifies a nonzero eligible denominator for both fixture families with complete source, rights, model, and result evidence.
+Phase 25 planning produced five plans. Execution added metadata-only audit controls and halted before source qualification; no fixture payloads, hardware test, or release have been admitted. Phase 26 remains blocked until Phase 25 qualifies a nonzero eligible denominator for both fixture families with complete source, rights, model, and result evidence.

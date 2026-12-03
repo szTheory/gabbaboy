@@ -4,17 +4,17 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 25
 current_phase_name: Admit DMG PPU Fixtures and Controls
-status: executing
-stopped_at: Phase 25 planning complete; ready to execute
-last_updated: "2026-12-03T04:16:28.754Z"
-last_activity: 2026-12-02
-last_activity_desc: Phase 25 planning complete; five plans passed independent planning checks. Next: $gsd-execute-phase 25.
-state_head: 8c6a7be351476d9f757ecb99626b2aeba4467e7a
+status: Phase 25 halted at source qualification; owner rescope required
+stopped_at: Phase 25 execution halted at plan 25-01 source qualification; owner rescope is next.
+last_updated: "2026-12-03T15:21:37.825Z"
+last_activity: 2026-12-03
+last_activity_desc: Phase GB-25-01 halted at source qualification after clean review-fix re-review
+state_head: 994daf9f4e5f251b83766b73cbaf74bbc195e442
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Execute the five checked Phase 25 plans for DMG PPU fixture admission and controls.
+**Current focus:** Phase GB-25 — Admit DMG PPU Fixtures and Controls
 
 ## Current Position
 
-Phase: 25 (Admit DMG PPU Fixtures and Controls) — READY TO EXECUTE
-Plan: —
-Status: Ready to execute
-Last activity: 2026-12-02 — Phase 25 planning complete; five plans passed independent planning checks.
+Phase: GB-25 (Admit DMG PPU Fixtures and Controls) — EXECUTING
+Plan: 1 of 5
+Status: Phase 25 halted at source qualification; owner rescope required
+Last activity: 2026-12-03 — Phase GB-25-01 halted at source qualification after clean review-fix re-review
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,12 +62,12 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 planning is complete: five plans passed independent planning checks. No implementation or phase execution has started.
+**Current stage:** Phase 25 execution halted at plan 25-01 source qualification. The review-fix round and clean re-review are complete; zero of nine cases qualify, and plans 25-02 through 25-05 remain blocked.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (execution stage).
-**Next route:** Execute the five plans in order. Keep every fixed corpus case present. Stop and rescope if source, rights, build, model, ROM/reference, notice, capture, or finite-budget evidence cannot establish a nonzero eligible denominator for both fixture families. Do not advance to Phase 26 until qualification is complete.
-**Who acts next:** The owner starts the approved Phase 25 execution route; no new scope approval is pending.
-**Next command:** `$gsd-execute-phase 25`
+**Next phase:** Phase 25 — owner rescope before execution resumes; Phase 26 remains blocked.
+**Next route:** Run $gsd-discuss-phase 25 to define a bounded source-qualification recovery or revise the phase scope. Preserve all nine IDs and keep PPU-01/PPU-02 Pending.
+**Who acts next:** The owner rescope is the next action; no plan execution continues until that route is recorded.
+**Next command:** $gsd-discuss-phase 25
 
 D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 
@@ -173,10 +173,14 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-03T02:22:00.447Z
-**Stopped at:** Phase 25 planning complete; ready to execute
-**Current stage:** Phase 25 planning complete; no implementation or execution has started.
-**Next step:** Execute plans 25-01 through 25-05 in order. Stop and rescope before Phase 26 if either fixture family lacks a fully qualified nonzero denominator.
-**Next command:** `$gsd-execute-phase 25`.
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (execution stage).
+**Last session:** 2026-12-03T15:18:01.292Z
+**Stopped at:** Phase 25 execution halted at plan 25-01 source qualification; owner rescope is next.
+**Current stage:** Phase 25 plan 25-01 halted at source qualification with 0/9 eligible cases. Review fixes passed and the independent re-review is clean; plans 25-02 through 25-05 remain blocked.
+**Next step:** Owner rescope of Phase 25 source qualification with $gsd-discuss-phase 25; do not resume downstream plans until both fixture families have a qualified nonzero denominator.
+**Next command:** `$gsd-discuss-phase 25`.
+**Next phase:** Phase 25 — owner rescope before execution resumes; Phase 26 remains blocked.
 **Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTINUE.md
+
+### Blockers
+
+- Phase GB-25-01 halted at source qualification: 0/9 PPU cases eligible. Mealybug asset rights and DMG-CPU-B mapping remain unqualified; RGBDS, bootless PPU setup, and finite budgets remain unresolved. Mooneye bootless setup and finite budgets remain unresolved. Do not start plans 25-02 through 25-05 or Phase 26; owner must rescope with $gsd-discuss-phase 25.
