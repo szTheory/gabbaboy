@@ -166,3 +166,41 @@ All five Mealybug cases remain ineligible because the screenshot label does not 
 All four Mooneye cases remain ineligible because their bootless PPU initialization and finite source-derived runtime budgets are unresolved, and no PPU build/output digests or executed result protocol exist. The Mooneye model, source-license, and zero-font replacement facts above are recorded as affirmative evidence for source-stage review.
 
 Do not start reproduction or payload admission while any of these blockers remains. The nine IDs stay present and ineligible; no requirement is marked complete.
+
+## Per-case source evidence
+
+### `SOURCES.md#mealybug-m3-bgp-change`
+
+The pinned root is `src/ppu/m3_bgp_change.asm`; its expected reference is `expected/DMG-blob/m3_bgp_change.png`. It tests BGP changes during mode 3. The root and transitive files are hash-bound in the Mealybug closure table. CPU-B image mapping and font/image rights remain unresolved.
+
+### `SOURCES.md#mealybug-m3-scx-low-3-bits`
+
+The pinned root is `src/ppu/m3_scx_low_3_bits.asm`; its expected reference is `expected/DMG-blob/m3_scx_low_3_bits.png`. It tests the mode-3 effect of SCX low bits. The root and transitive files are hash-bound in the Mealybug closure table. CPU-B image mapping and font/image rights remain unresolved.
+
+### `SOURCES.md#mealybug-m3-lcdc-tile-sel-change`
+
+The pinned root is `src/ppu/m3_lcdc_tile_sel_change.asm`; its expected reference is `expected/DMG-blob/m3_lcdc_tile_sel_change.png`. It changes LCDC tile selection during mode 3 with sprites. The root and transitive files are hash-bound in the Mealybug closure table. CPU-B image mapping and font/image rights remain unresolved.
+
+### `SOURCES.md#mealybug-m3-window-timing-wx-0`
+
+The pinned root is `src/ppu/m3_window_timing_wx_0.asm`; its expected reference is `expected/DMG-blob/m3_window_timing_wx_0.png`. It measures window timing with WX set to zero. The root and transitive files are hash-bound in the Mealybug closure table. CPU-B image mapping and font/image rights remain unresolved.
+
+### `SOURCES.md#mealybug-m3-lcdc-obj-size-change-scx`
+
+The pinned root is `src/ppu/m3_lcdc_obj_size_change_scx.asm`; its expected reference is `expected/DMG-blob/m3_lcdc_obj_size_change_scx.png`. It changes object size during mode 3 while varying SCX. The root and transitive files are hash-bound in the Mealybug closure table. CPU-B image mapping and font/image rights remain unresolved.
+
+### `SOURCES.md#mooneye-intr-2-mode3-timing`
+
+The pinned root is `acceptance/ppu/intr_2_mode3_timing.s`. It measures the interval from a mode-2 STAT interrupt to mode 3 without sprites, scroll, or window and checks D/E against `1`/`2`. Its header reports DMG pass and its closure is hash-bound in the Mooneye table.
+
+### `SOURCES.md#mooneye-intr-2-mode0-timing`
+
+The pinned root is `acceptance/ppu/intr_2_mode0_timing.s`. It measures the interval from a mode-2 STAT interrupt to mode 0 without sprites, scroll, or window and checks D/E against `1`/`2`. Its header reports DMG pass and its closure is hash-bound in the Mooneye table.
+
+### `SOURCES.md#mooneye-hblank-ly-scx-timing-gs`
+
+The pinned root is `acceptance/ppu/hblank_ly_scx_timing-GS.s`. It checks how SCX changes the interval from the mode-0 interrupt to the LY increment; its header reports pass on DMG, MGB, SGB, and SGB2. Its closure is hash-bound in the Mooneye table.
+
+### `SOURCES.md#mooneye-intr-2-mode0-timing-sprites`
+
+The pinned root is `acceptance/ppu/intr_2_mode0_timing_sprites.s`. It tests mode-2-to-mode-0 interrupt timing across sprite counts and positions, reports DMG pass, and loads the font before enabling the PPU. Its closure is hash-bound in the Mooneye table.
