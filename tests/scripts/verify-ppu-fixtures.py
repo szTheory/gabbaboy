@@ -754,10 +754,10 @@ def synthetic_complete() -> tuple[dict[str, Any], str]:
     return {"schema_version": 1, "inventory": cases}, sources
 
 
-def run_cli(root: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
+def run_cli(root: pathlib.Path, *args: str, timeout: float = GIT_TIMEOUT_SECONDS) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-I", str(pathlib.Path(__file__).resolve()), *args],
                           cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          timeout=GIT_TIMEOUT_SECONDS, check=False)
+                          timeout=timeout, check=False)
 
 
 def assert_check(root: pathlib.Path, rev: str, should_pass: bool, label: str) -> None:
@@ -1071,7 +1071,8 @@ def commit_candidate_snapshot(destination: pathlib.Path, files: dict[str, bytes]
     destination.mkdir(parents=True, exist_ok=True)
     git_run(destination, "init", "--quiet", env=fixture_env())
     for relative in sorted(files):
-        if relative not in set(SOURCE_CANDIDATE_FILES) | ALL_ADMITTED_CANDIDATE_FILES:
+        if relative not in (set(SOURCE_CANDIDATE_FILES) | ALL_ADMITTED_CANDIDATE_FILES |
+                            set(EXECUTION_CONTROL_FILES)):
             raise Reject(f"candidate snapshot path is outside the fixed allowlist: {relative}")
         data = files[relative]
         target = destination.joinpath(*pathlib.PurePosixPath(relative).parts)
@@ -1228,6 +1229,7 @@ COUNT_KEYS = {"required", "eligible", "executed", "passed", "excluded"}
 CORE_INPUTS = ("src/core/gabbaboy.c", "src/core/gabbaboy_test.h",
                "include/gabbaboy/gabbaboy.h")
 BUILD_INPUTS = ("CMakeLists.txt", "tests/CMakeLists.txt")
+EXECUTION_CONTROL_FILES = CORE_INPUTS + BUILD_INPUTS
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -1423,7 +1425,8 @@ def bounded_runner_child(runner: pathlib.Path, case_id: str, rom_path: pathlib.P
             pass
     base = {"executed": entered, "outcome": "invalid", "reason": "runner returned an invalid result record",
             "consumed_half_dots": 0, "registers": None, "output": combined,
-            "output_bytes": min(total, MAX_RAW_CHILD_BYTES), "output_sha256": sha256_bytes(combined)}
+            "output_bytes": min(total, MAX_RAW_CHILD_BYTES), "output_sha256": sha256_bytes(combined),
+            "child_reaped": process.poll() is not None}
     if overflow.is_set():
         base.update(outcome="invalid", reason="runner output exceeded the 256 KiB cap")
         return base
@@ -1784,6 +1787,184 @@ def self_test_runner_tracer(runner_path: pathlib.Path) -> int:
         return 1
 
 
+def synthetic_loop_rom() -> bytes:
+    rom = bytearray(32768)
+    rom[0x100:0x103] = bytes((0xC3, 0x50, 0x01))
+    rom[0x134] = 0xE7
+    rom[0x150:0x153] = bytes((0xC3, 0x50, 0x01))
+    checksum = 0
+    for index in range(0x134, 0x14D):
+        checksum = (checksum - rom[index] - 1) & 0xFF
+    rom[0x14D] = checksum
+    return bytes(rom)
+
+
+def synthetic_execution_repository(source_root: pathlib.Path, destination: pathlib.Path,
+                                   *, modes: dict[str, str] | None = None,
+                                   wrong_model_id: str | None = None,
+                                   missing_rom_id: str | None = None,
+                                   malformed_manifest: bool = False) -> tuple[pathlib.Path, str]:
+    modes = modes or {}
+    limits = {
+        MANIFEST_PATH: MAX_MANIFEST_BYTES,
+        SOURCES_PATH: MAX_SOURCES_BYTES,
+        NOTICES_PATH: MAX_NOTICES_BYTES,
+        LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
+        FONT_SOURCE_PATH: 4096,
+        FONT_NOTICE_PATH: 4096,
+    }
+    files = {relative: candidate_file_bytes(source_root, relative, limit)
+             for relative, limit in limits.items()}
+    files.update({relative: candidate_file_bytes(source_root, relative, MAX_CLOSURE_FILE_BYTES)
+                  for relative in EXECUTION_CONTROL_FILES})
+    manifest = strict_json(files[MANIFEST_PATH], "synthetic execution manifest")
+    for case, expected in zip(manifest["inventory"], INVENTORY):
+        case_id = expected[0]
+        payload = case["qualification"]["payload"]
+        rom_path, _reference = fixed_payload_paths(expected)
+        mode = modes.get(case_id, "pass")
+        if mode == "pass":
+            rom = synthetic_runner_rom(PASS_SIGNATURE)
+        elif mode == "changed":
+            rom = synthetic_runner_rom([3, 5, 8, 13, 21, 35])
+        elif mode == "fail":
+            rom = synthetic_runner_rom(FAIL_SIGNATURE)
+        elif mode == "loop":
+            rom = synthetic_loop_rom()
+        else:
+            raise Reject(f"unknown synthetic guest mode: {mode}")
+        payload.update({"status": "admitted", "rom_path": rom_path,
+                        "rom_size_bytes": len(rom), "rom_sha256": sha256_bytes(rom),
+                        "reference_path": None, "reference_size_bytes": None,
+                        "reference_sha256": None})
+        case["eligibility"] = {"status": "eligible", "reason": ADMITTED_ELIGIBILITY_REASON}
+        if case_id == wrong_model_id:
+            case["expected_model"] = "DMG-CPU-A"
+        if case_id != missing_rom_id:
+            files[rom_path] = rom
+    if malformed_manifest:
+        manifest["unexpected"] = "unknown schema field"
+    files[MANIFEST_PATH] = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8")
+    return destination, commit_candidate_snapshot(destination, files)
+
+
+def checked_control_report(report_path: pathlib.Path, label: str) -> dict[str, Any]:
+    try:
+        raw = candidate_file_bytes(report_path.parent.resolve(strict=True), report_path.name, MAX_LEDGER_BYTES)
+        report = json.loads(raw.decode("utf-8", errors="strict"),
+                            object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+    except (Reject, OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as error:
+        raise Reject(f"{label}: production runner did not write a strict bounded ledger: {error}") from None
+    if not isinstance(report, dict) or set(report) != REPORT_KEYS:
+        raise Reject(f"{label}: report schema is incomplete")
+    rows = report.get("cases")
+    excluded = report.get("excluded")
+    if (not isinstance(rows, list) or len(rows) != 4 or
+            any(not isinstance(row, dict) for row in rows) or
+            [row.get("id") for row in rows] != list(EXPECTED_IDS)):
+        raise Reject(f"{label}: report lost or reordered an active identity")
+    if (not isinstance(excluded, list) or len(excluded) != 5 or
+            any(not isinstance(row, dict) for row in excluded) or
+            [row.get("id") for row in excluded] != list(EXPECTED_EXCLUDED_IDS)):
+        raise Reject(f"{label}: report lost or reordered an excluded identity")
+    if any(row.get("eligible") is not False or row.get("executed") is not False for row in excluded):
+        raise Reject(f"{label}: an excluded identity was promoted or executed")
+    derived = {"required": 4, "eligible": sum(row.get("eligible") is True for row in rows),
+               "executed": sum(row.get("executed") is True for row in rows),
+               "passed": sum(row.get("outcome") == "pass" for row in rows), "excluded": 5}
+    if report.get("counts") != derived:
+        raise Reject(f"{label}: totals do not derive from the complete fixed rows")
+    return report
+
+
+def run_execution_case(source_root: pathlib.Path, workspace: pathlib.Path, runner: pathlib.Path,
+                       label: str, *, modes: dict[str, str] | None = None,
+                       wrong_model_id: str | None = None, missing_rom_id: str | None = None,
+                       malformed_manifest: bool = False, expected_exit: int,
+                       expected_outcomes: dict[str, str]) -> dict[str, Any]:
+    candidate, rev = synthetic_execution_repository(
+        source_root, workspace / f"repo-{label}", modes=modes,
+        wrong_model_id=wrong_model_id, missing_rom_id=missing_rom_id,
+        malformed_manifest=malformed_manifest)
+    report_path = workspace / f"{label}.report.json"
+    result = run_cli(candidate, "--run", "--rev", rev, "--runner", str(runner),
+                     "--report", str(report_path), timeout=60)
+    if result.returncode != expected_exit:
+        detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:300]
+        raise Reject(f"{label}: production --run returned {result.returncode}, expected {expected_exit}: {detail}")
+    report = checked_control_report(report_path, label)
+    actual_outcomes = {row["id"]: row["outcome"] for row in report["cases"]}
+    if actual_outcomes != expected_outcomes:
+        raise Reject(f"{label}: outcomes differ from the causal control: {actual_outcomes}")
+    return report
+
+
+def self_test_outcomes(runner_path: pathlib.Path) -> int:
+    try:
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-25-03-outcomes-") as temporary:
+            workspace = pathlib.Path(temporary)
+            runner, _sha, _size = runner_snapshot(runner_path, workspace)
+            source_root = pathlib.Path(__file__).resolve().parents[2]
+            first = EXPECTED_IDS[0]
+            pass_report = run_execution_case(
+                source_root, workspace, runner, "pass", expected_exit=0,
+                expected_outcomes={case_id: "pass" for case_id in EXPECTED_IDS})
+            if pass_report["counts"] != {"required": 4, "eligible": 4, "executed": 4,
+                                          "passed": 4, "excluded": 5}:
+                raise Reject("known-pass control did not pass exactly four active cases")
+
+            pass_others = {case_id: "pass" for case_id in EXPECTED_IDS[1:]}
+            changed = run_execution_case(
+                source_root, workspace, runner, "changed-signature", modes={first: "changed"},
+                expected_exit=1, expected_outcomes={first: "fail", **pass_others})
+            if changed["counts"] != {"required": 4, "eligible": 4, "executed": 4,
+                                     "passed": 3, "excluded": 5}:
+                raise Reject("changed signature did not preserve all four eligible execution rows")
+            explicit = run_execution_case(
+                source_root, workspace, runner, "explicit-failure", modes={first: "fail"},
+                expected_exit=1, expected_outcomes={first: "fail", **pass_others})
+            if explicit["counts"]["passed"] != 3:
+                raise Reject("explicit guest failure did not preserve the remaining passing rows")
+
+            run_execution_case(
+                source_root, workspace, runner, "malformed-metadata", malformed_manifest=True,
+                expected_exit=1, expected_outcomes={case_id: "invalid" for case_id in EXPECTED_IDS})
+            run_execution_case(
+                source_root, workspace, runner, "wrong-model", wrong_model_id=first,
+                expected_exit=1,
+                expected_outcomes={first: "wrong_model", **{case_id: "invalid" for case_id in EXPECTED_IDS[1:]}})
+            missing = run_execution_case(
+                source_root, workspace, runner, "missing-rom", missing_rom_id=first,
+                expected_exit=1,
+                expected_outcomes={first: "missing", **{case_id: "invalid" for case_id in EXPECTED_IDS[1:]}})
+            if missing["counts"] != {"required": 4, "eligible": 3, "executed": 0,
+                                     "passed": 0, "excluded": 5}:
+                raise Reject("missing ROM control shrank the denominator or lost an identity")
+            loop = run_execution_case(
+                source_root, workspace, runner, "emulated-timeout", modes={first: "loop"},
+                expected_exit=1,
+                expected_outcomes={first: "timeout", **pass_others})
+            if loop["counts"] != {"required": 4, "eligible": 4, "executed": 4,
+                                  "passed": 3, "excluded": 5}:
+                raise Reject("emulated-timeout control did not preserve all four execution rows")
+
+            hanging = workspace / "hanging-child.py"
+            hanging.write_text("#!/usr/bin/env python3\nimport time\nprint('{\\\"event\\\":\\\"entered\\\"}', flush=True)\ntime.sleep(30)\n",
+                               encoding="utf-8")
+            hanging.chmod(0o700)
+            rom = workspace / "timeout-control.gb"
+            rom.write_bytes(synthetic_runner_rom(PASS_SIGNATURE))
+            wall = bounded_runner_child(runner=hanging, case_id=first, rom_path=rom,
+                                        wall_seconds=1)
+            if (wall["outcome"], wall["executed"], wall.get("child_reaped")) != ("timeout", True, True):
+                raise Reject(f"parent wall timeout did not kill/reap its child: {wall['reason']}")
+        print("PASS: production PPU reports distinguish all six outcomes, preserve four active/five excluded identities, and reap a wall-timeout child")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU outcome controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
@@ -1795,6 +1976,7 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
     modes.add_argument("--self-test-runner-tracer", action="store_true")
+    modes.add_argument("--self-test-outcomes", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--runner", type=pathlib.Path)
@@ -1817,10 +1999,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.candidate_root is None:
             parser.error("--candidate-root is required for --check-inventory")
         return check_candidate_inventory(args.candidate_root)
-    if args.self_test_runner_tracer:
+    if args.self_test_runner_tracer or args.self_test_outcomes:
         if args.runner is None or args.rev is not None or args.report is not None or args.candidate_root is not None or args.stage is not None:
-            parser.error("--self-test-runner-tracer requires only --runner")
-        return self_test_runner_tracer(args.runner)
+            parser.error("runner self-tests require only --runner")
+        if args.self_test_runner_tracer:
+            return self_test_runner_tracer(args.runner)
+        return self_test_outcomes(args.runner)
     if args.rev is None:
         parser.error("--rev is required for immutable checks")
     if args.candidate_root is not None or args.stage is not None:

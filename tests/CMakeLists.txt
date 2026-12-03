@@ -948,6 +948,14 @@ add_executable(test_ppu_corpus test_ppu_corpus.c)
 target_link_libraries(test_ppu_corpus PRIVATE GabbaBoy::core)
 target_compile_features(test_ppu_corpus PRIVATE c_std_17)
 set_target_properties(test_ppu_corpus PROPERTIES C_EXTENSIONS OFF)
+add_test(NAME ppu_protocol_runner_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-runner-tracer --runner "$<TARGET_FILE:test_ppu_corpus>")
+add_test(NAME ppu_protocol_outcome_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-outcomes --runner "$<TARGET_FILE:test_ppu_corpus>")
+set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 
 add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
