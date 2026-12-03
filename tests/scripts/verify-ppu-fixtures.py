@@ -20,6 +20,7 @@ import threading
 import time
 from collections.abc import Mapping
 from typing import Any
+from unittest import mock
 
 
 MAX_MANIFEST_BYTES = 1024 * 1024
@@ -1965,6 +1966,163 @@ def self_test_outcomes(runner_path: pathlib.Path) -> int:
         return 1
 
 
+def synthetic_pass_report(source_root: pathlib.Path, workspace: pathlib.Path) -> tuple[pathlib.Path, str, dict[str, Any], pathlib.Path]:
+    candidate, rev = synthetic_execution_repository(source_root, workspace / "protocol-repo")
+    manifest, audited, manifest_raw = admission_snapshot(candidate, rev)
+    manifest_sha = sha256_bytes(manifest_raw)
+    core_sha = committed_digest(candidate, rev, CORE_INPUTS)
+    config_sha = committed_digest(candidate, rev, BUILD_INPUTS)
+    synthetic_runner = b"synthetic parser-control runner identity\n"
+    runner_sha = sha256_bytes(synthetic_runner)
+    rows = []
+    for index, case in enumerate(audited):
+        case["core_revision"] = rev
+        case["rom_sha256"] = manifest["inventory"][index]["qualification"]["payload"]["rom_sha256"]
+        row = empty_execution_row(case, manifest_sha, core_sha, config_sha,
+                                  runner_sha, len(synthetic_runner), "pass",
+                                  "synthetic parser fixture only", eligible=True)
+        row.update(executed=True, consumed_half_dots=8, registers=list(PASS_SIGNATURE))
+        rows.append(row)
+    excluded = [{"id": case_id, "eligible": False, "executed": False}
+                for case_id in EXPECTED_EXCLUDED_IDS]
+    report = {
+        "schema_version": 1, "project_revision": rev,
+        "source_revision": MOONEYE_COMMIT, "manifest_sha256": manifest_sha,
+        "core": {"revision": rev, "source_sha256": core_sha},
+        "build": {"target": "test_ppu_corpus", "language": "C17",
+                  "configuration_sha256": config_sha, "runner_sha256": runner_sha,
+                  "runner_size_bytes": len(synthetic_runner)},
+        "cases": rows, "excluded": excluded,
+        "counts": {"required": 4, "eligible": 4, "executed": 4, "passed": 4, "excluded": 5},
+    }
+    report_path = workspace / "parser-control-report.json"
+    atomic_bounded_json(report_path, report)
+    return candidate, rev, report, report_path
+
+
+def assert_report_rejected(root: pathlib.Path, rev: str, report_path: pathlib.Path, label: str) -> None:
+    result = run_cli(root, "--check-report", "--rev", rev, "--report", str(report_path))
+    if result.returncode == 0:
+        raise Reject(f"protocol report control {label} was accepted")
+
+
+def self_test_protocol_parser(source_root: pathlib.Path, workspace: pathlib.Path) -> None:
+    candidate, rev, _report, report_path = synthetic_pass_report(source_root, workspace)
+    baseline = report_path.read_bytes()
+    accepted = run_cli(candidate, "--check-report", "--rev", rev, "--report", str(report_path))
+    if accepted.returncode != 0:
+        raise Reject("strict parser rejected its complete synthetic positive report")
+
+    mutations: list[tuple[str, bytes]] = [
+        ("duplicate-key", baseline.replace(b"{\n", b'{\n  "schema_version": 1,\n', 1)),
+        ("non-finite", baseline.replace(b'"passed": 4', b'"passed": NaN', 1)),
+        ("truncated", baseline[:-2]),
+        ("excessive-depth", b"[" * 1200 + b"0" + b"]" * 1200),
+        ("oversized", baseline + b" " * (MAX_LEDGER_BYTES + 1)),
+    ]
+    for label, raw in mutations:
+        report_path.write_bytes(raw)
+        assert_report_rejected(candidate, rev, report_path, label)
+    print("PASS: duplicate-key, non-finite, truncated, deeply nested and oversized ledgers are rejected")
+
+
+def self_test_protocol_reports(source_root: pathlib.Path, workspace: pathlib.Path) -> None:
+    candidate, rev, baseline_report, report_path = synthetic_pass_report(source_root, workspace)
+    baseline_raw = report_path.read_bytes()
+
+    def reject_mutation(label: str, mutate) -> None:
+        report = copy.deepcopy(baseline_report)
+        mutate(report)
+        report_path.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        assert_report_rejected(candidate, rev, report_path, label)
+
+    reject_mutation("unknown-field", lambda report: report.update(unexpected=True))
+    reject_mutation("stale-source-revision", lambda report: report.update(source_revision="0" * 40))
+    reject_mutation("duplicate-active-id", lambda report: report["cases"][1].update(id=EXPECTED_IDS[0]))
+    reject_mutation("unknown-active-id", lambda report: report["cases"][0].update(id="unknown"))
+    reject_mutation("omitted-active-id", lambda report: report["cases"].pop())
+    reject_mutation("forged-count", lambda report: report["counts"].update(passed=3))
+    reject_mutation("zero-active-denominator", lambda report: (
+        [row.update(eligible=False) for row in report["cases"]],
+        report.update(counts={"required": 4, "eligible": 0, "executed": 4, "passed": 4, "excluded": 5})))
+    reject_mutation("promoted-exclusion", lambda report: report["excluded"][0].update(eligible=True))
+    reject_mutation("omitted-exclusion", lambda report: report["excluded"].pop())
+    reject_mutation("duplicate-excluded-id", lambda report: report["excluded"][1].update(id=EXPECTED_EXCLUDED_IDS[0]))
+    reject_mutation("altered-oracle", lambda report: report["cases"][0].update(oracle_class="software_observation"))
+    reject_mutation("stale-rom-digest", lambda report: report["cases"][0].update(rom_sha256="f" * 64))
+    reject_mutation("pass-not-executed", lambda report: report["cases"][0].update(executed=False))
+    reject_mutation("unadmitted-execution", lambda report: report["cases"][0].update(eligible=False))
+    reject_mutation("excluded-executed", lambda report: report["excluded"][0].update(executed=True))
+
+    report_path.write_bytes(baseline_raw)
+    for option in ("--case", "--skip", "--filter"):
+        result = run_cli(candidate, "--check-report", "--rev", rev, "--report", str(report_path),
+                         option, EXPECTED_IDS[0])
+        if result.returncode == 0:
+            raise Reject(f"protocol runner unexpectedly accepted denominator-shrinking option {option}")
+
+    sentinel = workspace / "atomic-report.json"
+    sentinel.write_bytes(b"previous report bytes\n")
+    try:
+        with mock.patch("os.replace", side_effect=OSError("injected pre-publication failure")):
+            atomic_json_bytes(sentinel, b'{"new":true}\n')
+    except OSError:
+        pass
+    else:
+        raise Reject("atomic publication fault injection did not fail")
+    if sentinel.read_bytes() != b"previous report bytes\n":
+        raise Reject("atomic publication failure replaced the prior report")
+    if list(workspace.glob(".atomic-report.json.*")):
+        raise Reject("atomic publication failure left a temporary report")
+
+    missing_runner = workspace / "does-not-exist-runner"
+    launch = run_cli(candidate, "--run", "--rev", rev, "--runner", str(missing_runner),
+                     "--report", str(workspace / "launch-error.json"), timeout=60)
+    launch_report = checked_control_report(workspace / "launch-error.json", "launch-error")
+    if launch.returncode == 0 or [row["outcome"] for row in launch_report["cases"]] != ["invalid"] * 4:
+        raise Reject("runner launch error did not produce a complete four-row invalid ledger")
+
+    malformed_runner = workspace / "malformed-runner.py"
+    malformed_runner.write_text(
+        "#!/usr/bin/env python3\nimport sys\nprint('{\\\"event\\\":\\\"entered\\\"}')\nprint('{not-json}')\nsys.exit(1)\n",
+        encoding="utf-8")
+    malformed_runner.chmod(0o700)
+    parse_path = workspace / "runner-parse-error.json"
+    parse_result = run_cli(candidate, "--run", "--rev", rev, "--runner", str(malformed_runner),
+                           "--report", str(parse_path), timeout=60)
+    parse_report = checked_control_report(parse_path, "runner-parse-error")
+    if parse_result.returncode == 0 or [row["outcome"] for row in parse_report["cases"]] != ["invalid"] * 4:
+        raise Reject("runner parser error did not produce a complete four-row invalid ledger")
+
+    overflow_runner = workspace / "overflow-runner.py"
+    overflow_runner.write_text(
+        "#!/usr/bin/env python3\nimport sys,time\nsys.stdout.buffer.write(b'x' * 300000)\nsys.stdout.flush()\ntime.sleep(30)\n",
+        encoding="utf-8")
+    overflow_runner.chmod(0o700)
+    rom = workspace / "overflow-control.gb"
+    rom.write_bytes(synthetic_runner_rom(PASS_SIGNATURE))
+    overflow = bounded_runner_child(overflow_runner, EXPECTED_IDS[0], rom, 10)
+    if (overflow["outcome"], overflow["child_reaped"], overflow["output_bytes"]) != (
+            "invalid", True, MAX_RAW_CHILD_BYTES):
+        raise Reject("excessive child output was not bounded and reaped")
+    print("PASS: strict report identities/totals, complete failure ledgers, atomic replacement and child-output bounds hold")
+
+
+def self_test_protocol(scope: str | None) -> int:
+    try:
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-25-03-protocol-") as temporary:
+            workspace = pathlib.Path(temporary)
+            source_root = pathlib.Path(__file__).resolve().parents[2]
+            if scope in (None, "parser"):
+                self_test_protocol_parser(source_root, workspace / "parser")
+            if scope in (None, "report"):
+                self_test_protocol_reports(source_root, workspace / "report")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU protocol controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
@@ -1977,12 +2135,21 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-report", action="store_true")
     modes.add_argument("--self-test-runner-tracer", action="store_true")
     modes.add_argument("--self-test-outcomes", action="store_true")
+    modes.add_argument("--self-test-protocol", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--runner", type=pathlib.Path)
     parser.add_argument("--candidate-root", type=pathlib.Path)
     parser.add_argument("--stage", choices=("source",))
+    parser.add_argument("--protocol-scope", choices=("parser", "report"))
     args = parser.parse_args(argv)
+    if args.self_test_protocol:
+        if (args.rev is not None or args.report is not None or args.runner is not None or
+                args.candidate_root is not None or args.stage is not None):
+            parser.error("--self-test-protocol does not accept immutable-runner arguments")
+        return self_test_protocol(args.protocol_scope)
+    if args.protocol_scope is not None:
+        parser.error("--protocol-scope requires --self-test-protocol")
     if args.self_test_admission:
         if args.candidate_root is not None or args.stage is not None:
             if args.candidate_root is None or args.stage != "source":

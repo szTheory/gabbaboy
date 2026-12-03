@@ -954,7 +954,14 @@ add_test(NAME ppu_protocol_runner_controls
 add_test(NAME ppu_protocol_outcome_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-outcomes --runner "$<TARGET_FILE:test_ppu_corpus>")
+add_test(NAME ppu_protocol_parser_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-protocol --protocol-scope parser)
+add_test(NAME ppu_protocol_report_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-protocol --protocol-scope report)
 set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
+                     ppu_protocol_parser_controls ppu_protocol_report_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 
 add_executable(test_dma test_dma.c)
