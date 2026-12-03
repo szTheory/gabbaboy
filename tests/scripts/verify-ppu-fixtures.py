@@ -20,6 +20,8 @@ from typing import Any
 
 MAX_MANIFEST_BYTES = 1024 * 1024
 MAX_SOURCES_BYTES = 256 * 1024
+MAX_NOTICES_BYTES = 16 * 1024
+MAX_LEGACY_MANIFEST_BYTES = 1024 * 1024
 MAX_CLOSURE_FILE_BYTES = 16 * 1024 * 1024
 MAX_CLOSURE_TOTAL_BYTES = 16 * 1024 * 1024
 MAX_ROM_BYTES = 1024 * 1024
@@ -33,23 +35,56 @@ MEALYBUG_COMMIT = "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4"
 MEALYBUG_TREE = "a512db5fa7e09abb34046e754e989dfb928aec0e"
 MOONEYE_COMMIT = "31510e12eea6286d36eea060a6adde755e1067aa"
 MOONEYE_TREE = "2b8c52424a49a2a7466cf631fd8992c53d0de2fa"
+WLA_COMMIT = "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f"
+WLA_TREE = "8495d61b96847950e65b1809bf9c7daaccdbd20b"
+WLA_ARCHIVE_SHA256 = "24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976"
+FONT_SOURCE_PATH = "fixtures/mooneye/font-source.c"
+FONT_SOURCE_SIZE = 873
+FONT_SOURCE_SHA256 = "5e5b21a1ff66f226e0e3d3ea1630ad4e2d16edbc9fcbb76b70a26b44c2271f52"
+FONT_NOTICE_PATH = "fixtures/mooneye/FONT-LICENSE.txt"
+FONT_NOTICE_SIZE = 638
+FONT_BYTES_SIZE = 2032
+FONT_BYTES_SHA256 = "23ba65cb93433b65e7ddcae5f8a7dd2ca232491793848644e625875c6dd6ae43"
+FONT_NOTICE_SHA256 = "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+LEGACY_MANIFEST_PATH = "fixtures/ppu/history/phase25-original-nine-case-manifest.json"
+LEGACY_MANIFEST_SHA256 = "03afc476af54240b747d32a130d8183bc76e4cd921a8162315e5032e881e9514"
+NOTICES_PATH = "fixtures/ppu/NOTICES.txt"
+NOTICES_SHA256 = "6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b"
+SOURCE_SIGNATURE = "Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes."
+SOURCE_BOOT_PATH = "GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on."
+SOURCE_CAPTURE = "Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop."
+SOURCE_MODEL_CLAIM = "Mooneye source headers report DMG pass; the README names a DMG-CPU-B test unit, not an individual per-case hardware log."
+SOURCE_BUDGETS = {
+    "mooneye:acceptance/ppu/intr_2_mode3_timing.s": 1_123_584,
+    "mooneye:acceptance/ppu/intr_2_mode0_timing.s": 1_123_584,
+    "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s": 11_235_840,
+    "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s": 56_179_200,
+}
+SOURCE_WALL_SECONDS = 60
+SOURCE_RIGHTS_REASON = "Selected screenshot and embedded font redistribution rights remain unresolved."
+SOURCE_MODEL_REASON = "DMG-blob screenshot labels do not establish DMG-CPU-B applicability."
 
-# This inventory is trusted checker code. The manifest cannot remove or rename a row.
+# These active identities and paths are trusted checker code. The manifest cannot
+# remove, rename, replace, or promote an excluded row.
 INVENTORY = (
-    ("mealybug:m3_bgp_change", "mealybug", "src/ppu/m3_bgp_change.asm", "author_emulator_image"),
-    ("mealybug:m3_scx_low_3_bits", "mealybug", "src/ppu/m3_scx_low_3_bits.asm", "author_emulator_image"),
-    ("mealybug:m3_lcdc_tile_sel_change", "mealybug", "src/ppu/m3_lcdc_tile_sel_change.asm", "author_emulator_image"),
-    ("mealybug:m3_window_timing_wx_0", "mealybug", "src/ppu/m3_window_timing_wx_0.asm", "author_emulator_image"),
-    ("mealybug:m3_lcdc_obj_size_change_scx", "mealybug", "src/ppu/m3_lcdc_obj_size_change_scx.asm", "author_emulator_image"),
     ("mooneye:acceptance/ppu/intr_2_mode3_timing.s", "mooneye", "acceptance/ppu/intr_2_mode3_timing.s", "author_attested_hardware_expectation"),
     ("mooneye:acceptance/ppu/intr_2_mode0_timing.s", "mooneye", "acceptance/ppu/intr_2_mode0_timing.s", "author_attested_hardware_expectation"),
     ("mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s", "mooneye", "acceptance/ppu/hblank_ly_scx_timing-GS.s", "author_attested_hardware_expectation"),
     ("mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s", "mooneye", "acceptance/ppu/intr_2_mode0_timing_sprites.s", "author_attested_hardware_expectation"),
 )
 EXPECTED_IDS = tuple(row[0] for row in INVENTORY)
+EXCLUDED_INVENTORY = (
+    ("mealybug:m3_bgp_change", "src/ppu/m3_bgp_change.asm"),
+    ("mealybug:m3_scx_low_3_bits", "src/ppu/m3_scx_low_3_bits.asm"),
+    ("mealybug:m3_lcdc_tile_sel_change", "src/ppu/m3_lcdc_tile_sel_change.asm"),
+    ("mealybug:m3_window_timing_wx_0", "src/ppu/m3_window_timing_wx_0.asm"),
+    ("mealybug:m3_lcdc_obj_size_change_scx", "src/ppu/m3_lcdc_obj_size_change_scx.asm"),
+)
+EXPECTED_EXCLUDED_IDS = tuple(row[0] for row in EXCLUDED_INVENTORY)
 MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
-SOURCE_CANDIDATE_FILES = (MANIFEST_PATH, SOURCES_PATH)
+PPU_METADATA_FILES = (MANIFEST_PATH, SOURCES_PATH, NOTICES_PATH, LEGACY_MANIFEST_PATH)
+SOURCE_CANDIDATE_FILES = PPU_METADATA_FILES + (FONT_SOURCE_PATH, FONT_NOTICE_PATH)
 
 
 def fixed_payload_paths(expected: tuple[str, str, str, str]) -> tuple[str, str | None]:
@@ -59,15 +94,17 @@ def fixed_payload_paths(expected: tuple[str, str, str, str]) -> tuple[str, str |
     reference_path = f"fixtures/ppu/references/mealybug/{name}.png" if family == "mealybug" else None
     return rom_path, reference_path
 
-TOP_KEYS = {"schema_version", "inventory"}
+TOP_KEYS = {"schema_version", "inventory", "excluded"}
 CASE_KEYS = {"id", "family", "source_path", "expected_model", "oracle_class", "eligibility", "qualification"}
+EXCLUDED_KEYS = {"id", "family", "source_path", "source_commit", "source_tree", "expected_model",
+                 "oracle_class", "eligible", "executed", "rights_reason", "model_reason"}
 ELIGIBILITY_KEYS = {"status", "reason"}
 QUALIFICATION_KEYS = {"source", "rights", "model", "tool", "protocol", "budget", "payload"}
 SOURCE_KEYS = {"commit", "tree", "evidence_ref", "closure"}
 CLOSURE_KEYS = {"path", "size_bytes", "sha256", "notice_ref"}
 RIGHTS_KEYS = {"status", "evidence_ref", "notice_ref", "notice_sha256"}
 MODEL_KEYS = {"status", "expected_model", "evidence_ref", "claim"}
-TOOL_KEYS = {"name", "source_ref", "revision", "tree", "version", "command", "flags", "patches"}
+TOOL_KEYS = {"name", "source_ref", "revision", "tree", "archive_sha256", "version", "command", "flags", "patches"}
 PROTOCOL_KEYS = {"boot_path", "capture_protocol", "result_signature"}
 BUDGET_KEYS = {"max_half_dots", "wall_timeout_seconds"}
 PAYLOAD_KEYS = {"status", "rom_path", "rom_size_bytes", "rom_sha256", "reference_path", "reference_size_bytes", "reference_sha256"}
@@ -207,7 +244,62 @@ def fixed_pin(family: str) -> tuple[str, str]:
     return (MEALYBUG_COMMIT, MEALYBUG_TREE) if family == "mealybug" else (MOONEYE_COMMIT, MOONEYE_TREE)
 
 
+def validate_legacy_history(raw: bytes) -> dict[str, dict[str, Any]]:
+    if hashlib.sha256(raw).hexdigest() != LEGACY_MANIFEST_SHA256:
+        raise Reject("preserved schema-1 nine-case manifest bytes changed")
+    legacy = strict_json(raw, "schema-1 historical manifest")
+    if set(legacy) != {"schema_version", "inventory"} or legacy["schema_version"] != 1:
+        raise Reject("historical manifest must remain readable as schema version 1")
+    rows = legacy["inventory"]
+    legacy_ids = list(EXPECTED_EXCLUDED_IDS + EXPECTED_IDS)
+    if not isinstance(rows, list) or [row.get("id") if isinstance(row, dict) else None for row in rows] != legacy_ids:
+        raise Reject("historical manifest no longer preserves the original nine identities")
+    result: dict[str, dict[str, Any]] = {}
+    expected_by_id = {row[0]: row for row in INVENTORY}
+    expected_by_id.update({row[0]: (row[0], "mealybug", row[1], "author_emulator_image") for row in EXCLUDED_INVENTORY})
+    for row in rows:
+        expected = expected_by_id[row["id"]]
+        if (row.get("family"), row.get("source_path"), row.get("expected_model"), row.get("oracle_class")) != (
+                expected[1], expected[2], "DMG-CPU-B", expected[3]):
+            raise Reject(f"historical case identity changed: {row['id']}")
+        if row.get("eligibility", {}).get("status") != "ineligible":
+            raise Reject(f"historical case was promoted: {row['id']}")
+        qualification = row.get("qualification")
+        if not isinstance(qualification, dict):
+            raise Reject(f"historical qualification record is unreadable: {row['id']}")
+        source = qualification.get("source")
+        if not isinstance(source, dict) or (source.get("commit"), source.get("tree")) != fixed_pin(expected[1]):
+            raise Reject(f"historical source pin changed: {row['id']}")
+        if qualification.get("payload", {}).get("status") != "pending":
+            raise Reject(f"historical payload state changed: {row['id']}")
+        result[row["id"]] = row
+    return result
+
+
+def validate_exclusions(rows: object, sources: str,
+                        history: dict[str, dict[str, Any]]) -> None:
+    if not isinstance(rows, list) or len(rows) != len(EXCLUDED_INVENTORY):
+        raise Reject("excluded inventory must preserve exactly five Mealybug identities")
+    if [row.get("id") if isinstance(row, dict) else None for row in rows] != list(EXPECTED_EXCLUDED_IDS):
+        raise Reject("excluded inventory IDs/order differ from the trusted five-case list")
+    for row, (case_id, source_path) in zip(rows, EXCLUDED_INVENTORY):
+        item = keys(row, EXCLUDED_KEYS, f"excluded case {case_id}")
+        legacy = history[case_id]
+        expected = {
+            "id": case_id, "family": "mealybug", "source_path": source_path,
+            "source_commit": MEALYBUG_COMMIT, "source_tree": MEALYBUG_TREE,
+            "expected_model": "DMG-CPU-B", "oracle_class": "author_emulator_image",
+            "eligible": False, "executed": False,
+            "rights_reason": SOURCE_RIGHTS_REASON, "model_reason": SOURCE_MODEL_REASON,
+        }
+        if item != expected:
+            raise Reject(f"{case_id}: excluded identity, pin, rights/model reason, or inactive status changed")
+        if legacy["qualification"]["source"]["evidence_ref"] not in sources:
+            raise Reject(f"{case_id}: excluded historical source evidence is not preserved")
+
+
 def case_record(value: object, expected: tuple[str, str, str, str], sources: str,
+                notices: bytes, history: dict[str, dict[str, Any]],
                 root: pathlib.Path, rev: str) -> dict[str, Any]:
     case = keys(value, CASE_KEYS, f"case {expected[0]}")
     case_id, family, source_path, oracle_class = expected
@@ -217,15 +309,9 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
         raise Reject(f"{case_id}: fixed identity, source mapping, model, or oracle class changed")
 
     eligibility = keys(case["eligibility"], ELIGIBILITY_KEYS, f"{case_id}.eligibility")
-    if eligibility["status"] not in ("pending", "ineligible", "eligible"):
-        raise Reject(f"{case_id}: invalid eligibility status")
-    reason = eligibility["reason"]
-    if reason is not None:
-        text(reason, f"{case_id}.eligibility.reason", limit=MAX_REASON_CHARS)
-    if eligibility["status"] == "eligible" and reason is not None:
-        raise Reject(f"{case_id}: eligible record cannot carry a blocker reason")
-    if eligibility["status"] != "eligible" and reason is None:
-        raise Reject(f"{case_id}: non-eligible record needs an explicit reason")
+    reason = text(eligibility["reason"], f"{case_id}.eligibility.reason", limit=MAX_REASON_CHARS)
+    if eligibility != {"status": "ineligible", "reason": "ROM output bytes are pending two clean reproduction builds."}:
+        raise Reject(f"{case_id}: source-only stage must keep payload eligibility pending")
 
     qualification = keys(case["qualification"], QUALIFICATION_KEYS, f"{case_id}.qualification")
     source = keys(qualification["source"], SOURCE_KEYS, f"{case_id}.source")
@@ -240,12 +326,22 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
     if source["commit"] != commit or source["tree"] != tree:
         raise Reject(f"{case_id}: source commit/tree differ from the fixed reviewed pin")
     evidence_ref(source["evidence_ref"], sources, f"{case_id}.source.evidence_ref")
+    legacy = history.get(case_id)
+    if legacy is None:
+        raise Reject(f"{case_id}: source identity is absent from the preserved schema-1 history")
+    legacy_source = legacy["qualification"]["source"]
+    if source["evidence_ref"] != legacy_source["evidence_ref"]:
+        raise Reject(f"{case_id}: source section does not match its preserved identity")
+    if source["closure"] != legacy_source["closure"]:
+        raise Reject(f"{case_id}: source/helper closure changed from the immutable schema-1 record")
     closure = source["closure"]
     if not isinstance(closure, list) or not closure or len(closure) > 256:
         raise Reject(f"{case_id}: source closure must contain 1..256 entries")
     seen_paths: set[str] = set()
     closure_total = 0
     source_present = False
+    font_generator_present = False
+    replacement_font_present = False
     for index, raw_entry in enumerate(closure):
         entry = keys(raw_entry, CLOSURE_KEYS, f"{case_id}.source.closure[{index}]")
         entry_path = safe_relative(entry["path"], f"{case_id}.source.closure[{index}].path")
@@ -260,31 +356,50 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
         notice = evidence_ref(entry["notice_ref"], sources, f"{case_id}.source.closure[{index}].notice_ref")
         if entry_path == source_path:
             source_present = True
+        if entry_path == FONT_SOURCE_PATH:
+            font_generator_present = True
+            generated_source = bounded_git_blob(root, rev, FONT_SOURCE_PATH, 4096)
+            if len(generated_source) != FONT_SOURCE_SIZE or hashlib.sha256(generated_source).hexdigest() != FONT_SOURCE_SHA256:
+                raise Reject(f"{case_id}: project zero-font generator bytes changed")
+        if entry_path == "common/font.bin":
+            replacement_font_present = True
+            if (size != FONT_BYTES_SIZE or entry_digest != FONT_BYTES_SHA256 or
+                    notice != "SOURCES.md#mooneye-font-replacement"):
+                raise Reject(f"{case_id}: generated zero-font bytes/layout record changed")
         for marker in (entry_path, str(size), entry_digest, notice):
             if marker not in sources:
                 raise Reject(f"{case_id}: source closure is not fully bound in SOURCES.md ({entry_path})")
-    if not source_present:
+    if not source_present or not font_generator_present or not replacement_font_present:
         raise Reject(f"{case_id}: fixed source file is absent from source closure")
+
+    font_notice = bounded_git_blob(root, rev, FONT_NOTICE_PATH, 4096)
+    if len(font_notice) != FONT_NOTICE_SIZE or hashlib.sha256(font_notice).hexdigest() != FONT_NOTICE_SHA256:
+        raise Reject(f"{case_id}: project zero-font notice bytes changed")
 
     if rights["status"] != "affirmative":
         raise Reject(f"{case_id}: no affirmative rights evidence")
     rights_ref = evidence_ref(rights["evidence_ref"], sources, f"{case_id}.rights.evidence_ref")
     notice_ref = evidence_ref(rights["notice_ref"], sources, f"{case_id}.rights.notice_ref")
     notice_digest = digest(rights["notice_sha256"], f"{case_id}.rights.notice_sha256")
-    if notice_digest not in sources:
-        raise Reject(f"{case_id}: notice digest is not bound in SOURCES.md")
+    if (rights_ref != "SOURCES.md#mooneye-source-license" or
+            notice_ref != "SOURCES.md#mooneye-notices" or
+            notice_digest != NOTICES_SHA256 or
+            hashlib.sha256(notices).hexdigest() != NOTICES_SHA256 or
+            notice_digest not in sources):
+        raise Reject(f"{case_id}: applicable upstream/project notices are not bound to exact bytes")
 
     if model["status"] != "affirmative" or model["expected_model"] != "DMG-CPU-B":
         raise Reject(f"{case_id}: exact DMG-CPU-B applicability is unresolved")
     model_ref = evidence_ref(model["evidence_ref"], sources, f"{case_id}.model.evidence_ref")
     claim = text(model["claim"], f"{case_id}.model.claim", limit=MAX_REASON_CHARS)
-    if claim not in sources:
-        raise Reject(f"{case_id}: model claim is not bound in SOURCES.md")
+    if model_ref != "SOURCES.md#mooneye-model" or claim != SOURCE_MODEL_CLAIM or claim not in sources:
+        raise Reject(f"{case_id}: author-attested model statement is not bound in SOURCES.md")
 
     tool_name = text(tool["name"], f"{case_id}.tool.name", limit=128)
     tool_ref = evidence_ref(tool["source_ref"], sources, f"{case_id}.tool.source_ref")
     tool_revision = digest(tool["revision"], f"{case_id}.tool.revision", HEX40)
     tool_tree = digest(tool["tree"], f"{case_id}.tool.tree", HEX40)
+    tool_archive = digest(tool["archive_sha256"], f"{case_id}.tool.archive_sha256")
     tool_version = text(tool["version"], f"{case_id}.tool.version", limit=256)
     command = text(tool["command"], f"{case_id}.tool.command", limit=2048)
     flags = tool["flags"]
@@ -297,9 +412,17 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
         text(flag, f"{case_id}.tool.flag", limit=256)
     for patch in patches:
         digest(patch, f"{case_id}.tool.patch")
-    for marker in (tool_name, tool_revision, tool_tree, tool_version, command):
+    for marker in (tool_name, tool_revision, tool_tree, tool_archive, tool_version, command):
         if marker not in sources:
             raise Reject(f"{case_id}: pinned tool identity/recipe is not bound in SOURCES.md")
+    expected_flags = ["-I <suite>/common", "-o <object>", "-nS", "-d", "-S"]
+    if (tool_name, tool_ref, tool_revision, tool_tree, tool_archive, tool_version, command, flags, patches) != (
+        "WLA-DX", "SOURCES.md#mooneye-builder", WLA_COMMIT, WLA_TREE, WLA_ARCHIVE_SHA256,
+        "wla-gb 10.7; wlalink 5.22",
+        "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
+        expected_flags, []
+    ):
+        raise Reject(f"{case_id}: WLA-DX identity or recipe differs from the pinned source record")
 
     boot_path = text(protocol["boot_path"], f"{case_id}.protocol.boot_path", limit=512)
     capture = text(protocol["capture_protocol"], f"{case_id}.protocol.capture_protocol", limit=MAX_REASON_CHARS)
@@ -311,6 +434,11 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
     wall = budget["wall_timeout_seconds"]
     if isinstance(wall, bool) or not isinstance(wall, (int, float)) or not math.isfinite(wall) or not (0 < wall <= 3600):
         raise Reject(f"{case_id}: wall timeout must be finite and in (0, 3600]")
+    if (boot_path, capture, signature) != (SOURCE_BOOT_PATH, SOURCE_CAPTURE, SOURCE_SIGNATURE):
+        raise Reject(f"{case_id}: boot, first-marker, or register-result protocol changed")
+    if (half_dots != SOURCE_BUDGETS[case_id] or wall != SOURCE_WALL_SECONDS or
+            str(half_dots) not in sources or str(SOURCE_WALL_SECONDS) not in sources):
+        raise Reject(f"{case_id}: source-derived half-dot or fixed wall cap changed")
 
     if payload["status"] not in ("pending", "admitted"):
         raise Reject(f"{case_id}: invalid payload status")
@@ -359,27 +487,33 @@ def case_record(value: object, expected: tuple[str, str, str, str], sources: str
     }
 
 
-def validate_manifest(raw: bytes, sources_raw: bytes, root: pathlib.Path,
-                      rev: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def validate_manifest(raw: bytes, sources_raw: bytes, notices_raw: bytes, legacy_raw: bytes,
+                      root: pathlib.Path, rev: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     try:
         sources = sources_raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError:
         raise Reject("SOURCES.md is not valid UTF-8") from None
     if len(sources_raw) > MAX_SOURCES_BYTES:
         raise Reject(f"SOURCES.md exceeds {MAX_SOURCES_BYTES} bytes")
+    if len(notices_raw) > MAX_NOTICES_BYTES:
+        raise Reject(f"NOTICES.txt exceeds {MAX_NOTICES_BYTES} bytes")
+    if len(legacy_raw) > MAX_LEGACY_MANIFEST_BYTES:
+        raise Reject("preserved schema-1 manifest exceeds its byte limit")
+    history = validate_legacy_history(legacy_raw)
     manifest = strict_json(raw, "manifest")
     manifest = keys(manifest, TOP_KEYS, "manifest")
-    if type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1:
-        raise Reject("schema_version must be integer 1")
+    if type(manifest["schema_version"]) is not int or manifest["schema_version"] != 2:
+        raise Reject("schema_version must be integer 2")
     rows = manifest["inventory"]
     if not isinstance(rows, list) or len(rows) != len(INVENTORY):
-        raise Reject("manifest inventory must contain exactly nine rows")
+        raise Reject("active inventory must contain exactly four Mooneye rows")
     if [row.get("id") if isinstance(row, dict) else None for row in rows] != list(EXPECTED_IDS):
-        raise Reject("manifest inventory IDs/order differ from the fixed nine-case inventory")
+        raise Reject("active inventory IDs/order differ from the fixed four-case inventory")
+    validate_exclusions(manifest["excluded"], sources, history)
     audited = []
     for raw_case, expected in zip(rows, INVENTORY):
         try:
-            audited.append(case_record(raw_case, expected, sources, root, rev))
+            audited.append(case_record(raw_case, expected, sources, notices_raw, history, root, rev))
         except Reject as error:
             case_id, family, _source_path, oracle_class = expected
             audited.append({"id": case_id, "family": family, "expected_model": "DMG-CPU-B",
@@ -404,7 +538,9 @@ def immutable_check(root: pathlib.Path, rev: str) -> tuple[dict[str, Any], list[
     rev = revision(root, rev)
     manifest_raw = bounded_git_blob(root, rev, MANIFEST_PATH, MAX_MANIFEST_BYTES)
     sources_raw = bounded_git_blob(root, rev, SOURCES_PATH, MAX_SOURCES_BYTES)
-    return validate_manifest(manifest_raw, sources_raw, root, rev)
+    notices_raw = bounded_git_blob(root, rev, NOTICES_PATH, MAX_NOTICES_BYTES)
+    legacy_raw = bounded_git_blob(root, rev, LEGACY_MANIFEST_PATH, MAX_LEGACY_MANIFEST_BYTES)
+    return validate_manifest(manifest_raw, sources_raw, notices_raw, legacy_raw, root, rev)
 
 
 def fallback_report(rev: str | None, message: str) -> dict[str, Any]:
@@ -414,10 +550,11 @@ def fallback_report(rev: str | None, message: str) -> dict[str, Any]:
                       "oracle_class": oracle, "source_qualified": False,
                       "payload_admitted": False, "eligible": False,
                       "blocker": message[:MAX_REASON_CHARS]})
-    return {"schema_version": 1, "revision": rev, "cases": cases,
-            "counts": {"required": 9, "source_qualified": 0, "eligible": 0,
-                       "mealybug_required": 5, "mealybug_eligible": 0,
-                       "mooneye_required": 4, "mooneye_eligible": 0}}
+    return {"schema_version": 2, "revision": rev, "cases": cases,
+            "excluded": [{"id": case_id, "eligible": False, "executed": False}
+                         for case_id, _source in EXCLUDED_INVENTORY],
+            "counts": {"required": 4, "source_qualified": 0, "eligible": 0,
+                       "excluded": 5}}
 
 
 def audit_report(root: pathlib.Path, rev: str, report_path: pathlib.Path) -> int:
@@ -426,20 +563,19 @@ def audit_report(root: pathlib.Path, rev: str, report_path: pathlib.Path) -> int
         _manifest, audited = immutable_check(root, resolved)
         blockers = [case for case in audited if not case["eligible"]]
         report = {
-            "schema_version": 1,
+            "schema_version": 2,
             "revision": resolved,
             "cases": audited,
+            "excluded": [{"id": case_id, "eligible": False, "executed": False}
+                         for case_id, _source in EXCLUDED_INVENTORY],
             "counts": {
                 "required": len(audited),
                 "source_qualified": sum(case["source_qualified"] for case in audited),
                 "eligible": sum(case["eligible"] for case in audited),
-                "mealybug_required": 5,
-                "mealybug_eligible": sum(case["eligible"] for case in audited if case["family"] == "mealybug"),
-                "mooneye_required": 4,
-                "mooneye_eligible": sum(case["eligible"] for case in audited if case["family"] == "mooneye"),
+                "excluded": len(EXCLUDED_INVENTORY),
             },
         }
-        if any(case["family"] == "mealybug" for case in audited) is False or any(case["family"] == "mooneye" for case in audited) is False:
+        if any(case["family"] != "mooneye" for case in audited) or len(report["excluded"]) != 5:
             raise Reject("family denominator missing")
         if blockers:
             code = 1
@@ -449,7 +585,7 @@ def audit_report(root: pathlib.Path, rev: str, report_path: pathlib.Path) -> int
         report = fallback_report(resolved, str(error))
         code = 1
     atomic_json(report_path, report)
-    print(f"PPU fixture audit: {report['counts']['eligible']}/9 eligible; report={report_path}")
+    print(f"PPU fixture audit: {report['counts']['eligible']}/4 active eligible; 5 excluded; report={report_path}")
     return code
 
 
@@ -475,8 +611,8 @@ def source_check(root: pathlib.Path, rev: str) -> int:
         print(f"PPU source qualification rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
         return 1
     qualified = sum(case["source_qualified"] for case in cases)
-    print(f"PPU source qualification: {qualified}/9 cases have complete bound source-stage evidence")
-    return 0 if qualified == 9 else 1
+    print(f"PPU source qualification: {qualified}/4 active Mooneye cases qualified; 5 Mealybug cases remain excluded")
+    return 0 if qualified == 4 else 1
 
 
 def git_run(root: pathlib.Path, *args: str, env: dict[str, str] | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -727,13 +863,17 @@ def check_candidate_inventory(candidate_root: pathlib.Path) -> int:
                 if file_path.is_symlink() or not file_path.is_file():
                     raise Reject("candidate PPU inventory contains a non-regular file")
                 found.add(file_path.relative_to(root).as_posix())
-        if found != set(SOURCE_CANDIDATE_FILES):
-            extra = sorted(found ^ set(SOURCE_CANDIDATE_FILES))
+        if found != set(PPU_METADATA_FILES):
+            extra = sorted(found ^ set(PPU_METADATA_FILES))
             raise Reject(f"candidate PPU file inventory differs from fixed metadata set: {extra[0] if extra else 'fixtures/ppu'}")
-        manifest_raw = candidate_file_bytes(root, MANIFEST_PATH, MAX_MANIFEST_BYTES)
-        sources_raw = candidate_file_bytes(root, SOURCES_PATH, MAX_SOURCES_BYTES)
-        validate_inventory_candidate(manifest_raw, sources_raw)
-        print(f"PASS: PPU fixture inventory count={len(INVENTORY)}")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-inventory-") as temporary:
+            snapshot = pathlib.Path(temporary) / "candidate"
+            rev = snapshot_candidate(root, snapshot)
+            result = run_cli(snapshot, "--check-source", "--rev", rev)
+            if result.returncode != 0:
+                detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+                raise Reject(f"candidate source inventory is not qualified: {detail}")
+        print("PASS: fixed inventory contains 4 active Mooneye cases and 5 excluded Mealybug identities")
         return 0
     except (Reject, OSError) as error:
         print(f"PPU inventory rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
@@ -894,38 +1034,11 @@ def self_test_admission() -> int:
         return 1
 
 
-def snapshot_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
-    source_root = source_root.resolve(strict=True)
-    total = 0
-    files: list[tuple[pathlib.Path, str, bytes]] = []
-    for relative in SOURCE_CANDIDATE_FILES:
-        source = source_root.joinpath(*pathlib.PurePosixPath(relative).parts)
-        try:
-            metadata = source.lstat()
-        except OSError as error:
-            raise Reject(f"candidate source file unavailable: {relative}: {error.strerror}") from None
-        if pathlib.Path(source).is_symlink() or not source.is_file():
-            raise Reject(f"candidate source file is not a regular non-symlink file: {relative}")
-        resolved = source.resolve(strict=True)
-        try:
-            resolved.relative_to(source_root)
-        except ValueError:
-            raise Reject(f"candidate file escapes root: {relative}") from None
-        size = metadata.st_size
-        limit = MAX_MANIFEST_BYTES if relative == MANIFEST_PATH else MAX_SOURCES_BYTES
-        if size > limit:
-            raise Reject(f"candidate source file exceeds bound: {relative}")
-        data = source.read_bytes()
-        if len(data) != size:
-            raise Reject(f"candidate source changed while being read: {relative}")
-        total += size
-        if total > MAX_CLOSURE_TOTAL_BYTES:
-            raise Reject("candidate evidence closure exceeds total byte bound")
-        files.append((source, relative, data))
-
+def commit_candidate_snapshot(destination: pathlib.Path, files: dict[str, bytes]) -> str:
     destination.mkdir(parents=True, exist_ok=True)
     git_run(destination, "init", "--quiet", env=fixture_env())
-    for _source, relative, data in files:
+    for relative in SOURCE_CANDIDATE_FILES:
+        data = files[relative]
         target = destination.joinpath(*pathlib.PurePosixPath(relative).parts)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
@@ -934,35 +1047,116 @@ def snapshot_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> 
     return git_run(destination, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
 
 
+def snapshot_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
+    source_root = source_root.resolve(strict=True)
+    files: dict[str, bytes] = {}
+    total = 0
+    limits = {
+        MANIFEST_PATH: MAX_MANIFEST_BYTES,
+        SOURCES_PATH: MAX_SOURCES_BYTES,
+        NOTICES_PATH: MAX_NOTICES_BYTES,
+        LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
+        FONT_SOURCE_PATH: 4096,
+        FONT_NOTICE_PATH: 4096,
+    }
+    for relative in SOURCE_CANDIDATE_FILES:
+        source = source_root.joinpath(*pathlib.PurePosixPath(relative).parts)
+        try:
+            metadata = source.lstat()
+        except OSError as error:
+            raise Reject(f"candidate source file unavailable: {relative}: {error.strerror}") from None
+        if source.is_symlink() or not source.is_file():
+            raise Reject(f"candidate source file is not a regular non-symlink file: {relative}")
+        try:
+            source.resolve(strict=True).relative_to(source_root)
+        except ValueError:
+            raise Reject(f"candidate file escapes root: {relative}") from None
+        if metadata.st_size > limits[relative]:
+            raise Reject(f"candidate source file exceeds bound: {relative}")
+        data = source.read_bytes()
+        if len(data) != metadata.st_size:
+            raise Reject(f"candidate source changed while being read: {relative}")
+        total += len(data)
+        if total > MAX_CLOSURE_TOTAL_BYTES:
+            raise Reject("candidate evidence closure exceeds total byte bound")
+        files[relative] = data
+    return commit_candidate_snapshot(destination, files)
+
+
 def candidate_source_self_test(candidate_root: pathlib.Path) -> int:
     try:
-        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-01-candidate-") as temporary:
-            fixture = pathlib.Path(temporary) / "current-candidate"
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-02-source-") as temporary:
+            temp = pathlib.Path(temporary)
+            fixture = temp / "current-candidate"
             rev = snapshot_candidate(candidate_root, fixture)
-            positive_manifest, positive_sources = synthetic_complete()
-            positive_repo = pathlib.Path(temporary) / "source-stage-positive"
-            positive_rev = init_candidate(positive_repo, positive_manifest, positive_sources)
-            assert_check(positive_repo, positive_rev, True, "candidate-stage-source-positive")
-            # The exact candidate is checked only after its bytes have been committed to a private snapshot.
             result = run_cli(fixture, "--check-source", "--rev", rev)
-            qualified = result.returncode == 0
-            # A second immutable snapshot proves deletion of a required rights binding is rejected.
-            candidate_manifest = strict_json((fixture / MANIFEST_PATH).read_bytes(), "candidate manifest")
-            candidate_sources = (fixture / SOURCES_PATH).read_text(encoding="utf-8")
-            mutated = copy.deepcopy(candidate_manifest)
-            if isinstance(mutated.get("inventory"), list) and mutated["inventory"]:
-                mutated["inventory"][0]["qualification"]["rights"]["status"] = "unknown"
-            negative = pathlib.Path(temporary) / "candidate-rights-negative"
-            negative_rev = init_candidate(negative, mutated, candidate_sources)
-            assert_check(negative, negative_rev, False, "candidate-missing-rights-binding")
-            detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:MAX_REASON_CHARS]
-            if not qualified:
-                print(f"Candidate source qualification rejected (expected blocker): {detail}", file=sys.stderr)
+            if result.returncode != 0:
+                detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+                print(f"Current immutable source candidate rejected: {detail}", file=sys.stderr)
                 return 1
-            print("Candidate source qualification passed against its immutable snapshot")
+
+            manifest_raw = (fixture / MANIFEST_PATH).read_bytes()
+            sources_raw = (fixture / SOURCES_PATH).read_bytes()
+            notices_raw = (fixture / NOTICES_PATH).read_bytes()
+            legacy_raw = (fixture / LEGACY_MANIFEST_PATH).read_bytes()
+            font_source_raw = (fixture / FONT_SOURCE_PATH).read_bytes()
+            font_notice_raw = (fixture / FONT_NOTICE_PATH).read_bytes()
+            base_manifest = strict_json(manifest_raw, "candidate manifest")
+            mutations = []
+
+            missing = copy.deepcopy(base_manifest)
+            missing["inventory"].pop()
+            mutations.append(("missing-active-id", missing, notices_raw))
+
+            duplicate = copy.deepcopy(base_manifest)
+            duplicate["inventory"][1]["id"] = duplicate["inventory"][0]["id"]
+            mutations.append(("duplicate-active-id", duplicate, notices_raw))
+
+            promoted = copy.deepcopy(base_manifest)
+            promoted["excluded"][0]["eligible"] = True
+            mutations.append(("promoted-exclusion", promoted, notices_raw))
+
+            changed_pin = copy.deepcopy(base_manifest)
+            changed_pin["inventory"][0]["qualification"]["source"]["commit"] = "0" * 40
+            mutations.append(("changed-source-pin", changed_pin, notices_raw))
+
+            changed_closure = copy.deepcopy(base_manifest)
+            changed_closure["inventory"][0]["qualification"]["source"]["closure"][0]["sha256"] = "f" * 64
+            mutations.append(("changed-helper-pin", changed_closure, notices_raw))
+
+            changed_budget = copy.deepcopy(base_manifest)
+            changed_budget["inventory"][0]["qualification"]["budget"]["max_half_dots"] += 1
+            mutations.append(("changed-budget", changed_budget, notices_raw))
+
+            nonfinite = copy.deepcopy(base_manifest)
+            nonfinite["inventory"][0]["qualification"]["budget"]["wall_timeout_seconds"] = float("inf")
+            mutations.append(("nonfinite-budget", nonfinite, notices_raw))
+
+            wrong_notice = copy.deepcopy(base_manifest)
+            mutations.append(("changed-notice-bytes", wrong_notice, notices_raw + b"x"))
+
+            for index, (label, changed, notice_bytes) in enumerate(mutations):
+                files = {
+                    MANIFEST_PATH: json.dumps(changed, sort_keys=True, indent=2, allow_nan=True).encode() + b"\n",
+                    SOURCES_PATH: sources_raw,
+                    NOTICES_PATH: notice_bytes,
+                    LEGACY_MANIFEST_PATH: legacy_raw,
+                    FONT_SOURCE_PATH: font_source_raw,
+                    FONT_NOTICE_PATH: font_notice_raw,
+                }
+                negative = temp / f"negative-{index}"
+                negative_rev = commit_candidate_snapshot(negative, files)
+                rejected = run_cli(negative, "--check-source", "--rev", negative_rev)
+                if rejected.returncode == 0:
+                    raise Reject(f"immutable source gate accepted causal negative: {label}")
+
+            literal_head = run_cli(fixture, "--check-source", "--rev", "HEAD")
+            if literal_head.returncode == 0:
+                raise Reject("immutable source gate accepted literal HEAD instead of a full commit id")
+            print("PASS: current four-case source candidate is immutable and qualified; 9 causal negatives rejected")
             return 0
     except (Reject, OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
-        print(f"Candidate admission self-test failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        print(f"Candidate source admission self-test failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
         return 1
 
 
@@ -985,7 +1179,7 @@ def main(argv: list[str] | None = None) -> int:
             return candidate_source_self_test(args.candidate_root)
         if args.rev is not None or args.report is not None:
             parser.error("--rev and --report do not apply to --self-test-admission")
-        return self_test_admission()
+        return candidate_source_self_test(pathlib.Path(__file__).resolve().parents[2])
     if args.check_inventory:
         if args.rev is not None or args.report is not None or args.stage is not None:
             parser.error("--rev, --report, and --stage do not apply to --check-inventory")

@@ -1,426 +1,6 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "inventory": [
-    {
-      "id": "mealybug:m3_bgp_change",
-      "family": "mealybug",
-      "source_path": "src/ppu/m3_bgp_change.asm",
-      "expected_model": "DMG-CPU-B",
-      "oracle_class": "author_emulator_image",
-      "eligibility": {
-        "status": "ineligible",
-        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
-      },
-      "qualification": {
-        "source": {
-          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
-          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
-          "evidence_ref": "SOURCES.md#mealybug-m3-bgp-change",
-          "closure": [
-            {
-              "path": "src/ppu/m3_bgp_change.asm",
-              "size_bytes": 3414,
-              "sha256": "bb2a204824bc89f55d42997593d8bac53e24804ac9ef88d7b20e978ce06cb35e",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/hardware.inc",
-              "size_bytes": 16189,
-              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/utils.asm",
-              "size_bytes": 6551,
-              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/old_skool_outline_thick.asm",
-              "size_bytes": 8922,
-              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
-              "notice_ref": "SOURCES.md#mealybug-font-rights"
-            }
-          ]
-        },
-        "rights": {
-          "status": "unresolved",
-          "evidence_ref": null,
-          "notice_ref": null,
-          "notice_sha256": null
-        },
-        "model": {
-          "status": "unresolved",
-          "expected_model": "DMG-CPU-B",
-          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
-          "claim": null
-        },
-        "tool": {
-          "name": "RGBDS",
-          "source_ref": "SOURCES.md#mealybug-builder",
-          "revision": null,
-          "tree": null,
-          "version": null,
-          "command": null,
-          "flags": [],
-          "patches": []
-        },
-        "protocol": {
-          "boot_path": null,
-          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
-          "result_signature": null
-        },
-        "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
-        },
-        "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
-          "reference_path": null,
-          "reference_size_bytes": null,
-          "reference_sha256": null
-        }
-      }
-    },
-    {
-      "id": "mealybug:m3_scx_low_3_bits",
-      "family": "mealybug",
-      "source_path": "src/ppu/m3_scx_low_3_bits.asm",
-      "expected_model": "DMG-CPU-B",
-      "oracle_class": "author_emulator_image",
-      "eligibility": {
-        "status": "ineligible",
-        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
-      },
-      "qualification": {
-        "source": {
-          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
-          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
-          "evidence_ref": "SOURCES.md#mealybug-m3-scx-low-3-bits",
-          "closure": [
-            {
-              "path": "src/ppu/m3_scx_low_3_bits.asm",
-              "size_bytes": 3235,
-              "sha256": "a026569ba3c7db126a42a89e8818ee8207d92b5b2ca238b33027a5f685c7d711",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/hardware.inc",
-              "size_bytes": 16189,
-              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/utils.asm",
-              "size_bytes": 6551,
-              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/old_skool_outline_thick.asm",
-              "size_bytes": 8922,
-              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
-              "notice_ref": "SOURCES.md#mealybug-font-rights"
-            }
-          ]
-        },
-        "rights": {
-          "status": "unresolved",
-          "evidence_ref": null,
-          "notice_ref": null,
-          "notice_sha256": null
-        },
-        "model": {
-          "status": "unresolved",
-          "expected_model": "DMG-CPU-B",
-          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
-          "claim": null
-        },
-        "tool": {
-          "name": "RGBDS",
-          "source_ref": "SOURCES.md#mealybug-builder",
-          "revision": null,
-          "tree": null,
-          "version": null,
-          "command": null,
-          "flags": [],
-          "patches": []
-        },
-        "protocol": {
-          "boot_path": null,
-          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
-          "result_signature": null
-        },
-        "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
-        },
-        "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
-          "reference_path": null,
-          "reference_size_bytes": null,
-          "reference_sha256": null
-        }
-      }
-    },
-    {
-      "id": "mealybug:m3_lcdc_tile_sel_change",
-      "family": "mealybug",
-      "source_path": "src/ppu/m3_lcdc_tile_sel_change.asm",
-      "expected_model": "DMG-CPU-B",
-      "oracle_class": "author_emulator_image",
-      "eligibility": {
-        "status": "ineligible",
-        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
-      },
-      "qualification": {
-        "source": {
-          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
-          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
-          "evidence_ref": "SOURCES.md#mealybug-m3-lcdc-tile-sel-change",
-          "closure": [
-            {
-              "path": "src/ppu/m3_lcdc_tile_sel_change.asm",
-              "size_bytes": 3914,
-              "sha256": "df3083aca796b6e7e8a7521994992aba6d600c253c1066b267c0d1d23aaa4d49",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/hardware.inc",
-              "size_bytes": 16189,
-              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/utils.asm",
-              "size_bytes": 6551,
-              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/old_skool_outline_thick.asm",
-              "size_bytes": 8922,
-              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
-              "notice_ref": "SOURCES.md#mealybug-font-rights"
-            }
-          ]
-        },
-        "rights": {
-          "status": "unresolved",
-          "evidence_ref": null,
-          "notice_ref": null,
-          "notice_sha256": null
-        },
-        "model": {
-          "status": "unresolved",
-          "expected_model": "DMG-CPU-B",
-          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
-          "claim": null
-        },
-        "tool": {
-          "name": "RGBDS",
-          "source_ref": "SOURCES.md#mealybug-builder",
-          "revision": null,
-          "tree": null,
-          "version": null,
-          "command": null,
-          "flags": [],
-          "patches": []
-        },
-        "protocol": {
-          "boot_path": null,
-          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
-          "result_signature": null
-        },
-        "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
-        },
-        "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
-          "reference_path": null,
-          "reference_size_bytes": null,
-          "reference_sha256": null
-        }
-      }
-    },
-    {
-      "id": "mealybug:m3_window_timing_wx_0",
-      "family": "mealybug",
-      "source_path": "src/ppu/m3_window_timing_wx_0.asm",
-      "expected_model": "DMG-CPU-B",
-      "oracle_class": "author_emulator_image",
-      "eligibility": {
-        "status": "ineligible",
-        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
-      },
-      "qualification": {
-        "source": {
-          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
-          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
-          "evidence_ref": "SOURCES.md#mealybug-m3-window-timing-wx-0",
-          "closure": [
-            {
-              "path": "src/ppu/m3_window_timing_wx_0.asm",
-              "size_bytes": 3538,
-              "sha256": "802d3778dc594d21fdf815c4f3374f851f3da99f258072d045b9f03f2c08ae2d",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/hardware.inc",
-              "size_bytes": 16189,
-              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/utils.asm",
-              "size_bytes": 6551,
-              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/old_skool_outline_thick.asm",
-              "size_bytes": 8922,
-              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
-              "notice_ref": "SOURCES.md#mealybug-font-rights"
-            }
-          ]
-        },
-        "rights": {
-          "status": "unresolved",
-          "evidence_ref": null,
-          "notice_ref": null,
-          "notice_sha256": null
-        },
-        "model": {
-          "status": "unresolved",
-          "expected_model": "DMG-CPU-B",
-          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
-          "claim": null
-        },
-        "tool": {
-          "name": "RGBDS",
-          "source_ref": "SOURCES.md#mealybug-builder",
-          "revision": null,
-          "tree": null,
-          "version": null,
-          "command": null,
-          "flags": [],
-          "patches": []
-        },
-        "protocol": {
-          "boot_path": null,
-          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
-          "result_signature": null
-        },
-        "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
-        },
-        "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
-          "reference_path": null,
-          "reference_size_bytes": null,
-          "reference_sha256": null
-        }
-      }
-    },
-    {
-      "id": "mealybug:m3_lcdc_obj_size_change_scx",
-      "family": "mealybug",
-      "source_path": "src/ppu/m3_lcdc_obj_size_change_scx.asm",
-      "expected_model": "DMG-CPU-B",
-      "oracle_class": "author_emulator_image",
-      "eligibility": {
-        "status": "ineligible",
-        "reason": "CPU-B image mapping and font/image rights unresolved; RGBDS, bootless PPU setup and finite runtime are not qualified."
-      },
-      "qualification": {
-        "source": {
-          "commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
-          "tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
-          "evidence_ref": "SOURCES.md#mealybug-m3-lcdc-obj-size-change-scx",
-          "closure": [
-            {
-              "path": "src/ppu/m3_lcdc_obj_size_change_scx.asm",
-              "size_bytes": 3802,
-              "sha256": "bbe9f266a6c6a139e63e00a4b6ad84b95fc69470d27bd7af9531006a661f4389",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/hardware.inc",
-              "size_bytes": 16189,
-              "sha256": "2c3ad046eaa546331c0f5e3a82e3ea592b247ac562c7a4ad855d0d2816e22bd6",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/utils.asm",
-              "size_bytes": 6551,
-              "sha256": "66dcc3e05bc14a0f575f2b55b35a91a327e8bc43df33d5c1024eb204c3a368a3",
-              "notice_ref": "SOURCES.md#mealybug-source-license"
-            },
-            {
-              "path": "inc/old_skool_outline_thick.asm",
-              "size_bytes": 8922,
-              "sha256": "3c3a05fd938ab16979af3aad246bc9885ed6d4c076028993ae9e1a290845d357",
-              "notice_ref": "SOURCES.md#mealybug-font-rights"
-            }
-          ]
-        },
-        "rights": {
-          "status": "unresolved",
-          "evidence_ref": null,
-          "notice_ref": null,
-          "notice_sha256": null
-        },
-        "model": {
-          "status": "unresolved",
-          "expected_model": "DMG-CPU-B",
-          "evidence_ref": "SOURCES.md#mealybug-image-provenance",
-          "claim": null
-        },
-        "tool": {
-          "name": "RGBDS",
-          "source_ref": "SOURCES.md#mealybug-builder",
-          "revision": null,
-          "tree": null,
-          "version": null,
-          "command": null,
-          "flags": [],
-          "patches": []
-        },
-        "protocol": {
-          "boot_path": null,
-          "capture_protocol": "LD B,B checkpoint after the vblank handler counts ten frames",
-          "result_signature": null
-        },
-        "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
-        },
-        "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
-          "reference_path": null,
-          "reference_size_bytes": null,
-          "reference_sha256": null
-        }
-      }
-    },
     {
       "id": "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
       "family": "mooneye",
@@ -429,7 +9,7 @@
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
         "status": "ineligible",
-        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+        "reason": "ROM output bytes are pending two clean reproduction builds."
       },
       "qualification": {
         "source": {
@@ -628,20 +208,21 @@
         "rights": {
           "status": "affirmative",
           "evidence_ref": "SOURCES.md#mooneye-source-license",
-          "notice_ref": "SOURCES.md#mooneye-font-replacement",
-          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+          "notice_ref": "SOURCES.md#mooneye-notices",
+          "notice_sha256": "6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b"
         },
         "model": {
           "status": "affirmative",
           "expected_model": "DMG-CPU-B",
           "evidence_ref": "SOURCES.md#mooneye-model",
-          "claim": "all test ROMs are manually run with these devices"
+          "claim": "Mooneye source headers report DMG pass; the README names a DMG-CPU-B test unit, not an individual per-case hardware log."
         },
         "tool": {
           "name": "WLA-DX",
           "source_ref": "SOURCES.md#mooneye-builder",
           "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
           "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "archive_sha256": "24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976",
           "version": "wla-gb 10.7; wlalink 5.22",
           "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
           "flags": [
@@ -654,13 +235,13 @@
           "patches": []
         },
         "protocol": {
-          "boot_path": null,
-          "capture_protocol": "at `LD B,B`",
-          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+          "boot_path": "GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on.",
+          "capture_protocol": "Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop.",
+          "result_signature": "Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes."
         },
         "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
+          "max_half_dots": 1123584,
+          "wall_timeout_seconds": 60
         },
         "payload": {
           "status": "pending",
@@ -681,7 +262,7 @@
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
         "status": "ineligible",
-        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+        "reason": "ROM output bytes are pending two clean reproduction builds."
       },
       "qualification": {
         "source": {
@@ -880,20 +461,21 @@
         "rights": {
           "status": "affirmative",
           "evidence_ref": "SOURCES.md#mooneye-source-license",
-          "notice_ref": "SOURCES.md#mooneye-font-replacement",
-          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+          "notice_ref": "SOURCES.md#mooneye-notices",
+          "notice_sha256": "6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b"
         },
         "model": {
           "status": "affirmative",
           "expected_model": "DMG-CPU-B",
           "evidence_ref": "SOURCES.md#mooneye-model",
-          "claim": "all test ROMs are manually run with these devices"
+          "claim": "Mooneye source headers report DMG pass; the README names a DMG-CPU-B test unit, not an individual per-case hardware log."
         },
         "tool": {
           "name": "WLA-DX",
           "source_ref": "SOURCES.md#mooneye-builder",
           "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
           "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "archive_sha256": "24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976",
           "version": "wla-gb 10.7; wlalink 5.22",
           "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
           "flags": [
@@ -906,13 +488,13 @@
           "patches": []
         },
         "protocol": {
-          "boot_path": null,
-          "capture_protocol": "at `LD B,B`",
-          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+          "boot_path": "GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on.",
+          "capture_protocol": "Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop.",
+          "result_signature": "Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes."
         },
         "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
+          "max_half_dots": 1123584,
+          "wall_timeout_seconds": 60
         },
         "payload": {
           "status": "pending",
@@ -933,7 +515,7 @@
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
         "status": "ineligible",
-        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+        "reason": "ROM output bytes are pending two clean reproduction builds."
       },
       "qualification": {
         "source": {
@@ -1132,20 +714,21 @@
         "rights": {
           "status": "affirmative",
           "evidence_ref": "SOURCES.md#mooneye-source-license",
-          "notice_ref": "SOURCES.md#mooneye-font-replacement",
-          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+          "notice_ref": "SOURCES.md#mooneye-notices",
+          "notice_sha256": "6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b"
         },
         "model": {
           "status": "affirmative",
           "expected_model": "DMG-CPU-B",
           "evidence_ref": "SOURCES.md#mooneye-model",
-          "claim": "all test ROMs are manually run with these devices"
+          "claim": "Mooneye source headers report DMG pass; the README names a DMG-CPU-B test unit, not an individual per-case hardware log."
         },
         "tool": {
           "name": "WLA-DX",
           "source_ref": "SOURCES.md#mooneye-builder",
           "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
           "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "archive_sha256": "24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976",
           "version": "wla-gb 10.7; wlalink 5.22",
           "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
           "flags": [
@@ -1158,13 +741,13 @@
           "patches": []
         },
         "protocol": {
-          "boot_path": null,
-          "capture_protocol": "at `LD B,B`",
-          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+          "boot_path": "GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on.",
+          "capture_protocol": "Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop.",
+          "result_signature": "Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes."
         },
         "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
+          "max_half_dots": 11235840,
+          "wall_timeout_seconds": 60
         },
         "payload": {
           "status": "pending",
@@ -1185,7 +768,7 @@
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
         "status": "ineligible",
-        "reason": "Source/model/rights evidence is recorded; bootless PPU setup, finite runtime and PPU output bytes remain unqualified."
+        "reason": "ROM output bytes are pending two clean reproduction builds."
       },
       "qualification": {
         "source": {
@@ -1384,20 +967,21 @@
         "rights": {
           "status": "affirmative",
           "evidence_ref": "SOURCES.md#mooneye-source-license",
-          "notice_ref": "SOURCES.md#mooneye-font-replacement",
-          "notice_sha256": "0b5522f11b7cad00ddc659796cd6891f157da1d72427c738eba2acd8210777a3"
+          "notice_ref": "SOURCES.md#mooneye-notices",
+          "notice_sha256": "6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b"
         },
         "model": {
           "status": "affirmative",
           "expected_model": "DMG-CPU-B",
           "evidence_ref": "SOURCES.md#mooneye-model",
-          "claim": "all test ROMs are manually run with these devices"
+          "claim": "Mooneye source headers report DMG pass; the README names a DMG-CPU-B test unit, not an individual per-case hardware log."
         },
         "tool": {
           "name": "WLA-DX",
           "source_ref": "SOURCES.md#mooneye-builder",
           "revision": "91c52b1f4ef3cc8ba3c0638f7536539579af6a9f",
           "tree": "8495d61b96847950e65b1809bf9c7daaccdbd20b",
+          "archive_sha256": "24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976",
           "version": "wla-gb 10.7; wlalink 5.22",
           "command": "wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>",
           "flags": [
@@ -1410,13 +994,13 @@
           "patches": []
         },
         "protocol": {
-          "boot_path": null,
-          "capture_protocol": "at `LD B,B`",
-          "result_signature": "B,C,D,E,H,L = `3,5,8,13,21,34`"
+          "boot_path": "GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on.",
+          "capture_protocol": "Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop.",
+          "result_signature": "Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes."
         },
         "budget": {
-          "max_half_dots": null,
-          "wall_timeout_seconds": null
+          "max_half_dots": 56179200,
+          "wall_timeout_seconds": 60
         },
         "payload": {
           "status": "pending",
@@ -1428,6 +1012,73 @@
           "reference_sha256": null
         }
       }
+    }
+  ],
+  "excluded": [
+    {
+      "id": "mealybug:m3_bgp_change",
+      "family": "mealybug",
+      "source_path": "src/ppu/m3_bgp_change.asm",
+      "source_commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+      "source_tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+      "expected_model": "DMG-CPU-B",
+      "oracle_class": "author_emulator_image",
+      "eligible": false,
+      "executed": false,
+      "rights_reason": "Selected screenshot and embedded font redistribution rights remain unresolved.",
+      "model_reason": "DMG-blob screenshot labels do not establish DMG-CPU-B applicability."
+    },
+    {
+      "id": "mealybug:m3_scx_low_3_bits",
+      "family": "mealybug",
+      "source_path": "src/ppu/m3_scx_low_3_bits.asm",
+      "source_commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+      "source_tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+      "expected_model": "DMG-CPU-B",
+      "oracle_class": "author_emulator_image",
+      "eligible": false,
+      "executed": false,
+      "rights_reason": "Selected screenshot and embedded font redistribution rights remain unresolved.",
+      "model_reason": "DMG-blob screenshot labels do not establish DMG-CPU-B applicability."
+    },
+    {
+      "id": "mealybug:m3_lcdc_tile_sel_change",
+      "family": "mealybug",
+      "source_path": "src/ppu/m3_lcdc_tile_sel_change.asm",
+      "source_commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+      "source_tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+      "expected_model": "DMG-CPU-B",
+      "oracle_class": "author_emulator_image",
+      "eligible": false,
+      "executed": false,
+      "rights_reason": "Selected screenshot and embedded font redistribution rights remain unresolved.",
+      "model_reason": "DMG-blob screenshot labels do not establish DMG-CPU-B applicability."
+    },
+    {
+      "id": "mealybug:m3_window_timing_wx_0",
+      "family": "mealybug",
+      "source_path": "src/ppu/m3_window_timing_wx_0.asm",
+      "source_commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+      "source_tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+      "expected_model": "DMG-CPU-B",
+      "oracle_class": "author_emulator_image",
+      "eligible": false,
+      "executed": false,
+      "rights_reason": "Selected screenshot and embedded font redistribution rights remain unresolved.",
+      "model_reason": "DMG-blob screenshot labels do not establish DMG-CPU-B applicability."
+    },
+    {
+      "id": "mealybug:m3_lcdc_obj_size_change_scx",
+      "family": "mealybug",
+      "source_path": "src/ppu/m3_lcdc_obj_size_change_scx.asm",
+      "source_commit": "70e88fb90b59d19dfbb9c3ac36c64105202bb1f4",
+      "source_tree": "a512db5fa7e09abb34046e754e989dfb928aec0e",
+      "expected_model": "DMG-CPU-B",
+      "oracle_class": "author_emulator_image",
+      "eligible": false,
+      "executed": false,
+      "rights_reason": "Selected screenshot and embedded font redistribution rights remain unresolved.",
+      "model_reason": "DMG-blob screenshot labels do not establish DMG-CPU-B applicability."
     }
   ]
 }
