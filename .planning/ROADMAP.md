@@ -6,11 +6,11 @@
 - ✅ **v0.2 Color & Cartridge Breadth** — Phases 7–15 and 15.1; shipped 2026-10-24; [archive](milestones/v0.2-ROADMAP.md).
 - ✅ **v0.3 Save States & Host Contract** — Phases 16–19; shipped 2026-10-31; [archive](milestones/v0.3-ROADMAP.md).
 - ⚠️ **v0.4 Evidence Floor** — administratively closed with accepted gaps after the qualified v0.4.0 release; [archive](milestones/v0.4-ROADMAP.md).
-- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02, planning.
+- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02, Phase 25 planned and ready to execute.
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02; Phase 25 context is complete and planning is next.
+**Status:** Owner-approved 2026-12-02; Phase 25 planning is complete and execution is next.
 
 ## Overview
 
@@ -42,7 +42,12 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Nothing
 **Requirements**: PPU-01, PPU-02
 **Plan cap**: 6
-**Plans**: TBD
+**Plans**: 0/5 plans executed
+- [ ] 25-01-PLAN.md
+- [ ] 25-02-PLAN.md
+- [ ] 25-03-PLAN.md
+- [ ] 25-04-PLAN.md
+- [ ] 25-05-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Each required Mealybug/Mooneye case has immutable source/asset, toolchain/build, ROM/reference, notice, model, boot, capture, and finite-budget identities; the eligible denominator is nonzero for each family.
   2. The offline PPU runner records eligible/executed totals and distinct pass, fail, invalid, wrong-model, missing, and timeout results. Missing inputs and deliberately wrong outputs cannot produce a successful run.
@@ -93,17 +98,17 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 0/TBD | Not started | — |
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 0/5 | Planned     | — |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Milestone research, requirements, owner-approved roadmap, and Phase 25 context are complete. No phase has started; the committed D-295 cap gate passed before Phase 25 discussion.
+**Current stage:** Milestone research, requirements, owner-approved roadmap, Phase 25 context, research, and planning are complete. Phase 25 has not started execution; the committed D-295 cap gate passed before Phase 25 discussion.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (execution stage).
 
-**Next command:** `$gsd-plan-phase 25`.
+**Next command:** `$gsd-execute-phase 25`.
 
-No Phase 25 discussion, plan, execution, fixture admission, hardware test, or release has occurred during milestone definition.
+Phase 25 planning produced five plans. No Phase 25 execution, fixture admission, hardware test, or release has occurred. Phase 26 remains blocked until Phase 25 qualifies a nonzero eligible denominator for both fixture families with complete source, rights, model, and result evidence.

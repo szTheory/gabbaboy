@@ -1,42 +1,27 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.5",
+  "milestone": "v0.5 — DMG PPU Timing",
   "phases": [
     {
-      "number": "20",
-      "name": "Fixture Admission Tune-up",
-      "status": "complete"
+      "number": "25",
+      "name": "Admit DMG PPU Fixtures and Controls",
+      "status": "pending"
     },
     {
-      "number": "21",
-      "name": "CGB Game Progress and Scene Regressions",
-      "status": "complete"
+      "number": "26",
+      "name": "Fetch-Latched DMG Pixels",
+      "status": "pending"
     },
     {
-      "number": "22",
-      "name": "Synthetic Composition and Diagnostic Gate Assessment",
-      "status": "complete"
+      "number": "27",
+      "name": "Window and Object Timing",
+      "status": "pending"
     },
     {
-      "number": "23",
-      "name": "Qualified v0.4.0 Release",
-      "status": "complete"
-    },
-    {
-      "number": "23.1",
-      "name": "Close v0.4 requirement and verification gaps",
-      "status": "complete"
-    },
-    {
-      "number": "24",
-      "name": "Resolve remaining v0.4 evidence and verification gaps",
-      "status": "complete"
-    },
-    {
-      "number": "24.1",
-      "name": "Authenticate the Phase 24 receipt locally",
-      "status": "complete"
+      "number": "28",
+      "name": "Continuation, Performance, and Scope Qualification",
+      "status": "pending"
     }
   ],
   "next": {
@@ -44,5 +29,5 @@
     "label": "Resume work",
     "reason": "Work is paused — pick up where you left off"
   },
-  "updated_at": "2026-12-02T23:19:55.349Z"
+  "updated_at": "2026-12-03T04:16:28.770Z"
 }

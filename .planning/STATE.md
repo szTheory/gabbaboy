@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 25
-current_phase_name: not started; first of four v0.5 phases
-status: planning
-stopped_at: Phase 25 context gathered
-last_updated: "2026-12-03T02:25:56.016Z"
+current_phase_name: Admit DMG PPU Fixtures and Controls
+status: executing
+stopped_at: Phase 25 planning complete; ready to execute
+last_updated: "2026-12-03T04:16:28.754Z"
 last_activity: 2026-12-02
-last_activity_desc: Phase 25 context gathered; owner-approved roadmap is active.
-state_head: f6538ffa34eccc05cbf6371879e0477de4737f61
+last_activity_desc: Phase 25 planning complete; five plans passed independent planning checks. Next: $gsd-execute-phase 25.
+state_head: 8c6a7be351476d9f757ecb99626b2aeba4467e7a
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
+  total_plans: 5
   completed_plans: 0
   percent: 0
 ---
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 25 of 28 (Admit DMG PPU Fixtures and Controls) — not started; first of four v0.5 phases
+Phase: 25 (Admit DMG PPU Fixtures and Controls) — READY TO EXECUTE
 Plan: —
-Status: Planning
-Last activity: 2026-12-02 — Phase 25 context gathered; owner-approved roadmap is active.
+Status: Ready to execute
+Last activity: 2026-12-02 — Phase 25 planning complete; five plans passed independent planning checks.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,12 +62,12 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Roadmap approved and Phase 25 context complete; Phase 25 planning is next.
+**Current stage:** Phase 25 planning is complete: five plans passed independent planning checks. No implementation or phase execution has started.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
-**Next route:** Phase 25 context is complete. Plan its bounded fixture admission and controls with the decisions in 25-CONTEXT.md. Preserve v0.4 dispositions and D-295 constraints.
-**Who acts next:** Continue with the Phase 25 planning workflow; no roadmap approval is pending.
-**Next command:** `$gsd-plan-phase 25`
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (execution stage).
+**Next route:** Execute the five plans in order. Keep every fixed corpus case present. Stop and rescope if source, rights, build, model, ROM/reference, notice, capture, or finite-budget evidence cannot establish a nonzero eligible denominator for both fixture families. Do not advance to Phase 26 until qualification is complete.
+**Who acts next:** The owner starts the approved Phase 25 execution route; no new scope approval is pending.
+**Next command:** `$gsd-execute-phase 25`
 
 D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 
