@@ -1,146 +1,161 @@
-# Phase GB-25: Admit DMG PPU Fixtures and Controls — Pattern Map
+# Phase 25: Admit DMG PPU Fixtures and Controls - Pattern Map
 
-**Mapped:** 2026-12-02  
-**Files analyzed:** 7 likely new or modified file groups  
-**Analogs found:** 6 / 7 (the fixed PPU ledger has no direct existing analog)
+**Mapped:** 2026-12-03
+**Files analyzed:** 10 planned create/modify targets in 25-02 through 25-05
+**Analogs found:** 8 / 10 (two targets have no close tracked analog)
 
-The paths below are candidate names inferred from the locked phase scope. The planner may choose names and split files, but should keep these boundaries and use the cited analogs. All analog paths were confirmed tracked with `git ls-files`.
+## Current planning gate
+
+The executed 25-01 source audit remains immutable history: all nine fixed IDs were retained with `source_qualified=0/9` and `eligible=0/9`; no ROM or PNG payload was built or admitted. PPU-01 and PPU-02 remain Pending. Keep the nine IDs, exact evidence classes, source/rights/model/tool/protocol/budget gates, and the no-payload/no-build stop. Do not execute the existing 25-02 through 25-05 actions until an owner rescope records an evidence-backed route and both fixture families have nonzero eligible denominators. This map does not qualify inputs or renderer results.
 
 ## File Classification
 
 | New/Modified File | Role | Data Flow | Closest Analog | Match Quality |
-|-------------------|------|-----------|----------------|---------------|
-| `fixtures/ppu/manifest.json`, source/build records, fixture bytes and notices | config/data | file I/O, immutable inputs to batch checks | `fixtures/mooneye/manifest.json`, `SOURCES.md`, `LICENSE.txt`, `FONT-LICENSE.txt` | domain match; different corpus |
-| `tests/scripts/reproduce-ppu-fixtures.sh` | utility | explicit batch file I/O and upstream build | `tests/scripts/reproduce-mooneye.sh` | role and flow match |
-| `tests/scripts/verify-ppu-fixtures.py` | utility | batch file I/O, parsing, image transform, emulator execution/result report | `tests/scripts/verify-age-m3-pixels.py`; `tests/scripts/verify-fixture-admission.py` | partial matches; new PPU ledger is distinct |
-| `tests/CMakeLists.txt` | config | event-driven test registration | PPU registration block at lines 928–935 | exact |
-| `tests/test_ppu.c` (if extended for independent controls) | test | generated guest → core execution → frame/timing assertions | same file, guest builder at lines 32–99 | exact |
-| `CMakeLists.txt` (only if packaging or source-archive checks need registration) | config | build/package inputs and installed files | install rules at lines 252–275; archive check in `verify-fixture-admission.py` lines 1690–1708 | role match |
-| New CTest/check for preserving current Mooneye contract | test/config | batch contract check | `cmake/VerifyMooneye.cmake` and its existing verifier tests | guard only; do not widen or modify the CPU/timer policy |
+|---|---|---|---|---|
+| `tests/test_ppu_corpus.c` | test | batch, file-I/O, request-response | `tests/test_age_m3.c`; `tests/test_ppu.c` | role-match |
+| `tests/scripts/verify-ppu-fixtures.py` | utility | batch, file-I/O, request-response | Same tracked checker; `tests/scripts/verify-age-m3-pixels.py` | exact for admission; role-match for result parsing |
+| `tests/CMakeLists.txt` | config | batch | Existing PPU registrations in `tests/CMakeLists.txt` | exact |
+| `tests/expected-tests.txt` | config | batch | Existing ordered test inventory in `tests/expected-tests.txt` | exact |
+| `CMakeLists.txt` | config | file-I/O / packaging | Existing install allowlist in `CMakeLists.txt` | exact |
+| `docs/ppu-corpus.md` | documentation | batch, transform | — | none |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md` | documentation / evidence record | batch | `25-01-SUMMARY.md`; Phase 23 `23-EVIDENCE.md` | role-match |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` | config / result ledger | batch, file-I/O | None for an executed, fixed nine-case DMG PPU ledger | none |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-VALIDATION.md` | documentation / validation record | batch | Phase 23 `23-VALIDATION.md` | role-match |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/.continue-here.md` | documentation / handoff record | batch | Current `25-CONTINUE.md` | partial; planned path is stale |
 
 ## Pattern Assignments
 
-### `fixtures/ppu/manifest.json` and provenance files (config/data, file I/O)
+### `tests/test_ppu_corpus.c` (test, batch and file-I/O)
 
-**Analog:** `fixtures/mooneye/manifest.json`, `fixtures/mooneye/SOURCES.md`, and the adjacent notice files.
+**Analogs:** `tests/test_age_m3.c` and `tests/test_ppu.c`.
 
-`SOURCES.md` records the exact suite and builder commits/trees, build commands, tool versions, and separate font rights decision (lines 3–16). The manifest stores the replacement-asset digest and builder identity, then gives each fixture its own provenance and run metadata. Keep the Phase 25 inventory fixed at nine IDs and retain unresolved items as ineligible; the current Mooneye manifest's eligible-only schema is not a template for the new ledger's missing/invalid rows.
-
-**Source closure and rights pattern** (`fixtures/mooneye/SOURCES.md`, lines 9–16):
-
-> Each `source_closure` in `manifest.json` lists the acceptance source and every file included by its `common/common.s` at the pinned suite revision. The assembly source and common helper files carry the suite's MIT header. `common/font.bin` is the sole substituted asset.
-
-Use adjacent notices and per-file hashes. Do not copy the existing Mooneye corpus's eligible-only assumption or its CPU/timer policy into the PPU corpus.
-
-**Replacement-asset pattern:** `fixtures/mooneye/FONT-LICENSE.txt` explains the exact size-preserving zero-font replacement and why the upstream artwork is not redistributed. `fixtures/mooneye/font-source.c` is the tracked generator analog. Phase 25 must independently establish the selected PPU cases' helper/font closure and protocol effect before adopting any replacement.
-
-### `tests/scripts/reproduce-ppu-fixtures.sh` (utility, batch file I/O)
-
-**Analog:** `tests/scripts/reproduce-mooneye.sh`.
-
-The script starts with strict shell behavior, validates an explicit mode and exact fixture directory, and defines a digest check (`lines 1–16`). It fetches only manifest-pinned commits, verifies source trees/archive bytes (`lines 139–155`), builds the pinned WLA-DX tool into its workspace (`lines 163–171`), and makes comparison/reporting a separate mode. Ordinary CTest consumes checked-in data and never invokes the network or assemblers.
-
-**Argument/path guard** (`lines 3–16`):
-
-```bash
-set -euo pipefail
-if [[ $# != 2 || ( $1 != --diagnose && $1 != --compare && $1 != --candidate &&
-    $1 != --capture-baseline && $1 != --candidate-repeat-check &&
-    $1 != --candidate-compare ) ]]; then
-  echo "usage: $0 --diagnose|--compare|... fixtures/mooneye" >&2
-  exit 2
-fi
-fixture_dir=$(cd "$2" && pwd -P)
-repo_root=$(git rev-parse --show-toplevel)
-[[ "$fixture_dir" == "$repo_root/fixtures/mooneye" ]] || exit 2
-```
-
-Adapt this into one deliberately invoked, bounded reproduction workflow. Pin source closure, builder/toolchain, flags/patches and expected output digests; a reproduction mismatch reports drift and never replaces checked-in bytes. Avoid copying unrelated diagnostic/candidate modes from the existing mature script.
-
-### `tests/scripts/verify-ppu-fixtures.py` (utility, file I/O and batch evaluation)
-
-**Analogs:** `tests/scripts/verify-age-m3-pixels.py` and `tests/scripts/verify-fixture-admission.py`.
-
-Use the AGE checker for bounded standard-library PNG handling and reference comparison; it bounds reads (`verify-age-m3-pixels.py:80–103`) and validates PNG chunk lengths and CRCs before decoding (`:106–140`). Extend only for the exact pinned grayscale forms identified by the fixture bytes; preserve strict input, decompression, dimensions and output bounds.
-
-Use the fixture admission checker narrowly for strict JSON, duplicate-key/non-finite rejection, root-confined paths and explicit schema validation (`verify-fixture-admission.py:86–120`, `:330–388`). Its current product/notice rules are separate policy and should not be copied wholesale.
-
-**Strict JSON and path pattern** (`verify-fixture-admission.py`, lines 86–120):
-
-```python
-value = json.loads(
-    text, object_pairs_hook=unique_pairs, parse_constant=reject_constant
-)
-path = PurePosixPath(value)
-if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
-    raise Reject("path-invalid", where)
-```
-
-There is no exact existing analog for a nine-row per-case ledger with separate eligibility/execution facts, six terminal outcomes, family denominators, and renderer failures. Design that schema directly from `25-CONTEXT.md` D-06/D-07; derive counts from the fixed rows, preserve all IDs, write atomically before returning non-pass status, and name protocol controls so their success is not described as renderer correctness. Existing atomic replacement is demonstrated by `_write_inventory` in `verify-fixture-admission.py:1227–1244` (`NamedTemporaryFile` in the destination directory, followed by `os.replace`).
-
-### `tests/test_ppu.c` and `tests/CMakeLists.txt` (test/config, generated guest and CTest)
-
-**Analog:** existing Phase 25-adjacent PPU controls already in `tests/test_ppu.c`.
-
-The test owns a bounded 4 KiB guest program, small emit helpers, and checks capacity before constructing a 32 KiB cartridge (`tests/test_ppu.c:11–18`, `:32–48`, `:73–99`). It selects `GBB_PROFILE_DMG_CPU_B`, checks returned statuses with `REQUIRE`, and destroys the instance on failure. Reuse this project-owned guest seam for independent controls; do not change the core or public API in this phase.
-
-**Guest setup excerpt** (`tests/test_ppu.c:73–99`):
+`test_age_m3.c` shows a bounded public-core runner: create/load an instance, repeatedly run within a remaining half-dot budget, reject unexpected stop reasons or over-consumption, then copy only a complete frame (lines 179-203, 210-249). Its frame is selected by a source-specific generation marker (lines 234-239), not by taking an arbitrary last frame. The runner also validates CLI bounds and path lengths (lines 291-318).
 
 ```c
-static gbb_instance *load_guest_with_tail(const guest_program *p, uint8_t lcdc,
-                                          const uint8_t *tail, size_t tail_size) {
-    if (p->size > sizeof(p->bytes) - 4u || tail_size > sizeof(p->bytes) - p->size - 4u)
-        return NULL;
-    uint8_t rom[32768] = {0};
-    /* Keep the guest body beyond the cartridge header and checksum bytes. */
-    ...
-    if (gbb_create(GBB_PROFILE_DMG_CPU_B, &machine) != GBB_OK ||
-        gbb_load_rom(machine, rom, sizeof(rom)) != GBB_OK) {
-        gbb_destroy(machine);
-        return NULL;
+while (elapsed < max_run_half_dots) {
+    const uint64_t remaining = max_run_half_dots - elapsed;
+    const uint64_t slice = remaining < RUN_SLICE ? remaining : RUN_SLICE;
+    const gbb_run_result run = gbb_run(instance, slice, NULL, 0u);
+    if (run.consumed_half_dots > remaining) {
+        fprintf(stderr, "age-m3 run-exceeded-bound\n");
+        gbb_destroy(instance);
+        return 1;
     }
+    elapsed += run.consumed_half_dots;
+    if (run.reason != GBB_STOP_BUDGET) {
+        fprintf(stderr, "age-m3 run-stopped reason=%d\n", (int)run.reason);
+        gbb_destroy(instance);
+        return 1;
+    }
+}
 ```
 
-CTest compiles that target as strict C17 and registers each named case by passing its case name (`tests/CMakeLists.txt:928–935`). Keep protocol-control test names explicit and separate from the live corpus comparison.
+Use `test_ppu.c`'s small owned guest builder and DMG-CPU-B setup for protocol controls (lines 32-99); its controls compare independent expected frames and preserve outputs on invalid frame-copy calls (lines 657-709). Keep external cases separate from these project-owned control guests. `test_age_m3.c` is a CGB-E AGE runner: do not copy its profile, palette, source marker, or model conclusions into the DMG corpus. Do not change `src/core/gabbaboy.c` or public APIs.
 
-### `CMakeLists.txt` package boundary (config)
+### `tests/scripts/verify-ppu-fixtures.py` (utility, batch/file-I/O)
 
-**Analog:** current explicit fixture install allow-list (`CMakeLists.txt:252–275`).
+**Analog:** the same tracked checker is the source-of-truth for inventory and admission. Supplement narrowly from `tests/scripts/verify-age-m3-pixels.py` for bounded image decoding, and from `tests/scripts/verify-fixture-admission.py` only for archive/install boundary checks.
 
-The install rules enumerate only the three consumer fixtures and their required files. External test-only PPU bytes and notices should remain out of these install lists. If source-archive or product-exclusion checks are changed, use `verify-fixture-admission.py:1690–1708` for the existing bounded `git archive` extraction pattern and the fixture-free product policy checks; add a specific negative control for accidentally installing PPU fixtures.
+The trusted inventory is code-owned; the manifest cannot remove or rename its nine rows (lines 37-50):
 
-### Existing Mooneye CPU/timer contract (preserve unchanged)
+```python
+INVENTORY = (
+    ("mealybug:m3_bgp_change", "mealybug", "src/ppu/m3_bgp_change.asm", "author_emulator_image"),
+    ("mealybug:m3_scx_low_3_bits", "mealybug", "src/ppu/m3_scx_low_3_bits.asm", "author_emulator_image"),
+    ("mealybug:m3_lcdc_tile_sel_change", "mealybug", "src/ppu/m3_lcdc_tile_sel_change.asm", "author_emulator_image"),
+    ("mealybug:m3_window_timing_wx_0", "mealybug", "src/ppu/m3_window_timing_wx_0.asm", "author_emulator_image"),
+    ("mealybug:m3_lcdc_obj_size_change_scx", "mealybug", "src/ppu/m3_lcdc_obj_size_change_scx.asm", "author_emulator_image"),
+    ("mooneye:acceptance/ppu/intr_2_mode3_timing.s", "mooneye", "acceptance/ppu/intr_2_mode3_timing.s", "author_attested_hardware_expectation"),
+    ("mooneye:acceptance/ppu/intr_2_mode0_timing.s", "mooneye", "acceptance/ppu/intr_2_mode0_timing.s", "author_attested_hardware_expectation"),
+    ("mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s", "mooneye", "acceptance/ppu/hblank_ly_scx_timing-GS.s", "author_attested_hardware_expectation"),
+    ("mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s", "mooneye", "acceptance/ppu/intr_2_mode0_timing_sprites.s", "author_attested_hardware_expectation"),
+)
+EXPECTED_IDS = tuple(row[0] for row in INVENTORY)
+```
 
-**Guard:** `cmake/VerifyMooneye.cmake` is the existing CPU/timer admission boundary. It reads the manifest, requires immutable metadata, validates positive finite budgets and byte hashes, and rejects categories outside `cpu`/`timer` (`lines 61–112`). Keep the PPU inventory in a separate verifier/runner so this contract remains intact.
+Strict JSON rejects duplicate keys and non-finite numbers, bounds raw input, and uses exact key sets (lines 80-114). Admission preserves each expected ID in order and turns per-case rejection into an explicit ineligible row instead of shrinking the inventory (lines 362-389):
+
+```python
+if not isinstance(rows, list) or len(rows) != len(INVENTORY):
+    raise Reject("manifest inventory must contain exactly nine rows")
+if [row.get("id") if isinstance(row, dict) else None for row in rows] != list(EXPECTED_IDS):
+    raise Reject("manifest inventory IDs/order differ from the fixed nine-case inventory")
+```
+
+Current `source_check` prints the qualified denominator and exits nonzero unless all nine qualify (lines 471-479). Preserve this refusal direction. For report output, use same-directory temporary bytes plus `os.replace`, then remove any leftover temporary file (lines 456-468). Keep eligibility separate from execution and terminal outcome; a protocol-control pass must not become a corpus pass.
+
+The existing PNG parser bounds input bytes/chunk count/raw dimensions and checks chunk CRC before decoding (`tests/scripts/verify-age-m3-pixels.py`, lines 32-39, 106-145). Adapt only the needed Mealybug PNG format after the source gate opens. Its AGE/CGB palette and model rules are not DMG reference policy.
+
+### `tests/CMakeLists.txt` and `tests/expected-tests.txt` (config, batch)
+
+**Analogs:** current PPU CTest block and matching inventory entries in the same files.
+
+The existing block builds `test_ppu` with strict C17, registers named behavior tests, then gives source/admission controls explicit `ppu_protocol_*` names and finite CTest timeouts (lines 928-943). The exact inventory contains these names in `tests/expected-tests.txt` lines 205-217. Preserve the distinction between a passing protocol control and the raw corpus result. Keep the new runner/control names in the generated/expected test inventory together; never mark the raw non-pass corpus test `WILL_FAIL`, skipped, disabled, or xfail. The existing `cmake/VerifyMooneye.cmake` contract is CPU/timer-only and stays separate and unchanged.
+
+### `CMakeLists.txt` (config, package file-I/O boundary)
+
+**Analog:** current consumer install allowlist in `CMakeLists.txt` lines 252-283.
+
+Install rules enumerate public headers, core/runner binaries, host contract, license, and the three intentionally shipped consumer fixtures. The PPU test corpus, test runner, source tools, and fixture notices are not part of that installed allowlist. Preserve test-fixture exclusion from consumer packages. Source-archive inclusion is a separate boundary; use the bounded `git archive`/path/type/size checks in `tests/scripts/verify-fixture-admission.py` lines 1708-1734 as an analog, not as permission to install the PPU fixtures.
+
+### `docs/ppu-corpus.md` (documentation, batch)
+
+**No close tracked user-facing documentation analog.** `25-CONTEXT.md` supplies the phase boundary and locked evidence terminology; Phase 23 `23-EVIDENCE.md` supplies a tracked pattern for keeping claims and unresolved dispositions separate. These are planning/evidence records, not an existing public corpus guide.
+
+Preserve the context's scope: identify the five Mealybug author-emulator images, four Mooneye author-attested expectations, GabbaBoy software execution, and project-owned controls separately (25-CONTEXT.md D-01/D-03/D-07). Document exact input identities and commands only after they are qualified; retain actual `fail`, `invalid`, `wrong_model`, `missing`, and `timeout` outcomes. Do not imply hardware evidence, CGB timing, broad compatibility, or completion from a control pass.
+
+### `25-EVIDENCE.md` and `25-VALIDATION.md` (documentation, batch)
+
+**Analogs:** immutable 25-01 outcome in `25-01-SUMMARY.md`; `23-EVIDENCE.md` and `23-VALIDATION.md` for evidence/validation structure.
+
+The current summary records the exact source-gate refusal and explicitly says no payload was built or run (lines 105-124). Preserve that as a point-in-time outcome; do not rewrite it or convert it into admission. `23-EVIDENCE.md` keeps product, reviewed, and control identities distinct and retains failed attempts and unresolved dispositions (lines 5-18, 39-43). `23-VALIDATION.md` maps each plan/task to evidence and meaningful rejection controls (lines 11-23). Use the structure, not the release-specific claims: list only checks actually performed and keep later protected review/merge as a separate gate.
+
+### `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` (result ledger)
+
+**No safe analog for an executed nine-case DMG PPU result baseline.** `fixtures/mooneye/pre-admission-baseline.json` records admitted CPU/timer identities and counts, not PPU execution outcomes; `tests/external/cgb-ppu-dispositions.json` is a CGB AGE disposition record, not this DMG corpus. Neither can fill the baseline. Do not create or claim an admitted renderer baseline from the current 0/9 source state. The fixed rows may be recorded as source-audit ineligible rows only if a later rescope defines that artifact and preserves the no-payload/no-build boundary.
+
+### `.continue-here.md` (planned handoff record)
+
+**Current analog:** tracked `25-CONTINUE.md` lines 9-23. It names the owner rescope command and says explicitly not to resume 25-02 through 25-05 or Phase 26. The existing plan's `.continue-here.md` target is absent and stale; if planning refresh retains a handoff deliverable, reconcile it to the existing continuation path instead of creating a second competing route.
 
 ## Shared Patterns
 
-### Exact identities and fail-closed input handling
+### Fixed identity and fail-closed qualification
 
-**Sources:** `fixtures/mooneye/manifest.json`; `tests/scripts/verify-fixture-admission.py:82–120,330–388`; `tests/scripts/verify-age-m3-pixels.py:80–140`.
+**Sources:** `tests/scripts/verify-ppu-fixtures.py` lines 37-50, 362-389, 471-479; `fixtures/ppu/SOURCES.md`; `25-01-SUMMARY.md` lines 105-124.
+**Apply to:** checker, corpus runner, evidence, baseline, and documentation.
 
-Apply to the new manifest, source-closure inventory, byte reader, PNG decoder, and report parser. Bound reads and allocations before use, reject unknown/duplicate IDs or fields, and never let malformed, missing, or wrong-model rows shrink the required set.
+Keep every one of the five Mealybug and four Mooneye IDs visible. Missing source, rights, model mapping, tool/build identity, ROM/reference bytes, boot/capture protocol, or finite budget leaves the case ineligible and blocks downstream execution. Do not infer a Mealybug CPU-B mapping from `DMG-blob`; do not infer asset rights from the repository license. The Mooneye zero-font replacement is an asset-identity precedent only.
 
-### Explicit preparation versus offline test execution
+### Evidence class and outcome integrity
 
-**Source:** `tests/scripts/reproduce-mooneye.sh:1–16,139–171` and `fixtures/mooneye/SOURCES.md`.
+**Sources:** `25-CONTEXT.md` D-03/D-06/D-07; `23-EVIDENCE.md`; `tests/test_ppu.c`.
+**Apply to:** ledger, CTest naming, docs, and evidence reports.
 
-Keep network access and assembler/toolchain work in a separate explicit command. CTest should consume only pinned checked-in inputs and produce the actual per-case result record.
+Eligibility, execution, terminal outcome, oracle class, and physical evidence are separate facts. A renderer mismatch remains `fail`; test controls establish reporting behavior only. Preserve non-pass outcomes and complete per-case rows before reporting failure. No hardware claim is authorized.
 
-### Test-only files versus installed product
+### Bounded and offline operation
 
-**Source:** `CMakeLists.txt:252–275`; source archive fixture pattern in `tests/scripts/verify-fixture-admission.py:1690–1708`.
+**Sources:** `tests/test_age_m3.c` lines 210-249; `verify-ppu-fixtures.py` lines 21-30 and 456-468; `tests/CMakeLists.txt` lines 937-943; `tests/scripts/reproduce-mooneye.sh` lines 1-15.
+**Apply to:** any future runner, parser, and packaging controls.
 
-Update source archive inclusion and package exclusion together, and add negative checks so PPU fixtures/notices cannot leak into installed consumer packages.
+Use independent finite emulated-work and parent wall-time limits, bounded file/child output, strict standard-library parsing, atomic report writes, and task-owned temporary data. Reproduction remains separately invoked; ordinary builds/tests remain offline and need no assembler or new dependency. Do not run or build ROMs under the current gate.
+
+### Test and package boundaries
+
+**Sources:** `tests/CMakeLists.txt` lines 928-943; `CMakeLists.txt` lines 252-283; `cmake/VerifyMooneye.cmake`.
+**Apply to:** CTest registrations and packaging checks.
+
+Name protocol controls so they cannot be mistaken for renderer correctness. Preserve the CPU/timer-only Mooneye verifier. Test fixtures may be retained in source archives with their applicable notices while remaining outside consumer installs.
 
 ## No Analog Found
 
-| File/Capability | Role | Data Flow | Reason |
-|-----------------|------|-----------|--------|
-| Nine-ID PPU result ledger and outcome evaluator | utility/data model | batch | Existing AGE checks compare image frames and Mooneye admission checks fixture inputs; neither models all required PPU rows, eligibility/execution separation, model/oracle classes, and six outcomes. Use the D-06/D-07 contract directly. |
+| File | Role | Data Flow | Reason |
+|---|---|---|---|
+| `docs/ppu-corpus.md` | documentation | batch, transform | No tracked public corpus guide exists; the phase context and evidence records define the claims but are not a user-facing corpus manual. |
+| `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json` | result ledger | batch, file-I/O | No existing fixed nine-case DMG PPU execution ledger exists; nearest records are either pre-admission CPU/timer metadata or CGB-only dispositions and cannot stand in for it. |
 
 ## Metadata
 
-**Analog search scope:** tracked fixture metadata, Mooneye reproduction/verifier, PPU tests and CTest registration, AGE image checker, fixture admission checker, and install/archive boundaries.  
-**Files scanned:** 10 targeted tracked analogs  
-**Pattern extraction date:** 2026-12-02
+**Analog search scope:** current PPU and AGE tests; PPU/fixture Python checkers; PPU CTest/config inventory; top-level install rules; Mooneye reproduction; fixture source records; tracked phase context/evidence/validation records. Every named analog was verified with `git ls-files`; no ignored/runtime mirror paths are used.
+**Pattern extraction date:** 2026-12-03

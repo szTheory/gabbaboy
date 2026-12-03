@@ -9,7 +9,7 @@ created: "2026-12-02"
 
 # Phase GB-25 — Validation Strategy
 
-> Per-phase validation contract for feedback sampling during execution.
+> Planning refresh is inconclusive: the locked all-nine admission goal has no evidence-backed route in the current reviewed record. Execution remains stopped; this document records existing controls and missing validation, not a runnable replacement plan set.
 
 ---
 
@@ -19,46 +19,69 @@ created: "2026-12-02"
 |----------|-------|
 | **Framework** | CMake/CTest, project-owned C17 tests, and Python standard library checkers |
 | **Config file** | `tests/CMakeLists.txt`; repository preset `phase1` |
-| **Quick run command** | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_protocol_'` |
+| **Existing source-control selection** | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_protocol_admission_controls|ppu_fixed_inventory)$'` |
 | **Full suite command** | `cmake --preset phase1 && cmake --build --preset phase1 && ctest --preset phase1 --output-on-failure --no-tests=error` |
-| **Estimated runtime** | Establish from bounded focused runs; do not invent a runtime estimate |
+| **Current eligibility** | Mealybug 0/5; Mooneye 0/4; total 0/9 |
+| **Runtime limits** | Existing admission controls have a 60-second CTest timeout; fixed-inventory controls have 30 seconds. External-case budgets remain unqualified. |
+
+These commands are infrastructure references only. No verification command, build, ROM execution, or payload admission was run during this planning refresh. Historical checks belong to `25-01-SUMMARY.md`; they are not fresh final-head evidence. Source-control success proves rejection and identity preservation, not fixture admission, renderer correctness, or completion of PPU-01/PPU-02.
 
 ---
 
-## Sampling Rate
+## Execution Stop and Sampling
 
-- **After every task commit:** Run the focused checker or CTest cases covering that task.
-- **After every plan wave:** Run the focused Phase 25 integration selection.
-- **Before `$gsd-verify-work`:** Run the configured full preset gate and inspect the complete nine-row ledger. All protocol and unrelated regressions must pass. Only the unwrapped `ppu_corpus_result` may remain red when its complete validated ledger records actual current-renderer failures; retain that failure and do not mark the corpus green.
-- **Max feedback latency:** Each fixture execution has a finite per-case budget recorded in the manifest; no wall-clock estimate is asserted here.
+25-01 Task 1 completed; Task 2 halted at source qualification; Task 3 never started. Preserve `25-01-PLAN.md` and `25-01-SUMMARY.md` unchanged. The original 25-02 through 25-05 records remain unstarted and blocked; no replacement tasks or waves were produced by this refresh. Their previous task/command map is withdrawn below. Do not resume them, verify the phase as complete, or start Phase 26.
+
+Sampling for downstream tasks cannot be assigned until an owner-approved, evidence-backed route exists and replacement plans are reviewed. Full-suite success alone cannot open source/rights/model/build/boot/capture/budget gates. A future complete ledger must retain actual renderer failures and all nine required identities; a protocol-control pass must never substitute for a corpus result.
 
 ---
 
-## Per-Task Verification Map
+## Existing Verification and Historical Task Map
 
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 25-01-01 | 01 | 1 | PPU-01, PPU-02 | T-25-01..03 | Exact fixed inventory and bounded audit | integration | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission` | ❌ Plan01 | ⬜ pending |
-| 25-01-02 | 01 | 1 | PPU-01 | T-25-01 | Complete affirmative source/rights/model evidence from current candidate | integration | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission --candidate-root . --stage source`; postcommit source check gates Task 3 | ❌ Plan01 | ⬜ pending |
-| 25-01-03 | 01 | 1 | PPU-01 | T-25-01..03 | Committed source gate, then exact reproduction/byte admission | integration | Precondition: `--check-source --rev HEAD`; verify: reproduction `--self-test fixtures/ppu` and admission `--self-test-admission --candidate-root . --stage admission` | ❌ Plan01 | ⬜ pending |
-| 25-02-01 | 02 | 2 | PPU-02 | T-25-04..05 | Committed admission gate before bounded atomic report tracer | integration | Precondition: `--check-admission --rev HEAD`; verify: `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-runner-tracer --runner build/tests/test_ppu_corpus` | ❌ Plan02 | ⬜ pending |
-| 25-02-02 | 02 | 2 | PPU-02 | T-25-04..05 | Full inventory and source-qualified result protocol | integration | `ctest --preset phase1 --no-tests=error -R '^ppu_protocol_runner_controls$'` | ❌ Plan02 | ⬜ pending |
-| 25-03-01 | 03 | 3 | PPU-02 | T-25-06 | All six causal terminal outcomes | integration | `ctest --preset phase1 --no-tests=error -R '^ppu_protocol_outcome_controls$'` | ❌ Plan03 | ⬜ pending |
-| 25-03-02 | 03 | 3 | PPU-02 | T-25-06..07 | Hostile parser/count/publication rejection | integration | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-protocol` | ❌ Plan03 | ⬜ pending |
-| 25-04-01 | 04 | 4 | PPU-01 | T-25-08..09 | Archive/install boundaries | integration | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-packaging` | ❌ Plan04 | ⬜ pending |
-| 25-04-02 | 04 | 4 | PPU-01, PPU-02 | T-25-08 | Offline and CPU/timer preservation | integration | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-boundaries` | ❌ Plan04 | ⬜ pending |
-| 25-05-01 | 05 | 5 | PPU-01, PPU-02 | T-25-10 | Exact current evidence candidate and immutable source binding | integration | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-evidence --candidate-root .` | ❌ Plan05 | ⬜ pending |
-| 25-05-02 | 05 | 5 | PPU-01, PPU-02 | T-25-10 | Committed evidence gate before full suite and raw corpus accounting | integration | Precondition: `--check-evidence --rev HEAD`; full suite command above; inspect exact result membership and ledger | ✅ existing infrastructure | ⬜ pending |
+| Scope | Requirement | Threat Ref | Existing command | What it establishes | Status |
+|-------|-------------|------------|------------------|---------------------|--------|
+| 25-01 Task 1 | PPU-01, PPU-02 partial | T-25-01..03 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission` | Synthetic source/payload positives and hostile-input/refusal controls; retains fixed IDs | Historical pass; not rerun |
+| Current source-only inventory | PPU-01, PPU-02 partial | T-25-01 | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-inventory --candidate-root .` | Exact nine metadata rows and metadata-only tracked input boundary; no qualification assertion | Implemented; not run in refresh |
+| 25-01 Task 2 | PPU-01 incomplete | T-25-01 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission --candidate-root . --stage source` | Candidate source qualification through an isolated immutable snapshot | Historical exit 1; blocking refusal at 0/9 |
+| Historical immutable source gate | PPU-01 incomplete | T-25-01 | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-source --rev 73fd983b0954bfc98485791414a0cf44e15f33cb` | Exact historical source record is incomplete | Historical exit 1; not rerun |
+| 25-01 Task 3 | PPU-01 incomplete | T-25-01..03 | None scheduled | Reproduction/payload admission never started | Blocked |
+| 25-02 through 25-05 | PPU-01, PPU-02 incomplete | No new threat allocation | None scheduled | No runnable replacement task set exists | Blocked; old task map withdrawn |
 
-Concrete full command lines live in the corresponding PLAN verify blocks. Every new CLI reference is created by its own task before verification; later plans depend on that task. Keep protocol-control CTests visibly separate from renderer-result tests.
+For existing self-tests and inventory checks, nonzero exit is failure; incomplete evidence must remain rejected. For the historical source gate, exit 1 demonstrates refusal, not qualification success. The immutable checker requires a full lowercase commit ID; `HEAD` is not an accepted revision argument. Future checks must bind the actual reviewed producing revision rather than substitute the historical commit above.
 
-The executor verifies before committing each task. Candidate-aware self-tests snapshot the exact current allowlisted output bytes into bounded isolated Git fixtures, validate those immutable revisions and paired mutations, then clean up. They do not mutate live history/index. The next task repeats each production check against the normal live task commit as an automatic precondition: source before reproduction, admission before fixture consumption, and evidence before finalization. A previous live HEAD is never substituted for the producing task's new artifacts.
+The current checker implements only source-stage audit/inventory controls. Its synthetic payload positive verifies committed-byte binding, not real fixture admission or execution. Result runner, PNG comparison, all six terminal-outcome controls, packaging controls, and executed baseline are not implemented by those source checks. No unsupported future CLI mode is a current validation command.
+
+## Goal-Backward and Multi-Source Coverage Audit
+
+| Source | Required item | Existing coverage / missing evidence | Planning disposition |
+|--------|---------------|--------------------------------------|---------------------|
+| GOAL | Reproducible, interpretable fixed DMG corpus | Source-only controls; no admitted bytes or executed results | Unreachable from current reviewed evidence; no complete plan set |
+| GOAL | All required identities and nonzero eligible families | Nine IDs retained; Mealybug 0/5 and Mooneye 0/4 eligible | Blocking qualification gap |
+| GOAL | Offline runner, hand-authored controls, separate result report | No external runner/complete ledger baseline | Blocked by admission gate |
+| REQ PPU-01 | Complete source/rights/model/build/byte/boot/capture admission | Neither family qualifies; no payload admitted | Pending |
+| REQ PPU-02 | Complete bounded ledger and outcome controls | Partial identity/refusal controls only | Pending |
+| RESEARCH | Mealybug source/asset and CPU-B evidence | Font/image grants and CPU-B mapping absent; builder, boot, budgets unresolved | Missing information; cannot infer or waive |
+| RESEARCH | Four Mooneye roots/helpers, startup, zero-font route | Source/rights/model/tool record exists; bootless profile, finite budgets, output identities unresolved | Static follow-up could inform only Mooneye; cannot close phase goal |
+| RESEARCH | Standard-library, offline, bounded, atomic controls | Existing source checker establishes only its narrow contract | Preserve; downstream coverage missing |
+| CONTEXT D-01 | Fixed nine IDs, CPU-B, no replacements | Code-owned inventory and metadata retain identities | Preserved; qualification incomplete |
+| CONTEXT D-02 | Full qualification before downstream execution | Hard stop remains active | Preserved; prerequisites missing |
+| CONTEXT D-03 | Evidence classes and truthful renderer results | Mealybug author-emulator and Mooneye author-attested classes retained; no GabbaBoy execution | Preserved; renderer outcomes absent |
+| CONTEXT D-04 | Exact checked-in qualified bytes, notices, package boundaries | No payload admitted | Missing deliverable; blocked |
+| CONTEXT D-05 | Explicit reproducibility, pinned tools, no ordinary-test dependencies | Reproduction never started; no new dependency | Missing deliverable; blocked |
+| CONTEXT D-06 | Fixed ledger, per-family nonzero eligibility | Fixed source-audit rows retained; both eligible denominators zero | Missing result deliverable; blocked |
+| CONTEXT D-07 | Strict bounded result protocol and six causal outcome controls | Source-refusal controls only | Missing result deliverable; blocked |
+
+No deferred ideas are excluded from this audit: CONTEXT lists none. The bounded Mooneye static follow-up cannot supply Mealybug affirmative rights or its selected-image CPU-B mapping. More plan capacity does not resolve this missing information. Preserve five ordinary plan files and the sixth reserved gap slot; no phase split, cap increase, requirement change, or source-gate exception is proposed.
+
+## Spec-Less Edge-Probe Assumptions
+
+No SPEC exists. Preserve all four applicable edge-probe items as unresolved flagged assumptions: 4 applicable, 0 resolved, including 1 unclassified item. This refresh does not assign invented resolutions or silently exclude the unclassified item. No replacement plans exist to consume or discharge them; carry the complete probe record into the next owner-approved planning route.
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] Define the exact nine-ID inventory and strict, bounded schema while preserving the existing CPU/timer-only Mooneye admission contract.
+- [x] Define the exact nine-ID inventory and strict, bounded source-audit schema while preserving the existing CPU/timer-only Mooneye admission contract. This is existing partial coverage, not complete result validation.
 - [ ] Resolve exact source closure, rights/notices, model applicability, toolchain/build recipe, ROM/reference bytes, boot/capture protocol, and finite budgets. Any unresolved required case remains present but ineligible and blocks the Phase 26 handoff pending rescope.
 - [ ] Add pinned fixtures/notices only after those rights and identity gates pass; keep them in source archives and out of installed consumer packages.
 - [ ] Add narrowly scoped packed-grayscale PNG handling and corruption, format, and bounds controls.
@@ -66,18 +89,19 @@ The executor verifies before committing each task. Candidate-aware self-tests sn
 
 ---
 
-## Manual-Only Verifications
+## Owner Decision and Security Boundary
 
-All phase behaviors should have automated checks. Source/license review may require human judgment, but the plan must make the review evidence and explicit stop/rescope decision part of the repository record; do not substitute a manual visual test for the ledger and parser controls.
+The owner must supply affirmative missing evidence within the locked source bound, or explicitly authorize a revised evidence scope or phase goal/corpus contract. Recommendation: keep the stop and make that scope decision before spending further implementation work; static Mooneye tracing alone is not a route to full admission. Owner indifference or approval to continue cannot stand in for a rights grant, model mapping, budget derivation, or qualifying output bytes. No author contact, replacements, ROM build/execution, CGB/hardware claims, or weakened gates are authorized here.
+
+Security enforcement remains active with applicable ASVS level 1 controls by analogy and high severity as blocking. Existing preserved 25-01 threats remain unchanged. Any future replacement plan must use fresh threat numbers after T-25-03 and retain T-25-SC; none are allocated by this inconclusive attempt. Preserve all v0.4 dispositions and both disabled automatic-advance flags.
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] Every planned task has an `<automated>` verification or an explicit Wave 0 dependency.
-- [ ] Sampling continuity: no three consecutive tasks without automated verification.
-- [ ] Wave 0 covers new checker/runner references before they are used.
-- [ ] No watch-mode flags.
+- [ ] Owner supplies or approves an evidence-backed route that can meet the phase goal.
+- [ ] Pending replacement tasks receive concrete verification, acceptance criteria, and failure direction after that decision.
+- [ ] Wave 0 closes the missing qualification and result-control evidence before downstream work.
 - [ ] `nyquist_compliant: true` only after implementation validation establishes every required check.
 
-**Approval:** pending planning and implementation.
+**Approval:** planning inconclusive; phase incomplete. No user action is needed merely to preserve the stop. The owner acts next on the evidence/scope decision through `$gsd-discuss-phase 25`; do not run execution or completion commands.

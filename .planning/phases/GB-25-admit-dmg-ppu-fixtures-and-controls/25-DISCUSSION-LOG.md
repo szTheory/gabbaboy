@@ -65,3 +65,13 @@ None.
 The owner chose to update the existing context and proceed with replanning the five existing plans after being told that the current context was stale and the plans would need replanning to use updated decisions.
 
 No new product gray area was reopened. The fixed nine-case corpus, per-asset rights standard, model qualification, fail-closed result protocol, and stop conditions were already selected in the prior discussion. The new execution evidence is recorded in `25-CONTEXT.md`: 0/9 source-qualified, 0/9 eligible, no payloads admitted, and both PPU requirements remain Pending.
+
+## Inconclusive replan and owner direction — 2026-12-03
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| Keep the current goal and stop | Preserve the fixed nine-case corpus and leave execution blocked until required evidence exists. | ✓ |
+| Revise the phase contract | Change the goal or candidate boundary through an explicit roadmap/requirements decision. | |
+
+**User's choice:** “follow ur recs.”
+**Notes:** The owner followed the recommendation to keep the current goal and execution stop unchanged. No scope revision or evidence waiver was authorized. The replan remains inconclusive with no replacement plans.

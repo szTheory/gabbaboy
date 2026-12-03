@@ -1,7 +1,7 @@
 # Phase 25: Admit DMG PPU Fixtures and Controls - Context
 
 **Gathered:** 2026-12-03
-**Status:** Updated after the 25-01 source qualification halt; planning refresh required
+**Status:** Updated after the inconclusive replan; owner kept the fixed goal and execution stop unchanged
 
 <domain>
 ## Phase Boundary
@@ -35,6 +35,7 @@ Admit a fixed, rights-clear, model-qualified DMG PPU corpus and provide an offli
 - The five Mealybug cases still need affirmative rights for the embedded font and selected screenshots, a source-backed DMG-CPU-B mapping, a pinned RGBDS version, a qualified bootless PPU start/capture protocol, and finite runtime limits. Do not infer these from the repository license, `DMG-blob`, or source filenames.
 - The four Mooneye cases have pinned source, rights, model, and tool evidence, but still need a qualified bootless PPU start/capture protocol and finite per-case budgets. The project-owned zero-font generator is only a rights-safe replacement candidate; it does not qualify a ROM or execution profile.
 - Preserve all nine IDs as visible and ineligible where evidence is absent. Do not build under the current gate, weaken requirements, add replacement candidates, or claim hardware evidence.
+- The 2026-12-03 planning refresh found no evidence-backed route to the locked all-nine goal and wrote no replacement plans. The owner followed the recommendation to keep the existing goal and execution stop unchanged. Do not execute the remaining 25-01 tasks, 25-02 through 25-05, or Phase 26 until the required evidence is available or the owner explicitly authorizes a roadmap/requirements revision.
 
 </decisions>
 
@@ -61,6 +62,9 @@ Admit a fixed, rights-clear, model-qualified DMG PPU corpus and provide an offli
 - `fixtures/mooneye/SOURCES.md`, `fixtures/mooneye/manifest.json`, `fixtures/mooneye/LICENSE.txt`, and `fixtures/mooneye/FONT-LICENSE.txt` — existing Mooneye pin, source closure, rights record, and generated font replacement precedent.
 - `fixtures/ppu/SOURCES.md` and `fixtures/ppu/manifest.json` — current nine-case source qualification evidence and explicit per-case blockers.
 - `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-01-SUMMARY.md` and `25-CONTINUE.md` — immutable execution outcome, review status, and the current source-gate stop.
+- `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-RESEARCH.md` — refreshed source review and the evidence limits behind the inconclusive plan.
+- `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-PATTERNS.md` — current tracked analogs and blocked downstream targets.
+- `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-VALIDATION.md` — current controls, missing coverage, and withdrawn task map.
 - `tests/scripts/verify-ppu-fixtures.py` — bounded fixed-inventory checker and source qualification gate; its refusal controls preserve all nine identities.
 - `cmake/VerifyMooneye.cmake` — existing CPU/timer-only Mooneye admission contract; keep it separate and intact.
 - `tests/scripts/reproduce-mooneye.sh` — existing pinned WLA-DX reproduction pattern.
