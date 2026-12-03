@@ -32,14 +32,14 @@ The CLI option is now registered. The approved Plan 25-03 test/control files and
 
 After the approved commit, `cmake --preset phase1` and `cmake --build --preset phase1 --target test_ppu` both passed. The direct command `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu` exited 1 before launching the copied runner with `PPU owned controls failed: [Errno 13] Permission denied` while creating/writing its `gabbaboy-gb25-25-03-owned-*` temporary workspace under the default `/var/folders/.../T` task temp. A first environment-only attempt with `TMPDIR=/private/tmp` also exited 1 before launch with `PermissionError: [Errno 13]` at `/private/tmp/gabbaboy-gb25-25-03-owned-*`. Neither attempt launched `test_ppu`, emitted observations, or ran the two CTests.
 
-The parent authorized one final environment-only continuation using `TMPDIR=/Users/jon/projects/gabbaboy/build`, an existing writable project build directory. The helper's unique per-task prefix remains unchanged and its workspace must be cleaned. This is the sole actual owned-control pass; any directory-creation, launch, assertion, or CTest failure is preserved and stops without another temp root or retry. No code or core changes are authorized for this temp-path issue.
+The parent authorized one final environment-only continuation using `TMPDIR=/Users/jon/projects/gabbaboy/build`, an existing project build directory. That direct command exited 1 before the copied runner launched: `PPU owned controls failed: [Errno 13] Permission denied` at `build/gabbaboy-gb25-25-03-owned-*`. No pixel or boundary observation/assertion ran, and CTest was not started. This was the final allowed temp-root attempt; stop with no further path changes or retries. No code or core changes are authorized for this temp-path issue.
 
 ## Remaining verification
 
-Run the direct self-test and registered CTests once with the final authorized temp root. Any directory-creation, runner, known-control, mutation-control, or CTest failure is preserved and stops Plan 25-03 for rescope; do not retry or alter expectations.
+The corrected owned controls remain unverified because every approved temporary root was denied before runner launch. Preserve this stop and rescope Plan 25-03 before any further verification attempt.
 
 ```sh
-TMPDIR=/Users/jon/projects/gabbaboy/build python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && TMPDIR=/Users/jon/projects/gabbaboy/build ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'
+No command remains authorized by D-299. Configure and build passed; the three environment-only self-test attempts failed before launching the copied runner, so no CTest ran.
 ```
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
