@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
 status: planning
-last_updated: "2026-12-02T23:19:55.346Z"
+last_updated: "2026-12-02T23:53:12.000Z"
 last_activity: 2026-12-02
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -15,12 +15,21 @@ progress:
 
 # Project State
 
+## Project Reference
+
+See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
+
+**Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
+**Current focus:** Define v0.5 DMG PPU Timing; roadmap approval precedes Phase 25.
+
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 25 of 28 (Admit DMG PPU Fixtures and Controls) — not started; first of four v0.5 phases
 Plan: —
-Status: Defining requirements
-Last activity: 2026-12-02 — Milestone v0.5 started
+Status: Awaiting roadmap approval
+Last activity: 2026-12-02 — v0.5 research and requirements complete; proposed Phase 25–28 roadmap written
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Qualified Release
 
@@ -48,16 +57,18 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** PR #159 applies the D-294 public-path sanitization while keeping D-205 limits intact.
+**Current stage:** Milestone v0.5 research and requirement definition are complete. The four-phase roadmap is proposed and awaits owner approval; no phase has started.
 
-**Next phase:** None. Phase 24 is the final v0.4 phase; no v0.5 work is authorized.
-**Next route:** Finish D-294 in PR #159: retain the exact source in the durable recovery checkout and the sanitized public record outside active plan discovery, retain the passing six-truth verification fingerprint, pass the immutable plan-cap check at 40 plans on the committed candidate, obtain independent same-head review and all current required contexts, then merge only under server protection and confirm clean live main. Do not run a phase or milestone lifecycle command.
-**Who acts next:** Automation continues the already-authorized cap-safe follow-up. No user action is needed unless the fresh review, required checks, or server protection blocks it.
-**Next command:** None. No GSD phase or milestone lifecycle command is due after the existing Phase 24 transition.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
+**Next route:** The working-tree D-295 cap check and negative controls pass. The owner approves or adjusts the roadmap; after approval and commit, run the immutable plan-cap check against that revision before Phase 25 planning. Then discuss Phase 25. Fixture source/rights/model/oracle admission gates implementation.
+**Who acts next:** The owner reviews and approves or adjusts the concrete roadmap. No Phase 25 discussion or planning starts before approval.
+**Next command after roadmap approval:** `$gsd-discuss-phase 25`.
 
-D-209 requirement/archive bytes, accepted gaps, all terminal outcomes, release assets, and no-v0.5 remain unchanged. The ignored lock remains local and must never be staged.
+D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 
 ## Accumulated Context
+
+The following Phase 23/24 routes and decisions are historical records, retained without replay. The active v0.5 route is the Owner Handoff above and [ROADMAP.md](ROADMAP.md).
 
 - Historical Phase 24 D247 review: The tracer revision was blocked by a second launch. The corrected auto-task revision passed independent review. The native resume compatibility finding was the active stop at that point; D281 later ended terminally on unavailable source bytes, and D283 redirected the remaining work to source-independent D209 reconciliation.
 - Phase 24.1 Plan 04: saved transcript evidence confirms the prelaunch refusal remained unspent, the reviewed verifier succeeded once, and the original checkout was restored. Formal verification passed 17/17 without replay. Phase 24 qualification remains separate; see the current Owner Handoff.
@@ -157,8 +168,9 @@ D-209 requirement/archive bytes, accepted gaps, all terminal outcomes, release a
 
 ## Session
 
-**Stopped at:** Phase 24 local transition complete; PR #157 merged; D-294 privacy-safe D-293 correction is in progress.
-**Current stage:** PR #159 applies the D-294 public-path sanitization while keeping D-205 limits intact.
-**Next step:** Prepare a history-clean successor from the protected base, recheck native fingerprint/status and the immutable plan cap, obtain independent review and current required checks, merge only under server protection, then confirm clean local main at the live remote head.
-**Next command:** None. Do not run `$gsd-autonomous`, `$gsd-execute-phase 24`, `phase.complete`, or native milestone completion/archive.
-**Next phase:** None is selected; no v0.5 work is authorized.
+**Stopped at:** v0.5 research and requirements complete; proposed roadmap written. PR #159's v0.4 handoff is merged and reconciled.
+**Current stage:** Milestone roadmap approval; no phase has started.
+**Next step:** Automation closes the D-295 cap prerequisite and presents the roadmap; owner approves or adjusts it before Phase 25 discussion.
+**Next command after roadmap approval:** `$gsd-discuss-phase 25`.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
+**Resume file:** [.continue-here.md](.continue-here.md).

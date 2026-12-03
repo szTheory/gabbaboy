@@ -46,22 +46,22 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PPU-01 | TBD | Pending |
-| PPU-02 | TBD | Pending |
-| PPU-03 | TBD | Pending |
-| PPU-04 | TBD | Pending |
-| PPU-05 | TBD | Pending |
-| PPU-06 | TBD | Pending |
-| PPU-07 | TBD | Pending |
-| PPU-08 | TBD | Pending |
-| PPU-09 | TBD | Pending |
-| PPU-10 | TBD | Pending |
+| PPU-01 | Phase 25 | Pending |
+| PPU-02 | Phase 25 | Pending |
+| PPU-03 | Phase 26 | Pending |
+| PPU-04 | Phase 27 | Pending |
+| PPU-05 | Phase 27 | Pending |
+| PPU-06 | Phase 27 | Pending |
+| PPU-07 | Phase 28 | Pending |
+| PPU-08 | Phase 28 | Pending |
+| PPU-09 | Phase 28 | Pending |
+| PPU-10 | Phase 28 | Pending |
 
 **Coverage:**
 - v1 requirements: 10 total
-- Mapped to phases: 0 (roadmap pending)
-- Unmapped: 10
+- Mapped to phases: 10
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-12-02*  
-*Last updated: initial v0.5 scope from the accepted milestone recommendation and `.planning/research/v0.5/`.*
+*Last updated: 2026-12-02 with the proposed Phase 25–28 roadmap; all requirements remain Pending and roadmap approval is outstanding.*

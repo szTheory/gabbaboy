@@ -83,6 +83,32 @@ PLAN_CAP_MAX = 12
 PLAN_CAP_SUM_MAX = 40
 PHASE_COUNT_MAX = 4
 GAP_RESERVE = 1
+V04_RETAINED_BASE_REV = "2fe75d635e54299f35f9936750c50754af82eccd"
+V04_ARCHIVED_ROADMAP_PATH = ".planning/milestones/v0.4-ROADMAP.md"
+V04_ARCHIVED_REQUIREMENTS_PATH = ".planning/milestones/v0.4-REQUIREMENTS.md"
+V04_ARCHIVED_PHASES_PATH = ".planning/milestones/v0.4-phases"
+V04_RETAINED_PHASE_DIRS = frozenset((
+    "GB-20-fixture-admission-tune-up",
+    "GB-21-cgb-game-progress-and-scene-regressions",
+    "GB-22-composition-and-microtest-evidence",
+    "GB-23-qualified-v0-4-0-release",
+    "GB-23.1-close-v0-4-requirement-and-verification-gaps",
+    "GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps",
+))
+V04_D295_DECISION_HEADING = "## D-295 — Preserve v0.4 phase paths while starting v0.5 (2026-12-02)"
+V04_D295_DECISION_BODY = (
+    "The v0.5 milestone start would normally move completed phase directories from `.planning/phases/` to "
+    "`.planning/milestones/v0.4-phases/`. The exact v0.4 archived roadmap and requirements contain relative links "
+    "to those existing phase paths, and the D-209-compatible closeout required those archive bytes to remain "
+    "unchanged. Moving the directories would break those links; rewriting the archived files would change the "
+    "protected archive. Existing test references to Phase 21/22/23/24 paths are explicitly immutable Git-object "
+    "reads or inert historical labels, so they do not require the live paths to move. For this milestone start, "
+    "leave the six completed Phase 20–24 directories at their current paths and preserve their bytes. This is a "
+    "one-time exception to the `new-milestone` `phases.clear` step. It does not add an active phase, plan, budget, "
+    "requirement, or verification claim. Before Phase 25 planning, validate that the active-milestone plan-cap gate "
+    "can distinguish the archived Phase 20–24 directories from current Phase 25+ plans while still rejecting "
+    "unknown orphans; do not bypass the plan-cap gate or alter the v0.4 archive to obtain a pass."
+)
 V04_APPROVED_PHASE_CAPS = {"20": 9, "21": 8, "22": 12, "23": 10, "23.1": 1}
 V04_EXCEPTION_TEXT = "one exact exception for the active v0.4 phase set 20/21/22/23/23.1"
 V04_D205_PHASE_CAPS = {**V04_APPROVED_PHASE_CAPS, "24": 1}
@@ -132,8 +158,10 @@ def phase_details(roadmap: str) -> list[str] | None:
     """Active phase lines, including the D-205 Phase 24 block appended to the approval boundary."""
     lines = markdown_source_lines(roadmap)
     active: list[str] | None = None
+    details_start: int | None = None
     for start, line in enumerate(lines):
         if re.fullmatch(r" {0,3}##[ \t]+Phase Details[ \t]*", line):
+            details_start = start
             end = len(lines)
             for stop in range(start + 1, len(lines)):
                 if re.match(r"^ {0,3}##[ \t]+", lines[stop]):
@@ -148,7 +176,11 @@ def phase_details(roadmap: str) -> list[str] | None:
     # sixth phase instead of silently treating its plans as orphaned.
     boundary = next((index for index, line in enumerate(lines)
                      if re.fullmatch(r" {0,3}##[ \t]+Planning and Approval Boundary[ \t]*", line)), None)
-    if boundary is not None:
+    # The Phase 24 D-205 record puts its one approved detail below a later
+    # approval-boundary heading. A normal new-milestone roadmap may put that
+    # heading before its phase checklist and details; scanning forward from
+    # that earlier boundary would append Phase Details a second time.
+    if boundary is not None and details_start is not None and boundary > details_start:
         extra_start = next((index for index in range(boundary + 1, len(lines))
                             if PHASE_HEADING.match(lines[index])), None)
         if extra_start is not None:
@@ -267,7 +299,8 @@ def self_test_source_alternate(base: Path, source_repo: Path) -> int:
     return 4
 
 
-def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
+def read_rev(repo: Path, rev: str, retained_v04_baseline_rev: str = V04_RETAINED_BASE_REV
+             ) -> tuple[str, PlanTree, str | None, list[str]]:
     """Read the roadmap, plan tree, and D-205 authority from one immutable commit."""
     if not FULL_COMMIT.fullmatch(rev):
         raise SystemExit("plan-cap-rev: --rev must be a full 40-hex commit id, not a name")
@@ -348,7 +381,14 @@ def read_rev(repo: Path, rev: str) -> tuple[str, PlanTree, str | None]:
             files[name] = reader
     decisions = git_run(repo, "show", f"{rev}:.planning/context/DECISIONS.md")
     decision_text = decisions.stdout.decode("utf-8", errors="strict") if decisions.returncode == 0 else None
-    return roadmap.stdout.decode("utf-8"), tree, decision_text
+    roadmap_text = roadmap.stdout.decode("utf-8")
+    state = git_run(repo, "show", f"{rev}:.planning/STATE.md")
+    state_text = state.stdout.decode("utf-8", errors="strict") if state.returncode == 0 else ""
+    retained_errors: list[str] = []
+    if is_active_v05_milestone(roadmap_text, state_text):
+        tree, retained_errors = validate_preserved_v04_revision(
+            repo, rev, tree, decision_text, retained_v04_baseline_rev)
+    return roadmap_text, tree, decision_text, retained_errors
 
 
 V04_IMPLEMENTATION_HEAD = "ca2f0be6b38e7dd22e0eb3296b9a21cceed1a765"
@@ -1802,8 +1842,9 @@ def check_v04_gap_handoff(repo: Path, rev: str, baseline_rev: str, paths: list[s
         text = documents.get(label, "")
         if any(not has_local_link(text, source_path, target) for target in targets):
             errors.append(f"v04-gap-assessment-handoff: {label} must link to its local immutable evidence artifacts")
-    roadmap, tree, decisions = read_rev(repo, rev)
+    roadmap, tree, decisions, retained_v04_errors = read_rev(repo, rev)
     _, plan_cap_errors = check_plan_tree(roadmap, tree, rev, decisions)
+    plan_cap_errors.extend(retained_v04_errors)
     if plan_cap_errors:
         errors.extend(f"v04-gap-assessment-handoff: {error}" for error in plan_cap_errors)
     return "v04-gap-assessment pass stage=handoff", errors
@@ -1837,9 +1878,149 @@ def has_exact_d205_authorization(decisions_text: str | None) -> bool:
     return body == V04_D205_DECISION_BODY
 
 
+def has_exact_decision(decisions_text: str | None, heading: str, expected_body: str) -> bool:
+    """Require one exact decision section; headings and whitespace cannot widen its authority."""
+    if decisions_text is None:
+        return False
+    lines = markdown_source_lines(decisions_text)
+    headings = [index for index, line in enumerate(lines) if line == heading]
+    if len(headings) != 1:
+        return False
+    start = headings[0] + 1
+    end = next((index for index in range(start, len(lines))
+                if re.match(r"^ {0,3}#{1,6}[ \t]+", lines[index])), len(lines))
+    body = " ".join(" ".join(line.split()) for line in lines[start:end] if line.strip())
+    return body == expected_body
+
+
+def is_active_v05_milestone(roadmap: str, state_text: str) -> bool:
+    """Recognize only the active v0.5 roadmap/state pair that D-295 covers."""
+    match = GAP_FRONTMATTER.match(state_text)
+    if match is None:
+        return False
+    fields = match.group(1)
+    milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
+    statuses = re.findall(r"^status: ([a-z_]+)$", fields, re.MULTILINE)
+    return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in {
+        "planning", "in_progress", "paused", "blocked"
+    } and "## v0.5 — DMG PPU Timing" in markdown_source_lines(roadmap)
+
+
+def commit_tree_inventory(repo: Path, rev: str, root: str,
+                          selected_dirs: frozenset[str] | None = None) -> dict[str, str] | None:
+    """Return immutable mode/type/blob identities for files under a committed directory."""
+    listing = git_run(repo, "ls-tree", "-r", "-z", rev, "--", root)
+    if listing.returncode != 0:
+        return None
+    inventory: dict[str, str] = {}
+    root_prefix = root.rstrip("/") + "/"
+    for record in listing.stdout.split(b"\0"):
+        if not record:
+            continue
+        metadata, path = record.split(b"\t", 1)
+        path_text = path.decode("utf-8", errors="strict")
+        if not path_text.startswith(root_prefix):
+            continue
+        if selected_dirs is not None:
+            parts = path_text.split("/")
+            if len(parts) < 4 or parts[2] not in selected_dirs:
+                continue
+        inventory[path_text] = metadata.decode("ascii")
+    return inventory
+
+
+def validate_preserved_v04_revision(repo: Path, rev: str, tree: PlanTree,
+                                    decisions_text: str | None,
+                                    baseline_rev: str = V04_RETAINED_BASE_REV
+                                    ) -> tuple[PlanTree, list[str]]:
+    """Separate only D-295's exact retained v0.4 directories from the active v0.5 plan cap."""
+    errors: list[str] = []
+    retained_dirs = frozenset(name for name in tree if name in V04_RETAINED_PHASE_DIRS)
+    if retained_dirs != V04_RETAINED_PHASE_DIRS:
+        missing = sorted(V04_RETAINED_PHASE_DIRS - retained_dirs)
+        errors.append("plan-cap-v04-retained-directories: the D-295 Phase 20–24 path set is incomplete: "
+                      + ", ".join(missing))
+    if not has_exact_decision(decisions_text, V04_D295_DECISION_HEADING, V04_D295_DECISION_BODY):
+        errors.append("plan-cap-v04-retained-authority: the exact D-295 path-preservation authorization is missing")
+    if not has_exact_d205_authorization(decisions_text):
+        errors.append("plan-cap-v04-retained-authority: the exact D-205 v0.4 plan-cap authorization is missing")
+
+    baseline_type = git_run(repo, "cat-file", "-t", baseline_rev)
+    if baseline_type.returncode != 0 or baseline_type.stdout.strip() != b"commit":
+        errors.append("plan-cap-v04-retained-baseline: the pinned D-295 baseline commit is unavailable")
+    else:
+        for archive_path in (V04_ARCHIVED_ROADMAP_PATH, V04_ARCHIVED_REQUIREMENTS_PATH):
+            baseline_bytes = commit_file(repo, baseline_rev, archive_path)
+            current_bytes = commit_file(repo, rev, archive_path)
+            if baseline_bytes is None or current_bytes != baseline_bytes:
+                errors.append(f"plan-cap-v04-retained-archive: {archive_path} differs from the D-295 baseline")
+        baseline_inventory = commit_tree_inventory(repo, baseline_rev, PHASES_AT_REV, V04_RETAINED_PHASE_DIRS)
+        current_inventory = commit_tree_inventory(repo, rev, PHASES_AT_REV, V04_RETAINED_PHASE_DIRS)
+        if baseline_inventory is None or current_inventory is None or current_inventory != baseline_inventory:
+            errors.append("plan-cap-v04-retained-bytes: preserved Phase 20–24 paths differ from the D-295 baseline")
+        archived_phases = git_run(repo, "ls-tree", "-r", "-z", rev, "--", V04_ARCHIVED_PHASES_PATH)
+        if archived_phases.returncode != 0 or archived_phases.stdout:
+            errors.append("plan-cap-v04-retained-archive: v0.4 phase records must remain in their canonical live paths")
+
+    archived_roadmap = commit_file(repo, rev, V04_ARCHIVED_ROADMAP_PATH)
+    if archived_roadmap is None:
+        errors.append("plan-cap-v04-retained-archive: archived v0.4 roadmap is missing")
+    else:
+        archived_text = archived_roadmap.decode("utf-8", errors="strict")
+        history = {name: tree[name] for name in retained_dirs}
+        summary, history_errors = check_plan_tree(
+            archived_text, history, f"{rev}:{PHASES_AT_REV} (preserved v0.4)", decisions_text)
+        if summary != "plan-cap pass phases=6 plans=40" or history_errors:
+            errors.extend(f"plan-cap-v04-retained-cap: {error}" for error in history_errors)
+            if not history_errors:
+                errors.append(f"plan-cap-v04-retained-cap: expected the archived six-phase/40-plan result, got {summary}")
+
+    active_tree = {name: files for name, files in tree.items() if name not in V04_RETAINED_PHASE_DIRS}
+    return active_tree, errors
+
+
+def validate_preserved_v04_worktree(roadmap: str, tree: PlanTree, phases_dir: Path,
+                                    decisions_text: str | None) -> tuple[PlanTree, list[str]]:
+    """Local feedback equivalent of the immutable D-295 check; CI uses validate_preserved_v04_revision."""
+    errors: list[str] = []
+    retained_dirs = frozenset(name for name in tree if name in V04_RETAINED_PHASE_DIRS)
+    if retained_dirs != V04_RETAINED_PHASE_DIRS:
+        errors.append("plan-cap-v04-retained-directories: the D-295 Phase 20–24 path set is incomplete")
+    if not has_exact_decision(decisions_text, V04_D295_DECISION_HEADING, V04_D295_DECISION_BODY):
+        errors.append("plan-cap-v04-retained-authority: the exact D-295 path-preservation authorization is missing")
+    if not has_exact_d205_authorization(decisions_text):
+        errors.append("plan-cap-v04-retained-authority: the exact D-205 v0.4 plan-cap authorization is missing")
+    planning_dir = phases_dir.parent
+    archived_path = planning_dir / V04_ARCHIVED_ROADMAP_PATH.removeprefix(".planning/")
+    if not archived_path.is_file():
+        errors.append("plan-cap-v04-retained-archive: archived v0.4 roadmap is missing")
+    else:
+        archived_text = archived_path.read_text(encoding="utf-8")
+        history = {name: tree[name] for name in retained_dirs}
+        summary, history_errors = check_plan_tree(archived_text, history, str(phases_dir), decisions_text)
+        if summary != "plan-cap pass phases=6 plans=40" or history_errors:
+            errors.extend(f"plan-cap-v04-retained-cap: {error}" for error in history_errors)
+            if not history_errors:
+                errors.append(f"plan-cap-v04-retained-cap: expected the archived six-phase/40-plan result, got {summary}")
+    if (planning_dir / V04_ARCHIVED_PHASES_PATH.removeprefix(".planning/")).exists():
+        errors.append("plan-cap-v04-retained-archive: v0.4 phase records must remain in their canonical live paths")
+    return ({name: files for name, files in tree.items() if name not in V04_RETAINED_PHASE_DIRS}, errors)
+
+
 def check_plan_cap(roadmap: str, phases_dir: Path,
                    decisions_text: str | None = None) -> tuple[str, list[str]]:
-    return check_plan_tree(roadmap, tree_from_dir(phases_dir), str(phases_dir), decisions_text)
+    tree = tree_from_dir(phases_dir)
+    state_path = phases_dir.parent / "STATE.md"
+    if tree is not None and state_path.is_file():
+        state_text = state_path.read_text(encoding="utf-8")
+        if is_active_v05_milestone(roadmap, state_text):
+            decisions_path = phases_dir.parent / "context" / "DECISIONS.md"
+            if decisions_text is None and decisions_path.is_file():
+                decisions_text = decisions_path.read_text(encoding="utf-8")
+            tree, retention_errors = validate_preserved_v04_worktree(roadmap, tree, phases_dir, decisions_text)
+            summary, errors = check_plan_tree(roadmap, tree, str(phases_dir), decisions_text)
+            return summary, retention_errors + errors
+    return check_plan_tree(roadmap, tree, str(phases_dir), decisions_text)
 
 
 def check_plan_tree(roadmap: str, tree: PlanTree | None, where: str,
@@ -2048,6 +2229,16 @@ def self_test(rev: str | None = None, repo: Path = Path(".")) -> int:
             root = base / name
             root.mkdir()
             return make_phases(root, counts, gaps, extra)
+
+        boundary_before_details = (
+            "# Roadmap\n\n## Planning and Approval Boundary\n\nOwner approval required.\n\n"
+            "## Phases\n\n- [ ] **Phase 25: Fixture Admission**\n\n"
+            "## Phase Details\n\n### Phase 25: Fixture Admission\n**Plan cap**: 6\n\n## Progress\n"
+        )
+        parsed_boundary_details = phase_details(boundary_before_details)
+        if parsed_boundary_details is None or sum(1 for line in parsed_boundary_details if PHASE_HEADING.match(line)) != 1:
+            raise SystemExit("planning-hygiene self-test FAIL: an earlier approval boundary duplicated Phase Details")
+        controls += 1
 
         # plan-cap: boundary, cap line, cap size, cap sum, zero, vacuous.
         ok_map = [("16", "8"), ("17", "12"), ("18", "10"), ("19", "8")]
@@ -2297,8 +2488,8 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
         return revision
 
     def judge(rev: str) -> list[str]:
-        roadmap, tree, decisions = read_rev(repo, rev)
-        return check_plan_tree(roadmap, tree, rev, decisions)[1]
+        roadmap, tree, decisions, retained_v04_errors = read_rev(repo, rev)
+        return check_plan_tree(roadmap, tree, rev, decisions)[1] + retained_v04_errors
 
     def expect_rev(label: str, rev: str, code: str | None) -> None:
         nonlocal controls
@@ -2474,6 +2665,127 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
                 if phase_dir.name.startswith("GB-24-"):
                     d205_dir_paths[plan.name] = relative
     d205_good = d205_commit(d205_files, "canonical exact D-205 40-plan fixture")
+
+    # D-295 v0.5 fixture: retain the exact six v0.4 directories under their
+    # original paths, then prove only that exact set is excluded from the new
+    # four-phase cap. The old tree and archive are checked against the pinned
+    # v0.4 boundary; unknown or changed paths remain failures.
+    retained_repo = base / "d295-v05-retention-repo"
+    retained_repo.mkdir()
+    def retained_git(*args: str) -> str:
+        done = subprocess.run(["git", "-C", str(retained_repo), *args], capture_output=True, text=True,
+                              check=True, env=env, timeout=60)
+        return done.stdout.strip()
+
+    def retained_head() -> str:
+        head = (retained_repo / ".git/HEAD").read_text(encoding="ascii").strip()
+        if head.startswith("ref: "):
+            ref_path = retained_repo / ".git" / head[5:]
+            return ref_path.read_text(encoding="ascii").strip() if ref_path.exists() else ""
+        return head
+
+    def retained_commit(files: dict[str, str], message: str) -> str:
+        parent_rev = retained_head() or None
+        for rel, content in files.items():
+            path = retained_repo / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content.encode("utf-8"))
+        retained_git("add", "-A", "--", ".planning")
+        retained_git("commit", "-q", "-m", message)
+        revision = retained_head()
+        cache_fixture_commit_snapshot(retained_repo, parent_rev, revision, files)
+        return revision
+
+    retained_git("init", "-q")
+    retained_baseline_files = {
+        ".planning/ROADMAP.md": d205_roadmap,
+        ".planning/STATE.md": "---\nmilestone: v0.4\nstatus: completed\n---\n",
+        V04_ARCHIVED_ROADMAP_PATH: d205_roadmap,
+        V04_ARCHIVED_REQUIREMENTS_PATH: "v0.4 accepted-gap requirements archive\n",
+        d205_decision_path: d205_decisions,
+    }
+    retained_dir_names = {
+        "20": "GB-20-fixture-admission-tune-up",
+        "21": "GB-21-cgb-game-progress-and-scene-regressions",
+        "22": "GB-22-composition-and-microtest-evidence",
+        "23": "GB-23-qualified-v0-4-0-release",
+        "23.1": "GB-23.1-close-v0-4-requirement-and-verification-gaps",
+        "24": "GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps",
+    }
+    for phase_dir in sorted(d205_phases.iterdir()):
+        if not phase_dir.is_dir():
+            continue
+        match = PHASE_DIR.match(phase_dir.name)
+        if match is None or match.group(1) not in retained_dir_names:
+            continue
+        for source_path in sorted(path for path in phase_dir.iterdir() if path.is_file()):
+            destination = f"{PHASES_AT_REV}/{retained_dir_names[match.group(1)]}/{source_path.name}"
+            retained_baseline_files[destination] = source_path.read_text(encoding="utf-8")
+    retained_baseline_rev = retained_commit(retained_baseline_files, "pinned D-295 v0.4 retained baseline")
+    if len(set(retained_dir_names.values())) != len(V04_RETAINED_PHASE_DIRS):
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 phase-directory fixture is not unique")
+
+    v05_roadmap = (
+        "# Roadmap: fixture\n\n## v0.5 — DMG PPU Timing\n\n"
+        "## Planning and Approval Boundary\n\nThe D-295 path gate is required.\n\n"
+        "## Phases\n\n- [ ] **Phase 25: Fixtures**\n- [ ] **Phase 26: Pixels**\n"
+        "- [ ] **Phase 27: Timing**\n- [ ] **Phase 28: Qualification**\n\n"
+        "## Phase Details\n\n"
+        "### Phase 25: Fixtures\n**Plan cap**: 6\n\n"
+        "### Phase 26: Pixels\n**Plan cap**: 8\n\n"
+        "### Phase 27: Timing\n**Plan cap**: 10\n\n"
+        "### Phase 28: Qualification\n**Plan cap**: 8\n\n## Progress\n"
+    )
+    d295_decisions_raw = commit_file(source_repo, source_rev, d205_decision_path)
+    if d295_decisions_raw is None:
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 source decision is unavailable")
+    d295_decisions = d295_decisions_raw.decode("utf-8", errors="strict")
+    retained_v05_rev = retained_commit({
+        ".planning/ROADMAP.md": v05_roadmap,
+        ".planning/STATE.md": "---\nmilestone: v0.5\nstatus: planning\n---\n",
+        ".planning/REQUIREMENTS.md": "active v0.5 requirements\n",
+        d205_decision_path: d295_decisions,
+    }, "start v0.5 without moving v0.4 paths")
+
+    def retained_judge(revision: str) -> list[str]:
+        active_roadmap, active_tree, active_decisions, retained_errors = read_rev(
+            retained_repo, revision, retained_baseline_rev)
+        return check_plan_tree(active_roadmap, active_tree, revision, active_decisions)[1] + retained_errors
+
+    if retained_judge(retained_v05_rev):
+        raise SystemExit(f"planning-hygiene self-test FAIL: exact D-295 retention should pass: {retained_judge(retained_v05_rev)}")
+    retained_roadmap, retained_tree, retained_decisions, retained_errors = read_rev(
+        retained_repo, retained_v05_rev, retained_baseline_rev)
+    retained_summary, retained_cap_errors = check_plan_tree(
+        retained_roadmap, retained_tree, retained_v05_rev, retained_decisions)
+    if (retained_summary != "plan-cap pass phases=4 plans=0" or retained_cap_errors or retained_errors):
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 retention did not count only v0.5 plans: "
+                         f"{retained_summary} {retained_cap_errors} {retained_errors}")
+    controls += 1
+
+    unknown_orphan_rev = retained_commit({
+        f"{PHASES_AT_REV}/GB-19-unknown-orphan/19-01-PLAN.md": PRIMARY_FRONTMATTER_TEXT,
+    }, "add unknown phase orphan")
+    if "plan-cap-orphan-dir" not in codes(retained_judge(unknown_orphan_rev)):
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 path filtering hid an unknown phase orphan")
+    controls += 1
+
+    retained_git("checkout", "-q", retained_v05_rev)
+    retained_mutant = retained_commit({
+        f"{PHASES_AT_REV}/{retained_dir_names['20']}/20-01-PLAN.md": "changed historical plan bytes\n",
+    }, "mutate preserved historical plan")
+    if "plan-cap-v04-retained-bytes" not in codes(retained_judge(retained_mutant)):
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 accepted changed retained v0.4 bytes")
+    controls += 1
+
+    retained_git("checkout", "-q", retained_v05_rev)
+    d295_mutant = d295_decisions.replace("while still rejecting unknown orphans;", "while allowing unknown orphans;", 1)
+    if d295_mutant == d295_decisions:
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 authority mutant was not seeded")
+    retained_authority_mutant = retained_commit({d205_decision_path: d295_mutant}, "weaken D-295 authority")
+    if "plan-cap-v04-retained-authority" not in codes(retained_judge(retained_authority_mutant)):
+        raise SystemExit("planning-hygiene self-test FAIL: D-295 accepted a weakened path-preservation decision")
+    controls += 1
 
     def d205_cli(rev: str, expected: str | None, label: str, exact_expected_code: bool = False) -> None:
         nonlocal controls
@@ -4458,8 +4770,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.rev:
                 if args.roadmap or args.phases_dir:
                     parser.error("plan-cap --rev reads the commit only; give no --roadmap or --phases-dir")
-                roadmap_text_at_rev, tree, decisions = read_rev(Path(args.repo), args.rev)
+                roadmap_text_at_rev, tree, decisions, retained_v04_errors = read_rev(Path(args.repo), args.rev)
                 summary, errors = check_plan_tree(roadmap_text_at_rev, tree, args.rev, decisions)
+                errors.extend(retained_v04_errors)
             elif not args.roadmap or not args.phases_dir:
                 parser.error("plan-cap needs --rev, or --roadmap and --phases-dir")
             else:

@@ -5,44 +5,105 @@
 - ✅ **v0.1 Limited DMG Preview** — Phases 1–6 and 06.1; shipped 2026-10-10; [archive](milestones/v0.1-ROADMAP.md).
 - ✅ **v0.2 Color & Cartridge Breadth** — Phases 7–15 and 15.1; shipped 2026-10-24; [archive](milestones/v0.2-ROADMAP.md).
 - ✅ **v0.3 Save States & Host Contract** — Phases 16–19; shipped 2026-10-31; [archive](milestones/v0.3-ROADMAP.md).
-- ⚠️ **v0.4 Evidence Floor** — administratively closed 2026-11-17 after the qualified v0.4.0 release. Seven of eight requirements are complete; FIXT-01 remains Pending. Phase 24 Task 7, current verification for Phases 20/21/23.1, and D-103's exact-final-head suite are deferred and disclosed; [archive](milestones/v0.4-ROADMAP.md).
+- ⚠️ **v0.4 Evidence Floor** — administratively closed with accepted gaps after the qualified v0.4.0 release; [archive](milestones/v0.4-ROADMAP.md).
+- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; proposed roadmap, awaiting owner approval.
 
-## Next
-PR #157 completed the approved 21-path protected-main handoff at `ddae0a1e3c44962c13465d35c1fd219231136b97`; all three required contexts passed. OpenGSD 1.24.0 found verification stale because covered `24-02-PLAN.md` was absent. D-292’s first PR #159 head restored it but failed the immutable plan-cap check: 41 plan files and two active Phase 24 plans exceed archived D-205’s 40/one limits. D-293 keeps the exact bytes as `24-02-PLAN.record`, refreshes verification, and retains only the original active Phase 24 plan. Require fresh same-head review, current required contexts, server protection, and clean-main readback. No lifecycle/archive or v0.5 action follows.
-## Recovery Phase
+## v0.5 — DMG PPU Timing
+
+**Status:** Proposed; awaiting owner roadmap approval.
+
+## Overview
+
+v0.5 qualifies a bounded DMG software corpus, then replaces the synthetic transfer queue with fetched pixel data and dot-driven background, window, and object progress. The last phase qualifies exact state continuation, CGB isolation, deterministic cost, and the limits of the resulting software evidence. The existing C17 core, half-dot machine coordinator, CMake/CTest, and Python standard library remain the implementation seams. Research is [recorded here](research/v0.5/SUMMARY.md); requirements are [tracked here](REQUIREMENTS.md).
+
+v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its unreplayed failed DMG-on-CGB Acid2 comparison, deferred Phase 24 Task 7, stale Phase 20/21/23.1 verification, and unfulfilled D-103 final-head gate remain disclosed. PR #159 completed the protected-main administrative handoff. The exact archived v0.4 roadmap/requirements, six retained phase directories, and non-active `24-02-PLAN.record` keep their existing bytes and paths.
+
+## Planning and Approval Boundary
+
+- This roadmap proposes four phases with plan caps totaling 32. Each cap includes one slot reserved for the single gap round; no phase has more than 12 plans. At most two review-fix rounds and one gap round apply per phase. A 50% overrun or unresolved correctness/security finding requires a rescope.
+- No phase has started. Owner roadmap approval precedes Phase 25 discussion. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins.
+- **D-295 prerequisite:** The working-tree check and negative controls pass. After roadmap approval and commit, before Phase 25 planning, the immutable plan-cap gate must validate the retained v0.4 tree against its exact archived authority and distinguish only those six known directories from v0.5 plans while rejecting unknown orphans. This is a bounded continuation prerequisite, not a product requirement or permission to move/rewrite v0.4 records or bypass the cap.
+- Phase 25 must admit a nonzero model-applicable denominator for both external fixture families, including cases that discriminate the required background/window/object behavior. If source, rights, build, model, or oracle closure cannot support the planned behavior, stop and rescope before implementation; a missing case is not a pass and no unbounded replacement search is authorized.
+- Public save states and model boundaries must remain coherent at each implementation phase. Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.
+- Keep routine controls local and focused, with negative controls. Qualify the integrated final implementation head once; preserve earlier phase evidence without repeatedly refreshing it. Protected PR review and required checks remain separate merge gates.
+
+## Phases
+
+- [ ] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures.
+- [ ] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling.
+- [ ] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress.
+- [ ] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy.
+
+## Phase Details
+
+### Phase 25: Admit DMG PPU Fixtures and Controls
+
+**Goal**: Developers can reproduce and interpret a fixed DMG PPU test corpus whose identities, rights, models, and result protocol are explicit.
+**Depends on**: Nothing
+**Requirements**: PPU-01, PPU-02
+**Plan cap**: 6
+**Plans**: TBD
+**Success Criteria** (what must be TRUE):
+  1. Each required Mealybug/Mooneye case has immutable source/asset, toolchain/build, ROM/reference, notice, model, boot, capture, and finite-budget identities; the eligible denominator is nonzero for each family.
+  2. The offline PPU runner records eligible/executed totals and distinct pass, fail, invalid, wrong-model, missing, and timeout results. Missing inputs and deliberately wrong outputs cannot produce a successful run.
+  3. Hand-authored GabbaBoy timing/pixel controls prove the harness accepts a known result and rejects a changed result, and the existing CPU/timer-only Mooneye admission contract remains intact.
+  4. A report labels Mealybug author-emulator images, Mooneye author-attested model expectations, and GabbaBoy software execution separately, and records current renderer outcomes without converting failures into passes or silently excluding them.
+
+### Phase 26: Fetch-Latched DMG Pixels
+
+**Goal**: Supported DMG background/window pixels reflect the bytes fetched on the machine timeline, including register-write and fine-scroll boundary cases.
+**Depends on**: Phase 25
+**Requirements**: PPU-03
+**Plan cap**: 8
+**Plans**: TBD
+**Success Criteria** (what must be TRUE):
+  1. Project-owned boundary cases demonstrate that tile-map and low/high plane-byte writes affect only data whose fetch has not yet occurred; changing VRAM after fetch cannot rewrite queued pixels.
+  2. The supported DMG background/window path emits decoded pixel data from a bounded per-instance FIFO, with startup and fine-scroll discard matching independent expected pixels/timestamps and admitted baseline/fine-scroll references.
+  3. Split execution and focused state save/load checks preserve partial fetch and FIFO state as it is introduced, under an explicit format/behavior compatibility decision; per-instance controls reject hidden cross-instance state.
+
+### Phase 27: Window and Object Timing
+
+**Goal**: Supported DMG window/object cases produce their expected pixels and variable transfer boundaries through fetch progress on the shared timeline.
+**Depends on**: Phase 26
+**Requirements**: PPU-04, PPU-05, PPU-06
+**Plan cap**: 10
+**Plans**: TBD
+**Success Criteria** (what must be TRUE):
+  1. Admitted window/object/register-write cases and independent controls match the declared transparency, palette, and priority rules using fetched background/object data.
+  2. Fine-scroll discard, window restart, and supported object fetch stalls produce the expected variable mode-3 duration, and HBlank starts after exactly 160 visible outputs. Negative controls reject fixed-duration or constant per-object substitutes.
+  3. STAT interrupts, mode readback, LY timing, and CPU VRAM/OAM access agree at the observed transfer-to-HBlank boundary, including cases where window/object work moves that boundary.
+  4. Window and object fetch continuation fields are serialized and validated when introduced, and unsupported edge/model behavior remains explicit rather than inferred from unrelated fixture passes.
+
+### Phase 28: Continuation, Performance, and Scope Qualification
+
+**Goal**: Embedders can rely on the new DMG pipeline's continuation and declared model results, with measured cost and explicit evidence limits.
+**Depends on**: Phase 27
+**Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
+**Plan cap**: 8
+**Plans**: TBD
+**Success Criteria** (what must be TRUE):
+  1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
+  2. Focused CGB regression controls pass at the final milestone head and show the DMG implementation did not alter the existing CGB rendering/timing path.
+  3. The existing deterministic Cachegrind instruction-count limit passes unchanged, and a fixed PPU-heavy DMG workload records its build/model, emulated work, output digest, and Ir result without trading correctness for cost.
+  4. The final corpus report and support documentation name the exact admitted inputs, model, eligible/executed outcomes, remaining exclusions, and software evidence classes while retaining every accepted v0.4 gap and failed Acid2 disposition.
 
 ## Progress
 
-**Scope:** Current v0.4 closeout across the five preserved phases, Phase 24, and its completed saved-evidence Phase 24.1 record. Archived milestones and requirement dispositions remain unchanged.
+Phases execute in numeric order, with an owner boundary after each phase.
 
-| Milestone | Phase | Plans Complete | Status | Completed |
-|-----------|-------|----------------|--------|-----------|
-| v0.4 | 20. Fixture Admission Tune-up | 9/9 | Complete | 2026-11-01 |
-| v0.4 | 21. CGB Game Progress and Scene Regressions | 8/8 | Complete | 2026-11-02 |
-| v0.4 | 22. Synthetic Composition and Diagnostic Gate Assessment | 5/5 | Complete | 2026-11-03 |
-| v0.4 | 23. Qualified v0.4.0 Release | 9/9 | Complete | 2026-11-13 |
-| v0.4 | 23.1. Close v0.4 requirement and verification gaps | 1/1 | Complete | 2026-11-16 |
-| v0.4 | 24. Resolve remaining v0.4 evidence and verification gaps | 2/2 | Complete    | 2026-12-02 |
-| v0.4 | 24.1. Authenticate the Phase 24 receipt locally | 4/4 | Complete | 2026-12-02 |
+| Phase | Milestone | Plans Complete | Status | Completed |
+|-------|-----------|----------------|--------|-----------|
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 0/TBD | Not started | — |
+| 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
+| 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
-### Phase 24: Resolve remaining v0.4 evidence and verification gaps
+## Next
 
-**Status:** Phase 24’s local transition and six-truth verification are complete. PR #157 merged the approved handoff. D-293 corrects PR #159 after active restoration violated archived D-205’s plan-cap check. D-294 keeps the original exact plan in the untouched durable recovery checkout and publishes a non-active `24-02-PLAN.record` with only three machine-specific install prefixes replaced. OpenGSD verification status passes; the committed candidate must still pass the immutable plan-cap check. Preserve D-209 requirements/archive bytes, accepted gaps, and all terminal records.
-**Goal:** Reconcile the already-published v0.4 D-209 disposition into current phase evidence and finish the approved docs-only main handoff without changing qualification or requirement status.
-**Requirements:** []
-**Requirement boundary:** Leave the archived v0.4 tracker authoritative: seven requirements Complete, FIXT-01 Pending. Phase 24's `requirements-completed` stays empty.
-**Depends on:** Phase 23.1 (historical)
-**Plan cap**: 1
-**Plans:** Exactly one ordinary plan (`24-01-PLAN.md`); no Phase 24 gap reserve.
-- [x] 24-01-PLAN.md — Halted before preflight; no implementation or qualification work ran.
+**Current stage:** Milestone research and requirements are complete; the v0.5 roadmap awaits owner approval. The working-tree D-295 cap check passes; repeat it on the committed roadmap revision before Phase 25 planning.
 
-**Success Criteria** (what must be TRUE):
-  1. The Phase 24 record accurately preserves D-209's seven-Complete/one-Pending requirement disposition, FIXT-01 Pending, failed unreplayed 19,840-pixel Acid2 comparison with cause unproven, deferred Task 7, unfulfilled D-103, and stale Phase 20/21/23.1 verification. It makes no D269 qualification or release claim.
-  2. Phase 24.1 formal verification is based on the four saved plan summaries and original transcript evidence for both Plan 04 outcomes; the prelaunch refusal remains unspent, the verifier success ran once, and no one-shot is replayed.
-  3. Active project, roadmap, state, context, lessons, continuation and audit records agree on the D-283–D-294 route and final limitations. Required sibling-core/Playstead lesson scan and read-only issue/PR triage are recorded.
-  4. The Phase 24 summary, automated UAT closure and native six-truth administrative verification pass with `requirements-completed: []` and schema-valid coverage; negative controls reject false completion or protected-state changes. The live PR remains a separate final handoff gate.
-  5. Before transition, `.planning/state.json` matched its recorded starting digest. The D-285/D-287 transition changed only `.planning/ROADMAP.md`, `.planning/STATE.md`, and `.planning/state.json`, and removed only the exact expired ignored `.planning/milestone.lock`; D-290 reconciled the current status and progress text to the authoritative 7/7 phase, 38/38 plan table. D-291 projection comparison found ROADMAP byte-exact, STATE byte-exact after normalizing only its generated frontmatter `last_updated`, and state.json byte-exact after normalizing only `updated_at`; both real timestamps are UTC and within the native command interval. Both pinned v0.4 archive blobs remain unchanged. Include only the actual reviewed state output in the protected PR because live main tracks that generated path; keep the ignored lock local. Do not run native milestone archive because v0.4 is already archived under D-209.
-  6. The approved docs-only changes reconcile to the expected `main` head with branch protection satisfied; unrelated work is preserved and no unreviewed files are staged.
-**Plans:** 2/2 plan records closed
-- [x] 24-01-PLAN.md — Halted before preflight; no implementation or qualification work ran.
-- [x] 24-02 administrative outcome record — D283 closeout and D291 local transition are complete; the summary and closeout retain the outcome, and D294 preserves the original source in the durable recovery checkout and publishes only its path-sanitized `24-02-PLAN.record` outside active plan discovery.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
+
+**Next command after roadmap approval:** `$gsd-discuss-phase 25`.
+
+No Phase 25 discussion, plan, execution, fixture admission, hardware test, or release has occurred during milestone definition.
