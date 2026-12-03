@@ -8,13 +8,15 @@ The first code review found one blocker and two warnings. All three were fixed, 
 
 ## Next
 
-The plan refresh is inconclusive; no replacement plans were written. The owner followed the recommendation to keep the fixed nine-case goal and execution stop unchanged. Existing plans 25-02 through 25-05 remain blocked.
+The plan refresh is inconclusive; no replacement plans were written. The owner followed the recommendation to keep the fixed nine-case goal and execution stop unchanged. Existing plans 25-02 through 25-05 remain blocked. A further source-only review clarified a possible Mooneye launch/capture protocol and conservative simulated-time caps; it did not build or run ROMs.
 
-**Who acts next:** The owner supplies affirmative evidence for the required source, asset rights, CPU-B/model mapping, boot/capture protocol, and finite budgets. If that evidence cannot be supplied, the owner may separately authorize a revised phase/requirements contract. Neither option is inferred from this handoff.
+**In plain terms:** no one needs to play a game or run these ROMs now. The remaining blocker is the five Mealybug screenshots: the pinned project does not say they were produced on a CPU-B Game Boy or give a clear permission record for redistributing the screenshots and embedded font. A gameplay check cannot establish either fact. The active phase rules also prohibit contacting the author or substituting different fixtures.
+
+**Who acts next:** The assistant has completed the bounded source tracing. The owner acts only if they want to open a separate scope discussion that changes the fixed corpus or evidence rules; otherwise the stop remains in place and no action is needed.
 
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls remains active; Phase 26 remains blocked.
 
-**Next command:** After the qualifying evidence is available, run `$gsd-plan-phase 25 --research` to refresh evidence and replan. If the owner instead chooses to change the phase contract, start a separate `$gsd-discuss-phase 25` scope discussion first.
+**Next command:** If the owner chooses to change the phase contract, run `$gsd-discuss-phase 25` to review the scope change. If the fixed contract and stop stay unchanged, no command is due. Replan with `$gsd-plan-phase 25 --research` only after a new evidence-backed route exists.
 
 Do not resume execution until the source, rights, toolchain, bootless protocol, and finite-budget blockers have an evidence-backed route. Do not start plans 25-02 through 25-05 or Phase 26. Phase 25 is incomplete and must not be verified or marked complete.
 

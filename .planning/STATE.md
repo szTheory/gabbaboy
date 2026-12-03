@@ -65,9 +65,9 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 **Current stage:** Phase 25 planning refresh is inconclusive; owner kept the fixed goal and execution stop unchanged; 0/9 cases qualify.
 
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls remains active; Phase 26 remains blocked.
-**Next route:** Owner supplies affirmative qualification evidence for the fixed nine cases; if unavailable, owner may later authorize a revised phase contract.
-**Who acts next:** Owner supplies the evidence or explicitly opens a new scope decision. No downstream execution resumes until both fixture families have a qualified nonzero denominator.
-**Next command:** After qualifying evidence is available: $gsd-plan-phase 25 --research.
+**Next route:** Static source tracing is recorded in `25-RESEARCH.md` and `fixtures/ppu/SOURCES.md`. No gameplay check is needed. The remaining known blocker is Mealybug screenshot/font permission and the missing link between its `DMG-blob` images and DMG-CPU-B. The active phase rules do not permit author contact or replacement fixtures.
+**Who acts next:** The assistant completed the bounded source tracing. The owner acts only if they want a separate scope discussion; otherwise the stop remains and no owner action is needed.
+**Next command:** If changing scope, run `$gsd-discuss-phase 25`. If keeping the fixed contract and stop, no command is due. Replan with `$gsd-plan-phase 25 --research` only after a new evidence-backed route exists.
 
 D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 

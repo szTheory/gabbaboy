@@ -72,7 +72,13 @@ The existing project reproduction recipe pins WLA-DX commit `91c52b1f4ef3cc8ba3c
 
 ### `SOURCES.md#mooneye-protocol-and-budget`
 
-The four roots enter through the cartridge header at `$0100` and jump to `$0150`; they do not install an explicit bootless PPU reset profile. They wait for LY/STAT transitions and their source has no per-test watchdog. The common `quit` path reports pass as registers B,C,D,E,H,L = `3,5,8,13,21,34`, and fail as six `0x42` bytes, at `LD B,B`; it also reads PPU state and waits for LY during reporting. The selected roots use that same signature. A bootless starting PPU state, finite maximum half-dot budget, and wall timeout for each source remain unestablished. No output was built, so the result protocol has not been exercised on these four PPU ROMs.
+The four roots enter through the cartridge header at `$0100` and jump to `$0150`; they do not install an explicit bootless PPU reset profile. Static trace of the exact roots/helpers clarifies a reproducible software launch: start at `$0100` under GabbaBoy's existing DMG profile, then let each ROM synchronize to the PPU. Three roots wait for LY 143 and then 144. The sprite root uses `disable_ppu_safe`, which returns immediately if the LCD is off or waits for LY 144 with a 16-bit bounded counter if it is on; it then initializes screen/font data and explicitly enables the PPU. This is a software execution protocol, not a claim that the profile reproduces hardware power-on.
+
+The common `quit` path reports pass as registers B,C,D,E,H,L = `3,5,8,13,21,34`, and fail as six `0x42` bytes, at `LD B,B`. A runner can stop at the first marker and inspect the signature before the subsequent serial/report loop. [Pinned sources: [`common/macros.s`](https://raw.githubusercontent.com/Gekkio/mooneye-test-suite/31510e12eea6286d36eea060a6adde755e1067aa/common/macros.s), [`disable_ppu_safe.s`](https://raw.githubusercontent.com/Gekkio/mooneye-test-suite/31510e12eea6286d36eea060a6adde755e1067aa/common/lib/disable_ppu_safe.s), [`quit.s`](https://raw.githubusercontent.com/Gekkio/mooneye-test-suite/31510e12eea6286d36eea060a6adde755e1067aa/common/lib/quit.s).]
+
+The local core defines 140,448 half-dots per DMG frame (`456 * 154 * 2`). Static source review supports conservative **candidate** simulated-time caps: 8 frames / 1,123,584 half-dots for each of the two mode-interrupt cases; 80 frames / 11,235,840 half-dots for the SCX/HBlank case; and 400 frames / 56,179,200 half-dots for the sprite case (105 test cases, each with a safe LCD disable and two timing rounds). The cap would classify any stuck source wait as timeout. These are proposed source-based safety caps, not measured performance or admitted manifest values. A finite wall-clock limit remains to be selected as runner policy.
+
+No output was built, so this source trace has not been exercised against assembled PPU ROMs. The manifest keeps the protocol/budget fields null and all four rows ineligible until a reviewed runner contract, exact ROM/output identities, and a wall-clock cap are recorded. [Local frame constants: `src/core/gabbaboy.c:144-160,355-359`.]
 
 ## Exact file and asset closure
 
@@ -163,7 +169,7 @@ The per-file tables bind every selected root and transitive input to a byte coun
 
 All five Mealybug cases remain ineligible because the screenshot label does not identify DMG-CPU-B, embedded font and screenshot redistribution evidence is unresolved, RGBDS is not version-pinned, bootless PPU initialization is not established, and no finite runtime budgets or output digests exist.
 
-All four Mooneye cases remain ineligible because their bootless PPU initialization and finite source-derived runtime budgets are unresolved, and no PPU build/output digests or executed result protocol exist. The Mooneye model, source-license, and zero-font replacement facts above are recorded as affirmative evidence for source-stage review.
+All four Mooneye cases remain ineligible because no PPU build/output digests, executed result protocol, or wall-clock cap exist. Static review now supplies a software launch/capture design and conservative half-dot-cap candidates, but they are not promoted as admitted manifest values. The Mooneye model, source-license, and zero-font replacement facts above are recorded as affirmative evidence for source-stage review.
 
 Do not start reproduction or payload admission while any of these blockers remains. The nine IDs stay present and ineligible; no requirement is marked complete.
 

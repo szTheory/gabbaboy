@@ -91,7 +91,7 @@ No SPEC exists. Preserve all four applicable edge-probe items as unresolved flag
 
 ## Owner Decision and Security Boundary
 
-The owner must supply affirmative missing evidence within the locked source bound, or explicitly authorize a revised evidence scope or phase goal/corpus contract. Recommendation: keep the stop and make that scope decision before spending further implementation work; static Mooneye tracing alone is not a route to full admission. Owner indifference or approval to continue cannot stand in for a rights grant, model mapping, budget derivation, or qualifying output bytes. No author contact, replacements, ROM build/execution, CGB/hardware claims, or weakened gates are authorized here.
+The assistant completed the bounded source-only review; no gameplay check or owner-provided forensic work is needed. The five Mealybug cases remain blocked because the pinned evidence does not establish rights to redistribute the screenshots/embedded font or tie the `DMG-blob` screenshots to DMG-CPU-B. If the owner wants to move forward without that evidence, the required next step is a separate scope discussion that explicitly changes the corpus or evidence rules. Otherwise the current stop remains and no action is needed. No author contact, replacements, ROM build/execution, CGB/hardware claims, or weakened gates are authorized here.
 
 Security enforcement remains active with applicable ASVS level 1 controls by analogy and high severity as blocking. Existing preserved 25-01 threats remain unchanged. Any future replacement plan must use fresh threat numbers after T-25-03 and retain T-25-SC; none are allocated by this inconclusive attempt. Preserve all v0.4 dispositions and both disabled automatic-advance flags.
 
@@ -99,9 +99,9 @@ Security enforcement remains active with applicable ASVS level 1 controls by ana
 
 ## Validation Sign-Off
 
-- [ ] Owner supplies or approves an evidence-backed route that can meet the phase goal.
+- [ ] If the owner chooses to change scope, the revised phase contract and requirement effects are reviewed and approved.
 - [ ] Pending replacement tasks receive concrete verification, acceptance criteria, and failure direction after that decision.
 - [ ] Wave 0 closes the missing qualification and result-control evidence before downstream work.
 - [ ] `nyquist_compliant: true` only after implementation validation establishes every required check.
 
-**Approval:** planning inconclusive; phase incomplete. No user action is needed merely to preserve the stop. The owner acts next on the evidence/scope decision through `$gsd-discuss-phase 25`; do not run execution or completion commands.
+**Approval:** planning inconclusive; phase incomplete. No user action is needed to preserve the stop. If the owner wants a scope change, start it with `$gsd-discuss-phase 25`; do not run execution or completion commands.
