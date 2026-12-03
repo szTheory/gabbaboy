@@ -934,6 +934,9 @@ foreach(case frame_composition_bg frame_composition_window frame_composition_spr
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
+add_test(NAME ppu_protocol_admission_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
+set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 
 add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)

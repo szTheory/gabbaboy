@@ -848,6 +848,20 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
                     break
         if identical:
             continue
+        # The PPU inventory is source-stage metadata governed by its own fixed-ID
+        # verifier. Until that verifier admits payloads, the repository-wide product
+        # fixture gate permits only these two records and no ROM/image/asset bytes.
+        # This keeps the independent PPU schema out of the product-admission policy.
+        if fixture_id == "ppu":
+            expected_metadata = {"fixtures/ppu/manifest.json", "fixtures/ppu/SOURCES.md"}
+            if new != expected_metadata:
+                extra = sorted(new ^ expected_metadata)
+                detail = extra[0] if extra else "fixtures/ppu"
+                raise Reject("ppu-fixture-payload-requires-source-admission", detail)
+            read_regular(root, "fixtures/ppu/manifest.json")
+            read_regular(root, "fixtures/ppu/SOURCES.md")
+            changed += 1
+            continue
         manifest_path = prefix + "manifest.json"
         if manifest_path not in new:
             raise Reject("fixture-admission-required", f"changed fixture {fixture_id} has no manifest")
@@ -1897,6 +1911,24 @@ def _run_repository_controls() -> int:
         if positive.returncode != 0 or "PASS: fixture admission repository" not in positive.stdout:
             raise Reject("self-test-repository-positive", positive.stderr.strip() or positive.stdout.strip())
 
+        ppu_dir = root / "fixtures/ppu"
+        ppu_dir.mkdir()
+        (ppu_dir / "manifest.json").write_text('{"schema_version":1,"inventory":[]}\n', encoding="utf-8")
+        (ppu_dir / "SOURCES.md").write_text("# Source-stage metadata only\n", encoding="utf-8")
+        result = _run_repository_cli(root)
+        if result.returncode != 0 or "PASS: fixture admission repository" not in result.stdout:
+            raise Reject("self-test-ppu-metadata-positive", result.stderr.strip() or result.stdout.strip())
+
+        ppu_payload = ppu_dir / "unqualified.gb"
+        ppu_payload.write_bytes(b"unqualified synthetic ROM bytes\n")
+        result = _run_repository_cli(root)
+        if result.returncode == 0 or "REJECT ppu-fixture-payload-requires-source-admission:" not in result.stderr:
+            raise Reject("self-test-ppu-payload", result.stderr.strip() or "unqualified PPU payload was accepted")
+        ppu_payload.unlink()
+        (ppu_dir / "manifest.json").unlink()
+        (ppu_dir / "SOURCES.md").unlink()
+        ppu_dir.rmdir()
+
         new_fixture = root / "fixtures/new-unadmitted-fixture/payload.bin"
         new_fixture.parent.mkdir(parents=True)
         new_fixture.write_bytes(b"unadmitted synthetic payload\n")
@@ -1934,7 +1966,7 @@ def _run_repository_controls() -> int:
         result = _run_repository_cli(root)
         if result.returncode == 0 or "REJECT root-license-mismatch:" not in result.stderr:
             raise Reject("self-test-root-license", result.stderr.strip() or "modified root LICENSE was accepted")
-        return 5
+        return 7
 
 
 def _fixture_entry_count(root: Path, relative: str) -> int:
