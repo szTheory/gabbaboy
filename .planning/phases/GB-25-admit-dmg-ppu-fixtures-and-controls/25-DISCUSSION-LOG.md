@@ -7,6 +7,8 @@
 **Phase:** 25-Admit DMG PPU Fixtures and Controls
 **Areas discussed:** Required corpus, Fixture provenance and rights, Result protocol
 
+**Context update:** 2026-12-03, after plan 25-01 halted at source qualification
+
 ---
 
 ## Required corpus
@@ -55,3 +57,11 @@ The owner delegated these choices to the recommended options. The planner may se
 ## Deferred Ideas
 
 None.
+
+---
+
+## Source qualification follow-up — 2026-12-03
+
+The owner chose to update the existing context and proceed with replanning the five existing plans after being told that the current context was stale and the plans would need replanning to use updated decisions.
+
+No new product gray area was reopened. The fixed nine-case corpus, per-asset rights standard, model qualification, fail-closed result protocol, and stop conditions were already selected in the prior discussion. The new execution evidence is recorded in `25-CONTEXT.md`: 0/9 source-qualified, 0/9 eligible, no payloads admitted, and both PPU requirements remain Pending.

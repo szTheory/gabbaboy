@@ -1,7 +1,7 @@
 # Phase 25: Admit DMG PPU Fixtures and Controls - Context
 
-**Gathered:** 2026-12-02
-**Status:** Ready for planning
+**Gathered:** 2026-12-03
+**Status:** Updated after the 25-01 source qualification halt; planning refresh required
 
 <domain>
 ## Phase Boundary
@@ -29,6 +29,13 @@ Admit a fixed, rights-clear, model-qualified DMG PPU corpus and provide an offli
 ### the agent's Discretion
 - The owner explicitly delegated all three discussion areas to the reviewed recommendations. The planner may choose JSON key names, report file placement under the build tree, checker decomposition, and concise CTest naming within these locked semantics. Prefer existing CMake, C17, and Python standard-library patterns; add no dependency without a demonstrated in-scope need.
 
+### Qualification outcome and replanning boundary
+- The first execution of 25-01 halted at Task 2's source gate: `source_qualified=0/9` and `eligible=0/9`. No ROM or PNG payload was built or admitted; PPU-01 and PPU-02 remain Pending. This is a blocked outcome, not phase success.
+- Keep the nine fixed IDs and the existing fail-closed admission contract. Replanning may address the missing evidence route, but Tasks 3 and 25-02 through 25-05 must not execute until the source, rights, model, build, boot/capture, and finite-budget prerequisites are evidenced and each fixture family has a nonzero eligible denominator.
+- The five Mealybug cases still need affirmative rights for the embedded font and selected screenshots, a source-backed DMG-CPU-B mapping, a pinned RGBDS version, a qualified bootless PPU start/capture protocol, and finite runtime limits. Do not infer these from the repository license, `DMG-blob`, or source filenames.
+- The four Mooneye cases have pinned source, rights, model, and tool evidence, but still need a qualified bootless PPU start/capture protocol and finite per-case budgets. The project-owned zero-font generator is only a rights-safe replacement candidate; it does not qualify a ROM or execution profile.
+- Preserve all nine IDs as visible and ineligible where evidence is absent. Do not build under the current gate, weaken requirements, add replacement candidates, or claim hardware evidence.
+
 </decisions>
 
 <canonical_refs>
@@ -52,6 +59,9 @@ Admit a fixed, rights-clear, model-qualified DMG PPU corpus and provide an offli
 - `.planning/research/v0.5/STACK.md` — no-dependency stack and existing fixture/build patterns.
 - `.planning/research/v0.5/PITFALLS.md` — denominator, provenance, model, and outcome failure modes.
 - `fixtures/mooneye/SOURCES.md`, `fixtures/mooneye/manifest.json`, `fixtures/mooneye/LICENSE.txt`, and `fixtures/mooneye/FONT-LICENSE.txt` — existing Mooneye pin, source closure, rights record, and generated font replacement precedent.
+- `fixtures/ppu/SOURCES.md` and `fixtures/ppu/manifest.json` — current nine-case source qualification evidence and explicit per-case blockers.
+- `.planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-01-SUMMARY.md` and `25-CONTINUE.md` — immutable execution outcome, review status, and the current source-gate stop.
+- `tests/scripts/verify-ppu-fixtures.py` — bounded fixed-inventory checker and source qualification gate; its refusal controls preserve all nine identities.
 - `cmake/VerifyMooneye.cmake` — existing CPU/timer-only Mooneye admission contract; keep it separate and intact.
 - `tests/scripts/reproduce-mooneye.sh` — existing pinned WLA-DX reproduction pattern.
 - `tests/scripts/verify-age-m3-pixels.py` — bounded standard-library PNG parsing and comparison pattern.
@@ -75,12 +85,14 @@ Admit a fixed, rights-clear, model-qualified DMG PPU corpus and provide an offli
 - CMake/CTest and project-owned C tests are the normal test path. Python stdlib is used for bounded repository checkers and image parsing; do not add a parser, test framework, or image package.
 - External fixture identities and source closures are pinned; ordinary tests consume checked-in bytes without network or toolchain downloads.
 - Guest observation, evaluator result, author expectation, model applicability, and hardware evidence remain distinct. Test output cannot upgrade one evidence class into another.
+- The source audit is deliberately metadata-only before qualification. Its self-tests prove refusal and identity preservation, not fixture admission or renderer correctness.
 
 ### Integration Points
 - Keep PPU cases in a new, separate inventory/runner. `cmake/VerifyMooneye.cmake` is deliberately CPU/timer-only and must not be widened to PPU cases.
 - Register admission/protocol checks alongside the existing PPU CTest patterns. Keep the current renderer's corpus result visible even when it fails, while naming protocol-control tests so their pass only establishes reporting behavior.
 - The runner reads existing core behavior through the current test interface; Phase 25 does not alter `src/core/gabbaboy.c` or public APIs.
 - Existing CMake install rules keep project test fixtures out of consumer packages; preserve that boundary for the new corpus.
+- `src/core/gabbaboy.c` has a DMG-CPU-B post-boot profile, but its PPU mode/LY/STAT startup values are explicitly marked model-unknown; `tests/test_ppu.c` demonstrates bounded guest runs and observer-based project-owned controls, not qualification of external ROM startup assumptions.
 
 </code_context>
 
@@ -102,4 +114,4 @@ None — discussion stayed within Phase 25 scope.
 ---
 
 *Phase: 25-Admit DMG PPU Fixtures and Controls*
-*Context gathered: 2026-12-02*
+*Context gathered: 2026-12-03*
