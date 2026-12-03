@@ -64,4 +64,4 @@
 
 ---
 *Requirements defined: 2026-12-02*  
-*Last updated: 2026-12-02 with the proposed Phase 25–28 roadmap; all requirements remain Pending and roadmap approval is outstanding.*
+*Last updated: 2026-12-02 after owner approval of the Phase 25–28 roadmap and Phase 25 discussion; all requirements remain Pending.*

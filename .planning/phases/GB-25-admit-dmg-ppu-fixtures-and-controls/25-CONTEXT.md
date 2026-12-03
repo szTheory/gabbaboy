@@ -1,0 +1,105 @@
+# Phase 25: Admit DMG PPU Fixtures and Controls - Context
+
+**Gathered:** 2026-12-02
+**Status:** Ready for planning
+
+<domain>
+## Phase Boundary
+
+Admit a fixed, rights-clear, model-qualified DMG PPU corpus and provide an offline runner that preserves each case's identity and reports truthful outcomes. This phase qualifies inputs and the reporting/control contract; it does not implement the new pixel FIFO or variable mode-3 behavior. The renderer's current results must be recorded as observed, including failures. Keep v0.4's accepted gaps, failed Acid2 disposition, archive bytes, and CGB timing boundary unchanged. No physical-hardware claim is in scope.
+
+</domain>
+
+<decisions>
+## Implementation Decisions
+
+### Required corpus
+- **D-01:** Require the fixed researched set of nine cases: five Mealybug images (`m3_bgp_change.asm`, `m3_scx_low_3_bits.asm`, `m3_lcdc_tile_sel_change.asm`, `m3_window_timing_wx_0.asm`, `m3_lcdc_obj_size_change_scx.asm`) and four Mooneye timing ROMs (`intr_2_mode3_timing.s`, `intr_2_mode0_timing.s`, `hblank_ly_scx_timing-GS.s`, `intr_2_mode0_timing_sprites.s`). Use only the Mealybug `DMG-CPU B` reference image for each image case and run the Mooneye cases under the declared `DMG-CPU-B` profile. The fixed inventory is five Mealybug plus four Mooneye IDs; preserve each ID even when it is missing or rejected. Do not import whole suites, add CGB claims, or search without a bound for replacements.
+- **D-02:** Before any Phase 26 renderer implementation begins, qualify every required case's immutable source and transitive asset closure, build recipe/tool identity, exact ROM/reference bytes, notice and rights, model, boot/capture protocol, and finite execution budget. The Mooneye sprite case requires review of its `common.s`/font helper closure. Use the project's existing generated zero-font replacement precedent only if its exact bytes, layout, recipe, and effect on the test protocol are recorded; do not silently redistribute an asset with unresolved rights. If a required case cannot be fully qualified, stop and rescope before implementation. Do not drop it from the denominator or infer a pass from its absence.
+- **D-03:** Preserve evidence classes and current renderer outcomes separately: Mealybug images are author-emulator software expectations, Mooneye results are author-attested expectations for named hardware models, and GabbaBoy results are software execution. A GabbaBoy comparison is not a new hardware observation. A renderer mismatch remains `fail`; do not relabel it as an admission or harness pass.
+
+### Fixture provenance and rights
+- **D-04:** Check the exact admitted ROM and expected-image bytes into the repository with per-file size and SHA-256 identities, adjacent applicable notices, and a complete case-level provenance record. Include test fixtures/notices in source archives while keeping them out of installed consumer packages. Review rights for every selected source, helper, submodule, image, font, and other asset; an upstream repository license alone does not close an asset's rights.
+- **D-05:** Keep fixture reproduction in an explicit, separately invoked workflow. Pin upstream commits/trees and included source closure, builder source/version, build commands/flags/patches, and generated output digests. Reproduction must compare to the checked-in bytes and report drift; it must not update ordinary test inputs implicitly. Ordinary CTest and core/consumer builds stay offline and do not require RGBDS, WLA-DX, ImageMagick, Pillow, Git LFS, or a new dependency. Continue using Python's standard library for bounded PNG/manifest handling.
+
+### Result protocol
+- **D-06:** Make a bounded machine-readable per-case ledger the result authority; use concise CTest diagnostics for navigation. Keep one row for every one of the nine required IDs, including invalid, wrong-model, or missing entries. Derive eligible and executed totals from those rows and require nonzero denominators for both fixture families. No filter, skip, missing file, malformed record, or model mismatch may shrink the fixed candidate inventory or produce a successful corpus run.
+- **D-07:** Record each row's family, stable case ID, expected model and oracle class, eligibility, execution, terminal outcome, and bounded reason. Outcomes are exactly `pass`, `fail`, `invalid`, `wrong_model`, `missing`, or `timeout`; eligibility and execution are separate facts. Require exact inventory membership, unique IDs, consistent row/count totals, finite per-case timeouts, and bounded/strict JSON parsing. Write the report atomically before returning failure for any non-pass case. Positive and negative controls must demonstrate a known pass, changed output as fail, and invalid, wrong-model, missing, and timeout classification. Protocol-control CTests must be named so their success cannot be mistaken for renderer correctness.
+
+### the agent's Discretion
+- The owner explicitly delegated all three discussion areas to the reviewed recommendations. The planner may choose JSON key names, report file placement under the build tree, checker decomposition, and concise CTest naming within these locked semantics. Prefer existing CMake, C17, and Python standard-library patterns; add no dependency without a demonstrated in-scope need.
+
+</decisions>
+
+<canonical_refs>
+## Canonical References
+
+**Downstream agents MUST read these before planning or implementing.**
+
+### Scope and project constraints
+- `.planning/ROADMAP.md` — Phase 25 goal, success criteria, fixed candidate boundary, plan cap, and stop/rescope conditions.
+- `.planning/REQUIREMENTS.md` — PPU-01 and PPU-02 admission and result requirements.
+- `.planning/PROJECT.md` — DMG/CGB product boundary and unchanged v0.4 disposition.
+- `.planning/STATE.md` — current project state and accepted v0.4 gaps.
+- `.planning/context/DECISIONS.md` — D-096 dependency preference, D-099 source/model-qualified corpus protocol, D-100 evidence-class distinctions, and active archival constraints.
+- `.planning/phases/GB-23-qualified-v0-4-0-release/23-CONTEXT.md` — component-level fixture rights, evidence claims, and consumer-package exclusion policy.
+- `.planning/phases/GB-23.1-close-v0-4-requirement-and-verification-gaps/23.1-CONTEXT.md` — fail-closed standard-library checker and narrowly scoped control conventions.
+- `.planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CONTEXT.md` — v0.4 closeout limits and retained dispositions.
+
+### v0.5 evidence and implementation seams
+- `.planning/research/v0.5/SUMMARY.md` — synthesis and immutable primary-source links for the candidate suites and technical background.
+- `.planning/research/v0.5/FEATURES.md` — candidate behavior coverage and evidence limits.
+- `.planning/research/v0.5/STACK.md` — no-dependency stack and existing fixture/build patterns.
+- `.planning/research/v0.5/PITFALLS.md` — denominator, provenance, model, and outcome failure modes.
+- `fixtures/mooneye/SOURCES.md`, `fixtures/mooneye/manifest.json`, `fixtures/mooneye/LICENSE.txt`, and `fixtures/mooneye/FONT-LICENSE.txt` — existing Mooneye pin, source closure, rights record, and generated font replacement precedent.
+- `cmake/VerifyMooneye.cmake` — existing CPU/timer-only Mooneye admission contract; keep it separate and intact.
+- `tests/scripts/reproduce-mooneye.sh` — existing pinned WLA-DX reproduction pattern.
+- `tests/scripts/verify-age-m3-pixels.py` — bounded standard-library PNG parsing and comparison pattern.
+- `tests/scripts/verify-fixture-admission.py` — existing immutable fixture/product admission patterns; reuse narrowly rather than copying its unrelated product policy wholesale.
+- `tests/test_ppu.c` and `tests/CMakeLists.txt` — project-owned guest controls and CTest registration patterns.
+- `src/core/gabbaboy.c` — current PPU timing implementation for understanding the baseline whose outcomes Phase 25 records; implementation changes belong to later phases.
+- `CMakeLists.txt` — source/test fixture installation boundary and project build setup.
+
+</canonical_refs>
+
+<code_context>
+## Existing Code Insights
+
+### Reusable Assets
+- `tests/scripts/verify-age-m3-pixels.py` already contains a bounded PNG decoder using Python's standard library; adapt it for only the pinned Mealybug format and bytes.
+- `tests/scripts/verify-fixture-admission.py` provides patterns for strict identities, allow-listed paths, and fail-closed admission; keep the new PPU policy small and separate from product-fixture rules.
+- `fixtures/mooneye/` and `tests/scripts/reproduce-mooneye.sh` establish exact source/builder/notice records and a separately invoked WLA-DX reproduction path.
+- `tests/test_ppu.c` creates small guest programs and independent expectations without an assembler, suitable for positive and negative harness controls.
+
+### Established Patterns
+- CMake/CTest and project-owned C tests are the normal test path. Python stdlib is used for bounded repository checkers and image parsing; do not add a parser, test framework, or image package.
+- External fixture identities and source closures are pinned; ordinary tests consume checked-in bytes without network or toolchain downloads.
+- Guest observation, evaluator result, author expectation, model applicability, and hardware evidence remain distinct. Test output cannot upgrade one evidence class into another.
+
+### Integration Points
+- Keep PPU cases in a new, separate inventory/runner. `cmake/VerifyMooneye.cmake` is deliberately CPU/timer-only and must not be widened to PPU cases.
+- Register admission/protocol checks alongside the existing PPU CTest patterns. Keep the current renderer's corpus result visible even when it fails, while naming protocol-control tests so their pass only establishes reporting behavior.
+- The runner reads existing core behavior through the current test interface; Phase 25 does not alter `src/core/gabbaboy.c` or public APIs.
+- Existing CMake install rules keep project test fixtures out of consumer packages; preserve that boundary for the new corpus.
+
+</code_context>
+
+<specifics>
+## Specific Ideas
+
+- All recommendations are DMG-only and software-evidence-only. No CGB PPU qualification, physical-hardware claim, v0.4 gap change, or Acid2 replay is authorized by this phase.
+- Keep the required corpus at five Mealybug DMG images and four Mooneye DMG timing cases. Each selected source and expected-output link is pinned in `.planning/research/v0.5/SUMMARY.md`.
+- Preserve the owner's preference from D-096: another small local helper is preferable to another dependency when it remains clear and maintainable.
+</specifics>
+
+<deferred>
+## Deferred Ideas
+
+None — discussion stayed within Phase 25 scope.
+
+</deferred>
+
+---
+
+*Phase: 25-Admit DMG PPU Fixtures and Controls*
+*Context gathered: 2026-12-02*

@@ -1,12 +1,12 @@
 # Milestones
 
-## v0.5 DMG PPU Timing (Planning; roadmap approval pending)
+## v0.5 DMG PPU Timing (Planning; owner-approved 2026-12-02)
 
-**Status:** The owner authorized this milestone direction on 2026-12-02. Its requirements and four-phase roadmap are drafted; roadmap approval is still required before Phase 25 begins. No v0.5 phase has started.
+**Status:** The owner approved the four-phase roadmap on 2026-12-02. Phase 25 discussion is complete; no implementation has started.
 **Goal:** Implement fetch-latched DMG BG/window rendering and dot-driven mode-3 timing, qualified by a bounded, rights-checked software corpus and project-owned controls.
 **Proposed phases:** Phase 25 admits fixtures and controls; Phase 26 implements fetch-latched pixels; Phase 27 adds window/object timing and shared boundaries; Phase 28 covers continuation, performance, and scope qualification. The combined cap is 32 plans across four phases.
 **Boundaries:** DMG timing only; CGB timing remains unchanged. No physical hardware claim is made. Preserve every v0.4 accepted gap, release artifact, and the unreplayed failed Acid2 comparison. Before Phase 25 planning, the immutable plan-cap gate must distinguish the six retained v0.4 directories while rejecting unknown orphans.
-**Next:** Owner approves or adjusts [the proposed roadmap](ROADMAP.md). After approval, the next command is `$gsd-discuss-phase 25`.
+**Next:** Plan Phase 25 — Admit DMG PPU Fixtures and Controls with `$gsd-plan-phase 25`.
 
 **Research:** [v0.5 synthesis](research/v0.5/SUMMARY.md) · [requirements](REQUIREMENTS.md) · [decisions](context/DECISIONS.md).
 
@@ -28,7 +28,7 @@
 - Set the next recommended emulator scope to DMG PPU FIFO/fetcher and mode-3 timing, using a narrow source-qualified oracle set.
 
 **Archive:** [roadmap](milestones/v0.4-ROADMAP.md) · [requirements](milestones/v0.4-REQUIREMENTS.md) · [audit](v0.4-MILESTONE-AUDIT.md) · [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
-**Next:** `$gsd-new-milestone` — define v0.5 DMG PPU Timing and its exact fixture admission plan.
+**Next:** v0.5 DMG PPU Timing is active above; its Phase 25 fixture admission plan is next.
 
 ## v0.3 Save States & Host Contract (Shipped: 2026-10-31)
 
