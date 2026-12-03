@@ -26,14 +26,20 @@ This remains `validate-only: true`: the source correction relocates synthetic gu
 
 The first attempt at the corrected command sequence stopped at `cmake --preset phase1` with exit 1 before build or owned controls ran. The configure-time PPU admission check invoked `verify-ppu-fixtures.py --check-admission`; the new CLI dispatch read `args.ppu_runner` before that parser argument had been registered, raising `AttributeError`. CMake's error wrapper truncated the final exception detail, and read-only source inspection identified the missing option. No corrected pixel or boundary assertion ran. This is a task-code CLI wiring failure, not an owned-control result.
 
-The CLI option is now registered. Authorized continuation: commit the exact approved Plan 25-03 test/control files and this D-299 record with the native GSD commit command, then run the prescribed configure/build/owned-control sequence once. If configure still fails or any corrected owned control fails, preserve the output and stop without retrying.
+The CLI option is now registered. The approved Plan 25-03 test/control files and D-299 record were committed, then configure and target build passed.
 
-## Corrected verification gate
+## Preserved owned-control setup failure
 
-Run the corrected owned-control command sequence once, including the registered CTests. Any build, known-control, mutation-control, inventory, or CTest failure is preserved and stops Plan 25-03 for rescope; do not retry or alter expectations.
+After the approved commit, `cmake --preset phase1` and `cmake --build --preset phase1 --target test_ppu` both passed. The direct command `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu` exited 1 before launching the copied runner with `PPU owned controls failed: [Errno 13] Permission denied` while creating/writing its `gabbaboy-gb25-25-03-owned-*` temporary workspace under the default `/var/folders/.../T` task temp. A first environment-only attempt with `TMPDIR=/private/tmp` also exited 1 before launch with `PermissionError: [Errno 13]` at `/private/tmp/gabbaboy-gb25-25-03-owned-*`. Neither attempt launched `test_ppu`, emitted observations, or ran the two CTests.
+
+The parent authorized one final environment-only continuation using `TMPDIR=/Users/jon/projects/gabbaboy/build`, an existing writable project build directory. The helper's unique per-task prefix remains unchanged and its workspace must be cleaned. This is the sole actual owned-control pass; any directory-creation, launch, assertion, or CTest failure is preserved and stops without another temp root or retry. No code or core changes are authorized for this temp-path issue.
+
+## Remaining verification
+
+Run the direct self-test and registered CTests once with the final authorized temp root. Any directory-creation, runner, known-control, mutation-control, or CTest failure is preserved and stops Plan 25-03 for rescope; do not retry or alter expectations.
 
 ```sh
-cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'
+TMPDIR=/Users/jon/projects/gabbaboy/build python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && TMPDIR=/Users/jon/projects/gabbaboy/build ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'
 ```
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
