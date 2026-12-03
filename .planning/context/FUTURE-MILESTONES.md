@@ -2,7 +2,7 @@
 
 Reviewed: 2026-12-02 · Direction revision: 10 · Last completed milestone: **v0.4 Evidence Floor** (administratively closed with accepted gaps); v0.5 DMG PPU Timing is authorized and in planning; qualified product release `v0.4.0` remains unchanged.
 
-This is revisable direction, not authorization to advance beyond the current owner-approved milestone boundary. [ROADMAP.md](../ROADMAP.md) is the execution contract and currently contains the proposed v0.5 phases, pending owner approval. Planning milestone numbers are not package versions. The owner closed v0.4 on 2026-11-17 after recording seven completed requirements and deferring FIXT-01. Phase 24 Task 7 and D-103's exact-final-head suite remain incomplete; Phase 20, 21, and 23.1 verification is stale. On 2026-12-02 the owner authorized v0.5 DMG PPU Timing through `$gsd-new-milestone`; its four-phase roadmap is awaiting approval.
+This is revisable direction, not authorization to advance beyond the current owner-approved milestone boundary. [ROADMAP.md](../ROADMAP.md) is the execution contract for the owner-approved v0.5 phases. Planning milestone numbers are not package versions. The owner closed v0.4 on 2026-11-17 after recording seven completed requirements and deferring FIXT-01. Phase 24 Task 7 and D-103's exact-final-head suite remain incomplete; Phase 20, 21, and 23.1 verification is stale. On 2026-12-02 the owner authorized and approved v0.5 DMG PPU Timing; Phase 25 context fixes the fixture admission and reporting decisions before planning.
 
 
 ## Phase 23 — qualified v0.4.0 direction boundary
