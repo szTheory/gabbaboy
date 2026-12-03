@@ -8,7 +8,7 @@ The fixed nine-case inventory remains visible and ineligible. This is a source q
 
 - Mealybug Tearoom Tests commit `70e88fb90b59d19dfbb9c3ac36c64105202bb1f4`, tree `a512db5fa7e09abb34046e754e989dfb928aec0e`.
 - Its declared `mgblib` gitlink is commit `1d9045a4b4cbd1ec5223e672a1cef965e9fcd194`, tree `5fb9e987459249a57b578c2a47d7439cbca82b07`; its pinned LICENSE is MIT. The five selected roots call only `inc/utils.asm` helpers. No selected source includes a file from `mgblib`; the Makefile nevertheless adds it as an include search directory.
-- Mooneye Test Suite commit `31510e12eea6286d36eea060a6adde755e1067aa`, tree `2b8c52424a49a2a7466eea060a6adde755e1067aa`.
+- Mooneye Test Suite commit `31510e12eea6286d36eea060a6adde755e1067aa`, tree `2b8c52424a49a2a7466cf631fd8992c53d0de2fa`.
 
 These pins identify the reviewed source bytes. They do not imply that every source, artwork asset, output, or execution profile is qualified.
 
