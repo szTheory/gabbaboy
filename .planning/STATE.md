@@ -6,10 +6,10 @@ current_phase: 25
 current_phase_name: Admit DMG PPU Fixtures and Controls
 status: in_progress
 stopped_at: Phase 25 plan ready for execution
-last_updated: "2026-12-03T18:28:46Z"
+last_updated: "2026-12-03T18:29:47Z"
 last_activity: 2026-12-03
 last_activity_desc: D-297 plans pass GSD structure checks; the narrow Plan 25-02 size exception is recorded and the plan is ready.
-state_head: 30abe77c2db806490c275c69194c10ee644becd9
+state_head: 620953b8fca2d55b0702f2924031293e58b65b56
 progress:
   total_phases: 4
   completed_phases: 0
@@ -176,7 +176,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-03T18:28:46Z
+**Last session:** 2026-12-03T18:29:47Z
 **Stopped at:** Phase 25 plans ready for execution
 **Current stage:** D-297 replacement plans are reconciled and pass GSD structure checks. The only review note, the 10-file Plan 25-02 count, is covered by the standing one-plan exception. Original 25-01 remains halted at 0/9; the four-case route has not built or admitted ROMs.
 **Next step:** Execute Plan 25-02 through the source gate.
