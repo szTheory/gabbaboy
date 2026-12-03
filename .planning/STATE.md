@@ -67,7 +67,7 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
 **Next route:** Phase 25 context is complete. Plan its bounded fixture admission and controls with the decisions in 25-CONTEXT.md. Preserve v0.4 dispositions and D-295 constraints.
 **Who acts next:** Continue with the Phase 25 planning workflow; no roadmap approval is pending.
-**Next command after roadmap approval:** $gsd-plan-phase 25
+**Next command:** `$gsd-plan-phase 25`
 
 D-209 requirement/archive bytes, accepted gaps, terminal outcomes, and release assets remain unchanged. The owner authorized v0.5 scoping after PR #159 merged; historical no-v0.5 restrictions below describe earlier boundaries. The ignored lock remains local and must never be staged.
 
@@ -175,8 +175,8 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 **Last session:** 2026-12-03T02:22:00.447Z
 **Stopped at:** Phase 25 context gathered
-**Current stage:** Milestone roadmap approval; no phase has started.
+**Current stage:** Phase 25 context complete; Phase 25 planning is next.
 **Next step:** Continue with Phase 25 planning using the recorded context.
-**Next command after roadmap approval:** `$gsd-discuss-phase 25`.
+**Next command:** `$gsd-plan-phase 25`.
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
 **Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md

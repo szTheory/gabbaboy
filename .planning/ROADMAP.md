@@ -6,11 +6,11 @@
 - ✅ **v0.2 Color & Cartridge Breadth** — Phases 7–15 and 15.1; shipped 2026-10-24; [archive](milestones/v0.2-ROADMAP.md).
 - ✅ **v0.3 Save States & Host Contract** — Phases 16–19; shipped 2026-10-31; [archive](milestones/v0.3-ROADMAP.md).
 - ⚠️ **v0.4 Evidence Floor** — administratively closed with accepted gaps after the qualified v0.4.0 release; [archive](milestones/v0.4-ROADMAP.md).
-- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; proposed roadmap, awaiting owner approval.
+- 📋 **v0.5 DMG PPU Timing** — Phases 25–28; owner-approved 2026-12-02, planning.
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Proposed; awaiting owner roadmap approval.
+**Status:** Owner-approved 2026-12-02; Phase 25 context is complete and planning is next.
 
 ## Overview
 
@@ -21,8 +21,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 ## Planning and Approval Boundary
 
 - This roadmap proposes four phases with plan caps totaling 32. Each cap includes one slot reserved for the single gap round; no phase has more than 12 plans. At most two review-fix rounds and one gap round apply per phase. A 50% overrun or unresolved correctness/security finding requires a rescope.
-- No phase has started. Owner roadmap approval precedes Phase 25 discussion. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins.
-- **D-295 prerequisite:** The working-tree check and negative controls pass. After roadmap approval and commit, before Phase 25 planning, the immutable plan-cap gate must validate the retained v0.4 tree against its exact archived authority and distinguish only those six known directories from v0.5 plans while rejecting unknown orphans. This is a bounded continuation prerequisite, not a product requirement or permission to move/rewrite v0.4 records or bypass the cap.
+- No phase has started. The owner approved the roadmap on 2026-12-02 and Phase 25 discussion is complete. Both automatic-advance flags remain false, and each completed phase stops before the next phase begins.
+- **D-295 prerequisite:** The immutable plan-cap gate passed on the committed, approved roadmap revision before Phase 25 discussion. It validates the retained v0.4 tree against its exact archived authority, distinguishes only those six known directories from v0.5 plans, and rejects unknown orphans. This remains a bounded continuation prerequisite, not a product requirement or permission to move/rewrite v0.4 records or bypass the cap.
 - Phase 25 must admit a nonzero model-applicable denominator for both external fixture families, including cases that discriminate the required background/window/object behavior. If source, rights, build, model, or oracle closure cannot support the planned behavior, stop and rescope before implementation; a missing case is not a pass and no unbounded replacement search is authorized.
 - Public save states and model boundaries must remain coherent at each implementation phase. Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.
 - Keep routine controls local and focused, with negative controls. Qualify the integrated final implementation head once; preserve earlier phase evidence without repeatedly refreshing it. Protected PR review and required checks remain separate merge gates.
@@ -100,10 +100,10 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 ## Next
 
-**Current stage:** Milestone research and requirements are complete; the v0.5 roadmap awaits owner approval. The working-tree D-295 cap check passes; repeat it on the committed roadmap revision before Phase 25 planning.
+**Current stage:** Milestone research, requirements, owner-approved roadmap, and Phase 25 context are complete. No phase has started; the committed D-295 cap gate passed before Phase 25 discussion.
 
 **Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
 
-**Next command after roadmap approval:** `$gsd-discuss-phase 25`.
+**Next command:** `$gsd-plan-phase 25`.
 
 No Phase 25 discussion, plan, execution, fixture admission, hardware test, or release has occurred during milestone definition.
