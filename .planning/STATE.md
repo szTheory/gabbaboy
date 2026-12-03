@@ -25,7 +25,7 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Plan Phase 25 DMG PPU fixture admission and controls.
+**Current focus:** Execute the five checked Phase 25 plans for DMG PPU fixture admission and controls.
 
 ## Current Position
 
@@ -174,9 +174,9 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 ## Session
 
 **Last session:** 2026-12-03T02:22:00.447Z
-**Stopped at:** Phase 25 context gathered
-**Current stage:** Phase 25 context complete; Phase 25 planning is next.
-**Next step:** Continue with Phase 25 planning using the recorded context.
-**Next command:** `$gsd-plan-phase 25`.
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls.
-**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTEXT.md
+**Stopped at:** Phase 25 planning complete; ready to execute
+**Current stage:** Phase 25 planning complete; no implementation or execution has started.
+**Next step:** Execute plans 25-01 through 25-05 in order. Stop and rescope before Phase 26 if either fixture family lacks a fully qualified nonzero denominator.
+**Next command:** `$gsd-execute-phase 25`.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (execution stage).
+**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-CONTINUE.md
