@@ -8,8 +8,8 @@
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
-        "status": "ineligible",
-        "reason": "ROM output bytes are pending two clean reproduction builds."
+        "status": "eligible",
+        "reason": "The source-qualified ROM was built twice with identical bytes and its exact output digest is recorded."
       },
       "qualification": {
         "source": {
@@ -244,10 +244,10 @@
           "wall_timeout_seconds": 60
         },
         "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
+          "status": "admitted",
+          "rom_path": "fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb",
+          "rom_size_bytes": 32768,
+          "rom_sha256": "96316917ff2748d846ff24df9b55e48d6573ea73affb958be1a02718e7203b2f",
           "reference_path": null,
           "reference_size_bytes": null,
           "reference_sha256": null
@@ -261,8 +261,8 @@
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
-        "status": "ineligible",
-        "reason": "ROM output bytes are pending two clean reproduction builds."
+        "status": "eligible",
+        "reason": "The source-qualified ROM was built twice with identical bytes and its exact output digest is recorded."
       },
       "qualification": {
         "source": {
@@ -497,10 +497,10 @@
           "wall_timeout_seconds": 60
         },
         "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
+          "status": "admitted",
+          "rom_path": "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb",
+          "rom_size_bytes": 32768,
+          "rom_sha256": "27862dc44bb0c5f1d2b9eef1a767bc809d48ebaf78d14ef36c3ec933ff04436c",
           "reference_path": null,
           "reference_size_bytes": null,
           "reference_sha256": null
@@ -514,8 +514,8 @@
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
-        "status": "ineligible",
-        "reason": "ROM output bytes are pending two clean reproduction builds."
+        "status": "eligible",
+        "reason": "The source-qualified ROM was built twice with identical bytes and its exact output digest is recorded."
       },
       "qualification": {
         "source": {
@@ -750,10 +750,10 @@
           "wall_timeout_seconds": 60
         },
         "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
+          "status": "admitted",
+          "rom_path": "fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb",
+          "rom_size_bytes": 32768,
+          "rom_sha256": "b92ad3524a35cf1e139f8e2b08e1a667c26f3185fccb7f441e3005c8cf3a61c7",
           "reference_path": null,
           "reference_size_bytes": null,
           "reference_sha256": null
@@ -767,8 +767,8 @@
       "expected_model": "DMG-CPU-B",
       "oracle_class": "author_attested_hardware_expectation",
       "eligibility": {
-        "status": "ineligible",
-        "reason": "ROM output bytes are pending two clean reproduction builds."
+        "status": "eligible",
+        "reason": "The source-qualified ROM was built twice with identical bytes and its exact output digest is recorded."
       },
       "qualification": {
         "source": {
@@ -1003,10 +1003,10 @@
           "wall_timeout_seconds": 60
         },
         "payload": {
-          "status": "pending",
-          "rom_path": null,
-          "rom_size_bytes": null,
-          "rom_sha256": null,
+          "status": "admitted",
+          "rom_path": "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb",
+          "rom_size_bytes": 32768,
+          "rom_sha256": "9699a5bf4d54708ce36a97bf07954421ad35ca50f8f3d7b0da52bdfeedc03a26",
           "reference_path": null,
           "reference_size_bytes": null,
           "reference_sha256": null

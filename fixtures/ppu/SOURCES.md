@@ -2,7 +2,7 @@
 
 ## Decision
 
-The original nine-case source gate refused all candidates at 0/9; that remains historical evidence, not an admission result. Under D-297, the active v0.5 external set is exactly the four pinned Mooneye timing ROMs. Source, rights, model-family, and builder records support a bounded reproduction attempt, but the PPU ROMs have not been built, their output digests do not yet exist, and the software protocol and finite runtime limits are not yet exercised/admitted. The five Mealybug cases remain explicitly excluded because selected image/font rights and the DMG-CPU-B image mapping are unresolved. No Mealybug ROM or image is included in the active denominator.
+The original nine-case source gate refused all candidates at 0/9; that remains historical evidence, not an admission result. Under D-297, the active v0.5 external set is exactly the four pinned Mooneye timing ROMs. Their source, rights, model-family, builder, and repeated-output records now support bounded software execution; exact output digests are recorded below. The runner protocol and limits are specified but have not yet been exercised, so no execution result or renderer pass is claimed. The five Mealybug cases remain explicitly excluded because selected image/font rights and the DMG-CPU-B image mapping are unresolved. No Mealybug ROM or image is included in the active denominator.
 
 ## Pinned repositories
 
@@ -99,7 +99,7 @@ The local core defines 140,448 half-dots per DMG frame (`456 * 154 * 2`). Adopt 
 
 The fixed integer manifest limits are 1123584, 1123584, 11235840, and 56179200 half-dots in active inventory order, with a 60-second parent wall limit per case.
 
-No PPU output was built during source review, so the protocol has not yet been exercised against assembled ROMs and output digests remain absent. The four rows stay ineligible until repeat-built ROM identities are recorded. [Local frame constants: `src/core/gabbaboy.c:144-160,355-359`.]
+Source review itself did not execute assembled ROMs. The replacement recipe has since built each ROM twice with identical output, recorded below; the software protocol has not yet been exercised against those ROMs. No runner result or renderer pass is claimed. [Local frame constants: `src/core/gabbaboy.c:144-160,355-359`.]
 
 The exact fixed manifest strings are: boot path `GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on.`; capture protocol `Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop.`; result signature `Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes.`
 
@@ -192,9 +192,9 @@ The per-file tables bind every selected root and transitive input to a byte coun
 
 All five Mealybug cases remain ineligible because the screenshot label does not identify DMG-CPU-B, embedded font and screenshot redistribution evidence is unresolved, RGBDS is not version-pinned, bootless PPU initialization is not established, and no finite runtime budgets or output digests exist.
 
-All four Mooneye cases remain ineligible because no PPU build/output digests, executed result protocol, or wall-clock cap exist. Static review now supplies a software launch/capture design and conservative half-dot-cap candidates, but they are not promoted as admitted manifest values. The Mooneye model, source-license, and zero-font replacement facts above are recorded as affirmative evidence for source-stage review.
+All four Mooneye payloads now have repeat-build evidence and recorded output digests. The software launch/result protocol and finite half-dot and wall-clock limits are documented, but the bounded runner and its result checks still need to be exercised. The manifest marks these four source-qualified payloads eligible for that bounded software run; this does not report an execution result or renderer pass. The Mooneye model, source-license, and zero-font replacement facts above are affirmative source-stage evidence.
 
-Do not start reproduction or payload admission while any of these blockers remains. The nine IDs stay present and ineligible; no requirement is marked complete.
+Do not treat the four payloads as executed until the runner validates admission and bounded result handling. Keep all nine identities represented, with the five Mealybug cases excluded, and do not mark a requirement complete solely from repeat-build evidence.
 
 ## Per-case source evidence
 
@@ -233,3 +233,18 @@ The pinned root is `acceptance/ppu/hblank_ly_scx_timing-GS.s`. It checks how SCX
 ### `SOURCES.md#mooneye-intr-2-mode0-timing-sprites`
 
 The pinned root is `acceptance/ppu/intr_2_mode0_timing_sprites.s`. It tests mode-2-to-mode-0 interrupt timing across sprite counts and positions, reports DMG pass, and loads the font before enabling the PPU. Its closure is hash-bound in the Mooneye table.
+
+## Phase 25 repeat-build record
+
+The dedicated reproduction script has SHA-256 `25622eefc9f4396dfd7cd18834549f3c3c9e96d684f88285301270180a3ed0b6`. The suite source is Mooneye commit `31510e12eea6286d36eea060a6adde755e1067aa` (tree `2b8c52424a49a2a7466cf631fd8992c53d0de2fa`); the builder is WLA-DX commit `91c52b1f4ef3cc8ba3c0638f7536539579af6a9f` (tree `8495d61b96847950e65b1809bf9c7daaccdbd20b`, Git archive SHA-256 `24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976`). WLA-DX is built from that source with CMake Release and `-j4`; no source patch is applied. The recorded versions are `wla-gb 10.7; wlalink 5.22`.
+
+The script checks every selected root/helper closure byte against the manifest before assembly. It extracts only the four selected roots and their listed helpers from the pinned Mooneye Git objects; it does not extract the upstream font. It compiles `fixtures/mooneye/font-source.c` with `cc -std=c17 -O2` and generates exactly 2,032 zero bytes for `common/font.bin`, preserving the include length and ROM layout without glyph data.
+
+Each ROM is assembled with `wla-gb -I <suite>/common -o <object> <source>` and linked with `wlalink -nS -d -S <link-file> <rom>`. Two fresh output directories produced byte-identical ROMs for all four cases. The recipe checks the SHA-256 and size again during `--compare`; it performs no ordinary-input edits in that mode.
+
+| Active ID | Checked-in ROM | Bytes | SHA-256 |
+|---|---|---:|---|
+| `mooneye:acceptance/ppu/intr_2_mode3_timing.s` | `fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb` | 32768 | `96316917ff2748d846ff24df9b55e48d6573ea73affb958be1a02718e7203b2f` |
+| `mooneye:acceptance/ppu/intr_2_mode0_timing.s` | `fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb` | 32768 | `27862dc44bb0c5f1d2b9eef1a767bc809d48ebaf78d14ef36c3ec933ff04436c` |
+| `mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s` | `fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb` | 32768 | `b92ad3524a35cf1e139f8e2b08e1a667c26f3185fccb7f441e3005c8cf3a61c7` |
+| `mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s` | `fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb` | 32768 | `9699a5bf4d54708ce36a97bf07954421ad35ca50f8f3d7b0da52bdfeedc03a26` |
