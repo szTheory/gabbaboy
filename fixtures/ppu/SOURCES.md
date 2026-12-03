@@ -68,7 +68,7 @@ The pinned README states: all test ROMs are manually run with these devices. Its
 
 ### `SOURCES.md#mooneye-builder`
 
-The existing project reproduction recipe pins WLA-DX commit `91c52b1f4ef3cc8ba3c0638f7536539579af6a9f`, tree `8495d61b96847950e65b1809bf9c7daaccdbd20b`, and source archive SHA-256 `24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976`; the recorded tools are `wla-gb 10.7` and `wlalink 5.22`. It compiles with `wla-gb -I <suite>/common -o <object> <source>` and links with `wlalink -nS -d -S <link-file> <rom>`. No PPU source was built or byte-compared in this review. The existing `headless-report.patch` is not applicable: it deletes PPU helpers and font inclusion required by these PPU cases. No PPU-specific patch or output digest is asserted.
+The existing project reproduction recipe pins WLA-DX commit `91c52b1f4ef3cc8ba3c0638f7536539579af6a9f`, tree `8495d61b96847950e65b1809bf9c7daaccdbd20b`, and source archive SHA-256 `24a95d77a79feeb70d1de87d66749c006e37337308ce9c00e44efac4c46ab976`; the recorded tools are `wla-gb 10.7` and `wlalink 5.22`. Its bound tool identity is name `WLA-DX`, version `wla-gb 10.7; wlalink 5.22`, and command `wla-gb -I <suite>/common -o <object> <source>; wlalink -nS -d -S <link-file> <rom>`. No PPU source was built or byte-compared in this review. The existing `headless-report.patch` is not applicable: it deletes PPU helpers and font inclusion required by these PPU cases. No PPU-specific patch or output digest is asserted.
 
 ### `SOURCES.md#mooneye-protocol-and-budget`
 
