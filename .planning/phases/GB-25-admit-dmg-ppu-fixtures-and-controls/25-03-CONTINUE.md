@@ -52,4 +52,6 @@ cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && pyth
 
 The D-300 result above is historical. Do not repeat it; the D-301 pass is the only authorized corrected attempt.
 
+**Observed D-301 result:** Configure and build passed. The direct runner launched, then the fixed pixel observation comparator rejected `sprites_8x8_flip_palettes`: `(24,0)` expected shade 2 but the runner emitted shade 3 (`[[0,0,2],[8,0,0],[15,0,2],[16,0,3],[24,0,3]]`). The direct self-test exited 1; no boundary control or CTest ran. This failure is outside the authorized full-frame generator correction. Preserve it and stop with no retry or other edits.
+
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
