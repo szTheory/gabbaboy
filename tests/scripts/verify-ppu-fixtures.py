@@ -1333,6 +1333,53 @@ def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
     return target, sha256_bytes(raw), len(raw)
 
 
+def owned_runner_identity(metadata: os.stat_result) -> tuple[int, int, int, int, int, int]:
+    return (metadata.st_dev, metadata.st_ino, metadata.st_mode, metadata.st_size,
+            metadata.st_mtime_ns, metadata.st_ctime_ns)
+
+
+def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, int, int, int, int, int], str]:
+    path = pathlib.Path(os.path.abspath(path))
+    try:
+        metadata = path.lstat()
+    except OSError as error:
+        raise Reject(f"owned PPU runner is unavailable: {error.strerror}") from None
+    if (not stat.S_ISREG(metadata.st_mode) or metadata.st_size <= 0 or
+            metadata.st_size > MAX_RUNNER_BYTES or not metadata.st_mode & 0o111 or
+            not os.access(path, os.X_OK)):
+        raise Reject("owned PPU runner must be a regular executable non-symlink within the 64 MiB cap")
+
+    descriptor = None
+    try:
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        opened = os.fstat(descriptor)
+        initial_identity = owned_runner_identity(metadata)
+        if not stat.S_ISREG(opened.st_mode) or owned_runner_identity(opened) != initial_identity:
+            raise Reject("owned PPU runner changed while being opened")
+        digest = hashlib.sha256()
+        total = 0
+        while total <= MAX_RUNNER_BYTES:
+            chunk = os.read(descriptor, min(65536, MAX_RUNNER_BYTES + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_RUNNER_BYTES:
+                raise Reject("owned PPU runner exceeded its 64 MiB read cap")
+            digest.update(chunk)
+        after_fd = os.fstat(descriptor)
+        after_path = path.lstat()
+        if (total != metadata.st_size or owned_runner_identity(after_fd) != initial_identity or
+                owned_runner_identity(after_path) != initial_identity):
+            raise Reject("owned PPU runner changed or was truncated while being read")
+    except OSError as error:
+        raise Reject(f"owned PPU runner could not be read safely: {error.strerror}") from None
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+    return path, initial_identity, digest.hexdigest()
+
+
 def terminate_child(process: subprocess.Popen[bytes]) -> None:
     if process.poll() is not None:
         return
@@ -2219,12 +2266,28 @@ def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> 
     return mutants
 
 
-def run_owned_control_scope(runner: pathlib.Path, snapshot: pathlib.Path, scope: str) -> tuple[int, int]:
+def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]:
+    runner, identity_before, digest_before = inspect_owned_runner(runner)
+    result = None
+    timed_out = False
+    launch_error = None
     try:
-        result = subprocess.run([str(snapshot), "--owned-observations", scope], stdin=subprocess.DEVNULL,
+        result = subprocess.run([str(runner), "--owned-observations", scope], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
     except subprocess.TimeoutExpired:
-        raise Reject(f"owned {scope} guest exceeded its 30-second control bound") from None
+        timed_out = True
+    except OSError as error:
+        launch_error = error
+
+    _runner_after, identity_after, digest_after = inspect_owned_runner(runner)
+    if identity_after != identity_before or digest_after != digest_before:
+        raise Reject("owned PPU runner identity or digest changed during observation run")
+    if timed_out:
+        raise Reject(f"owned {scope} guest exceeded its 30-second control bound")
+    if launch_error is not None:
+        raise Reject(f"owned {scope} runner could not be launched: {launch_error.strerror}") from None
+    if result is None:
+        raise Reject(f"owned {scope} runner produced no subprocess result")
     if result.returncode != 0:
         detail = result.stderr.decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"owned {scope} guest controls failed with exit {result.returncode}: {detail}")
@@ -2237,12 +2300,10 @@ def run_owned_control_scope(runner: pathlib.Path, snapshot: pathlib.Path, scope:
 
 def self_test_owned_controls(ppu_runner: pathlib.Path, scope: str | None) -> int:
     try:
-        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-25-03-owned-") as temporary:
-            workspace = pathlib.Path(temporary)
-            runner, _sha, _size = runner_snapshot(ppu_runner, workspace, target_name="test_ppu")
-            scopes = (scope,) if scope is not None else ("pixel", "boundary")
-            for selected_scope in scopes:
-                run_owned_control_scope(runner, workspace, selected_scope)
+        runner, _identity, _digest = inspect_owned_runner(ppu_runner)
+        scopes = (scope,) if scope is not None else ("pixel", "boundary")
+        for selected_scope in scopes:
+            run_owned_control_scope(runner, selected_scope)
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU owned controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)

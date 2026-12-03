@@ -6,7 +6,7 @@ failure-direction: preserve the initial fixture failure and stop on any correcte
 validate-only: true
 ---
 
-# Plan 25-03 Continuation — D-299 Fixture Address
+# Plan 25-03 Continuation — D-299 Fixture and D-300 Runner
 
 ## Preserved first result
 
@@ -36,10 +36,15 @@ The parent authorized one final environment-only continuation using `TMPDIR=/Use
 
 ## Remaining verification
 
-The corrected owned controls remain unverified because every approved temporary root was denied before runner launch. Preserve this stop and rescope Plan 25-03 before any further verification attempt.
+All three D-299 temporary-root attempts failed inside `TemporaryDirectory` before `runner_snapshot`, `subprocess.run`, or any `test_ppu` observation. D-300 authorizes one narrow harness change: run the supplied built `test_ppu` path directly, with bounded regular/non-symlink/executable/size/read checks (`O_NOFOLLOW` where supported) and identity plus SHA-256 checks before and after each run. Preserve the 30-second timeout, parser, expected records, and causal negatives. Do not create or try another temp path; do not change core or expectations.
+
+The exact Plan 25-03 code and D-300 records must be committed through native GSD before the sole actual control pass. Then run configure/build, the direct self-test, and both registered CTests once. Any configuration, build, setup, launch, assertion, or CTest failure is preserved and stops with no retry. No external ROM or Plan 25-04 work is authorized.
+
+The D-300 one-time verification route is:
 
 ```sh
-No command remains authorized by D-299. Configure and build passed; the three environment-only self-test attempts failed before launching the copied runner, so no CTest ran.
+cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'
+```
 ```
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
