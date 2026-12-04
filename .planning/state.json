@@ -1,48 +1,33 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.4",
+  "milestone": "v0.5 — DMG PPU Timing",
   "phases": [
     {
-      "number": "20",
-      "name": "Fixture Admission Tune-up",
+      "number": "25",
+      "name": "Admit DMG PPU Fixtures and Controls",
       "status": "complete"
     },
     {
-      "number": "21",
-      "name": "CGB Game Progress and Scene Regressions",
-      "status": "complete"
+      "number": "26",
+      "name": "Fetch-Latched DMG Pixels",
+      "status": "in_progress"
     },
     {
-      "number": "22",
-      "name": "Synthetic Composition and Diagnostic Gate Assessment",
-      "status": "complete"
+      "number": "27",
+      "name": "Window and Object Timing",
+      "status": "pending"
     },
     {
-      "number": "23",
-      "name": "Qualified v0.4.0 Release",
-      "status": "complete"
-    },
-    {
-      "number": "23.1",
-      "name": "Close v0.4 requirement and verification gaps",
-      "status": "complete"
-    },
-    {
-      "number": "24",
-      "name": "Resolve remaining v0.4 evidence and verification gaps",
-      "status": "complete"
-    },
-    {
-      "number": "24.1",
-      "name": "Authenticate the Phase 24 receipt locally",
-      "status": "complete"
+      "number": "28",
+      "name": "Continuation, Performance, and Scope Qualification",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "$gsd-resume-work",
-    "label": "Resume work",
-    "reason": "Work is paused — pick up where you left off"
+    "command": "$gsd-discuss-phase 26",
+    "label": "Discuss Phase 26 after the protected Phase 25 merge",
+    "reason": "Phase 25 passed local verification; its protected PR handoff is pending"
   },
-  "updated_at": "2026-12-02T11:35:40.133Z"
+  "updated_at": "2026-12-04T08:48:28.000Z"
 }

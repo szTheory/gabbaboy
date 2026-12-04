@@ -1,8 +1,8 @@
 # Rolling product roadmap
 
-Reviewed: 2026-11-17 · Direction revision: 9 · Last completed milestone: **v0.4 Evidence Floor** (administratively closed with accepted gaps); qualified product release `v0.4.0` remains unchanged.
+Reviewed: 2026-12-02 · Direction revision: 11 · Last completed milestone: **v0.4 Evidence Floor** (administratively closed with accepted gaps); v0.5 DMG PPU Timing is authorized and in planning; qualified product release `v0.4.0` remains unchanged.
 
-This is revisable direction, not authorization to advance. [ROADMAP.md](../ROADMAP.md) is the execution contract and has detailed phases for the active milestone only. Planning milestone numbers are not package versions. The owner closed v0.4 on 2026-11-17 after recording seven completed requirements and deferring FIXT-01. Phase 24 Task 7 and D-103's exact-final-head suite remain incomplete; Phase 20, 21, and 23.1 verification is stale. The next recommended scope is v0.5 DMG PPU Timing, to be defined through `$gsd-new-milestone`.
+This is revisable direction, not authorization to advance beyond the current owner-approved milestone boundary. [ROADMAP.md](../ROADMAP.md) is the execution contract for the owner-approved v0.5 phases. Planning milestone numbers are not package versions. The owner closed v0.4 on 2026-11-17 after recording seven completed requirements and deferring FIXT-01. Phase 24 Task 7 and D-103's exact-final-head suite remain incomplete; Phase 20, 21, and 23.1 verification is stale. On 2026-12-02 the owner authorized and approved v0.5 DMG PPU Timing; Phase 25 context fixes the fixture admission and reporting decisions before planning.
 
 
 ## Phase 23 — qualified v0.4.0 direction boundary
@@ -19,7 +19,7 @@ Measured G5 Windows CTest 66.20 minutes and product-S corpus 42.65 minutes ident
 
 | Horizon | Planning depth | Milestones |
 |---|---|---|
-| Immediate | v0.4 closeout recorded; prepare v0.5 DMG PPU Timing through the normal milestone workflow | v0.4 closed with FIXT-01 deferred; v0.5 recommended |
+| Immediate | v0.5 DMG PPU Timing is in planning; its four-phase roadmap is owner-approved | v0.4 remains closed with FIXT-01 deferred; Phase 25 context is complete and planning is next |
 | Near | Outcome, scope direction, acceptance direction, triggers | v0.5 |
 | Mid | Outcome and promotion trigger | v0.6–v0.8 |
 | Long | Outcome and the evidence that would schedule it | v1.0 and later |
@@ -29,6 +29,7 @@ Measured G5 Windows CTest 66.20 minutes and product-S corpus 42.65 minutes ident
 | Status | Meaning |
 |---|---|
 | `shipped` | Released |
+| `planning` | Owner-authorized milestone is being scoped; roadmap approval may still be pending |
 | `committed` | In the active ROADMAP.md |
 | `delivered` | Implemented with linked evidence; not a separate milestone acceptance |
 | `closed_with_gaps` | Administratively closed with owner-accepted deferred requirements or verification gaps; never implies those gaps passed |
@@ -74,7 +75,7 @@ Ids `RM-NNN` are stable and never reused.
 |---|---|---|---|---|---|
 | RM-004 | closed_with_gaps | **v0.4 Evidence Floor** | <ul><li>The qualified v0.4.0 release and CGB progress/scene contracts remain delivered.</li><li>RIGHTS-01, DIAG-01, and DIAG-02 are complete for the exact diagnostic scope admitted in Phase 24.</li><li>FIXT-01 remains Pending: neither named game candidate has a complete source/build/ROM/header/mode/runtime chain.</li><li>Phase 24 Task 7 and D-103 exact-final-head suite remain incomplete; verification freshness overrides are disclosed.</li></ul> | D-209 closeout recorded 2026-11-17; D-283 reconciles the administrative records without changing disposition or archive bytes; any later milestone requires `$gsd-new-milestone` authorization | Do not reopen v0.4 for the deferred game fixture unless a later milestone explicitly promotes it |
 | RM-032 | proposed | v0.4 | **Release-tooling candidates deferred by Phase 19:**<ul><li>GitHub immutable releases with `gh release verify` (enable only before a window opens).</li><li>An optional ruleset protecting `v*` tags.</li><li>SLSA build provenance (needs a new action; weigh it against copy-over-dependency).</li><li>Rename the `v02-*` evidence names to version-agnostic names (D-16).</li><li>`bump-minor-pre-major` in release-please-config.json (D-03).</li><li>Move the paired-timing baseline off v0.1.0.</li></ul> | v0.4 kickoff, before its release window | Doing them in v0.3.0 was rejected: each is an unrehearsed change to the publish path or to the evidence names (19-CONTEXT Deferred Ideas) |
-| RM-005 | proposed | **v0.5 DMG PPU Timing** | Implement the DMG pixel FIFO/fetcher and variable mode-3 timing; qualify against a declared DMG corpus built from exact, admitted Mealybug Tearoom and Mooneye PPU fixtures. Keep hardware claims out unless hardware evidence is collected. | First capped tune-up admits exact source/output/notice identities from the upstream MIT-licensed test repositories; use project-owned negative controls. Keep within the RM-003 performance budget. | Use a temporary profile switch only if it materially helps compare the new renderer or measure its cost; remove it unless a measured product need justifies retaining a second path. |
+| RM-005 | planning | **v0.5 DMG PPU Timing** | Implement fetch-latched DMG BG/window pixels and dot-driven variable mode-3 timing; qualify against bounded, exact, rights-checked Mealybug Tearoom and Mooneye PPU fixtures plus independent project controls. Keep hardware claims out unless hardware evidence is collected. | The owner authorized v0.5 on 2026-12-02. Four phases are proposed with a 32-plan total cap; the first phase admits exact source/output/notice identities and nonzero model-applicable denominators. Use project-owned negative controls and stay within the RM-003 performance budget. | Use a temporary profile switch only if it materially helps compare the new renderer or measure its cost; remove it unless a measured product need justifies retaining a second path. |
 | RM-009 | proposed | **Near-term libretro core candidate; milestone slot undecided** | A libretro adapter with globals confined to the adapter and states via STATE-01, followed by a real Steam Deck/RetroArch path check | The owner has concrete Steam Deck interest. Keep it out of v0.4; if the owner later schedules it earlier, explicitly trade away acid2/gbmicrotest admission and delay PPU-timing readiness. The v0.4 default is optional direct SSH/native exploration with no support claim | A desktop build or another emulator on the Deck does not qualify GabbaBoy there |
 
 **RM-004 detail.**
@@ -167,6 +168,8 @@ Sibling observations stay evidence about other projects until a GabbaBoy check r
 | 2026-10-31 | 4 | v0.3.0 published; RM-026..031 reconciled to implementation evidence; RM-024/025/032 retained; sibling/Playstead boundary scan refreshed | Milestone audit, with acceptance and the next milestone still owner-selected |
 | 2026-10-31 | 6 | Reconciled v0.4 with the CGB acceptance-harness gap, conditional Potion Panic/µCity rights gate, scene-first feedback loop, direct SSH exploration, a near-term libretro candidate, retained MIT, and independent libfuturo coordination | Owner-approved recommendations and read-only technical/rights reviews |
 | 2026-12-02 | 8 | D-283 keeps v0.4 closed_with_gaps and preserves its canonical archive; D-285/D-287 authorize one projected Phase 24 lifecycle transition plus only the runtime's expired-lock cleanup; D-288 permits only the generated `updated_at` difference in state JSON after normalized comparison; D-289 restores a milestone-scoped Progress table to prevent stale historical counts from becoming inconsistent totals. Refreshed sibling/Playstead scan and read-only GitHub issue/PR triage; no new sibling lesson changes current scope. | Exact D269 source unavailable. FIXT-01 stays Pending; #154 remains stale/failing, #156 stays outside v0.4, and no qualification or v0.5 scope is added. |
+| 2026-12-02 | 10 | Owner-authorized v0.5 scope after a multi-lens fan-out: admit exact DMG PPU sources and controls first, then deliver fetch-latched BG/window pixels and dot-driven window/object/mode-3 timing in four capped phases. D-295 path retention is handled by an exact-baseline cap check; roadmap approval remains pending. | Keeps DMG and software evidence limits explicit, preserves CGB timing and all v0.4 dispositions, and holds the 32-plan milestone cap. |
+| 2026-12-02 | 11 | Owner approved the v0.5 roadmap. Phase 25 discussion fixed the nine DMG cases, exact checked-in/offline fixture policy, and per-case result ledger; source/rights closure failure requires a stop and rescope. | Independent corpus, provenance, and result-protocol reviews; Phase 25 context records the decisions. |
 
 ## Deferred-item ledger (where each deferred item went)
 

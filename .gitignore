@@ -68,6 +68,10 @@ CMakeUserPresets.json
 !/fixtures/magentests/oam_internal_priority.gbc
 !/fixtures/magentests/hblank_vram_dma.gbc
 !/fixtures/rtc3test/rtc3test.gb
+!/fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb
+!/fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb
+!/fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb
+!/fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb
 
 # Temporary OpenGSD runtime state (retain planning documents)
 .planning/.tmp/

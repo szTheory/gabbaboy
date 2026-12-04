@@ -775,9 +775,11 @@ case "$mode" in
   --self-test)
     [[ $# -eq 1 ]] || fail 'usage: verify-release-gates.sh --self-test'
     check_config
+    policy_build_dir=${GBB_WORKFLOW_POLICY_BUILD_DIR:-"$ROOT/build"}
+    if [[ "$policy_build_dir" != /* ]]; then policy_build_dir="$ROOT/$policy_build_dir"; fi
     # Executable privilege/trust wiring is judged by the bounded policy reader, not by counting text above.
-    python3 -I "$ROOT/.github/scripts/verify-workflow-policy.py" --check --root "$ROOT"
-    python3 -I "$ROOT/.github/scripts/verify-workflow-policy.py" --self-test
+    python3 -I "$ROOT/.github/scripts/verify-workflow-policy.py" --check --root "$ROOT" --build-dir "$policy_build_dir"
+    python3 -I "$ROOT/.github/scripts/verify-workflow-policy.py" --self-test --build-dir "$policy_build_dir"
     bash "$ROOT/.github/scripts/produce-release-evidence.sh" --self-test
     python3 -I "$ROOT/.github/scripts/download-release-artifact.py" --self-test
     python3 "$ROOT/.github/scripts/verify-release-source-proof.py" --self-test

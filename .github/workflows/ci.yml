@@ -149,8 +149,6 @@ jobs:
         run: python3 -I tests/scripts/verify-test-budget.py --self-test
       - name: Build
         run: cmake --build --preset phase1 --verbose
-      - name: Self-test the release gates
-        run: bash .github/scripts/verify-release-gates.sh --self-test
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json
@@ -452,6 +450,12 @@ jobs:
         run: cmake -LA -N build-asan | grep -q '^GABBABOY_ENABLE_SANITIZERS:BOOL=ON$'
       - name: Build and capture compiler/link commands
         run: cmake --build --preset phase1-asan --verbose 2>&1 | tee build-asan/build.stdout
+      # This source/workflow contract uses the configured and built sanitizer tree.
+      # Keep its mutation controls out of the 60-minute native full-suite lane.
+      - name: Self-test the release gates
+        env:
+          GBB_WORKFLOW_POLICY_BUILD_DIR: ${{ github.workspace }}/build-asan
+        run: bash .github/scripts/verify-release-gates.sh --self-test
       - name: Confirm compiler and linker sanitizer flags
         run: |
           grep -E -- '-fsanitize=address,undefined.* -c ' build-asan/build.stdout

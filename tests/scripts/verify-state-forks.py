@@ -17,6 +17,24 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC_PATH = "tests/data/state-forks.json"
 ROM_SUFFIXES = (".gb", ".gbc")
 REVISION = re.compile(r"^[0-9a-f]{40}$")
+PPU_MANIFEST_PATH = "fixtures/ppu/manifest.json"
+PPU_MANIFEST_SHA256 = "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0"
+PPU_MANIFEST_MAX_BYTES = 1024 * 1024
+PPU_ROM_MAX_BYTES = 1024 * 1024
+PPU_ACTIVE_IDS = (
+    "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
+    "mooneye:acceptance/ppu/intr_2_mode0_timing.s",
+    "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s",
+    "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s",
+)
+PPU_EXCLUDED_IDS = (
+    "mealybug:m3_bgp_change",
+    "mealybug:m3_scx_low_3_bits",
+    "mealybug:m3_lcdc_tile_sel_change",
+    "mealybug:m3_window_timing_wx_0",
+    "mealybug:m3_lcdc_obj_size_change_scx",
+)
+EXPECTED_CONTINUATION_CASES = 153
 
 
 class ForkError(Exception):
@@ -57,6 +75,49 @@ def git_blob(rev: str, path: str, repo: Path) -> bytes:
     if result.returncode:
         raise ForkError(f"immutable revision {rev} has no readable {immutable}: {result.stderr.decode(errors='replace').strip()}")
     return result.stdout
+
+
+def bounded_git_blob(rev: str, path: str, repo: Path, limit: int) -> bytes:
+    """Read one immutable regular blob under a fixed byte and process limit."""
+    immutable = git_path(path).as_posix()
+    try:
+        listing = subprocess.run(
+            ["git", "ls-tree", "-z", "-l", rev, "--", immutable], cwd=repo,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise ForkError(f"immutable tree lookup timed out: {immutable}") from None
+    if listing.returncode != 0:
+        raise ForkError(f"cannot inspect immutable path: {immutable}")
+    rows = [row for row in listing.stdout.split(b"\0") if row]
+    if len(rows) != 1:
+        raise ForkError(f"immutable path missing or ambiguous: {immutable}")
+    try:
+        metadata, found_path = rows[0].split(b"\t", 1)
+        mode, kind, object_id, size_text = metadata.decode("ascii").split()
+        actual_path = found_path.decode("utf-8", errors="strict")
+        size = int(size_text)
+    except (ValueError, UnicodeDecodeError):
+        raise ForkError(f"invalid immutable tree record: {immutable}") from None
+    if (actual_path != immutable or mode not in {"100644", "100755"} or kind != "blob" or
+            not re.fullmatch(r"[0-9a-f]{40}", object_id) or size < 0 or size > limit):
+        raise ForkError(f"immutable blob identity or size is invalid: {immutable}")
+    try:
+        result = subprocess.run(
+            ["git", "cat-file", "blob", object_id], cwd=repo,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=15, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise ForkError(f"immutable blob read timed out: {immutable}") from None
+    except OSError as exc:
+        raise ForkError(f"cannot start immutable blob read: {exc.__class__.__name__}") from None
+    raw = result.stdout
+    if len(raw) > limit:
+        raise ForkError(f"immutable blob exceeds {limit} bytes: {immutable}")
+    if result.returncode != 0 or len(raw) != size:
+        raise ForkError(f"immutable blob read failed or size changed: {immutable}")
+    return raw
 
 
 def checked_rev(value: str, repo: Path) -> str:
@@ -130,7 +191,115 @@ def materialize_mutant_core(args: argparse.Namespace) -> None:
     print(f"state-fork mutant core materialized qualified={str(qualified).lower()} source_sha256={digest(source.encode())} mutant_sha256={digest(mutated.encode())}")
 
 
+def validate_ppu_inventory(rev: str, repo: Path, spec: dict) -> tuple[int, int]:
+    """Check the admitted PPU package as metadata without adding it to fork work."""
+    record = spec.get("ppu_inventory")
+    record_keys = {
+        "manifest_path", "manifest_sha256", "manifest_schema_version", "disposition",
+        "continuation_qualified", "scheduled", "executed", "active", "excluded_ids",
+    }
+    if not isinstance(record, dict) or set(record) != record_keys:
+        raise ForkError("PPU metadata record is missing or has unexpected fields")
+    if (record.get("manifest_path") != PPU_MANIFEST_PATH or
+            record.get("manifest_sha256") != PPU_MANIFEST_SHA256 or
+            record.get("manifest_schema_version") != 2):
+        raise ForkError("PPU manifest path, digest, or schema pin changed")
+    if (record.get("disposition") != "metadata-only" or
+            record.get("continuation_qualified") is not False or
+            record.get("scheduled") is not False or record.get("executed") is not False):
+        raise ForkError("PPU metadata must remain unqualified, unscheduled, and unexecuted")
+
+    manifest_rows = [item for item in spec.get("fixture_manifests", [])
+                     if isinstance(item, dict) and item.get("path") == PPU_MANIFEST_PATH]
+    if (len(manifest_rows) != 1 or manifest_rows[0].get("sha256") != PPU_MANIFEST_SHA256 or
+            manifest_rows[0].get("rom_rows") != 0):
+        raise ForkError("PPU manifest must be explicitly registered with zero runnable ROM rows")
+    if any(isinstance(item, dict) and item.get("path") == PPU_MANIFEST_PATH
+           for item in spec.get("acceptance_lists", [])):
+        raise ForkError("PPU metadata cannot be added to continuation acceptance lists")
+    corpus_union = spec.get("corpus_union")
+    if (spec.get("expected_case_count") != EXPECTED_CONTINUATION_CASES or
+            not isinstance(corpus_union, dict) or
+            corpus_union.get("fixture_manifest_rom_rows") != 147 or
+            corpus_union.get("acceptance_rows") != 6):
+        raise ForkError("PPU metadata changed the existing 153-case continuation corpus")
+
+    raw = bounded_git_blob(rev, PPU_MANIFEST_PATH, repo, PPU_MANIFEST_MAX_BYTES)
+    if digest(raw) != PPU_MANIFEST_SHA256:
+        raise ForkError("immutable PPU manifest digest changed")
+    try:
+        manifest = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ForkError(f"immutable PPU manifest is invalid: {exc}") from None
+    if (not isinstance(manifest, dict) or set(manifest) != {"schema_version", "inventory", "excluded"} or
+            manifest.get("schema_version") != 2):
+        raise ForkError("immutable PPU manifest schema is not version 2 inventory metadata")
+    inventory = manifest.get("inventory")
+    if not isinstance(inventory, list) or len(inventory) != len(PPU_ACTIVE_IDS):
+        raise ForkError("PPU active inventory count changed")
+    if [row.get("id") for row in inventory if isinstance(row, dict)] != list(PPU_ACTIVE_IDS):
+        raise ForkError("PPU active inventory IDs or order changed")
+
+    actual_active = []
+    for row in inventory:
+        if not isinstance(row, dict):
+            raise ForkError("PPU active inventory row is not an object")
+        case_id = row.get("id")
+        eligibility = row.get("eligibility")
+        qualification = row.get("qualification")
+        payload = qualification.get("payload") if isinstance(qualification, dict) else None
+        model = qualification.get("model") if isinstance(qualification, dict) else None
+        if (row.get("source_path") != str(case_id).partition(":")[2] or
+                not isinstance(eligibility, dict) or eligibility.get("status") != "eligible" or
+                not isinstance(payload, dict) or payload.get("status") != "admitted" or
+                not isinstance(model, dict) or model.get("status") != "affirmative" or
+                row.get("expected_model") != "DMG-CPU-B" or
+                model.get("expected_model") != "DMG-CPU-B"):
+            raise ForkError(f"PPU active identity, eligibility, or model changed: {case_id}")
+        rom_path = payload.get("rom_path")
+        if not isinstance(rom_path, str):
+            raise ForkError(f"PPU payload path is missing: {case_id}")
+        rom_path = git_path(rom_path).as_posix()
+        if not rom_path.startswith("fixtures/ppu/payloads/mooneye/"):
+            raise ForkError(f"PPU payload path escaped its admitted package: {case_id}")
+        rom_size = payload.get("rom_size_bytes")
+        rom_sha = payload.get("rom_sha256")
+        if (isinstance(rom_size, bool) or not isinstance(rom_size, int) or
+                rom_size <= 0 or rom_size > PPU_ROM_MAX_BYTES or
+                not isinstance(rom_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", rom_sha)):
+            raise ForkError(f"PPU payload size or digest is invalid: {case_id}")
+        if any(payload.get(key) is not None
+               for key in ("reference_path", "reference_size_bytes", "reference_sha256")):
+            raise ForkError(f"PPU Mooneye payload unexpectedly added a reference image: {case_id}")
+        rom = bounded_git_blob(rev, rom_path, repo, PPU_ROM_MAX_BYTES)
+        if len(rom) != rom_size or digest(rom) != rom_sha:
+            raise ForkError(f"immutable PPU payload size or digest changed: {case_id}")
+        actual_active.append({
+            "id": case_id,
+            "payload_path": rom_path,
+            "payload_size_bytes": rom_size,
+            "payload_sha256": rom_sha,
+            "expected_model": "DMG-CPU-B",
+        })
+    expected_active = record.get("active")
+    if not isinstance(expected_active, list) or expected_active != actual_active:
+        raise ForkError("PPU active payload count, path, size, digest, or model differs from its manifest")
+
+    excluded = manifest.get("excluded")
+    if not isinstance(excluded, list) or len(excluded) != len(PPU_EXCLUDED_IDS):
+        raise ForkError("PPU excluded inventory count changed")
+    if [row.get("id") for row in excluded if isinstance(row, dict)] != list(PPU_EXCLUDED_IDS):
+        raise ForkError("PPU excluded IDs changed or an excluded case was promoted")
+    if any(not isinstance(row, dict) or row.get("eligible") is not False or row.get("executed") is not False
+           for row in excluded):
+        raise ForkError("PPU excluded cases must remain ineligible and unexecuted")
+    if record.get("excluded_ids") != list(PPU_EXCLUDED_IDS):
+        raise ForkError("PPU excluded metadata differs from the exact five-case exclusion list")
+    return len(actual_active), len(excluded)
+
+
 def manifest_cases(rev: str, repo: Path, spec: dict, verify_blobs: bool) -> list[dict]:
+    validate_ppu_inventory(rev, repo, spec)
     cases: list[dict] = []
     ids: set[str] = set()
     listed_manifests = {item["path"] for item in spec.get("fixture_manifests", [])}
@@ -170,7 +339,8 @@ def manifest_cases(rev: str, repo: Path, spec: dict, verify_blobs: bool) -> list
     for item in spec.get("fixture_manifests", []):
         path = git_path(item["path"]).as_posix()
         manifest_dir = PurePosixPath(path).parent
-        raw = git_blob(rev, path, repo)
+        raw = (bounded_git_blob(rev, path, repo, PPU_MANIFEST_MAX_BYTES)
+               if path == PPU_MANIFEST_PATH else git_blob(rev, path, repo))
         if digest(raw) != item.get("sha256"):
             raise ForkError(f"fixture manifest digest changed at {path}")
         try:
@@ -286,6 +456,9 @@ def manifest_cases(rev: str, repo: Path, spec: dict, verify_blobs: bool) -> list
         raise ForkError("optional Acid2 rights/bytes exclusion must stay explicit")
     if len(cases) != spec.get("expected_case_count"):
         raise ForkError(f"corpus union has {len(cases)} rows, expected {spec.get('expected_case_count')}")
+    if any(case.get("source") == PPU_MANIFEST_PATH or
+           str(case.get("rom", "")).startswith("fixtures/ppu/") for case in cases):
+        raise ForkError("PPU inventory entered the continuation work list")
     return cases
 
 
@@ -1056,10 +1229,73 @@ def mutant_summary(args: argparse.Namespace) -> None:
     print(f"state-fork mutant summary pass rev={rev} fields={len(combined)} proof_classes={proof_class_counts}")
 
 
+def self_test_inventory(args: argparse.Namespace) -> None:
+    rev = checked_rev(args.rev, args.repo)
+    spec, _ = load_spec(rev, args.repo)
+    active_count, excluded_count = validate_ppu_inventory(rev, args.repo, spec)
+    cases = manifest_cases(rev, args.repo, spec, verify_blobs=False)
+    if (active_count != 4 or excluded_count != 5 or len(cases) != EXPECTED_CONTINUATION_CASES or
+            any(case.get("source") == PPU_MANIFEST_PATH or
+                str(case.get("rom", "")).startswith("fixtures/ppu/") for case in cases)):
+        raise ForkError("positive PPU metadata accounting changed the 153-case continuation work list")
+    controls = 0
+
+    def reject_mutation(label: str, expected: str, mutate) -> None:
+        nonlocal controls
+        candidate = json.loads(json.dumps(spec))
+        mutate(candidate)
+        try:
+            validate_ppu_inventory(rev, args.repo, candidate)
+        except ForkError as error:
+            if expected not in str(error):
+                raise ForkError(f"PPU inventory control {label} failed for the wrong reason: {error}") from None
+            controls += 1
+            return
+        raise ForkError(f"PPU inventory control accepted {label}")
+
+    reject_mutation(
+        "omitted active case", "PPU active payload count, path, size, digest, or model",
+        lambda candidate: candidate["ppu_inventory"]["active"].pop(),
+    )
+    reject_mutation(
+        "changed manifest digest", "PPU manifest path, digest, or schema pin",
+        lambda candidate: candidate["ppu_inventory"].update(manifest_sha256="0" * 64),
+    )
+    reject_mutation(
+        "changed payload path", "PPU active payload count, path, size, digest, or model",
+        lambda candidate: candidate["ppu_inventory"]["active"][0].update(
+            payload_path="fixtures/ppu/payloads/mooneye/other.gb"),
+    )
+    reject_mutation(
+        "extra active row", "PPU active payload count, path, size, digest, or model",
+        lambda candidate: candidate["ppu_inventory"]["active"].append(
+            json.loads(json.dumps(candidate["ppu_inventory"]["active"][0]))),
+    )
+    reject_mutation(
+        "excluded case promotion", "PPU excluded metadata differs from the exact five-case exclusion list",
+        lambda candidate: candidate["ppu_inventory"]["excluded_ids"].__setitem__(
+            0, PPU_ACTIVE_IDS[0]),
+    )
+    reject_mutation(
+        "continuation scheduling", "PPU metadata must remain unqualified, unscheduled, and unexecuted",
+        lambda candidate: candidate["ppu_inventory"].update(scheduled=True),
+    )
+    reject_mutation(
+        "runnable PPU rows", "PPU manifest must be explicitly registered with zero runnable ROM rows",
+        lambda candidate: next(item for item in candidate["fixture_manifests"]
+                               if item["path"] == PPU_MANIFEST_PATH).update(rom_rows=4),
+    )
+    if controls != 7:
+        raise ForkError(f"PPU inventory self-test control count changed: {controls}")
+    print("state-fork PPU inventory pass active=4 excluded=5 metadata-only "
+          "scheduled=0 executed=0 continuation=153 controls=7")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rev")
     parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument("--self-test-inventory", action="store_true")
     parser.add_argument("--matrix-shard", action="store_true")
     parser.add_argument("--matrix-summary", action="store_true")
     parser.add_argument("--test-exe", type=Path)
@@ -1101,7 +1337,15 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        if args.matrix_shard:
+        if args.self_test_inventory:
+            if (not args.rev or any((args.matrix_shard, args.matrix_summary, args.mutant_controls,
+                                     args.check, args.self_test, args.mutants, args.mutant_summary,
+                                     args.materialize_mutant_core, args.output, args.report,
+                                     args.report_dir, args.build_dir, args.test_exe, args.control_exe,
+                                     args.mutant_core))):
+                raise ForkError("--self-test-inventory accepts only --rev and --repo")
+            self_test_inventory(args)
+        elif args.matrix_shard:
             if not args.test_exe or not args.report or not args.rev:
                 raise ForkError("--matrix-shard needs --rev, --test-exe and --report")
             run_shard(args)

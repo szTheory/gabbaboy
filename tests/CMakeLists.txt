@@ -934,6 +934,73 @@ foreach(case frame_composition_bg frame_composition_window frame_composition_spr
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
+add_test(NAME ppu_protocol_admission_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
+set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_protocol_packaging_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-packaging --build-dir "${PROJECT_BINARY_DIR}")
+set_tests_properties(ppu_protocol_packaging_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_protocol_offline_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-offline)
+add_test(NAME ppu_protocol_offline_build_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-offline-build)
+add_test(NAME ppu_protocol_boundary_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-boundaries)
+set_tests_properties(ppu_protocol_offline_controls ppu_protocol_offline_build_controls
+                     ppu_protocol_boundary_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+# Each offline stage gets the CTest worker pool alone and keeps the existing
+# 60-second cap: test-enabled configure, build-only configure/runner build.
+set_tests_properties(ppu_protocol_offline_controls ppu_protocol_offline_build_controls
+  PROPERTIES RUN_SERIAL TRUE)
+add_test(NAME ppu_fixed_inventory
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --check-inventory --candidate-root "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_fixed_inventory PROPERTIES TIMEOUT 30 LABELS "ppu;fixture-controls")
+
+# Build-only bounded runner: the external Mooneye corpus is invoked explicitly by its
+# evidence workflow and is intentionally not registered as an ordinary CTest.
+add_executable(test_ppu_corpus test_ppu_corpus.c)
+target_link_libraries(test_ppu_corpus PRIVATE GabbaBoy::core)
+target_compile_features(test_ppu_corpus PRIVATE c_std_17)
+set_target_properties(test_ppu_corpus PROPERTIES C_EXTENSIONS OFF)
+add_test(NAME ppu_protocol_runner_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-runner-tracer --runner "$<TARGET_FILE:test_ppu_corpus>")
+add_test(NAME ppu_protocol_outcome_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-outcomes --runner "$<TARGET_FILE:test_ppu_corpus>")
+add_test(NAME ppu_protocol_parser_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-protocol --protocol-scope parser)
+add_test(NAME ppu_protocol_report_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-protocol --protocol-scope report)
+add_test(NAME ppu_protocol_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-evidence --candidate-root "${PROJECT_SOURCE_DIR}")
+add_test(NAME ppu_protocol_baseline_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-baseline-evidence)
+add_test(NAME ppu_owned_pixel_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-owned-controls --owned-scope pixel --ppu-runner "$<TARGET_FILE:test_ppu>")
+add_test(NAME ppu_owned_boundary_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-owned-controls --owned-scope boundary --ppu-runner "$<TARGET_FILE:test_ppu>")
+set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
+                     ppu_protocol_parser_controls ppu_protocol_report_controls
+                     ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
+                     ppu_owned_pixel_controls ppu_owned_boundary_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+set_tests_properties(ppu_protocol_offline_controls
+                     ppu_protocol_boundary_controls
+                     ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
+  PROPERTIES LABELS "ppu;fixture-controls;planning")
 
 add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
@@ -1445,7 +1512,7 @@ gbb_add_v02_contract(fixture_admission_controls 90
   verify-fixture-admission.py --self-test)
 set_tests_properties(fixture_admission_controls PROPERTIES PROCESSORS 4)
 gbb_add_v02_contract(fixture_admission_repository 30
-  [=[PASS: fixture admission repository legacy_files=[1-9][0-9]* admitted_changes=2 baseline=[0-9a-f]+]=]
+  [=[PASS: fixture admission repository legacy_files=[1-9][0-9]* admitted_changes=3 baseline=[0-9a-f]+]=]
   verify-fixture-admission.py --check-repository --repo-root "${PROJECT_SOURCE_DIR}")
 gbb_add_v02_contract(fixture_product_core_controls 120
   [=[PASS: fixture admission product layout=core positive=1 negative_controls=[1-9][0-9]*]=]
@@ -5425,6 +5492,11 @@ add_test(NAME state_fork_census_controls
     --repo "${PROJECT_SOURCE_DIR}" --self-test)
 set_tests_properties(state_fork_census state_fork_census_controls PROPERTIES
   TIMEOUT 30 FIXTURES_REQUIRED gbb_state_fork_matrix_complete)
+add_test(NAME state_fork_inventory_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
+    --self-test-inventory --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(state_fork_inventory_controls PROPERTIES
+  TIMEOUT 30 LABELS "ppu;fixture-controls;planning")
 add_test(NAME state_fork_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I
     "${PROJECT_SOURCE_DIR}/tests/scripts/test-state-fork-mutant-controls.py"

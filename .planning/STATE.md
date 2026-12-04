@@ -1,43 +1,40 @@
 ---
 gsd_state_version: "1.0"
-milestone: v0.4
-current_plan: Not started
-status: completed
-stopped_at: Phase 24 complete — all phases complete
-last_updated: "2026-12-02T11:35:40.123Z"
-last_activity: 2026-12-02
-state_head: a322f7b80a074c7726a2c20d42b171adf69dd374
+milestone: v0.5
+milestone_name: DMG PPU Timing
+current_phase: 26
+current_phase_name: Fetch-Latched DMG Pixels
+status: planning
+stopped_at: Phase 25 complete locally; protected PR review/checks/merge pending before Phase 26
+last_updated: "2026-12-04T09:52:50.303Z"
+last_activity: 2026-12-04
+last_activity_desc: "Phase 25 shipped as PR #160"
+state_head: fc511cd738ece904d4d30254788faba2a1384559
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 38
-  completed_plans: 38
-  percent: 100
-milestone_name: Evidence Floor
-current_phase: 24
-current_phase_name: Resolve remaining v0.4 evidence and verification gaps
+  total_phases: 4
+  completed_phases: 1
+  total_plans: 6
+  completed_plans: 6
+  percent: 25
 ---
 
 # Project State
 
+## Project Reference
+
+See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
+
+**Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
+**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (planning waits for the protected Phase 25 handoff)
+
 ## Current Position
 
-Current Plan: 2
-Total Plans in Phase: 2
+Phase: 26 — Fetch-Latched DMG Pixels
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-04 -- Phase 25 shipped as PR #160
 
-**Current Plan:** Not started
-**Status:** The local Phase 24 transition and D-290 reconciliation are complete (7/7 phases, 38/38 plan records), and all six administrative truths pass. PR #157 merged the D-291 state output. The first PR #159 head failed required plan-cap CI: restoring active 24-02 created 41 plan files and violated archived D-205’s one-plan Phase 24 rule. D-294 keeps the original exact source in the untouched durable recovery checkout and publishes a sanitized `24-02-PLAN.record` (three local install prefixes only); its source/public-record hashes are recorded in DECISIONS. OpenGSD verification passes; D-209 and `state.json` are unchanged.
-**Last Activity:** 2026-12-02
-
-**Milestone stage:** v0.4 was published and administratively closed under D-209. The current task reconciles its accepted gaps and existing records; it does not reopen qualification or change requirement dispositions.
-**Requirements:** Seven of eight original requirements are Complete; FIXT-01 remains Pending. Phase 24 retains `requirements-completed: []`.
-**Phase state:** Phase 24 remains 2/2 closed plan records in the v0.4 ledger (7/7 phases, 38/38 plans). Under archived D-205, only `24-01-PLAN.md` is an active Phase 24 plan; the exact 24-02 source remains in the durable recovery checkout; the public `24-02-PLAN.record` redacts only three machine-specific install prefixes. D-209 gaps remain unchanged.
-
-**Next route:** Finish D-294 in PR #159: retain the exact source in the durable recovery checkout and the sanitized public record outside active plan discovery, retain the passing six-truth verification fingerprint, pass the immutable plan-cap check at 40 plans on the committed candidate, obtain independent same-head review and all current required contexts, then merge only under server protection and confirm clean live main. Do not run a phase or milestone lifecycle command.
-
-**Final diagnostic evidence:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The failed result was not replayed and its cause is unproven. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. Details are in [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md).
-
-The preceding D-206 and D-207 blocks are historical checkpoints. D-208 reconciled the literal diagnostic criteria; D-209 records v0.4's accepted-gap administrative closeout. D-283 supersedes D282's no-further-action route only for this source-independent reconciliation; D-284 separates its local administrative verification from the final remote handoff.
+Progress: [███░░░░░░░] 25%
 
 ## Qualified Release
 
@@ -65,16 +62,21 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** PR #159 applies the D-294 public-path sanitization while keeping D-205 limits intact.
+**Current stage:** Phase 25 is complete in local planning state: goal verification passed 13/13, automated UAT closure passed 20/20 with zero human checkpoints, Nyquist validation is complete, and security verification reports zero open threats. The native transition marked PPU-01/02 complete. The original 25-01 0/9 halt remains historical under D-297. The four active Mooneye cases remain 4/4 eligible and executed, 0/4 passed; preserve the two timeouts and two failures without claiming a renderer pass. Protected PR review, required checks, and merge are pending.
 
-**Next phase:** None. Phase 24 is the final v0.4 phase; no v0.5 work is authorized.
-**Next route:** Finish D-294 in PR #159: retain the exact source in the durable recovery checkout and the sanitized public record outside active plan discovery, retain the passing six-truth verification fingerprint, pass the immutable plan-cap check at 40 plans on the committed candidate, obtain independent same-head review and all current required contexts, then merge only under server protection and confirm clean live main. Do not run a phase or milestone lifecycle command.
-**Who acts next:** Automation continues the already-authorized cap-safe follow-up. No user action is needed unless the fresh review, required checks, or server protection blocks it.
-**Next command:** None. No GSD phase or milestone lifecycle command is due after the existing Phase 24 transition.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — is ready to plan but remains unstarted until the Phase 25 protected PR is reviewed, passes fresh required checks, and merges. Phases 26–28 remain authorized under the owner's explicit autonomous milestone instruction.
 
-D-209 requirement/archive bytes, accepted gaps, all terminal outcomes, release assets, and no-v0.5 remain unchanged. The ignored lock remains local and must never be staged.
+**Next route:** Complete the Phase 25 protected PR handoff, then start Phase 26 discussion. No gameplay check or owner source/rights research is needed.
+
+**Who acts next:** The assistant continues autonomously; no owner action is needed. Stop only for a real safety, correctness, security, or external protected-branch gate.
+
+**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
+
+D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
 ## Accumulated Context
+
+The following Phase 23/24 routes and decisions are historical records, retained without replay. The active v0.5 route is the Owner Handoff above and [ROADMAP.md](ROADMAP.md).
 
 - Historical Phase 24 D247 review: The tracer revision was blocked by a second launch. The corrected auto-task revision passed independent review. The native resume compatibility finding was the active stop at that point; D281 later ended terminally on unavailable source bytes, and D283 redirected the remaining work to source-independent D209 reconciliation.
 - Phase 24.1 Plan 04: saved transcript evidence confirms the prelaunch refusal remained unspent, the reviewed verifier succeeded once, and the original checkout was restored. Formal verification passed 17/17 without replay. Phase 24 qualification remains separate; see the current Owner Handoff.
@@ -112,6 +114,9 @@ D-209 requirement/archive bytes, accepted gaps, all terminal outcomes, release a
 | Phase 23.1 P01 | about 57 min | 3 tasks | 9 files |
 | Phase GB-23.1 P01 | about 34 min (D-194 amendment) | 3 tasks | 9 files |
 | Phase 24 P01 | 98 min | 3 tasks | 8 files |
+| Phase 25 P02 | 76min | 3 tasks | 13 files |
+| Phase 25 P03 | 366 | 3 tasks | 6 files |
+| Phase 25 P04 | 34min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -171,11 +176,21 @@ D-209 requirement/archive bytes, accepted gaps, all terminal outcomes, release a
 - [Phase 24]: D276: one bounded correction after D275 terminal BLOCK; one exact-byte/boundary review; all prior budgets preserved
 - [Phase 24]: D277: preserve terminal D276; correct only anchor_order and predecessor_auth_guard fixture expectations in a fresh D269-derived package; obtain one exact-byte/boundary review with no cap or operation reset
 - [Phase 24 D277 execution outcome]: the plan checker passed, but the sole exact-byte/boundary review returned terminal BLOCK because module-scope pattern and exception binders can rebind protected pins without being detected. Preserve the frozen D277 package and verdict; no controls or operations ran, and no D277 correction/review/launch may follow. Owner next authorizes any new scope through `$gsd-discuss-phase 24`.
+- [Phase 25]: Plan 25-03: independent synthetic pixel/timeline controls and production report controls pass; PPU-02 stays pending until Plan 25-05 records actual external ROM runs.
+- [Phase 25]: Bind archive and install evidence to a full resolved commit and the exact consumer product allowlist.
+- [Phase 25]: Treat offline evidence as scoped command-shim and recursive Python-socket controls, not universal OS network isolation.
+- [Phase 25]: Keep PPU-01 and PPU-02 pending until Plan 25-05 records actual external ROM execution.
 
 ## Session
 
-**Stopped at:** Phase 24 local transition complete; PR #157 merged; D-294 privacy-safe D-293 correction is in progress.
-**Current stage:** PR #159 applies the D-294 public-path sanitization while keeping D-205 limits intact.
-**Next step:** Prepare a history-clean successor from the protected base, recheck native fingerprint/status and the immutable plan cap, obtain independent review and current required checks, merge only under server protection, then confirm clean local main at the live remote head.
-**Next command:** None. Do not run `$gsd-autonomous`, `$gsd-execute-phase 24`, `phase.complete`, or native milestone completion/archive.
-**Next phase:** None is selected; no v0.5 work is authorized.
+**Last session:** 2026-12-04T08:48:28.000Z
+**Stopped at:** Phase 25 completed locally; protected PR handoff pending before Phase 26
+**Current stage:** Phase 25 goal verification passed 13/13. The generated UAT closure passed 20/20 automated checks with no human checkpoints, Nyquist validation is complete, and security verification found zero open threats. The native transition marked PPU-01/02 complete. Preserve the historical Plan 25-01 0/9 halt and the active renderer result of 4/4 executed, 0/4 passed.
+**Next step:** Open the Phase 25 PR, obtain independent exact-head review and fresh required checks, and merge through branch protection.
+**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to plan, but unstarted until Phase 25's protected handoff completes.
+**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/.continue-here.md
+
+### Blockers
+
+- No owner action or gameplay check is pending. The remaining Phase 25 gate is protected PR review, fresh required checks, and merge. The native transition warning about the superseded Plan 25-01 audit script is recorded in the roadmap and phase continuation note; preserve the halted summary and retained original manifest.

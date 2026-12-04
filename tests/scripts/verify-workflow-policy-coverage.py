@@ -28,6 +28,9 @@ SUPPORT_LEDGER_CONTROL_MARKER = (
     "controls=changed-covered-input,missing-covered-input,added-case-inventory,"
     "removed-case-inventory,unparseable-ledger"
 )
+PHASE25_FIXTURE_ADMISSION_PIN = "7e6618d097286107db16f259db9041ed8104c91b"
+PHASE25_FIXTURE_ADMISSION_PATH = "tests/scripts/verify-fixture-admission.py"
+PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
 ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
@@ -270,9 +273,23 @@ def self_test_packages(layout: str) -> int:
     return source
 
 
-def _require_d209_fixture_checker(candidate_source: bytes, trusted_source: bytes) -> None:
-    if candidate_source != _derive_d209_fixture_checker(trusted_source):
-        reject("release recovery fixture checker differs from the exact D-209 overlay of the tagged trusted snapshot")
+def _phase25_fixture_checker_source(root: Path) -> bytes:
+    source = git_text(root, PHASE25_FIXTURE_ADMISSION_PIN, PHASE25_FIXTURE_ADMISSION_PATH)
+    digest = hashlib.sha256(source).hexdigest()
+    if digest != PHASE25_FIXTURE_ADMISSION_SHA256:
+        reject(f"Phase 25 fixture checker source hash changed: {digest}")
+    return source
+
+
+def _require_fixture_checker_source(candidate_source: bytes, trusted_source: bytes,
+                                    phase25_source: bytes) -> None:
+    if candidate_source == _derive_d209_fixture_checker(trusted_source):
+        return
+    if hashlib.sha256(phase25_source).hexdigest() != PHASE25_FIXTURE_ADMISSION_SHA256:
+        reject("pinned Phase 25 fixture checker source has the wrong digest")
+    if candidate_source == phase25_source:
+        return
+    reject("release recovery fixture checker differs from the exact D-209 or Phase 25 source snapshot")
 
 def baseline_source(root: Path) -> bytes:
     result = subprocess.run(["git", "show", f"{BASELINE_COMMIT}:{POLICY_PATH}"], cwd=root,
@@ -2540,11 +2557,23 @@ def _self_test(root: Path, revision: str) -> int:
     import importlib.util
     import shlex
     trusted_fixture = root / "tests/scripts/verify-fixture-admission.py"
-    fixture_source = git_text(root, recovery_source, "tests/scripts/verify-fixture-admission.py")
+    fixture_source = git_text(root, recovery_source, PHASE25_FIXTURE_ADMISSION_PATH)
+    phase25_fixture_source = _phase25_fixture_checker_source(root)
     candidate_fixture_source = trusted_fixture.read_bytes()
-    _require_d209_fixture_checker(candidate_fixture_source, fixture_source)
-    rejected_as("D-209 fixture overlay extra byte", "exact D-209 overlay",
-                lambda: _require_d209_fixture_checker(candidate_fixture_source + b"\n", fixture_source))
+    _require_fixture_checker_source(candidate_fixture_source, fixture_source, phase25_fixture_source)
+    d209_fixture_source = _derive_d209_fixture_checker(fixture_source)
+    _require_fixture_checker_source(d209_fixture_source, fixture_source, phase25_fixture_source)
+    rejected_as("D-209 fixture overlay extra byte", "exact D-209 or Phase 25 source snapshot",
+                lambda: _require_fixture_checker_source(
+                    d209_fixture_source + b"\n", fixture_source, phase25_fixture_source))
+    rejected_as("Phase 25 fixture checker extra byte", "exact D-209 or Phase 25 source snapshot",
+                lambda: _require_fixture_checker_source(
+                    phase25_fixture_source + b"\n", fixture_source, phase25_fixture_source))
+    changed_ppu_digest = phase25_fixture_source.replace(b"2daca3d2", b"0daca3d2", 1)
+    rejected_as("Phase 25 fixture checker changed PPU digest",
+                "exact D-209 or Phase 25 source snapshot",
+                lambda: _require_fixture_checker_source(
+                    changed_ppu_digest, fixture_source, phase25_fixture_source))
     spec = importlib.util.spec_from_file_location("release_recovery_fixture_probe", trusted_fixture)
     if spec is None or spec.loader is None:
         reject("release recovery fixture checker cannot be loaded")
@@ -2950,9 +2979,9 @@ def _self_test(root: Path, revision: str) -> int:
             reject(f"runtime completion negative {name} was accepted")
     # Preserve the 640 original cases plus both recovery profiles, the receipt
     # runner regression controls, and four real-Git byte controls.
-    # Retain the original 694 refusals, seven publisher identity mutants, and
-    # the D-209 trusted-checker extra-byte refusal.
-    if controls != 702:
+    # Retain the original 694 refusals, seven publisher identity mutants, the
+    # D-209 trusted-checker refusal, and two Phase 25 checker refusals.
+    if controls != 704:
         reject(f"workflow-policy coverage self-test has an unexpected negative-control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the

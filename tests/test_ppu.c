@@ -1,5 +1,6 @@
 #include "gabbaboy/gabbaboy.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -28,6 +29,8 @@ extern void gbb_test_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
 extern size_t gbb_test_observer_count(const gbb_instance *);
 extern void gbb_test_ppu_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
 extern size_t gbb_test_ppu_observer_count(const gbb_instance *);
+
+static int owned_observation_mode;
 
 static void emit(guest_program *p, uint8_t byte) {
     if (p->size < sizeof(p->bytes)) p->bytes[p->size++] = byte;
@@ -231,6 +234,65 @@ static int compare_image(const char *name, const uint8_t actual[PIXELS],
     return 0;
 }
 
+static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXELS]) {
+    typedef struct { uint8_t x, y; } sample_point;
+    static const sample_point bg_signed[] = {{0, 0}, {1, 0}, {8, 0}, {9, 0}};
+    static const sample_point bg_unsigned[] = {{0, 0}, {7, 0}, {8, 0}};
+    static const sample_point bg_scroll[] = {{0, 0}, {1, 0}, {2, 0}, {8, 0}, {9, 0}, {10, 0}};
+    static const sample_point window[] = {{0, 0}, {0, 1}, {1, 1}, {0, 2}};
+    static const sample_point sprite_8x8[] = {{0, 0}, {8, 0}, {15, 0}, {16, 0}, {24, 0}};
+    static const sample_point sprite_8x16[] = {{0, 0}, {0, 7}, {0, 8}, {0, 15}};
+    static const sample_point sprite_8x16_flip[] = {{0, 0}, {7, 0}, {0, 15}, {7, 15}};
+    static const sample_point priority[] = {{0, 0}, {4, 0}, {8, 0}, {12, 0}};
+    static const sample_point ten_objects[] = {{0, 0}, {79, 0}, {80, 0}};
+    const sample_point *points = NULL;
+    size_t count = 0;
+    if (strcmp(name, "bg_signed_wrap_map_palette") == 0) {
+        points = bg_signed; count = sizeof(bg_signed) / sizeof(bg_signed[0]);
+    } else if (strcmp(name, "bg_unsigned_map_select") == 0) {
+        points = bg_unsigned; count = sizeof(bg_unsigned) / sizeof(bg_unsigned[0]);
+    } else if (strcmp(name, "bg_scx_fine_wrap_tile_planes") == 0) {
+        points = bg_scroll; count = sizeof(bg_scroll) / sizeof(bg_scroll[0]);
+    } else if (strcmp(name, "window_wx0_wy1_internal_line") == 0) {
+        points = window; count = sizeof(window) / sizeof(window[0]);
+    } else if (strcmp(name, "sprites_8x8_flip_palettes") == 0) {
+        points = sprite_8x8; count = sizeof(sprite_8x8) / sizeof(sprite_8x8[0]);
+    } else if (strcmp(name, "sprites_8x16_even_tile") == 0) {
+        points = sprite_8x16; count = sizeof(sprite_8x16) / sizeof(sprite_8x16[0]);
+    } else if (strcmp(name, "sprites_8x16_flip_pair") == 0) {
+        points = sprite_8x16_flip; count = sizeof(sprite_8x16_flip) / sizeof(sprite_8x16_flip[0]);
+    } else if (strcmp(name, "priority_transparency_x_and_oam") == 0) {
+        points = priority; count = sizeof(priority) / sizeof(priority[0]);
+    } else if (strcmp(name, "priority_ten_objects_per_line") == 0) {
+        points = ten_objects; count = sizeof(ten_objects) / sizeof(ten_objects[0]);
+    } else {
+        return;
+    }
+    printf("{\"schema_version\":1,\"family\":\"pixel\",\"id\":\"%s\",\"samples\":[", name);
+    for (size_t i = 0; i < count; ++i) {
+        if (i != 0u) putchar(',');
+        const size_t index = (size_t)points[i].y * WIDTH + points[i].x;
+        printf("[%u,%u,%u]", (unsigned)points[i].x, (unsigned)points[i].y,
+               (unsigned)actual[index]);
+    }
+    puts("]}");
+}
+
+static void emit_owned_boundary_record(const char *name, uint64_t origin,
+                                       const char *const *labels,
+                                       const gbb_test_bus_event *const *events,
+                                       size_t count) {
+    if (!owned_observation_mode) return;
+    printf("{\"schema_version\":1,\"family\":\"boundary\",\"id\":\"%s\",\"samples\":[", name);
+    for (size_t i = 0; i < count; ++i) {
+        if (i != 0u) putchar(',');
+        printf("[\"%s\",%" PRIu64 ",%u,%u]", labels[i],
+               events[i]->time_half_dots - origin, (unsigned)events[i]->access,
+               (unsigned)events[i]->value);
+    }
+    puts("]}");
+}
+
 static int run_image(const char *name, guest_program *p, uint8_t lcdc,
                      const uint8_t expected[PIXELS], int test_reset) {
     gbb_instance *machine = load_guest(p, lcdc);
@@ -238,6 +300,7 @@ static int run_image(const char *name, guest_program *p, uint8_t lcdc,
     uint8_t actual[PIXELS], repeated[PIXELS];
     REQUIRE(copy_completed_frame(machine, actual) == 0);
     REQUIRE(compare_image(name, actual, expected) == 0);
+    if (owned_observation_mode) emit_owned_pixel_record(name, actual);
     gbb_frame_info info = {0};
     REQUIRE(gbb_copy_frame(machine, repeated, PIXELS, WIDTH, &info) == GBB_OK);
     REQUIRE(memcmp(actual, repeated, sizeof(actual)) == 0);
@@ -283,6 +346,41 @@ static int frame_composition_bg(void) {
     emit_reg(&p, 0x47, 0xE4);
     memset(expected, 2, sizeof(expected));
     REQUIRE(run_image("bg_unsigned_map_select", &p, 0x99, expected, 0) == 0);
+
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    uint8_t tile_zero[16] = {0};
+    uint8_t edge_tile[16] = {0};
+    tile_zero[0] = 0x80;              /* low plane: local x=0 is color 1 */
+    tile_zero[1] = 0x40;              /* high plane: local x=1 is color 2 */
+    edge_tile[0] = 0x01;              /* both planes: local x=7 is color 3 */
+    edge_tile[1] = 0x01;
+    emit_bytes(&p, 0x8000, tile_zero, sizeof(tile_zero));
+    emit_bytes(&p, 0x8010, edge_tile, sizeof(edge_tile));
+    const uint8_t last_map_tile = 1;
+    emit_bytes(&p, 0x981F, &last_map_tile, 1); /* map row 0, column 31 */
+    emit_reg(&p, 0x47, 0xE4);
+    emit_reg(&p, 0x42, 0);
+    emit_reg(&p, 0x43, 255);           /* fine scroll 7 wraps from map column 31 */
+    for (unsigned y = 0; y < HEIGHT; ++y) {
+        const unsigned source_y = y;  /* SCY=0; visible rows do not wrap */
+        const unsigned map_row = (source_y >> 3) & 31u;
+        const unsigned tile_y = source_y & 7u;
+        for (unsigned x = 0; x < WIDTH; ++x) {
+            const unsigned source_x = (x + 255u) & 255u;
+            const unsigned map_column = (source_x >> 3) & 31u;
+            const unsigned tile_x = source_x & 7u;
+            const unsigned tile_id = map_row == 0u && map_column == 31u ? 1u : 0u;
+            const uint8_t *tile_data = tile_id == 1u ? edge_tile : tile_zero;
+            const unsigned plane_offset = tile_y * 2u;
+            const unsigned bit = 7u - tile_x;
+            const unsigned color =
+                ((tile_data[plane_offset] >> bit) & 1u) |
+                (((tile_data[plane_offset + 1u] >> bit) & 1u) << 1u);
+            expected[(size_t)y * WIDTH + x] = (uint8_t)((0xE4u >> (color * 2u)) & 3u);
+        }
+    }
+    REQUIRE(run_image("bg_scx_fine_wrap_tile_planes", &p, 0x91, expected, 0) == 0);
     return 0;
 }
 
@@ -328,11 +426,11 @@ static int frame_composition_sprites(void) {
     emit_bytes(&p, 0xFE00, oam, sizeof(oam));
     emit_reg(&p, 0x47, 0xE4);
     emit_reg(&p, 0x48, 0xE4);
-    emit_reg(&p, 0x49, 0xE4);
+    emit_reg(&p, 0x49, 0xE8);        /* OBP1 maps color 1 to shade 2 */
     memset(expected, 0, sizeof(expected));
     for (unsigned y = 0; y < 8; ++y) {
         for (unsigned x = 0; x < 8; ++x) expected[y * WIDTH + x] = 2;
-        if (y == 0) expected[y * WIDTH + 15] = 1; /* X flip moves source x=0 to x=15 */
+        if (y == 0) expected[y * WIDTH + 15] = 2; /* X flip + OBP1 moves source x=0 to shade 2 */
         if (y == 0)
             for (unsigned x = 16; x < 24; ++x) expected[y * WIDTH + x] = 3;
         for (unsigned x = 24; x < 32; ++x) expected[y * WIDTH + x] = 3;
@@ -353,6 +451,22 @@ static int frame_composition_sprites(void) {
     for (unsigned y = 8; y < 16; ++y)
         for (unsigned x = 0; x < 8; ++x) expected[y * WIDTH + x] = 3;
     REQUIRE(run_image("sprites_8x16_even_tile", &p, 0x97, expected, 0) == 0);
+
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    uint8_t top_tile[16] = {0}, bottom_tile[16] = {0};
+    top_tile[0] = 0x80;               /* top tile: row 0, local x=0 -> color 1 */
+    bottom_tile[15] = 0x01;            /* bottom tile: row 7, local x=7 -> color 2 */
+    emit_bytes(&p, 0x8040, top_tile, sizeof(top_tile));
+    emit_bytes(&p, 0x8050, bottom_tile, sizeof(bottom_tile));
+    const uint8_t flipped_tall_object[] = {16, 8, 5, 0x60};
+    emit_bytes(&p, 0xFE00, flipped_tall_object, sizeof(flipped_tall_object));
+    emit_reg(&p, 0x47, 0xE4);
+    emit_reg(&p, 0x48, 0xE4);
+    memset(expected, 0, sizeof(expected));
+    expected[0] = 2;                  /* flipped (7,15) comes from tile 5 row 7 */
+    expected[15u * WIDTH + 7u] = 1;   /* flipped (0,0) comes from even tile 4 row 0 */
+    REQUIRE(run_image("sprites_8x16_flip_pair", &p, 0x97, expected, 0) == 0);
     return 0;
 }
 
@@ -438,6 +552,10 @@ static int ppu_timing_modes(void) {
     REQUIRE(mode3->time_half_dots - enable->time_half_dots == 160u);
     REQUIRE(mode0->time_half_dots - enable->time_half_dots == 504u);
     REQUIRE(next_mode2->time_half_dots - enable->time_half_dots == 912u);
+    const char *const mode_labels[] = {"mode3", "mode0", "next-mode2"};
+    const gbb_test_bus_event *const mode_events[] = {mode3, mode0, next_mode2};
+    emit_owned_boundary_record("mode-transitions", enable->time_half_dots,
+                               mode_labels, mode_events, 3);
     gbb_destroy(machine);
 
     REQUIRE(stat_sample(0, 0x91, 59, 0, 0, 496, 3) == 0);
@@ -463,15 +581,21 @@ static int ppu_timing_stat(void) {
     const gbb_test_bus_event *enable = find_bus_event(bus_events, bus_count, 0xFF40, 2, 0x91);
     REQUIRE(enable != NULL);
     uint64_t irq_times[4] = {0};
+    const gbb_test_bus_event *irq_events[4] = {NULL};
     size_t irq_count = 0;
     for (size_t i = 0; i < ppu_count; ++i) {
-        if (ppu_events[i].access == 5 && irq_count < 4)
+        if (ppu_events[i].access == 5 && irq_count < 4) {
             irq_times[irq_count++] = ppu_events[i].time_half_dots;
+            irq_events[irq_count - 1u] = &ppu_events[i];
+        }
     }
     REQUIRE(irq_count == 3);
     REQUIRE(irq_times[0] == enable->time_half_dots);
     REQUIRE(irq_times[1] - enable->time_half_dots == 504u);
     REQUIRE(irq_times[2] - enable->time_half_dots == 1416u);
+    const char *const stat_mode_labels[] = {"mode2-enable", "mode0", "next-mode2"};
+    emit_owned_boundary_record("stat-mode-interrupts", enable->time_half_dots,
+                               stat_mode_labels, irq_events, 3);
     gbb_destroy(machine);
 
     memset(&p, 0, sizeof(p));
@@ -490,12 +614,18 @@ static int ppu_timing_stat(void) {
     enable = find_bus_event(line_bus, bus_count, 0xFF40, 2, 0x91);
     REQUIRE(enable != NULL);
     irq_count = 0;
+    const gbb_test_bus_event *lyc_irq_event = NULL;
     for (size_t i = 0; i < ppu_count; ++i)
         if (line_ppu[i].access == 5) {
             REQUIRE(line_ppu[i].time_half_dots - enable->time_half_dots == 912u);
+            lyc_irq_event = &line_ppu[i];
             ++irq_count;
         }
     REQUIRE(irq_count == 1);
+    const char *const lyc_labels[] = {"lyc-equals-one"};
+    const gbb_test_bus_event *const lyc_events[] = {lyc_irq_event};
+    emit_owned_boundary_record("stat-lyc-interrupt", enable->time_half_dots,
+                               lyc_labels, lyc_events, 1);
     gbb_destroy(machine);
     return 0;
 }
@@ -607,6 +737,10 @@ static int ppu_timing_partition(void) {
     REQUIRE((vblank->value & 1u) != 0);
     REQUIRE(vblank->time_half_dots - enable->time_half_dots == 144u * 912u);
     REQUIRE(ly_wrap->time_half_dots - enable->time_half_dots == 154u * 912u);
+    const char *const line_labels[] = {"vblank", "ly-wrap"};
+    const gbb_test_bus_event *const line_events[] = {vblank, ly_wrap};
+    emit_owned_boundary_record("ly-vblank-wrap", enable->time_half_dots,
+                               line_labels, line_events, 2);
     uint8_t whole_frame[PIXELS], parts_frame[PIXELS];
     gbb_frame_info whole_info = {0}, parts_info = {0};
     REQUIRE(gbb_copy_frame(whole, whole_frame, PIXELS, WIDTH, &whole_info) == GBB_OK);
@@ -774,7 +908,28 @@ static int frame_generation_lifecycle(void) {
     return 0;
 }
 
+static int owned_pixel_controls(void) {
+    if (frame_composition_bg() != 0) return 1;
+    if (frame_composition_window() != 0) return 1;
+    if (frame_composition_sprites() != 0) return 1;
+    return frame_composition_priority();
+}
+
+static int owned_boundary_controls(void) {
+    if (ppu_timing_modes() != 0) return 1;
+    if (ppu_timing_stat() != 0) return 1;
+    if (ppu_timing_lcd() != 0) return 1;
+    if (ppu_timing_fetch() != 0) return 1;
+    return ppu_timing_partition();
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--owned-observations") == 0) {
+        owned_observation_mode = 1;
+        if (strcmp(argv[2], "pixel") == 0) return owned_pixel_controls();
+        if (strcmp(argv[2], "boundary") == 0) return owned_boundary_controls();
+        return 2;
+    }
     if (argc != 2) return 2;
     if (strcmp(argv[1], "frame_composition_bg") == 0) return frame_composition_bg();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();

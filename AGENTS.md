@@ -5,6 +5,7 @@
 ### Communication and workflow preferences
 
 - Speak to the user as a software engineer and colleague. Use plain, direct language. Keep necessary technical terms and explain unfamiliar workflow language through its practical consequence.
+- Explain what evidence establishes in everyday terms, and handle source, rights, and provenance research independently. Ask the owner to play or test something only when a real hands-on observation is needed; state exactly what action would help.
 - End with the actual outcome, what remains broken or blocked, and the next useful action. Usually one short paragraph or at most three short bullets is enough. State clearly when no user action is needed.
 - Keep hashes, internal task and threat IDs, exhaustive test counts, audit history, and workflow metadata in linked artifacts unless they are needed for a real decision or explicitly requested. Say what the checks establish in ordinary language.
 - Give progress updates when there is new information. When a required update interval arrives during a long wait, use one brief factual line; do not repeat the whole plan or invent progress.

@@ -6,7 +6,7 @@
     "acceptance_rows": 6,
     "oracle_replay_claim": false,
     "preserve_original_outcomes": true,
-    "note": "The fork matrix covers every ROM row in all 22 tracked fixture manifests (including two package manifests with zero direct ROM rows) plus both existing acceptance lists. Expected failure, pass, prior observation and acceptance negative-control labels remain attached as provenance. Fork equality is snapshot-equivalence; it does not replay the original oracle."
+    "note": "The fork matrix covers all 147 ROM rows in the 23 tracked fixture manifests plus six rows across the two existing acceptance lists (153 total). The Phase 25 PPU inventory is checked separately as metadata only: its four eligible ROM identities and five exclusions are not scheduled or executed, and continuation qualification remains for Phase 28. Expected failure, pass, prior observation and acceptance negative-control labels remain attached as provenance. Fork equality is snapshot-equivalence; it does not replay the original oracle."
   },
   "contract": {
     "proof": "snapshot-equivalence",
@@ -664,6 +664,11 @@
       "rom_rows": 3
     },
     {
+      "path": "fixtures/ppu/manifest.json",
+      "sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+      "rom_rows": 0
+    },
+    {
       "path": "fixtures/rtc3test/manifest.json",
       "sha256": "796d52f1da3af600e10d0a23c96d6dac7e6f7ff26077d1e29b3ce650da459443",
       "rom_rows": 1
@@ -689,6 +694,52 @@
       "rom_rows": 1
     }
   ],
+  "ppu_inventory": {
+    "manifest_path": "fixtures/ppu/manifest.json",
+    "manifest_sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+    "manifest_schema_version": 2,
+    "disposition": "metadata-only",
+    "continuation_qualified": false,
+    "scheduled": false,
+    "executed": false,
+    "active": [
+      {
+        "id": "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
+        "payload_path": "fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb",
+        "payload_size_bytes": 32768,
+        "payload_sha256": "96316917ff2748d846ff24df9b55e48d6573ea73affb958be1a02718e7203b2f",
+        "expected_model": "DMG-CPU-B"
+      },
+      {
+        "id": "mooneye:acceptance/ppu/intr_2_mode0_timing.s",
+        "payload_path": "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb",
+        "payload_size_bytes": 32768,
+        "payload_sha256": "27862dc44bb0c5f1d2b9eef1a767bc809d48ebaf78d14ef36c3ec933ff04436c",
+        "expected_model": "DMG-CPU-B"
+      },
+      {
+        "id": "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s",
+        "payload_path": "fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb",
+        "payload_size_bytes": 32768,
+        "payload_sha256": "b92ad3524a35cf1e139f8e2b08e1a667c26f3185fccb7f441e3005c8cf3a61c7",
+        "expected_model": "DMG-CPU-B"
+      },
+      {
+        "id": "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s",
+        "payload_path": "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb",
+        "payload_size_bytes": 32768,
+        "payload_sha256": "9699a5bf4d54708ce36a97bf07954421ad35ca50f8f3d7b0da52bdfeedc03a26",
+        "expected_model": "DMG-CPU-B"
+      }
+    ],
+    "excluded_ids": [
+      "mealybug:m3_bgp_change",
+      "mealybug:m3_scx_low_3_bits",
+      "mealybug:m3_lcdc_tile_sel_change",
+      "mealybug:m3_window_timing_wx_0",
+      "mealybug:m3_lcdc_obj_size_change_scx"
+    ]
+  },
   "acceptance_lists": [
     {
       "path": "tests/acceptance/cases.txt",
