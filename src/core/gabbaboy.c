@@ -1389,6 +1389,14 @@ int gbb_test_ppu_inject_after_read(gbb_instance *m, uint8_t access,
     return 1;
 }
 
+/* Private test seam: mutate SCX between device callbacks without inventing a
+ * same-callback CPU/PPU ordering. */
+int gbb_test_set_scx(gbb_instance *m, uint8_t value) {
+    if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B) return 0;
+    m->scx = value;
+    return 1;
+}
+
 /* MODEL: BOTH GATE-00 basis=diagnostics-only */
 void gbb_test_dma_observer_set(gbb_instance *m, gbb_test_dma_event *events,
                                size_t capacity) {
