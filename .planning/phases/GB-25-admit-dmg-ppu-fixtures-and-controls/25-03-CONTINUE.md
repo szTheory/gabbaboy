@@ -60,4 +60,6 @@ Static guest derivation: OAM object 3 covers x=16..23; object 4 begins at x=24 a
 
 Commit only the Python checker and these D-302 records with native GSD, then run configure/build/direct owned self-test/registered pixel+boundary CTests once. Any new failure is retained and stops with no retry. If all pass, complete Plan 25-03 summary and state/roadmap bookkeeping, then stop before Plan 25-04.
 
+**Observed D-302 result:** Configure and build passed. The direct self-test passed all pixel observations and 9 causal negatives, then failed the fixed `ly-vblank-wrap` boundary expectation: emitted VBlank record `["vblank",131328,7,227]` ($E3) versus expected `$E1`; LY wrap `["ly-wrap",140448,6,0]` matched. No registered CTest ran. This is outside the D-302 sample-only authorization; preserve the failure and stop without retry or IF/core edits.
+
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
