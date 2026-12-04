@@ -3857,6 +3857,11 @@ static void ppu_transfer_dot_dmg(gbb_instance *m) {
         ppu_set_mode(m, 0u);
         return;
     }
+    /* The low SCX bits stay live until their count-N callback. After that
+     * callback, age is strictly greater than the retained fine-scroll value,
+     * so later writes cannot alter startup timing or the first source column. */
+    if (m->ppu_transfer_age <= m->ppu_fine_scroll)
+        m->ppu_fine_scroll = (uint8_t)(m->scx & 7u);
     ppu_fetcher_step_dmg(m);
     const uint8_t startup_dots = (uint8_t)(8u + m->ppu_fine_scroll);
     if (m->ppu_transfer_age < startup_dots) ++m->ppu_transfer_age;
@@ -4891,7 +4896,8 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t ppu_fetch_low_data = 0u, ppu_fetch_high_address = 0u;
     uint64_t ppu_fetch_high_data = 0u, ppu_fetch_source = 0u;
     uint64_t ppu_fetch_source_cursor = 0u, ppu_fetch_stage = 0u;
-    uint64_t ppu_transfer = 0u, ppu_stall = 0u, div = 0u, divider_counter = 0u;
+    uint64_t ppu_transfer = 0u, ppu_output = 0u, ppu_stall = 0u;
+    uint64_t div = 0u, divider_counter = 0u;
     uint64_t tac = 0u, timer_signal = 0u, timer_pending = 0u, timer_remaining = 0u;
     uint64_t serial_active = 0u, serial_control = 0u, serial_remaining = 0u, serial_bits = 0u;
     uint64_t hdma_mode = 0u, hdma_active = 0u, hdma_pending = 0u, hdma_blocks = 0u;
@@ -4906,6 +4912,7 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("ppu_fetch_stage", ppu_fetch_stage);
     STATE_RELATION_READ("ppu_fine_scroll", ppu_fine_scroll);
     STATE_RELATION_READ("ppu_transfer_age", ppu_transfer);
+    STATE_RELATION_READ("ppu_output_x", ppu_output);
     STATE_RELATION_READ("ppu_mode3_stall", ppu_stall);
     STATE_RELATION_READ("ppu_fetch_map_address", ppu_fetch_map_address);
     STATE_RELATION_READ("ppu_fetch_map_row", ppu_fetch_map_row);
@@ -4980,6 +4987,8 @@ static int state_validate_relations(const gbb_instance *instance,
     const uint64_t max_transfer_age = model_is_dmg(instance)
         ? 8u + ppu_fine_scroll : 12u;
     if (ppu_enqueued > max_enqueued || ppu_transfer > max_transfer_age ||
+        (model_is_dmg(instance) && ppu_output != 0u &&
+         ppu_transfer < 8u + ppu_fine_scroll) ||
         ppu_stall > 11u || (ppu_stalled >> selected_count) != 0u) return 0;
     for (size_t i = 0u; i < GBB_LINE_OBJECT_LIMIT; ++i) {
         uint64_t selected = 0u;

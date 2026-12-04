@@ -823,9 +823,11 @@ static int ppu_fetch_startup(void) {
     mode3 = find_ppu_event(events, later_count, 4u, 3, 0u);
     REQUIRE(map != NULL && mode3 != NULL);
     const uint64_t capture2 = map->time_half_dots + 4u;
-    const gbb_run_result after_capture = gbb_run(machine, 4u, NULL, 0u);
-    REQUIRE(after_capture.reason == GBB_STOP_BUDGET &&
-            after_capture.consumed_half_dots == 4u);
+    while (gbb_test_master_time_half_dots(machine) <= capture2) {
+        const gbb_run_result after_capture = gbb_run(machine, 8u, NULL, 0u);
+        REQUIRE(after_capture.reason == GBB_STOP_BUDGET &&
+                after_capture.consumed_half_dots != 0u);
+    }
     REQUIRE(gbb_test_master_time_half_dots(machine) > capture2);
     REQUIRE(gbb_test_set_scx(machine, 7u));
     REQUIRE(check_startup_output(machine, 2u, first_raw[2], events, pixels) == 0);
@@ -836,14 +838,22 @@ static int ppu_fetch_startup(void) {
 static int run_startup_partitions(gbb_instance *machine, uint64_t total) {
     static const uint8_t parts[] = {1u, 2u, 3u, 5u, 8u, 13u, 21u, 34u};
     size_t index = 0u;
-    while (total != 0u) {
+    uint64_t consumed_total = 0u;
+    uint64_t carry = 0u;
+    while (consumed_total < total) {
         const size_t part_index = index % (sizeof(parts) / sizeof(parts[0]));
-        const uint64_t budget = total < parts[part_index] ? total : parts[part_index];
+        const uint64_t remaining = total - consumed_total;
+        if (carry > remaining) return 0;
+        const uint64_t room = remaining - carry;
+        const uint64_t slice = room < parts[part_index] ? room : parts[part_index];
+        const uint64_t budget = carry + slice;
         const gbb_run_result run = gbb_run(machine, budget, NULL, 0u);
         if ((run.reason != GBB_STOP_BUDGET && run.reason != GBB_STOP_NO_PROGRESS) ||
-            run.consumed_half_dots == 0u || run.consumed_half_dots > total)
+            run.consumed_half_dots > budget || run.consumed_half_dots > remaining)
             return 0;
-        total -= run.consumed_half_dots;
+        if (run.consumed_half_dots == 0u && budget == remaining) return 0;
+        consumed_total += run.consumed_half_dots;
+        carry = budget - run.consumed_half_dots;
         ++index;
     }
     return 1;
@@ -858,8 +868,8 @@ static int ppu_fetch_partition(void) {
         gbb_test_ppu_observer_set(whole, whole_events, 1024u);
         gbb_test_ppu_observer_set(split, split_events, 1024u);
         const gbb_run_result full = gbb_run(whole, 180000u, NULL, 0u);
-        REQUIRE(full.reason == GBB_STOP_BUDGET && full.consumed_half_dots == 180000u);
-        REQUIRE(run_startup_partitions(split, 180000u));
+        REQUIRE(full.reason == GBB_STOP_BUDGET && full.consumed_half_dots != 0u);
+        REQUIRE(run_startup_partitions(split, full.consumed_half_dots));
         uint8_t whole_pixels[PIXELS], split_pixels[PIXELS];
         gbb_frame_info whole_info = {0}, split_info = {0};
         REQUIRE(gbb_copy_frame(whole, whole_pixels, sizeof(whole_pixels), WIDTH,

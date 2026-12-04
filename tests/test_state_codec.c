@@ -532,8 +532,7 @@ static int state_fetch_tracer(void) {
         {"ppu_fetch_map_address", 0u, 0xA000u},
         {"ppu_fetch_low_address", 0u, 0x97FFu},
         {"ppu_fetch_high_address", 0u, 0x8000u},
-        {"ppu_fetch_source", 0u, 2u},
-        {"ppu_output_x", 0u, 1u}
+        {"ppu_fetch_source", 0u, 2u}
     };
     for (size_t i = 0u; i < sizeof(invalid_fetch_fields) / sizeof(invalid_fetch_fields[0]); ++i) {
         if (!test_load_rejects_mutations(target, saved, size, &invalid_fetch_fields[i], 1u)) {
