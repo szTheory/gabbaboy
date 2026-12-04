@@ -644,6 +644,9 @@ struct gbb_instance {
     uint8_t test_ppu_inject_access;
     uint8_t test_ppu_inject_value;
     uint8_t test_ppu_inject_armed;
+    uint8_t test_scx_write_age;
+    uint8_t test_scx_write_value;
+    uint8_t test_scx_write_armed;
 };
 
 static void ppu_fetch_latches_clear(gbb_instance *m) {
@@ -1395,6 +1398,23 @@ int gbb_test_set_scx(gbb_instance *m, uint8_t value) {
     if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B) return 0;
     m->scx = value;
     return 1;
+}
+
+/* Private test seam: apply an SCX write after the transfer callback that
+ * advances startup age to the named value, before the next PPU callback. */
+int gbb_test_schedule_scx_write_after_transfer_age(gbb_instance *m,
+                                                    uint8_t age, uint8_t value) {
+    if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B || age > 15u ||
+        m->test_scx_write_armed != 0u ||
+        (m->ppu_mode == 3u && m->ppu_transfer_age >= age)) return 0;
+    m->test_scx_write_age = age;
+    m->test_scx_write_value = value;
+    m->test_scx_write_armed = 1u;
+    return 1;
+}
+
+int gbb_test_scx_write_pending(const gbb_instance *m) {
+    return m != NULL && m->test_scx_write_armed != 0u;
 }
 
 /* MODEL: BOTH GATE-00 basis=diagnostics-only */
@@ -2242,6 +2262,9 @@ static void reset_state(gbb_instance *m) {
     m->test_ppu_inject_access = 0u;
     m->test_ppu_inject_value = 0u;
     m->test_ppu_inject_armed = 0u;
+    m->test_scx_write_age = 0u;
+    m->test_scx_write_value = 0u;
+    m->test_scx_write_armed = 0u;
     m->ppu_mode3_stall = 0;
     m->ppu_window_started = 0;
     m->ppu_transfer_complete = 0;
@@ -2946,6 +2969,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             ppu_fetch_latches_clear(m);
             m->ppu_fetch_source_cursor = 0u;
             m->test_ppu_inject_armed = 0u;
+            m->test_scx_write_armed = 0u;
             memset(m->frame_working, 0, sizeof(m->frame_working));
             /* MODEL: CGB_ONLY GATE-78 GUARD=model_is_cgb -- LCD off blanks the RGB working frame to white; the completed RGB frame is kept (D-02) */
             if (model_is_cgb(m)) {
@@ -2969,6 +2993,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             ppu_fetch_latches_clear(m);
             m->ppu_fetch_source_cursor = 0u;
             m->test_ppu_inject_armed = 0u;
+            m->test_scx_write_armed = 0u;
             m->ppu_selected_object_count = 0;
             m->ppu_window_line = 0;
             m->ppu_window_line_drawn = 0;
@@ -4010,6 +4035,11 @@ static void ppu_advance_dot(gbb_instance *m) {
         ppu_set_mode(m, 3);
     } else if (m->ppu_mode == 3u) {
         ppu_transfer_dot(m);
+        if (m->test_scx_write_armed != 0u &&
+            m->ppu_transfer_age == m->test_scx_write_age) {
+            m->scx = m->test_scx_write_value;
+            m->test_scx_write_armed = 0u;
+        }
     }
 }
 

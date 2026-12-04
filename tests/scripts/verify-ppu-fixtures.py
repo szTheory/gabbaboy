@@ -3580,11 +3580,11 @@ STARTUP_EXPECTATIONS: dict[str, dict[str, int]] = {
         for fine in range(8)
     },
     "before": {
-        "first_output_half_dots": 28,
-        "source_column": 6,
-        "push_count": 2,
-        "first_raw": 2,
-        "first_pixel": 2,
+        "first_output_half_dots": 30,
+        "source_column": 7,
+        "push_count": 1,
+        "first_raw": 3,
+        "first_pixel": 3,
     },
     "after": {
         "first_output_half_dots": 20,

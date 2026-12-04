@@ -817,46 +817,30 @@ static int ppu_fetch_startup(void) {
         gbb_destroy(machine);
     }
 
-    /* A strictly earlier write changes the live count-N sample from 7 to 6. */
-    gbb_instance *machine = load_startup_machine(7u);
+    /* A write after age 5 but before the count-6 callback changes the live
+     * sample from six to seven; equal-callback ordering is not exercised. */
+    gbb_instance *machine = load_startup_machine(6u);
     REQUIRE(machine != NULL);
     gbb_test_bus_event events[1024];
     uint8_t pixels[PIXELS];
     gbb_test_ppu_observer_set(machine, events, 1024u);
     gbb_test_bus_event bus_events[256];
     REQUIRE(prepare_startup_boundary_driver(machine, bus_events, 256u));
+    REQUIRE(gbb_test_schedule_scx_write_after_transfer_age(machine, 6u, 7u));
     REQUIRE(wait_for_first_map_address(machine, events));
-    const size_t count = gbb_test_ppu_observer_count(machine);
-    const gbb_test_bus_event *map = fetch_event_nth(
-        events, count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
-    const gbb_test_bus_event *mode3 = find_ppu_event(events, count, 4u, 3, 0u);
-    REQUIRE(map != NULL && mode3 != NULL);
-    const uint64_t capture6 = map->time_half_dots + 12u;
-    const uint64_t before_write = gbb_test_master_time_half_dots(machine);
-    REQUIRE(before_write > map->time_half_dots && before_write < capture6);
-    REQUIRE(gbb_test_set_scx(machine, 6u));
-    REQUIRE(check_startup_output(machine, 6u, first_raw[6], "before", events, pixels) == 0);
+    REQUIRE(check_startup_output(machine, 7u, first_raw[7], "before", events, pixels) == 0);
+    REQUIRE(!gbb_test_scx_write_pending(machine));
     gbb_destroy(machine);
 
-    /* A strictly later write cannot change an already captured value of 2. */
+    /* A write after the count-2 callback cannot replace the captured value. */
     machine = load_startup_machine(2u);
     REQUIRE(machine != NULL);
     gbb_test_ppu_observer_set(machine, events, 1024u);
     REQUIRE(prepare_startup_boundary_driver(machine, bus_events, 256u));
+    REQUIRE(gbb_test_schedule_scx_write_after_transfer_age(machine, 3u, 7u));
     REQUIRE(wait_for_first_map_address(machine, events));
-    const size_t later_count = gbb_test_ppu_observer_count(machine);
-    map = fetch_event_nth(events, later_count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
-    mode3 = find_ppu_event(events, later_count, 4u, 3, 0u);
-    REQUIRE(map != NULL && mode3 != NULL);
-    const uint64_t capture2 = map->time_half_dots + 4u;
-    while (gbb_test_master_time_half_dots(machine) <= capture2) {
-        const gbb_run_result after_capture = gbb_run(machine, 8u, NULL, 0u);
-        REQUIRE(after_capture.reason == GBB_STOP_BUDGET &&
-                after_capture.consumed_half_dots != 0u);
-    }
-    REQUIRE(gbb_test_master_time_half_dots(machine) > capture2);
-    REQUIRE(gbb_test_set_scx(machine, 7u));
     REQUIRE(check_startup_output(machine, 2u, first_raw[2], "after", events, pixels) == 0);
+    REQUIRE(!gbb_test_scx_write_pending(machine));
     gbb_destroy(machine);
     return 0;
 }

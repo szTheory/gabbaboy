@@ -47,6 +47,9 @@ int gbb_test_ppu_inject_after_read(gbb_instance *m, uint8_t access,
 /* Set SCX between device callbacks for a bounded startup-sampling control.
  * This is a private test mutation, not a guest bus write or public API. */
 int gbb_test_set_scx(gbb_instance *m, uint8_t value);
+int gbb_test_schedule_scx_write_after_transfer_age(gbb_instance *m,
+                                                   uint8_t age, uint8_t value);
+int gbb_test_scx_write_pending(const gbb_instance *m);
 
 /* The address the core LAST refused (D-26 evidence). A failed read pre-flight records its address; every
  * deferred or serial write overwrites it. An instruction that issues two refused writes (PUSH or CALL
