@@ -40,6 +40,9 @@ static const ppu_fetch_expectation expected_fetch_stages[] = {
 };
 
 static int owned_observation_mode;
+static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *events,
+                                                  size_t count, uint8_t access,
+                                                  size_t occurrence);
 
 static void emit(guest_program *p, uint8_t byte) {
     if (p->size < sizeof(p->bytes)) p->bytes[p->size++] = byte;
@@ -129,6 +132,19 @@ static const gbb_test_bus_event *find_bus_event(const gbb_test_bus_event *events
         if (events[i].address == address && events[i].access == access &&
             (value < 0 || events[i].value == (uint8_t)value)) return &events[i];
     return NULL;
+}
+
+static int run_until_lcdc_write(gbb_instance *machine,
+                                const gbb_test_bus_event *events,
+                                uint8_t value) {
+    for (unsigned step = 0u; step < 5000u; ++step) {
+        if (find_bus_event(events, gbb_test_observer_count(machine), 0xFF40u,
+                           2u, value) != NULL) return 1;
+        const gbb_run_result run = gbb_run(machine, 48u, NULL, 0u);
+        if (run.reason != GBB_STOP_BUDGET && run.reason != GBB_STOP_NO_PROGRESS)
+            return 0;
+    }
+    return 0;
 }
 
 static const gbb_test_bus_event *find_ppu_event(const gbb_test_bus_event *events,
@@ -414,6 +430,9 @@ static int ppu_fetch_tracer(void) {
     REQUIRE(machine != NULL);
     gbb_test_bus_event events[1024];
     gbb_test_ppu_observer_set(machine, events, 1024u);
+    gbb_test_bus_event bus_events[4096];
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0x91u));
     REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_LOW_DATA,
                                             expected_fetch_stages[3].address, 0u));
     uint8_t actual[PIXELS];
@@ -454,6 +473,449 @@ static int ppu_fetch_tracer(void) {
     }
     REQUIRE(stage_index == sizeof(expected_fetch_stages) / sizeof(expected_fetch_stages[0]));
     REQUIRE(output_index == 8u);
+    gbb_destroy(machine);
+    return 0;
+}
+
+static const uint8_t fetch_tile_a[8] = {1u, 0u, 3u, 2u, 2u, 3u, 0u, 1u};
+static const uint8_t fetch_tile_b[8] = {2u, 3u, 0u, 1u, 1u, 0u, 3u, 2u};
+static const uint8_t fetch_low_changed[8] = {0u, 0u, 2u, 2u, 2u, 2u, 0u, 0u};
+static const uint8_t fetch_high_changed[8] = {1u, 0u, 1u, 0u, 0u, 1u, 0u, 1u};
+
+static void emit_fetch_tiles(guest_program *p) {
+    uint8_t tile_a[16], tile_b[16];
+    for (unsigned row = 0u; row < 8u; ++row) {
+        tile_a[row * 2u] = 0xA5u;
+        tile_a[row * 2u + 1u] = 0x3Cu;
+        tile_b[row * 2u] = 0x5Au;
+        tile_b[row * 2u + 1u] = 0xC3u;
+    }
+    emit_bytes(p, 0x8000u, tile_a, sizeof(tile_a));
+    emit_bytes(p, 0x8010u, tile_b, sizeof(tile_b));
+}
+
+static void emit_fetch_fixture(guest_program *p, uint8_t map0, uint8_t map1,
+                               uint8_t scx, uint8_t scy) {
+    start_guest(p);
+    emit_fetch_tiles(p);
+    const uint8_t map[2] = {map0, map1};
+    emit_bytes(p, 0x9800u, map, sizeof(map));
+    emit_reg(p, 0x47u, 0xE4u);
+    emit_reg(p, 0x43u, scx);
+    emit_reg(p, 0x42u, scy);
+}
+
+static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *events,
+                                                  size_t count, uint8_t access,
+                                                  size_t occurrence) {
+    for (size_t i = 0u; i < count; ++i) {
+        if (events[i].access == access) {
+            if (occurrence == 0u) return &events[i];
+            --occurrence;
+        }
+    }
+    return NULL;
+}
+
+static int expect_fetch_pixels(const uint8_t actual[PIXELS], unsigned first_x,
+                               const uint8_t expected[8]) {
+    for (unsigned i = 0u; i < 8u; ++i) {
+        if (actual[first_x + i] != expected[i]) {
+            fprintf(stderr, "fetch pixel x=%u: got shade %u expected %u\n",
+                    first_x + i, (unsigned)actual[first_x + i],
+                    (unsigned)expected[i]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int expect_first_fetch_times(const gbb_test_bus_event *events, size_t count) {
+    static const uint8_t stages[] = {
+        GBB_TEST_PPU_FETCH_MAP_ADDRESS,
+        GBB_TEST_PPU_FETCH_MAP_DATA,
+        GBB_TEST_PPU_FETCH_LOW_ADDRESS,
+        GBB_TEST_PPU_FETCH_LOW_DATA,
+        GBB_TEST_PPU_FETCH_HIGH_ADDRESS,
+        GBB_TEST_PPU_FETCH_HIGH_DATA,
+        GBB_TEST_PPU_FETCH_DRAIN,
+        GBB_TEST_PPU_FETCH_PUSH
+    };
+    const gbb_test_bus_event *previous = NULL;
+    for (size_t i = 0u; i < sizeof(stages) / sizeof(stages[0]); ++i) {
+        const gbb_test_bus_event *current = fetch_event_nth(events, count, stages[i], 0u);
+        if (current == NULL || (previous != NULL &&
+            current->time_half_dots - previous->time_half_dots != 2u)) {
+            fprintf(stderr, "fetch stage %u has an unexpected sample time\n",
+                    (unsigned)stages[i]);
+            return 0;
+        }
+        previous = current;
+    }
+    return 1;
+}
+
+static int ppu_fetch_map(void) {
+    guest_program p = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event events[1024];
+    emit_fetch_fixture(&p, 0u, 1u, 0u, 0u);
+    gbb_instance *machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    gbb_test_bus_event bus_events[4096];
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0x91u));
+    REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_MAP_DATA,
+                                            0x9800u, 1u));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
+    REQUIRE(expect_fetch_pixels(actual, 8u, fetch_tile_b));
+    size_t count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *map_address = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
+    const gbb_test_bus_event *map_data = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_MAP_DATA, 0u);
+    const gbb_test_bus_event *next_address = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 1u);
+    const gbb_test_bus_event *next_data = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_MAP_DATA, 1u);
+    REQUIRE(map_address != NULL && map_address->address == 0x9800u);
+    REQUIRE(map_data != NULL && map_data->address == 0x9800u && map_data->value == 0u);
+    REQUIRE(next_address != NULL && next_address->address == 0x9801u);
+    REQUIRE(next_data != NULL && next_data->address == 0x9801u && next_data->value == 1u);
+    REQUIRE(map_address->time_half_dots < map_data->time_half_dots);
+    REQUIRE(map_data->time_half_dots < next_address->time_half_dots);
+    REQUIRE(expect_first_fetch_times(events, count));
+    gbb_destroy(machine);
+
+    /* A distinct pre-read map value selects B for the first fetched group. */
+    memset(&p, 0, sizeof(p));
+    emit_fetch_fixture(&p, 1u, 0u, 0u, 0u);
+    machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_b));
+    count = gbb_test_ppu_observer_count(machine);
+    map_data = fetch_event_nth(events, count, GBB_TEST_PPU_FETCH_MAP_DATA, 0u);
+    REQUIRE(map_data != NULL && map_data->address == 0x9800u && map_data->value == 1u);
+    gbb_destroy(machine);
+
+    /* The map base is selected per map-address stage; signed and unsigned tile
+     * addressing remain distinct and use the fetched tile number. */
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    emit_fetch_tiles(&p);
+    uint8_t signed_zero[16], map_zero = 0u, map_one = 1u;
+    for (unsigned row = 0u; row < 8u; ++row) {
+        signed_zero[row * 2u] = 0x5Au;
+        signed_zero[row * 2u + 1u] = 0xC3u;
+    }
+    emit_bytes(&p, 0x9000u, signed_zero, sizeof(signed_zero));
+    emit_bytes(&p, 0x9800u, &map_zero, 1u);
+    emit_bytes(&p, 0x9C00u, &map_one, 1u);
+    emit_reg(&p, 0x47u, 0xE4u);
+    machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
+    count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *low_address = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_LOW_ADDRESS, 0u);
+    REQUIRE(low_address != NULL && low_address->address == 0x8000u);
+    gbb_destroy(machine);
+
+    machine = load_guest(&p, 0x99u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_b));
+    count = gbb_test_ppu_observer_count(machine);
+    map_address = fetch_event_nth(events, count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
+    low_address = fetch_event_nth(events, count, GBB_TEST_PPU_FETCH_LOW_ADDRESS, 0u);
+    REQUIRE(map_address != NULL && map_address->address == 0x9C00u);
+    REQUIRE(low_address != NULL && low_address->address == 0x8010u);
+    gbb_destroy(machine);
+
+    /* SCX/SCY 255 wraps the coarse map position to row/column 31; the first
+     * emitted bit is tile column seven, not a second fine-scroll discard. */
+    memset(&p, 0, sizeof(p));
+    emit_fetch_fixture(&p, 0u, 0u, 0xFFu, 0xFFu);
+    emit_bytes(&p, 0x9BFFu, &map_one, 1u);
+    machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(actual[0] == 2u);
+    count = gbb_test_ppu_observer_count(machine);
+    map_address = fetch_event_nth(events, count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
+    map_data = fetch_event_nth(events, count, GBB_TEST_PPU_FETCH_MAP_DATA, 0u);
+    low_address = fetch_event_nth(events, count, GBB_TEST_PPU_FETCH_LOW_ADDRESS, 0u);
+    REQUIRE(map_address != NULL && map_address->address == 0x9BFFu &&
+            map_address->value == 255u);
+    REQUIRE(map_data != NULL && map_data->value == 1u);
+    REQUIRE(low_address != NULL && low_address->address == 0x801Eu &&
+            low_address->value == 7u);
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_fetch_planes(void) {
+    guest_program p = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event events[1024];
+    emit_fetch_fixture(&p, 0u, 0u, 0u, 0u);
+    gbb_instance *machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    gbb_test_bus_event bus_events[4096];
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0x91u));
+    REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_LOW_DATA,
+                                            0x8000u, 0u));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
+    REQUIRE(expect_fetch_pixels(actual, 8u, fetch_low_changed));
+    size_t count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *low_data = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_LOW_DATA, 0u);
+    const gbb_test_bus_event *next_low = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_LOW_DATA, 1u);
+    REQUIRE(low_data != NULL && low_data->address == 0x8000u && low_data->value == 0xA5u);
+    REQUIRE(next_low != NULL && next_low->address == 0x8000u && next_low->value == 0u);
+    REQUIRE(low_data->time_half_dots < next_low->time_half_dots);
+    gbb_destroy(machine);
+
+    memset(&p, 0, sizeof(p));
+    emit_fetch_fixture(&p, 0u, 0u, 0u, 0u);
+    machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0x91u));
+    REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_HIGH_DATA,
+                                            0x8001u, 0u));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
+    REQUIRE(expect_fetch_pixels(actual, 8u, fetch_high_changed));
+    count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *high_data = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_HIGH_DATA, 0u);
+    const gbb_test_bus_event *next_high = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_HIGH_DATA, 1u);
+    REQUIRE(high_data != NULL && high_data->address == 0x8001u && high_data->value == 0x3Cu);
+    REQUIRE(next_high != NULL && next_high->address == 0x8001u && next_high->value == 0u);
+    REQUIRE(high_data->time_half_dots < next_high->time_half_dots);
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_fetch_registers(void) {
+    guest_program p = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event ppu_events[1024], bus_events[4096];
+    emit_fetch_fixture(&p, 0u, 1u, 0u, 0u);
+    guest_program tail = {0};
+    for (unsigned i = 0u; i < 20u; ++i) emit(&tail, 0x00u);
+    emit_reg(&tail, 0x40u, 0x99u); /* real guest write selects map $9C00 */
+    emit_reg(&tail, 0x43u, 0xFFu); /* coarse SCX changes at later map-address stages */
+    emit_reg(&tail, 0x42u, 8u);    /* coarse SCY changes at later map-address stages */
+    gbb_instance *machine = load_guest_with_tail(&p, 0x91u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    size_t bus_count = gbb_test_observer_count(machine);
+    size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *map_write = find_bus_event(
+        bus_events, bus_count, 0xFF40u, 2u, 0x99);
+    const gbb_test_bus_event *scx_write = find_bus_event(
+        bus_events, bus_count, 0xFF43u, 2u, 0xFF);
+    const gbb_test_bus_event *scy_write = find_bus_event(
+        bus_events, bus_count, 0xFF42u, 2u, 8);
+    REQUIRE(map_write != NULL && scx_write != NULL && scy_write != NULL);
+    REQUIRE(map_write->time_half_dots < scx_write->time_half_dots &&
+            scx_write->time_half_dots < scy_write->time_half_dots);
+    size_t before = 0u, after = 0u, map_index = 0u;
+    for (size_t i = 0u; i < ppu_count; ++i) {
+        const gbb_test_bus_event *event = &ppu_events[i];
+        if (event->access != GBB_TEST_PPU_FETCH_MAP_ADDRESS) continue;
+        REQUIRE(event->time_half_dots != map_write->time_half_dots &&
+                event->time_half_dots != scx_write->time_half_dots &&
+                event->time_half_dots != scy_write->time_half_dots);
+        const uint16_t base = event->time_half_dots < map_write->time_half_dots
+            ? 0x9800u : 0x9C00u;
+        const unsigned column = event->time_half_dots < scx_write->time_half_dots
+            ? (unsigned)(map_index & 31u)
+            : (unsigned)((31u + map_index) & 31u);
+        const uint8_t expected_y = event->time_half_dots < scy_write->time_half_dots
+            ? 0u : 8u;
+        const uint16_t expected_address = (uint16_t)(base +
+            ((unsigned)(expected_y >> 3) * 32u) + column);
+        if (event->address != expected_address || event->value != expected_y) {
+            fprintf(stderr, "register sample %zu: got address=%04x y=%u expected %04x y=%u\n",
+                    map_index, event->address, event->value, expected_address,
+                    expected_y);
+            gbb_destroy(machine);
+            return 1;
+        }
+        if (event->time_half_dots < map_write->time_half_dots) ++before;
+        else ++after;
+        ++map_index;
+        if (map_index == 20u) break; /* the next map record is the next frame's line zero */
+    }
+    REQUIRE(before > 0u && after > 0u);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
+    gbb_destroy(machine);
+
+    /* A guest SCY write falls strictly between the first low/high address
+     * samples. The map tile and low byte stay from row zero; only the high
+     * plane address uses fine row one. */
+    memset(&p, 0, sizeof(p));
+    emit_fetch_fixture(&p, 0u, 0u, 0u, 0u);
+    const uint8_t row_one[2] = {0x0Fu, 0xF0u};
+    emit_bytes(&p, 0x8002u, row_one, sizeof(row_one));
+    emit(&p, 0x06u); emit(&p, 0x01u); /* LD B,$01 */
+    memset(&tail, 0, sizeof(tail));
+    for (unsigned i = 0u; i < 17u; ++i) emit(&tail, 0x00u);
+    emit(&tail, 0x78u);                         /* LD A,B */
+    emit(&tail, 0xE0u); emit(&tail, 0x42u);    /* LDH [$FF42],A */
+    machine = load_guest_with_tail(&p, 0x91u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    bus_count = gbb_test_observer_count(machine);
+    ppu_count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *scy_write_between = find_bus_event(
+        bus_events, bus_count, 0xFF42u, 2u, 1);
+    const gbb_test_bus_event *low_address_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_LOW_ADDRESS, 0u);
+    const gbb_test_bus_event *low_data_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_LOW_DATA, 0u);
+    const gbb_test_bus_event *high_address_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_HIGH_ADDRESS, 0u);
+    const gbb_test_bus_event *high_data_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_HIGH_DATA, 0u);
+    static const uint8_t mixed_row_pixels[8] = {3u, 2u, 3u, 2u, 0u, 1u, 0u, 1u};
+    REQUIRE(scy_write_between != NULL && low_address_between != NULL &&
+            low_data_between != NULL && high_address_between != NULL &&
+            high_data_between != NULL);
+    REQUIRE(low_address_between->time_half_dots < scy_write_between->time_half_dots &&
+            scy_write_between->time_half_dots < high_address_between->time_half_dots);
+    REQUIRE(low_address_between->address == 0x8000u && low_address_between->value == 0u);
+    REQUIRE(low_data_between->address == 0x8000u && low_data_between->value == 0xA5u);
+    REQUIRE(high_address_between->address == 0x8003u && high_address_between->value == 1u);
+    REQUIRE(high_data_between->address == 0x8003u && high_data_between->value == 0xF0u);
+    REQUIRE(expect_fetch_pixels(actual, 0u, mixed_row_pixels));
+    gbb_destroy(machine);
+
+    /* The real guest LCDC write likewise changes signed/unsigned tile-data
+     * selection strictly between the two plane-address stages. */
+    memset(&p, 0, sizeof(p));
+    emit_fetch_fixture(&p, 0u, 0u, 0u, 0u);
+    const uint8_t signed_tile_zero[2] = {0x00u, 0xF0u};
+    emit_bytes(&p, 0x9000u, signed_tile_zero, sizeof(signed_tile_zero));
+    emit(&p, 0x06u); emit(&p, 0x81u); /* LD B,$81: LCD on, BG on, signed tiles */
+    memset(&tail, 0, sizeof(tail));
+    for (unsigned i = 0u; i < 17u; ++i) emit(&tail, 0x00u);
+    emit(&tail, 0x78u);                         /* LD A,B */
+    emit(&tail, 0xE0u); emit(&tail, 0x40u);    /* LDH [$FF40],A */
+    machine = load_guest_with_tail(&p, 0x91u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    bus_count = gbb_test_observer_count(machine);
+    ppu_count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *lcdc_write_between = find_bus_event(
+        bus_events, bus_count, 0xFF40u, 2u, 0x81);
+    low_address_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_LOW_ADDRESS, 0u);
+    low_data_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_LOW_DATA, 0u);
+    high_address_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_HIGH_ADDRESS, 0u);
+    high_data_between = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_HIGH_DATA, 0u);
+    REQUIRE(lcdc_write_between != NULL && low_address_between != NULL &&
+            low_data_between != NULL && high_address_between != NULL &&
+            high_data_between != NULL);
+    REQUIRE(low_address_between->time_half_dots < lcdc_write_between->time_half_dots &&
+            lcdc_write_between->time_half_dots < high_address_between->time_half_dots);
+    REQUIRE(low_address_between->address == 0x8000u && low_address_between->value == 0u);
+    REQUIRE(low_data_between->address == 0x8000u && low_data_between->value == 0xA5u);
+    REQUIRE(high_address_between->address == 0x9001u && high_address_between->value == 0u);
+    REQUIRE(high_data_between->address == 0x9001u && high_data_between->value == 0xF0u);
+    REQUIRE(expect_fetch_pixels(actual, 0u, mixed_row_pixels));
+    gbb_destroy(machine);
+
+    /* A mode-3 guest write to VRAM is refused by the real CPU bus. The private
+     * injection cases above intentionally bypass that bus only for causality. */
+    memset(&p, 0, sizeof(p));
+    emit_fetch_fixture(&p, 0u, 0u, 0u, 0u);
+    emit(&p, 0x21u); emit(&p, 0x00u); emit(&p, 0x80u); /* LD HL,$8000 */
+    emit(&p, 0x3Eu); emit(&p, 0x00u);                 /* LD A,$00 */
+    memset(&tail, 0, sizeof(tail));
+    for (unsigned i = 0u; i < 22u; ++i) emit(&tail, 0x00u);
+    emit(&tail, 0x77u); /* LD [HL],A while mode 3 is active */
+    emit(&tail, 0x3Eu); emit(&tail, 0x5Au); /* LD A,$5A: proves execution continued */
+    emit(&tail, 0xEAu); emit(&tail, 0x00u); emit(&tail, 0xC0u); /* LD [$C000],A */
+    machine = load_guest_with_tail(&p, 0x91u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    bus_count = gbb_test_observer_count(machine);
+    const gbb_test_bus_event *marker = find_bus_event(
+        bus_events, bus_count, 0xC000u, 2u, 0x5A);
+    REQUIRE(marker != NULL && gbb_peek_ram(machine, 0xC000u) == 0x5Au);
+    ppu_count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *first_map = fetch_event_nth(
+        ppu_events, ppu_count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
+    const gbb_test_bus_event *mode3 = find_ppu_event(ppu_events, ppu_count, 4u, 3, 0u);
+    const gbb_test_bus_event *mode0 = mode3 == NULL ? NULL : find_ppu_event(
+        ppu_events, ppu_count, 4u, 0, mode3->time_half_dots);
+    REQUIRE(first_map != NULL && mode3 != NULL && mode0 != NULL);
+    REQUIRE(marker->time_half_dots > mode3->time_half_dots &&
+            marker->time_half_dots < mode0->time_half_dots);
+    REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_fetch_palette(void) {
+    guest_program p = {0}, tail = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event ppu_events[1024], bus_events[4096];
+    emit_fetch_fixture(&p, 0u, 0u, 0u, 0u);
+    for (unsigned i = 0u; i < 24u; ++i) emit(&tail, 0x00u);
+    emit_reg(&tail, 0x47u, 0x1Bu); /* reverse shades after the first pixels queue */
+    gbb_instance *machine = load_guest_with_tail(&p, 0x91u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    size_t bus_count = gbb_test_observer_count(machine);
+    size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *palette_write = find_bus_event(
+        bus_events, bus_count, 0xFF47u, 2u, 0x1B);
+    REQUIRE(palette_write != NULL);
+    const gbb_test_bus_event *before_output = NULL, *after_output = NULL;
+    for (size_t i = 0u; i < ppu_count; ++i) {
+        if (ppu_events[i].access != GBB_TEST_PPU_FETCH_OUTPUT) continue;
+        if (ppu_events[i].time_half_dots < palette_write->time_half_dots)
+            before_output = &ppu_events[i];
+        if (after_output == NULL && ppu_events[i].time_half_dots > palette_write->time_half_dots)
+            after_output = &ppu_events[i];
+    }
+    REQUIRE(before_output != NULL && after_output != NULL);
+    REQUIRE(actual[before_output->address] == fetch_tile_a[before_output->address & 7u]);
+    const uint8_t raw_after = fetch_tile_a[after_output->address & 7u];
+    const uint8_t reversed[4] = {3u, 2u, 1u, 0u};
+    REQUIRE(actual[after_output->address] == reversed[raw_after]);
     gbb_destroy(machine);
     return 0;
 }
@@ -1007,6 +1469,10 @@ int main(int argc, char **argv) {
     if (argc != 2) return 2;
     if (strcmp(argv[1], "frame_composition_bg") == 0) return frame_composition_bg();
     if (strcmp(argv[1], "ppu_fetch_tracer") == 0) return ppu_fetch_tracer();
+    if (strcmp(argv[1], "ppu_fetch_map") == 0) return ppu_fetch_map();
+    if (strcmp(argv[1], "ppu_fetch_planes") == 0) return ppu_fetch_planes();
+    if (strcmp(argv[1], "ppu_fetch_registers") == 0) return ppu_fetch_registers();
+    if (strcmp(argv[1], "ppu_fetch_palette") == 0) return ppu_fetch_palette();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();
