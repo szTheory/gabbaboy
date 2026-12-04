@@ -20,12 +20,12 @@ signed. The header is exactly 64 bytes:
 | Offset | Width | Field | Required value or meaning |
 |---:|---:|---|---|
 | 0 | 4 | Magic | ASCII `GBBS` |
-| 4 | 2 | Format version | `1` |
+| 4 | 2 | Format version | `2` |
 | 6 | 2 | Header size | `64` |
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `1` |
+| 14 | 2 | Behavior version | `2` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -38,6 +38,10 @@ Each release component must be a nonnegative decimal integer no greater than
 65535. CMake rejects a version that does not have exactly three components or
 that exceeds the wire range. A state can load only with the same release
 triplet, behavior and format versions, profile, execution mode, and ROM digest.
+The adopted native contract is 2/2: format 1/behavior 1, 1/2, and 2/1 states
+are rejected as unsupported before their body is parsed or applied. There is no
+version-1 migration path. This compatibility break does not change battery
+save data.
 The digest is an identity check, not authentication. Builds with the same
 release triplet are qualified together by the project; an unreleased or
 locally modified build has no cross-build compatibility promise unless it
@@ -52,14 +56,15 @@ corruption; it is not a MAC or signature.
 ## Body order and scalar encoding
 
 The body has no C structure padding, pointers, host handles, or implicit
-alignment. It walks 198 typed descriptors in this order:
+alignment. It walks 207 typed descriptors in this order:
 
 1. Cartridge RAM bytes, with the length derived from the matching ROM.
 2. Mapper registers, rumble state and MBC3 RTC state.
 3. WRAM, HRAM, VRAM, OAM and bank/register state.
 4. Both DMG frame buffers, both CGB RGB555 buffers, compatibility palette and
    frame metadata.
-5. PPU scan/FIFO/fetch state, OAM DMA and CGB HDMA in-flight state.
+5. PPU scan/FIFO/fetch state, including sampled DMG map/plane latches and the
+   source cursor, OAM DMA and CGB HDMA in-flight state.
 6. Joypad, CPU registers and mode, interrupt, timer, divider, serial, lockup,
    and emulated-time state.
 7. Input event count and all 64 fixed queue slots.
@@ -128,14 +133,14 @@ The 16-slot ring check accounts for each slot's position relative to the head
 and current sample phase. It bounds additions over the slot's remaining
 lifetime. The executable `state_audio_bound` proof checks channel mix, edge,
 coefficient, rounding, high-pass and lifetime arithmetic at the limiting
-domains. The maximum admitted descriptor body is 320184 bytes, including the
+domains. The maximum admitted descriptor body is 320196 bytes, including the
 maximum 131072-byte cartridge RAM; with the header the maximum emitted state is
-320248 bytes. The separate 524288-byte format ceiling is an additional bound.
-The installed DMG tracer currently emits 189176 bytes for its ROM and profile.
+320260 bytes. The separate 524288-byte format ceiling is an additional bound.
+The installed DMG tracer currently emits 189188 bytes for its ROM and profile.
 
 ## Field census and accepted domains
 
-The executable census below is emitted through the private `state_record_field` helper and checked against all 198 descriptors. Offsets are body offsets measured with the maximum 131072-byte cartridge RAM. For a ROM with fewer RAM bytes, subtract `131072 - cartridge_ram_size` from every offset after `cartridge_ram`; all later widths and counts remain fixed. Both profiles and all execution modes use this descriptor order. The columns are descriptor order, qualified path, maximum-RAM body offset, maximum element count, wire width in bytes, and treatment.
+The executable census below is emitted through the private `state_record_field` helper and checked against all 207 descriptors. Offsets are body offsets measured with the maximum 131072-byte cartridge RAM. For a ROM with fewer RAM bytes, subtract `131072 - cartridge_ram_size` from every offset after `cartridge_ram`; all later widths and counts remain fixed. Both profiles and all execution modes use this descriptor order. The columns are descriptor order, qualified path, maximum-RAM body offset, maximum element count, wire width in bytes, and treatment.
 
 | Order | Qualified id | Offset | Max count | Width | Treatment |
 |---:|---|---:|---:|---:|---|
@@ -337,6 +342,15 @@ The executable census below is emitted through the private `state_record_field` 
 | 195 | `audio_mix_level` | 320160 | 2 | 4 | serialize |
 | 196 | `audio_hpf_input` | 320168 | 2 | 4 | serialize |
 | 197 | `audio_hpf_output` | 320176 | 2 | 4 | serialize |
+| 198 | `ppu_fetch_map_address` | 320184 | 1 | 2 | serialize |
+| 199 | `ppu_fetch_map_row` | 320186 | 1 | 1 | serialize |
+| 200 | `ppu_fetch_tile` | 320187 | 1 | 1 | serialize |
+| 201 | `ppu_fetch_low_address` | 320188 | 1 | 2 | serialize |
+| 202 | `ppu_fetch_low_data` | 320190 | 1 | 1 | serialize |
+| 203 | `ppu_fetch_high_address` | 320191 | 1 | 2 | serialize |
+| 204 | `ppu_fetch_high_data` | 320193 | 1 | 1 | serialize |
+| 205 | `ppu_fetch_source` | 320194 | 1 | 1 | serialize |
+| 206 | `ppu_fetch_source_cursor` | 320195 | 1 | 1 | serialize |
 
 ### Scalar, array, and relationship rules
 
@@ -361,9 +375,10 @@ Each decoded value must fit its descriptor's 1-, 2-, 4-, or 8-byte little-endian
 | `joypad_select` | Only bits 4 and 5. `joypad_buttons` is a full byte. |
 | `interrupt_flags` | Only bits 0..4. `ie` is 0..31 on DMG and a full byte on CGB. `stat` stores only bits 3..6. |
 | `ppu_dot`, `ppu_half_phase`, `ppu_mode` | Dot 0..455, half-phase 0..1, mode 0..3. `ly` is 0..153 (it wraps at 154, and LCD on/off writes set it to 0); 154..255 is refused. |
-| `ppu_fifo` | Each slot is `0xFF` (fine-scroll discard) or 0..159. Head is 0..15 and count 0..16. |
-| `ppu_fetch_stage`, `ppu_fetch_phase`, `ppu_fetch_enqueued` | Stage 0..3, phase 0..1, enqueued pixels at most 160 plus the fine-scroll offset (0..7). |
-| `ppu_transfer_age`, `ppu_output_x`, `ppu_scroll_discard`, `ppu_fine_scroll`, `ppu_mode3_stall` | Age at most 12, output x at most 160, fine/discard at most 7, mode-3 stall at most 11. |
+| `ppu_fifo` | DMG slots contain raw BG colors 0..3. CGB-native and DMG-on-CGB slots retain the legacy `0xFF` discard or 0..159 coordinate domain. Head is 0..15 and count 0..16. |
+| `ppu_fetch_stage`, `ppu_fetch_phase`, `ppu_fetch_enqueued` | DMG stage 0..7 (map address/data, low address/data, high address/data, drain, push), phase exactly 0, and at most 160 enqueued pixels. Legacy CGB stage remains 0..3, phase 0..1, with at most 160 plus fine-scroll pixels enqueued. |
+| `ppu_fetch_map_address`, `ppu_fetch_map_row`, `ppu_fetch_tile`, `ppu_fetch_low_address`, `ppu_fetch_low_data`, `ppu_fetch_high_address`, `ppu_fetch_high_data`, `ppu_fetch_source`, `ppu_fetch_source_cursor` | DMG source is 0 (BG) or 1 (window), cursor 0..21, map row/tile/plane bytes retain sampled byte values, map address is 0x9800..0x9FFF while active, low address is even 0x8000..0x97FE, and high address is odd 0x8001..0x97FF. Partial latches are preserved through native state. Stage 0 requires cleared address/data/source latches; later stages require mode 3 and a valid sampled map address, and stages after each plane-address read require that plane address. Stage 4 is the boundary after low-plane data is retained and before the high-plane address is sampled. Legacy profiles keep these new fields at zero. |
+| `ppu_transfer_age`, `ppu_output_x`, `ppu_scroll_discard`, `ppu_fine_scroll`, `ppu_mode3_stall` | DMG startup age is at most `8 + fine_scroll`; legacy startup age is at most 12. Output x is at most 160, fine/discard at most 7 (DMG discard is zero), and mode-3 stall at most 11. |
 | `ppu_selected_objects`, `ppu_selected_object_count`, `ppu_objects_stalled` | Every saved OAM index is 0..39; selected count is at most 10; stalled-object bits name only selected slots (`ppu_objects_stalled >> ppu_selected_object_count == 0`), because the core clears them together with the selection at each OAM scan start and on LCD off. `ppu_scan_index` is at most 40. Window line is at most 144. |
 | OAM DMA | Index is at most 160 and phase is 0..3. An active transfer has index at most 159, because the transfer ends as the index reaches 160; `dma_active = 1` with index 160 is refused. The serialized DMA page/register and byte state are retained across its in-flight boundary. |
 | HDMA registers | Source high is retained as a full byte; source low and destination low have a zero low nibble; destination high is 0..31; control readback preserves the byte produced by FF55 writes and transfer completion. |
@@ -375,7 +390,7 @@ Each decoded value must fit its descriptor's 1-, 2-, 4-, or 8-byte little-endian
 | Noise channel | Length register at most `0x3F`, control is 0 or `0x40`, volume at most 15, envelope timer at most 8, length at most 64, LFSR at most `0x7FFF`, period timer at most `112 << 16` (7,340,032), from NR43 divisor 112, shift 15 and the period helper's factor of 2. Envelope and polynomial are retained raw. |
 | Audio synthesis | Signed mix levels, event-ring lifetimes and high-pass history use the reachable arithmetic bounds above; values are validated and never normalized. |
 
-Cross-field validation is read-only and runs before apply. It binds mapper registers to immutable ROM-derived capabilities; keeps the visible DIV byte equal to the high byte of the divider counter and timer signal equal to its selected divider tap; requires pending timer reloads to have a remaining countdown and completed reloads to have none; binds internal serial clocks to an active transfer and a 1..512 edge countdown; requires an active OAM DMA to have an index below 160; requires active/pending HDMA to have nonzero blocks, aligned cursors, legal CGB-native source and destination spans, and mutually exclusive active/pending state; and checks selected-object masks, input queue order and zeroed unused slots. A rejected state leaves the receiving instance untouched. Accepted bytes are applied without allocation, ROM hashing, or repair/normalization.
+Cross-field validation is read-only and runs before apply. It binds mapper registers to immutable ROM-derived capabilities; keeps the visible DIV byte equal to the high byte of the divider counter and timer signal equal to its selected divider tap; requires pending timer reloads to have a remaining countdown and completed reloads to have none; binds internal serial clocks to an active transfer and a 1..512 edge countdown; requires an active OAM DMA to have an index below 160; requires active/pending HDMA to have nonzero blocks, aligned cursors, legal CGB-native source and destination spans, and mutually exclusive active/pending state; and checks selected-object masks, input queue order, zeroed unused slots, DMG fetch-stage/address relationships, and zero inactive fetch latches in legacy profiles. A rejected state leaves the receiving instance untouched. Accepted bytes are applied without allocation, ROM hashing, or repair/normalization.
 
 ## Validation and mutation behavior
 

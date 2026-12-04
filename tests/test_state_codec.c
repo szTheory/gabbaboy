@@ -17,6 +17,7 @@
 #define TEST_STATE_HEADER_BYTES 64u
 
 static int same_run_result(gbb_run_result a, gbb_run_result b);
+static int same_frame_info(gbb_frame_info a, gbb_frame_info b);
 
 static void test_header_checksum(uint8_t *rom) {
     uint8_t checksum = 0u;
@@ -152,7 +153,7 @@ static size_t test_field_offset(const gbb_instance *instance, const char *path) 
 static int test_state_field_census(const gbb_instance *instance) {
     const size_t descriptor_count = sizeof(STATE_FIELDS) / sizeof(STATE_FIELDS[0]);
     size_t expected_offset = 0u;
-    if (descriptor_count != 198u) return 0;
+    if (descriptor_count != 207u) return 0;
     for (size_t i = 0u; i < descriptor_count; ++i) {
         state_field_record record = {0};
         if (!state_record_field(instance, i, &record) || record.qualified_id == NULL ||
@@ -458,7 +459,7 @@ static int test_make_state(gbb_profile profile, uint8_t cgb_flag, uint8_t cartri
 static int state_fetch_tracer(void) {
     static const uint16_t unsupported_pairs[][2] = {{1u, 1u}, {1u, 2u}, {2u, 1u}};
     gbb_instance *source = NULL, *target = NULL;
-    uint8_t *saved = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
     size_t size = 0u;
     if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
                          &source, &target, &saved, &size) ||
@@ -470,6 +471,111 @@ static int state_fetch_tracer(void) {
         fprintf(stderr, "FAIL state_fetch_tracer: setup\n");
         return 1;
     }
+
+    /* The public run itself witnesses stage 4: the low-plane byte is retained,
+     * and the next device step will sample the high-plane address. Save precisely
+     * at that public run boundary; do not manufacture a device-only timestamp. */
+    for (unsigned row = 0u; row < 8u; ++row) {
+        source->vram[0][row * 2u] = (uint8_t)(0xA5u ^ (row * 7u));
+        source->vram[0][row * 2u + 1u] = (uint8_t)(0x3Cu ^ (row * 11u));
+    }
+    source->vram[0][0x1800u] = 0u;
+    source->bgp = 0xE4u;
+    int witnessed_high_address = 0;
+    unsigned mode3_samples = 0u;
+    uint8_t observed_fetch_stages = 0u;
+    for (unsigned attempt = 0u; attempt < 256u; ++attempt) {
+        const gbb_run_result prefix = gbb_run(source, 64u + (attempt % 8u) * 2u,
+                                               NULL, 0u);
+        if (prefix.reason != GBB_STOP_BUDGET || prefix.consumed_half_dots == 0u) {
+            fprintf(stderr, "FAIL state_fetch_tracer: prefix run reason=%d consumed=%llu\n",
+                    (int)prefix.reason, (unsigned long long)prefix.consumed_half_dots);
+            gbb_destroy(source); gbb_destroy(target); free(saved);
+            return 1;
+        }
+        if (source->ppu_mode == 3u) {
+            ++mode3_samples;
+            if (source->ppu_fetch_stage < 8u)
+                observed_fetch_stages |= (uint8_t)(1u << source->ppu_fetch_stage);
+        }
+        if (source->ppu_mode == 3u &&
+            source->ppu_fetch_stage == PPU_FETCH_STAGE_HIGH_ADDRESS) {
+            witnessed_high_address = 1;
+            break;
+        }
+    }
+    resaved = malloc(size);
+    const int partial_fetch = witnessed_high_address && source->ly == 0u &&
+        source->ppu_mode == 3u &&
+        source->ppu_fetch_stage == PPU_FETCH_STAGE_HIGH_ADDRESS &&
+        source->ppu_fetch_map_row == 0u && source->ppu_fetch_tile == 0u &&
+        source->ppu_fetch_low_address == 0x8000u &&
+        source->ppu_fetch_low_data == 0xA5u &&
+        source->ppu_fetch_high_address == 0u && source->ppu_fetch_high_data == 0u;
+    if (!partial_fetch || resaved == NULL ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: partial load stage=%u mode=%u ly=%u dot=%u lcdc=%02x time=%llu enqueued=%u fifo=%u mode3-samples=%u stages=%02x reached=%d\n",
+                (unsigned)source->ppu_fetch_stage, (unsigned)source->ppu_mode,
+                (unsigned)source->ly, (unsigned)source->ppu_dot, source->lcdc,
+                (unsigned long long)source->time_half_dots,
+                (unsigned)source->ppu_fetch_enqueued, (unsigned)source->ppu_fifo_count,
+                mode3_samples, observed_fetch_stages, partial_fetch);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit invalid_fetch_fields[] = {
+        {"ppu_fetch_stage", 0u, 8u},
+        {"ppu_fetch_source_cursor", 0u, 22u},
+        {"ppu_fetch_map_address", 0u, 0xA000u},
+        {"ppu_fetch_low_address", 0u, 0x97FFu},
+        {"ppu_fetch_high_address", 0u, 0x8000u},
+        {"ppu_fetch_source", 0u, 2u}
+    };
+    for (size_t i = 0u; i < sizeof(invalid_fetch_fields) / sizeof(invalid_fetch_fields[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size, &invalid_fetch_fields[i], 1u)) {
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            fprintf(stderr, "FAIL state_fetch_tracer: accepted invalid %s=%llu\n",
+                    invalid_fetch_fields[i].path,
+                    (unsigned long long)invalid_fetch_fields[i].value);
+            return 1;
+        }
+    }
+    const gbb_run_result source_future = gbb_run(source, 140448u, NULL, 0u);
+    const gbb_run_result target_future = gbb_run(target, 140448u, NULL, 0u);
+    uint8_t source_pixels[GBB_FRAME_PIXELS], target_pixels[GBB_FRAME_PIXELS];
+    gbb_frame_info source_info = {0}, target_info = {0};
+    if (!same_run_result(source_future, target_future) ||
+        source_future.reason != GBB_STOP_BUDGET ||
+        gbb_copy_frame(source, source_pixels, sizeof(source_pixels), GBB_FRAME_WIDTH,
+                       &source_info) != GBB_OK ||
+        gbb_copy_frame(target, target_pixels, sizeof(target_pixels), GBB_FRAME_WIDTH,
+                       &target_info) != GBB_OK ||
+        !same_frame_info(source_info, target_info) ||
+        memcmp(source_pixels, target_pixels, sizeof(source_pixels)) != 0 ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: continuation stage=%u mode=%u\n",
+                (unsigned)source->ppu_fetch_stage, (unsigned)source->ppu_mode);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    for (unsigned x = 0u; x < 8u; ++x) {
+        const unsigned bit = 7u - x;
+        const uint8_t expected = (uint8_t)(((0xA5u >> bit) & 1u) |
+            (((0x3Cu >> bit) & 1u) << 1u));
+        if (source_pixels[x] != expected) {
+            fprintf(stderr, "FAIL state_fetch_tracer: continued pixel %u got=%u expected=%u\n",
+                    x, (unsigned)source_pixels[x], (unsigned)expected);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+
+    /* Use the target's owned battery buffer as a sentinel for old-token rejection. */
     target->cartridge_ram[0] = 0x5Au;
 
     for (size_t i = 0u; i < sizeof(unsupported_pairs) / sizeof(unsupported_pairs[0]); ++i) {
@@ -478,7 +584,7 @@ static int state_fetch_tracer(void) {
         if (mutant == NULL || !test_snapshot_capture(target, &before)) {
             free(mutant);
             test_snapshot_free(&before);
-            gbb_destroy(source); gbb_destroy(target); free(saved);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
             fprintf(stderr, "FAIL state_fetch_tracer: mutation setup\n");
             return 1;
         }
@@ -497,13 +603,13 @@ static int state_fetch_tracer(void) {
             fprintf(stderr, "FAIL state_fetch_tracer: header pair %u/%u got=%d unchanged=%d\n",
                     (unsigned)unsupported_pairs[i][0],
                     (unsigned)unsupported_pairs[i][1], (int)got, unchanged);
-            gbb_destroy(source); gbb_destroy(target); free(saved);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
             return 1;
         }
     }
 
-    gbb_destroy(source); gbb_destroy(target); free(saved);
-    puts("state_fetch_tracer pass old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
+    gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+    puts("state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal invalid-latches=6 old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
     return 0;
 }
 
@@ -1665,7 +1771,7 @@ static int emit_state_field_census(void) {
                record.qualified_id, record.offset, record.count, record.width);
     }
     gbb_destroy(instance);
-    return count == 198u ? 0 : 1;
+    return count == 207u ? 0 : 1;
 }
 
 static void test_print_sha256(const uint8_t digest[32]) {

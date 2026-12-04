@@ -161,6 +161,16 @@ static void state_sha256(const uint8_t *bytes, size_t length, uint8_t digest[32]
 #define GBB_DMA_BYTE_PERIOD_HALF_DOTS 8u
 #define GBB_LINE_OBJECT_LIMIT 10u
 #define GBB_PPU_FIFO_CAPACITY 16u
+enum {
+    PPU_FETCH_STAGE_MAP_ADDRESS = 0,
+    PPU_FETCH_STAGE_MAP_DATA,
+    PPU_FETCH_STAGE_LOW_ADDRESS,
+    PPU_FETCH_STAGE_LOW_DATA,
+    PPU_FETCH_STAGE_HIGH_ADDRESS,
+    PPU_FETCH_STAGE_HIGH_DATA,
+    PPU_FETCH_STAGE_DRAIN,
+    PPU_FETCH_STAGE_PUSH
+};
 #define GBB_AUDIO_CLOCK_HALF_DOTS UINT64_C(8388608)
 #define GBB_AUDIO_SAMPLE_RATE UINT64_C(48000)
 #define GBB_AUDIO_EVENT_PHASES 8u
@@ -618,7 +628,34 @@ struct gbb_instance {
     size_t diagnostic_operation_count;
     uint16_t diagnostic_pc;
     uint8_t diagnostic_opcode;
+    /* Supported-DMG BG/window fetch latches. Appended to keep established field
+     * offsets stable while the typed wire descriptor adds the version-2 ledger. */
+    uint16_t ppu_fetch_map_address;
+    uint8_t ppu_fetch_map_row;
+    uint8_t ppu_fetch_tile;
+    uint16_t ppu_fetch_low_address;
+    uint8_t ppu_fetch_low_data;
+    uint16_t ppu_fetch_high_address;
+    uint8_t ppu_fetch_high_data;
+    uint8_t ppu_fetch_source;
+    uint8_t ppu_fetch_source_cursor;
+    /* Private one-shot test injection state; excluded from native save states. */
+    uint16_t test_ppu_inject_address;
+    uint8_t test_ppu_inject_access;
+    uint8_t test_ppu_inject_value;
+    uint8_t test_ppu_inject_armed;
 };
+
+static void ppu_fetch_latches_clear(gbb_instance *m) {
+    m->ppu_fetch_map_address = 0u;
+    m->ppu_fetch_map_row = 0u;
+    m->ppu_fetch_tile = 0u;
+    m->ppu_fetch_low_address = 0u;
+    m->ppu_fetch_low_data = 0u;
+    m->ppu_fetch_high_address = 0u;
+    m->ppu_fetch_high_data = 0u;
+    m->ppu_fetch_source = 0u;
+}
 
 /* MODEL: BOTH GATE-00 basis="the persisted ordinary time horizon is model-independent" */
 static int state_time_fits(uint64_t now, uint64_t delta) {
@@ -754,8 +791,8 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_MAX_BODY_BYTES 524288u
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
-#define GBB_STATE_FORMAT_VERSION 1u
-#define GBB_STATE_BEHAVIOR_VERSION 1u
+#define GBB_STATE_FORMAT_VERSION 2u
+#define GBB_STATE_BEHAVIOR_VERSION 2u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
@@ -1000,6 +1037,15 @@ static const state_field_descriptor STATE_FIELDS[] = {
     { 195u, "audio_mix_level", 4u, 2u, offsetof(gbb_instance, audio_mix_level), sizeof(int32_t), STATE_VALUE_I32, STATE_STORAGE_INSTANCE },
     { 196u, "audio_hpf_input", 4u, 2u, offsetof(gbb_instance, audio_hpf_input), sizeof(int32_t), STATE_VALUE_I32, STATE_STORAGE_INSTANCE },
     { 197u, "audio_hpf_output", 4u, 2u, offsetof(gbb_instance, audio_hpf_output), sizeof(int32_t), STATE_VALUE_I32, STATE_STORAGE_INSTANCE },
+    { 198u, "ppu_fetch_map_address", 2u, 1u, offsetof(gbb_instance, ppu_fetch_map_address), sizeof(uint16_t), STATE_VALUE_U16, STATE_STORAGE_INSTANCE },
+    { 199u, "ppu_fetch_map_row", 1u, 1u, offsetof(gbb_instance, ppu_fetch_map_row), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 200u, "ppu_fetch_tile", 1u, 1u, offsetof(gbb_instance, ppu_fetch_tile), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 201u, "ppu_fetch_low_address", 2u, 1u, offsetof(gbb_instance, ppu_fetch_low_address), sizeof(uint16_t), STATE_VALUE_U16, STATE_STORAGE_INSTANCE },
+    { 202u, "ppu_fetch_low_data", 1u, 1u, offsetof(gbb_instance, ppu_fetch_low_data), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 203u, "ppu_fetch_high_address", 2u, 1u, offsetof(gbb_instance, ppu_fetch_high_address), sizeof(uint16_t), STATE_VALUE_U16, STATE_STORAGE_INSTANCE },
+    { 204u, "ppu_fetch_high_data", 1u, 1u, offsetof(gbb_instance, ppu_fetch_high_data), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 205u, "ppu_fetch_source", 1u, 1u, offsetof(gbb_instance, ppu_fetch_source), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 206u, "ppu_fetch_source_cursor", 1u, 1u, offsetof(gbb_instance, ppu_fetch_source_cursor), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
 };
 
 /* MODEL: BOTH GATE-00 basis="state descriptor bounds are profile-neutral metadata checks" */
@@ -1295,13 +1341,6 @@ static void diagnostic_commit(gbb_instance *m) {
     m->diagnostic_operation_count = 0;
 }
 
-typedef struct gbb_test_bus_event {
-    uint64_t time_half_dots;
-    uint16_t address;
-    uint8_t access;
-    uint8_t value;
-} gbb_test_bus_event;
-
 struct gbb_test_dma_event {
     uint64_t time_half_dots;
     uint16_t address;
@@ -1334,6 +1373,20 @@ void gbb_test_ppu_observer_set(gbb_instance *m, gbb_test_bus_event *events,
 /* MODEL: BOTH GATE-00 basis=diagnostics-only */
 size_t gbb_test_ppu_observer_count(const gbb_instance *m) {
     return m == NULL ? 0 : m->test_ppu_event_count;
+}
+
+int gbb_test_ppu_inject_after_read(gbb_instance *m, uint8_t access,
+                                   uint16_t address, uint8_t value) {
+    if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B ||
+        address < 0x8000u || address > 0x9FFFu ||
+        (access != GBB_TEST_PPU_FETCH_MAP_DATA &&
+         access != GBB_TEST_PPU_FETCH_LOW_DATA &&
+         access != GBB_TEST_PPU_FETCH_HIGH_DATA)) return 0;
+    m->test_ppu_inject_access = access;
+    m->test_ppu_inject_address = address;
+    m->test_ppu_inject_value = value;
+    m->test_ppu_inject_armed = 1u;
+    return 1;
 }
 
 /* MODEL: BOTH GATE-00 basis=diagnostics-only */
@@ -2175,6 +2228,12 @@ static void reset_state(gbb_instance *m) {
     m->ppu_output_x = 0;
     m->ppu_scroll_discard = 0;
     m->ppu_fine_scroll = 0;
+    ppu_fetch_latches_clear(m);
+    m->ppu_fetch_source_cursor = 0u;
+    m->test_ppu_inject_address = 0u;
+    m->test_ppu_inject_access = 0u;
+    m->test_ppu_inject_value = 0u;
+    m->test_ppu_inject_armed = 0u;
     m->ppu_mode3_stall = 0;
     m->ppu_window_started = 0;
     m->ppu_transfer_complete = 0;
@@ -2868,6 +2927,17 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_window_line_drawn = 0;
             m->ppu_transfer_complete = 0;
             m->ppu_fifo_count = 0;
+            m->ppu_fifo_head = 0u;
+            m->ppu_fetch_stage = 0u;
+            m->ppu_fetch_phase = 0u;
+            m->ppu_fetch_enqueued = 0u;
+            m->ppu_transfer_age = 0u;
+            m->ppu_output_x = 0u;
+            m->ppu_scroll_discard = 0u;
+            m->ppu_fine_scroll = 0u;
+            ppu_fetch_latches_clear(m);
+            m->ppu_fetch_source_cursor = 0u;
+            m->test_ppu_inject_armed = 0u;
             memset(m->frame_working, 0, sizeof(m->frame_working));
             /* MODEL: CGB_ONLY GATE-78 GUARD=model_is_cgb -- LCD off blanks the RGB working frame to white; the completed RGB frame is kept (D-02) */
             if (model_is_cgb(m)) {
@@ -2879,6 +2949,18 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_half_phase = 0;
             m->ly = 0;
             ppu_set_mode(m, 2);
+            m->ppu_fifo_head = 0u;
+            m->ppu_fifo_count = 0u;
+            m->ppu_fetch_stage = 0u;
+            m->ppu_fetch_phase = 0u;
+            m->ppu_fetch_enqueued = 0u;
+            m->ppu_transfer_age = 0u;
+            m->ppu_output_x = 0u;
+            m->ppu_scroll_discard = 0u;
+            m->ppu_fine_scroll = 0u;
+            ppu_fetch_latches_clear(m);
+            m->ppu_fetch_source_cursor = 0u;
+            m->test_ppu_inject_armed = 0u;
             m->ppu_selected_object_count = 0;
             m->ppu_window_line = 0;
             m->ppu_window_line_drawn = 0;
@@ -3342,10 +3424,10 @@ static uint8_t ppu_palette_shade(uint8_t palette, uint8_t color) {
 }
 
 /* MODEL: BOTH GATE-46 basis="DMG semantics: DMG palette shade composition; runs for the DMG profile and compat mode, CGB mode uses ppu_pixel_cgb" */
-static uint8_t ppu_pixel_shade(gbb_instance *m, unsigned x) {
-    uint8_t background = (m->lcdc & 0x01u) != 0 ? ppu_background_color(m, x) : 0;
-    if ((m->lcdc & 0x01u) != 0 && ppu_window_visible_at(m, x))
-        m->ppu_window_line_drawn = 1;
+static uint8_t ppu_pixel_shade(gbb_instance *m, unsigned x, uint8_t fetched_background) {
+    uint8_t background = (m->lcdc & 0x01u) != 0 ? (uint8_t)(fetched_background & 3u) : 0u;
+    if ((m->lcdc & 0x01u) != 0 && m->ppu_window_started != 0u)
+        m->ppu_window_line_drawn = 1u;
     uint8_t object = 0, attributes = 0;
     if (ppu_object_color(m, x, &object, &attributes) &&
         ((attributes & 0x80u) == 0 || background == 0)) {
@@ -3524,7 +3606,9 @@ static void ppu_begin_transfer(gbb_instance *m) {
     m->ppu_transfer_age = 0;
     m->ppu_output_x = 0;
     m->ppu_fine_scroll = (uint8_t)(m->scx & 7u);
-    m->ppu_scroll_discard = m->ppu_fine_scroll;
+    m->ppu_scroll_discard = model_is_dmg(m) ? 0u : m->ppu_fine_scroll;
+    ppu_fetch_latches_clear(m);
+    m->ppu_fetch_source_cursor = 0u;
     m->ppu_mode3_stall = 0;
     m->ppu_window_started = 0;
     m->ppu_transfer_complete = 0;
@@ -3532,8 +3616,149 @@ static void ppu_begin_transfer(gbb_instance *m) {
     m->ppu_object_tiles_fetched = 0;
 }
 
+static uint16_t ppu_dmg_plane_address(uint8_t tile, uint8_t row, uint8_t lcdc) {
+    int32_t address;
+    if ((lcdc & 0x10u) != 0u) {
+        address = 0x8000 + (int32_t)tile * 16;
+    } else {
+        address = 0x9000 + (int32_t)(int8_t)tile * 16;
+    }
+    address += (int32_t)(row & 7u) * 2;
+    return (uint16_t)address;
+}
+
+static void ppu_fetch_observe(gbb_instance *m, uint8_t access,
+                              uint16_t address, uint8_t value) {
+    if (m->ly == 0u)
+        observe_ppu(m, address, access, value);
+}
+
+static void ppu_fetch_inject_after_read(gbb_instance *m, uint8_t access,
+                                        uint16_t address) {
+    if (m->test_ppu_inject_armed != 0u &&
+        m->test_ppu_inject_access == access &&
+        m->test_ppu_inject_address == address &&
+        address >= 0x8000u && address <= 0x9FFFu) {
+        m->vram[0][address - 0x8000u] = m->test_ppu_inject_value;
+        m->test_ppu_inject_armed = 0u;
+    }
+}
+
+static void ppu_fetcher_step_dmg(gbb_instance *m) {
+    if (m->ppu_fetch_enqueued >= GBB_FRAME_WIDTH) return;
+    m->ppu_fetch_phase = 0u;
+    switch (m->ppu_fetch_stage) {
+    case PPU_FETCH_STAGE_MAP_ADDRESS: {
+        const uint8_t source = m->ppu_window_started != 0u ? 1u : 0u;
+        const uint8_t map_y = source != 0u ? m->ppu_window_line
+            : (uint8_t)(m->ly + m->scy);
+        const unsigned coarse_x = source != 0u ? 0u : (unsigned)(m->scx >> 3);
+        const unsigned map_column = (coarse_x + m->ppu_fetch_source_cursor) & 31u;
+        const uint16_t map_base = source != 0u
+            ? ((m->lcdc & 0x40u) != 0u ? 0x9C00u : 0x9800u)
+            : ((m->lcdc & 0x08u) != 0u ? 0x9C00u : 0x9800u);
+        m->ppu_fetch_source = source;
+        m->ppu_fetch_map_row = map_y;
+        m->ppu_fetch_map_address = (uint16_t)(map_base +
+            (((unsigned)(map_y >> 3) & 31u) * 32u) + map_column);
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_MAP_ADDRESS,
+                          m->ppu_fetch_map_address, map_y);
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_DATA;
+        break;
+    }
+    case PPU_FETCH_STAGE_MAP_DATA: {
+        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];
+        m->ppu_fetch_tile = tile;
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_MAP_DATA,
+                          m->ppu_fetch_map_address, tile);
+        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_FETCH_MAP_DATA,
+                                    m->ppu_fetch_map_address);
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_LOW_ADDRESS;
+        break;
+    }
+    case PPU_FETCH_STAGE_LOW_ADDRESS: {
+        const uint8_t source_y = m->ppu_fetch_source != 0u ? m->ppu_window_line
+            : (uint8_t)(m->ly + m->scy);
+        m->ppu_fetch_low_address = ppu_dmg_plane_address(
+            m->ppu_fetch_tile, (uint8_t)(source_y & 7u), m->lcdc);
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_LOW_ADDRESS,
+                          m->ppu_fetch_low_address, (uint8_t)(source_y & 7u));
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_LOW_DATA;
+        break;
+    }
+    case PPU_FETCH_STAGE_LOW_DATA: {
+        const uint8_t low = m->vram[0][m->ppu_fetch_low_address - 0x8000u];
+        m->ppu_fetch_low_data = low;
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_LOW_DATA,
+                          m->ppu_fetch_low_address, low);
+        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_FETCH_LOW_DATA,
+                                    m->ppu_fetch_low_address);
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_HIGH_ADDRESS;
+        break;
+    }
+    case PPU_FETCH_STAGE_HIGH_ADDRESS: {
+        const uint8_t source_y = m->ppu_fetch_source != 0u ? m->ppu_window_line
+            : (uint8_t)(m->ly + m->scy);
+        m->ppu_fetch_high_address = (uint16_t)(ppu_dmg_plane_address(
+            m->ppu_fetch_tile, (uint8_t)(source_y & 7u), m->lcdc) + 1u);
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_HIGH_ADDRESS,
+                          m->ppu_fetch_high_address, (uint8_t)(source_y & 7u));
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_HIGH_DATA;
+        break;
+    }
+    case PPU_FETCH_STAGE_HIGH_DATA: {
+        const uint8_t high = m->vram[0][m->ppu_fetch_high_address - 0x8000u];
+        m->ppu_fetch_high_data = high;
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_HIGH_DATA,
+                          m->ppu_fetch_high_address, high);
+        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_FETCH_HIGH_DATA,
+                                    m->ppu_fetch_high_address);
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_DRAIN;
+        break;
+    }
+    case PPU_FETCH_STAGE_DRAIN:
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_DRAIN, 0u, 0u);
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_PUSH;
+        break;
+    case PPU_FETCH_STAGE_PUSH: {
+        if (m->ppu_fifo_count > 8u) return;
+        const unsigned first_column = m->ppu_fetch_source == 0u &&
+                                      m->ppu_fetch_source_cursor == 0u
+            ? m->ppu_fine_scroll : 0u;
+        const uint16_t remaining = (uint16_t)(GBB_FRAME_WIDTH - m->ppu_fetch_enqueued);
+        const unsigned available = 8u - first_column;
+        const uint8_t push_count = (uint8_t)(remaining < available ? remaining : available);
+        if (push_count > GBB_PPU_FIFO_CAPACITY - m->ppu_fifo_count) return;
+        for (uint8_t i = 0u; i < push_count; ++i) {
+            const unsigned bit = 7u - first_column - i;
+            const uint8_t color = (uint8_t)(((m->ppu_fetch_low_data >> bit) & 1u) |
+                (((m->ppu_fetch_high_data >> bit) & 1u) << 1u));
+            const uint8_t tail = (uint8_t)((m->ppu_fifo_head + m->ppu_fifo_count) %
+                                           GBB_PPU_FIFO_CAPACITY);
+            m->ppu_fifo[tail] = color;
+            ++m->ppu_fifo_count;
+        }
+        m->ppu_fetch_enqueued = (uint16_t)(m->ppu_fetch_enqueued + push_count);
+        ++m->ppu_fetch_source_cursor;
+        ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_PUSH,
+                          m->ppu_fetch_source_cursor, push_count);
+        ppu_fetch_latches_clear(m);
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;
+        break;
+    }
+    default:
+        /* Scalar validation prevents this state from being loaded. */
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;
+        break;
+    }
+}
+
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static void ppu_fetcher_step(gbb_instance *m) {
+    if (model_is_dmg(m)) {
+        ppu_fetcher_step_dmg(m);
+        return;
+    }
     uint16_t needed = (uint16_t)(GBB_FRAME_WIDTH + m->ppu_fine_scroll);
     if (m->ppu_fetch_enqueued >= needed) return;
     /* MODEL: UNKNOWN GATE-47 research:14 -- fetcher push timing; CGB mode-3 fetcher timing is not claimed and is deferred by D-09/D-12 */
@@ -3619,8 +3844,55 @@ static int ppu_object_should_stall(gbb_instance *m, uint8_t *stall) {
     return 0;
 }
 
+static void ppu_transfer_dot_dmg(gbb_instance *m) {
+    if (m->ppu_transfer_complete) {
+        ppu_set_mode(m, 0u);
+        return;
+    }
+    ppu_fetcher_step_dmg(m);
+    const uint8_t startup_dots = (uint8_t)(8u + m->ppu_fine_scroll);
+    if (m->ppu_transfer_age < startup_dots) ++m->ppu_transfer_age;
+    if (m->ppu_transfer_age < startup_dots) return;
+    if (m->ppu_mode3_stall != 0u) {
+        --m->ppu_mode3_stall;
+        return;
+    }
+    if (m->ppu_fifo_count == 0u) return;
+    if (ppu_window_should_start(m)) {
+        m->ppu_window_started = 1u;
+        m->ppu_mode3_stall = (uint8_t)(m->wx == 0u && (m->scx & 7u) != 0u ? 5u : 6u);
+        --m->ppu_mode3_stall;
+        m->ppu_fifo_head = 0u;
+        m->ppu_fifo_count = 0u;
+        m->ppu_fetch_enqueued = 0u;
+        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;
+        m->ppu_fetch_phase = 0u;
+        m->ppu_fetch_source_cursor = 0u;
+        ppu_fetch_latches_clear(m);
+        return;
+    }
+    uint8_t object_stall = 0u;
+    if (ppu_object_should_stall(m, &object_stall)) {
+        m->ppu_mode3_stall = object_stall;
+        --m->ppu_mode3_stall;
+        return;
+    }
+
+    const uint8_t raw_background = m->ppu_fifo[m->ppu_fifo_head];
+    m->ppu_fifo_head = (uint8_t)((m->ppu_fifo_head + 1u) % GBB_PPU_FIFO_CAPACITY);
+    --m->ppu_fifo_count;
+    const unsigned pixel_at = (unsigned)m->ly * GBB_FRAME_WIDTH + m->ppu_output_x;
+    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);
+    m->frame_working[pixel_at] = ppu_pixel_shade(m, m->ppu_output_x, raw_background);
+    if (++m->ppu_output_x == GBB_FRAME_WIDTH) m->ppu_transfer_complete = 1u;
+}
+
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static void ppu_transfer_dot(gbb_instance *m) {
+    if (model_is_dmg(m)) {
+        ppu_transfer_dot_dmg(m);
+        return;
+    }
     if (m->ppu_transfer_complete) {
         ppu_set_mode(m, 0);
         return;
@@ -3664,11 +3936,8 @@ static void ppu_transfer_dot(gbb_instance *m) {
     m->ppu_fifo_head = (uint8_t)((m->ppu_fifo_head + 1u) % GBB_PPU_FIFO_CAPACITY);
     --m->ppu_fifo_count;
     const unsigned pixel_at = (unsigned)m->ly * GBB_FRAME_WIDTH + fetched_slot;
-    if (model_is_dmg(m)) {
-        m->frame_working[pixel_at] = ppu_pixel_shade(m, fetched_slot);
-    }
     /* MODEL: CGB_ONLY GATE-80 GUARD=model_is_cgb -- CGB mode resolves RGB555 per dot against live CRAM into rgb_working (D-01, D-02); compat mode is routed by plan 11-04 */
-    else if (model_is_cgb(m) && m->exec_mode == GBB_MODE_CGB) {
+    if (model_is_cgb(m) && m->exec_mode == GBB_MODE_CGB) {
         m->rgb_working[pixel_at] = ppu_pixel_cgb(m, fetched_slot);
     }
     /* MODEL: CGB_ONLY GATE-82 GUARD=model_is_cgb -- compat mode (DMG software on the CGB profile) resolves DMG shades through the instance compat palette into rgb_working (D-17, D-39) */
@@ -4335,7 +4604,16 @@ static int state_field_value_valid(const gbb_instance *instance,
     if (STATE_PATH("bcps") || STATE_PATH("ocps")) return 1;
     if (STATE_PATH("opri")) return raw <= 1u;
     if (STATE_PATH("ppu_fifo"))
-        return raw == UINT8_MAX || raw < GBB_FRAME_WIDTH;
+        return model_is_dmg(instance) ? raw <= 3u
+            : raw == UINT8_MAX || raw < GBB_FRAME_WIDTH;
+    if (STATE_PATH("ppu_fetch_map_address"))
+        return raw == 0u || (raw >= 0x9800u && raw <= 0x9FFFu);
+    if (STATE_PATH("ppu_fetch_low_address"))
+        return raw == 0u || (raw >= 0x8000u && raw <= 0x97FEu && (raw & 1u) == 0u);
+    if (STATE_PATH("ppu_fetch_high_address"))
+        return raw == 0u || (raw >= 0x8001u && raw <= 0x97FFu && (raw & 1u) == 1u);
+    if (STATE_PATH("ppu_fetch_source")) return raw <= 1u;
+    if (STATE_PATH("ppu_fetch_source_cursor")) return raw <= 21u;
     if (STATE_PATH("ppu_dot")) return raw < GBB_DOTS_PER_LINE;
     /* ppu_advance_dot wraps LY from 153 to 0 and every LCD on/off write sets it to 0;
      * the post-boot tables set it to 0. 154..255 is unreachable. */
@@ -4346,14 +4624,18 @@ static int state_field_value_valid(const gbb_instance *instance,
     if (STATE_PATH("ppu_mode")) return raw <= 3u;
     if (STATE_PATH("ppu_fifo_head")) return raw < GBB_PPU_FIFO_CAPACITY;
     if (STATE_PATH("ppu_fifo_count")) return raw <= GBB_PPU_FIFO_CAPACITY;
-    if (STATE_PATH("ppu_fetch_stage")) return raw <= 3u;
-    if (STATE_PATH("ppu_fetch_phase")) return raw <= 1u;
+    if (STATE_PATH("ppu_fetch_stage"))
+        return model_is_dmg(instance) ? raw <= PPU_FETCH_STAGE_PUSH : raw <= 3u;
+    if (STATE_PATH("ppu_fetch_phase"))
+        return model_is_dmg(instance) ? raw == 0u : raw <= 1u;
     if (STATE_PATH("ppu_fetch_enqueued"))
         return raw <= GBB_FRAME_WIDTH + 7u;
-    if (STATE_PATH("ppu_transfer_age")) return raw <= 12u;
+    if (STATE_PATH("ppu_transfer_age"))
+        return model_is_dmg(instance) ? raw <= 15u : raw <= 12u;
     if (STATE_PATH("ppu_output_x")) return raw <= GBB_FRAME_WIDTH;
-    if (STATE_PATH("ppu_scroll_discard") ||
-        STATE_PATH("ppu_fine_scroll")) return raw <= 7u;
+    if (STATE_PATH("ppu_scroll_discard"))
+        return model_is_dmg(instance) ? raw == 0u : raw <= 7u;
+    if (STATE_PATH("ppu_fine_scroll")) return raw <= 7u;
     if (STATE_PATH("ppu_selected_objects")) return raw < 40u;
     if (STATE_PATH("ppu_selected_object_count")) return raw <= GBB_LINE_OBJECT_LIMIT;
     if (STATE_PATH("ppu_scan_index")) return raw <= 40u;
@@ -4575,10 +4857,11 @@ static int state_validate_relations(const gbb_instance *instance,
         rtc_anchor > time || (timer_anchor != UINT64_MAX && timer_anchor > time) ||
         sample_phase >= GBB_AUDIO_CLOCK_HALF_DOTS || audio_head >= GBB_AUDIO_EVENT_TAPS ||
         input_count > GBB_INPUT_EVENT_CAPACITY) return 0;
-    uint64_t dot = 0u, phase = 0u, head = 0u, fifo_count = 0u;
+    uint64_t dot = 0u, phase = 0u, head = 0u, fifo_count = 0u, ppu_mode = 0u;
     uint64_t selected_count = 0u, dma_index = 0u, hdma_byte = 0u;
     if (!state_source_raw(instance, body, body_size, "ppu_dot", 0u, &dot) ||
         !state_source_raw(instance, body, body_size, "ppu_half_phase", 0u, &phase) ||
+        !state_source_raw(instance, body, body_size, "ppu_mode", 0u, &ppu_mode) ||
         !state_source_raw(instance, body, body_size, "ppu_fifo_head", 0u, &head) ||
         !state_source_raw(instance, body, body_size, "ppu_fifo_count", 0u, &fifo_count) ||
         !state_source_raw(instance, body, body_size, "ppu_selected_object_count", 0u, &selected_count) ||
@@ -4595,6 +4878,11 @@ static int state_validate_relations(const gbb_instance *instance,
         return 0;
     if (!state_mapper_registers_valid(instance, body, body_size)) return 0;
     uint64_t ppu_stalled = 0u, ppu_enqueued = 0u, ppu_fine_scroll = 0u;
+    uint64_t ppu_fetch_map_address = 0u, ppu_fetch_map_row = 0u;
+    uint64_t ppu_fetch_tile = 0u, ppu_fetch_low_address = 0u;
+    uint64_t ppu_fetch_low_data = 0u, ppu_fetch_high_address = 0u;
+    uint64_t ppu_fetch_high_data = 0u, ppu_fetch_source = 0u;
+    uint64_t ppu_fetch_source_cursor = 0u, ppu_fetch_stage = 0u;
     uint64_t ppu_transfer = 0u, ppu_stall = 0u, div = 0u, divider_counter = 0u;
     uint64_t tac = 0u, timer_signal = 0u, timer_pending = 0u, timer_remaining = 0u;
     uint64_t serial_active = 0u, serial_control = 0u, serial_remaining = 0u, serial_bits = 0u;
@@ -4607,9 +4895,19 @@ static int state_validate_relations(const gbb_instance *instance,
     if (!state_source_raw(instance, body, body_size, (path), 0u, &(target))) return 0
     STATE_RELATION_READ("ppu_objects_stalled", ppu_stalled);
     STATE_RELATION_READ("ppu_fetch_enqueued", ppu_enqueued);
+    STATE_RELATION_READ("ppu_fetch_stage", ppu_fetch_stage);
     STATE_RELATION_READ("ppu_fine_scroll", ppu_fine_scroll);
     STATE_RELATION_READ("ppu_transfer_age", ppu_transfer);
     STATE_RELATION_READ("ppu_mode3_stall", ppu_stall);
+    STATE_RELATION_READ("ppu_fetch_map_address", ppu_fetch_map_address);
+    STATE_RELATION_READ("ppu_fetch_map_row", ppu_fetch_map_row);
+    STATE_RELATION_READ("ppu_fetch_tile", ppu_fetch_tile);
+    STATE_RELATION_READ("ppu_fetch_low_address", ppu_fetch_low_address);
+    STATE_RELATION_READ("ppu_fetch_low_data", ppu_fetch_low_data);
+    STATE_RELATION_READ("ppu_fetch_high_address", ppu_fetch_high_address);
+    STATE_RELATION_READ("ppu_fetch_high_data", ppu_fetch_high_data);
+    STATE_RELATION_READ("ppu_fetch_source", ppu_fetch_source);
+    STATE_RELATION_READ("ppu_fetch_source_cursor", ppu_fetch_source_cursor);
     STATE_RELATION_READ("div", div);
     STATE_RELATION_READ("divider_counter", divider_counter);
     STATE_RELATION_READ("tac", tac);
@@ -4637,6 +4935,30 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("stop_switch_pending", switch_pending);
     STATE_RELATION_READ("dma_active", dma_active);
 #undef STATE_RELATION_READ
+    if (model_is_dmg(instance)) {
+        if (ppu_enqueued > GBB_FRAME_WIDTH || ppu_fetch_source_cursor > 21u ||
+            (ppu_fetch_stage == PPU_FETCH_STAGE_MAP_ADDRESS &&
+             (ppu_fetch_map_address != 0u || ppu_fetch_map_row != 0u ||
+              ppu_fetch_tile != 0u || ppu_fetch_low_address != 0u ||
+              ppu_fetch_low_data != 0u || ppu_fetch_high_address != 0u ||
+              ppu_fetch_high_data != 0u || ppu_fetch_source != 0u))) return 0;
+        if (ppu_fetch_stage != PPU_FETCH_STAGE_MAP_ADDRESS) {
+            if (ppu_mode != 3u || ppu_fetch_map_address < 0x9800u ||
+                ppu_fetch_map_address > 0x9FFFu || ppu_fetch_source > 1u) return 0;
+            if (ppu_fetch_stage >= PPU_FETCH_STAGE_LOW_DATA &&
+                (ppu_fetch_low_address < 0x8000u || ppu_fetch_low_address > 0x97FEu ||
+                 (ppu_fetch_low_address & 1u) != 0u)) return 0;
+            if (ppu_fetch_stage >= PPU_FETCH_STAGE_HIGH_DATA &&
+                (ppu_fetch_high_address < 0x8001u || ppu_fetch_high_address > 0x97FFu ||
+                 (ppu_fetch_high_address & 1u) == 0u)) return 0;
+        }
+    } else if (ppu_fetch_map_address != 0u || ppu_fetch_map_row != 0u ||
+               ppu_fetch_tile != 0u || ppu_fetch_low_address != 0u ||
+               ppu_fetch_low_data != 0u || ppu_fetch_high_address != 0u ||
+               ppu_fetch_high_data != 0u || ppu_fetch_source != 0u ||
+               ppu_fetch_source_cursor != 0u) {
+        return 0;
+    }
     /* OAM DMA writes oam[dma_index] on its next byte tick; 160 is the finished value. */
     if (dma_active != 0u && dma_index >= GBB_OAM_BYTES) return 0;
     static const uint8_t timer_taps[4] = {9u, 3u, 5u, 7u};
@@ -4645,7 +4967,11 @@ static int state_validate_relations(const gbb_instance *instance,
     if (div != (divider_counter >> 8) || timer_signal != expected_timer_signal) return 0;
     if ((timer_pending == 0u && timer_remaining != 0u) ||
         (timer_pending != 0u && (timer_remaining == 0u || timer_remaining > 4u))) return 0;
-    if (ppu_enqueued > GBB_FRAME_WIDTH + ppu_fine_scroll || ppu_transfer > 12u ||
+    const uint64_t max_enqueued = model_is_dmg(instance)
+        ? GBB_FRAME_WIDTH : GBB_FRAME_WIDTH + ppu_fine_scroll;
+    const uint64_t max_transfer_age = model_is_dmg(instance)
+        ? 8u + ppu_fine_scroll : 12u;
+    if (ppu_enqueued > max_enqueued || ppu_transfer > max_transfer_age ||
         ppu_stall > 11u || (ppu_stalled >> selected_count) != 0u) return 0;
     for (size_t i = 0u; i < GBB_LINE_OBJECT_LIMIT; ++i) {
         uint64_t selected = 0u;

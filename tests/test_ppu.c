@@ -1,4 +1,5 @@
 #include "gabbaboy/gabbaboy.h"
+#include "../src/core/gabbaboy_test.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -19,14 +20,8 @@ typedef struct {
 } guest_program;
 
 typedef struct {
-    uint64_t time_half_dots;
-    uint16_t address;
-    uint8_t access;
-    uint8_t value;
-} gbb_test_bus_event;
-
-typedef struct {
     const char *stage;
+    uint8_t access;
     uint16_t address;
     uint8_t value;
 } ppu_fetch_expectation;
@@ -34,18 +29,15 @@ typedef struct {
 /* Hand-derived DMG-CPU-B software trace inputs for tile 0, row 0. The stage
  * labels and byte values are independent of the renderer's fetch implementation. */
 static const ppu_fetch_expectation expected_fetch_stages[] = {
-    {"map-address", 0x9800u, 0u},
-    {"map-data",    0x9800u, 0u},
-    {"low-address", 0x8000u, 0u},
-    {"low-data",    0x8000u, 0xA5u},
-    {"high-address",0x8001u, 0u},
-    {"high-data",   0x8001u, 0x3Cu},
+    {"map-address", GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0x9800u, 0u},
+    {"map-data", GBB_TEST_PPU_FETCH_MAP_DATA, 0x9800u, 0u},
+    {"low-address", GBB_TEST_PPU_FETCH_LOW_ADDRESS, 0x8000u, 0u},
+    {"low-data", GBB_TEST_PPU_FETCH_LOW_DATA, 0x8000u, 0xA5u},
+    {"high-address", GBB_TEST_PPU_FETCH_HIGH_ADDRESS, 0x8001u, 0u},
+    {"high-data", GBB_TEST_PPU_FETCH_HIGH_DATA, 0x8001u, 0x3Cu},
+    {"drain", GBB_TEST_PPU_FETCH_DRAIN, 0u, 0u},
+    {"push", GBB_TEST_PPU_FETCH_PUSH, 1u, 8u},
 };
-
-extern void gbb_test_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
-extern size_t gbb_test_observer_count(const gbb_instance *);
-extern void gbb_test_ppu_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
-extern size_t gbb_test_ppu_observer_count(const gbb_instance *);
 
 static int owned_observation_mode;
 
@@ -404,7 +396,6 @@ static int frame_composition_bg(void) {
 static int ppu_fetch_tracer(void) {
     guest_program p = {0};
     uint8_t tile[16] = {0};
-    uint8_t expected[PIXELS] = {0};
     tile[0] = expected_fetch_stages[3].value;
     tile[1] = expected_fetch_stages[5].value;
     start_guest(&p);
@@ -412,13 +403,58 @@ static int ppu_fetch_tracer(void) {
     emit_bytes(&p, expected_fetch_stages[0].address,
                &expected_fetch_stages[1].value, 1u);
     emit_reg(&p, 0x47u, 0xE4u); /* BG raw colors 0..3 map to shades 0..3. */
+    uint8_t expected[8];
     for (unsigned x = 0u; x < 8u; ++x) {
         const unsigned bit = 7u - x;
         const unsigned color = ((tile[0] >> bit) & 1u) |
                                (((tile[1] >> bit) & 1u) << 1u);
         expected[x] = (uint8_t)((0xE4u >> (color * 2u)) & 3u);
     }
-    REQUIRE(run_image("ppu_fetch_tracer", &p, 0x91u, expected, 1) == 0);
+    gbb_instance *machine = load_guest(&p, 0x91u);
+    REQUIRE(machine != NULL);
+    gbb_test_bus_event events[1024];
+    gbb_test_ppu_observer_set(machine, events, 1024u);
+    REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_LOW_DATA,
+                                            expected_fetch_stages[3].address, 0u));
+    uint8_t actual[PIXELS];
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    for (unsigned x = 0u; x < 8u; ++x) {
+        if (actual[x] != expected[x]) {
+            fprintf(stderr, "ppu_fetch_tracer pixel %u: got %u expected sampled %u\n",
+                    x, actual[x], expected[x]);
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+    size_t stage_index = 0u;
+    size_t output_index = 0u;
+    for (size_t i = 0u; i < gbb_test_ppu_observer_count(machine); ++i) {
+        const gbb_test_bus_event *event = &events[i];
+        if (event->access >= GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
+            event->access <= GBB_TEST_PPU_FETCH_PUSH &&
+            stage_index < sizeof(expected_fetch_stages) / sizeof(expected_fetch_stages[0])) {
+            const ppu_fetch_expectation *want = &expected_fetch_stages[stage_index];
+            if (event->access != want->access || event->address != want->address ||
+                event->value != want->value) {
+                fprintf(stderr, "ppu_fetch_tracer stage %s: got access=%u address=%04x value=%u\n",
+                        want->stage, event->access, event->address, event->value);
+                gbb_destroy(machine);
+                return 1;
+            }
+            ++stage_index;
+        } else if (event->access == GBB_TEST_PPU_FETCH_OUTPUT && output_index < 8u) {
+            if (event->address != output_index || event->value != expected[output_index]) {
+                fprintf(stderr, "ppu_fetch_tracer output %zu: got x=%u raw=%u expected=%u\n",
+                        output_index, event->address, event->value, expected[output_index]);
+                gbb_destroy(machine);
+                return 1;
+            }
+            ++output_index;
+        }
+    }
+    REQUIRE(stage_index == sizeof(expected_fetch_stages) / sizeof(expected_fetch_stages[0]));
+    REQUIRE(output_index == 8u);
+    gbb_destroy(machine);
     return 0;
 }
 
