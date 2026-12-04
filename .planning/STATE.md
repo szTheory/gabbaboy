@@ -6,10 +6,10 @@ current_phase: 26
 current_phase_name: Fetch-Latched DMG Pixels
 status: planning
 stopped_at: "Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26."
-last_updated: "2026-12-04T17:48:20.649Z"
+last_updated: "2026-12-04T17:54:44.087Z"
 last_activity: 2026-12-04
-last_activity_desc: "Phase 25 verification refreshed; awaiting protected PR #161"
-state_head: 0225ac8177f41217ea87a4bb8a29483a4ad70838
+last_activity_desc: "Phase 25 verification refresh opened as PR #161"
+state_head: 86b466c24d8f4de9051606673168ddad5bf28a46
 progress:
   total_phases: 4
   completed_phases: 1
@@ -32,7 +32,7 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 26 — Fetch-Latched DMG Pixels
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-04 -- Phase 25 verification refreshed on protected main
+Last activity: 2026-12-04 -- Phase 25 verification refresh opened as PR #161
 
 Progress: [███░░░░░░░] 25%
 
