@@ -1272,7 +1272,7 @@ def self_test_inventory(args: argparse.Namespace) -> None:
             json.loads(json.dumps(candidate["ppu_inventory"]["active"][0]))),
     )
     reject_mutation(
-        "excluded case promotion", "PPU excluded IDs changed or an excluded case was promoted",
+        "excluded case promotion", "PPU excluded metadata differs from the exact five-case exclusion list",
         lambda candidate: candidate["ppu_inventory"]["excluded_ids"].__setitem__(
             0, PPU_ACTIVE_IDS[0]),
     )
