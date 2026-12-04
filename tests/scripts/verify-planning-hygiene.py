@@ -1902,7 +1902,7 @@ def is_active_v05_milestone(roadmap: str, state_text: str) -> bool:
     milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
     statuses = re.findall(r"^status: ([a-z_]+)$", fields, re.MULTILINE)
     return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in {
-        "planning", "in_progress", "paused", "blocked"
+        "planning", "in_progress", "executing", "paused", "blocked"
     } and "## v0.5 — DMG PPU Timing" in markdown_source_lines(roadmap)
 
 
@@ -2763,6 +2763,27 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
                          f"{retained_summary} {retained_cap_errors} {retained_errors}")
     controls += 1
 
+    retained_executing_rev = retained_commit({
+        ".planning/STATE.md": "---\nmilestone: v0.5\nstatus: executing\n---\n",
+    }, "execute v0.5 while retaining v0.4 paths")
+    if retained_judge(retained_executing_rev):
+        raise SystemExit("planning-hygiene self-test FAIL: immutable executing v0.5 retention did not pass: "
+                         f"{retained_judge(retained_executing_rev)}")
+    executing_summary, executing_errors = check_plan_cap(
+        v05_roadmap, retained_repo / PHASES_AT_REV, d295_decisions)
+    if executing_summary != "plan-cap pass phases=4 plans=0" or executing_errors:
+        raise SystemExit("planning-hygiene self-test FAIL: worktree executing v0.5 retention did not pass: "
+                         f"{executing_summary} {executing_errors}")
+    controls += 2
+
+    retained_unknown_status_rev = retained_commit({
+        ".planning/STATE.md": "---\nmilestone: v0.5\nstatus: completed\n---\n",
+    }, "use a non-active v0.5 status")
+    if "plan-cap-orphan-dir" not in codes(retained_judge(retained_unknown_status_rev)):
+        raise SystemExit("planning-hygiene self-test FAIL: unknown v0.5 status hid retained paths")
+    controls += 1
+
+    retained_git("checkout", "-q", retained_v05_rev)
     unknown_orphan_rev = retained_commit({
         f"{PHASES_AT_REV}/GB-19-unknown-orphan/19-01-PLAN.md": PRIMARY_FRONTMATTER_TEXT,
     }, "add unknown phase orphan")

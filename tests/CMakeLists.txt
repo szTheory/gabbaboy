@@ -989,6 +989,9 @@ set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
                      ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
                      ppu_owned_pixel_controls ppu_owned_boundary_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+set_tests_properties(ppu_protocol_offline_controls ppu_protocol_boundary_controls
+                     ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
+  PROPERTIES LABELS "ppu;fixture-controls;planning")
 
 add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
@@ -5480,6 +5483,11 @@ add_test(NAME state_fork_census_controls
     --repo "${PROJECT_SOURCE_DIR}" --self-test)
 set_tests_properties(state_fork_census state_fork_census_controls PROPERTIES
   TIMEOUT 30 FIXTURES_REQUIRED gbb_state_fork_matrix_complete)
+add_test(NAME state_fork_inventory_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
+    --self-test-inventory --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(state_fork_inventory_controls PROPERTIES
+  TIMEOUT 30 LABELS "ppu;fixture-controls;planning")
 add_test(NAME state_fork_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I
     "${PROJECT_SOURCE_DIR}/tests/scripts/test-state-fork-mutant-controls.py"

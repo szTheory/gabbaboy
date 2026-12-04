@@ -108,6 +108,74 @@ def is_planning_reader(command: list[str], source: str, build: str) -> bool:
     return False
 
 
+PPU_CHECKER_TESTS = {
+    "ppu_protocol_admission_controls", "ppu_protocol_packaging_controls",
+    "ppu_protocol_offline_controls", "ppu_protocol_boundary_controls",
+    "ppu_fixed_inventory", "ppu_protocol_runner_controls", "ppu_protocol_outcome_controls",
+    "ppu_protocol_parser_controls", "ppu_protocol_report_controls",
+    "ppu_protocol_evidence_controls", "ppu_protocol_baseline_evidence_controls",
+    "ppu_owned_pixel_controls", "ppu_owned_boundary_controls",
+}
+
+
+def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, build: str) -> bool | None:
+    """Classify only complete, known PPU checker invocations; malformed cases stay conservative."""
+    if name not in PPU_CHECKER_TESTS:
+        return None
+    if len(command) < 3 or command[1] != "-I":
+        return True
+    expected_script = _norm(str(Path(source) / "tests/scripts/verify-ppu-fixtures.py"))
+    if _norm(command[2]) != expected_script or not _same_file(command[0], sys.executable):
+        return True
+    tail = command[3:]
+    source_path = _norm(source)
+    build_path = _norm(build)
+    static_modes: dict[str, tuple[list[str], bool]] = {
+        "ppu_protocol_admission_controls": (["--self-test-admission"], False),
+        "ppu_protocol_offline_controls": (["--self-test-offline"], True),
+        "ppu_protocol_boundary_controls": (["--self-test-boundaries"], True),
+        "ppu_fixed_inventory": (["--check-inventory", "--candidate-root", source_path], False),
+        "ppu_protocol_parser_controls": (["--self-test-protocol", "--protocol-scope", "parser"], False),
+        "ppu_protocol_report_controls": (["--self-test-protocol", "--protocol-scope", "report"], False),
+        "ppu_protocol_evidence_controls": (["--self-test-evidence", "--candidate-root", source_path], True),
+        "ppu_protocol_baseline_evidence_controls": (["--self-test-baseline-evidence"], True),
+    }
+    if name in static_modes:
+        expected, reads_planning = static_modes[name]
+        normalized_tail = [_norm(value) if value.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:[/\\]", value)
+                           else value for value in tail]
+        return reads_planning if normalized_tail == expected else True
+
+    def is_build_target(value: str, target: str) -> bool:
+        normalized = _norm(value)
+        basename = normalized.rsplit("/", 1)[-1]
+        return _under(normalized, build_path) and basename in {target, target + ".exe"}
+
+    if name == "ppu_protocol_packaging_controls":
+        if (len(tail) == 3 and tail[:2] == ["--self-test-packaging", "--build-dir"] and
+                _norm(tail[2]) == build_path):
+            return False
+        return True
+    target_modes = {
+        "ppu_protocol_runner_controls": ("--self-test-runner-tracer", "--runner", "test_ppu_corpus"),
+        "ppu_protocol_outcome_controls": ("--self-test-outcomes", "--runner", "test_ppu_corpus"),
+        "ppu_owned_pixel_controls": ("--self-test-owned-controls", "--ppu-runner", "test_ppu"),
+        "ppu_owned_boundary_controls": ("--self-test-owned-controls", "--ppu-runner", "test_ppu"),
+    }
+    if name in target_modes:
+        mode, runner_flag, target = target_modes[name]
+        if mode == "--self-test-owned-controls":
+            scope = "pixel" if name == "ppu_owned_pixel_controls" else "boundary"
+            expected_prefix = [mode, "--owned-scope", scope, runner_flag]
+        else:
+            expected_prefix = [mode, runner_flag]
+        if (len(tail) == len(expected_prefix) + 1 and tail[:-1] == expected_prefix and
+                is_build_target(tail[-1], target)):
+            return False
+        return True
+    return True
+
+
 def uses_build_tree(command: list[str], build: str) -> bool:
     return any(_under(token, build) for token in _tokens(command))
 
@@ -198,7 +266,9 @@ def judge(tests: list[dict], source: str, build: str, cmake_executable: str,
                     and not is_release_notes_v04_output_only(name, command, labels, source, build,
                                                               cmake_executable, source_revision):
                 raise Reject(f"REJECT planning-test-needs-build: {name} is labelled planning but its command references the build directory")
-        elif is_planning_reader(command, source, build):
+        elif (is_ppu_fixture_planning_reader(name, command, source, build) is True or
+              (is_ppu_fixture_planning_reader(name, command, source, build) is None and
+               is_planning_reader(command, source, build))):
             raise Reject(f"REJECT unlabelled-planning-reader: {name} reads .planning/ or AGENTS.md but lacks the planning label")
     return len(tests), planning
 
@@ -276,6 +346,8 @@ def self_test() -> int:
         evidence = source / "tests/scripts" / "verify-diagnostic-evidence.py"
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text("open('.planning/STATE.md')\n", encoding="utf-8")
+        ppu_script = source / "tests/scripts/verify-ppu-fixtures.py"
+        ppu_script.write_text("open('.planning/STATE.md')\n", encoding="utf-8")
         ledger = source / "tests/scripts" / "verify-support-ledger.py"
         ledger.write_text("open('.planning/STATE.md')\n", encoding="utf-8")
         expect_exit = source / "tests" / "expect_exit.cmake"
@@ -329,6 +401,10 @@ def self_test() -> int:
         release_notes_fake_cmake = list(release_notes_writer)
         release_notes_fake_cmake[0] = str(fake_cmake)
         wrong_windows_build = str(build / "unexpected").replace("/", "\\")
+        ppu_command = lambda *arguments: [py, "-I", str(ppu_script), *arguments]
+        ppu_runner = str(build / "test_ppu_corpus")
+        ppu_built_command = ppu_command("--self-test-runner-tracer", "--runner", ppu_runner)
+        ppu_evidence_command = ppu_command("--self-test-evidence", "--candidate-root", str(source))
         cases = [
             ("unlabelled test reading .planning/ is rejected", [test("a", [py, str(reader)])], "unlabelled-planning-reader"),
             ("unlabelled test passing a .planning path is rejected", [test("a", [py, str(clean), f"{source}/.planning/STATE.md"])],
@@ -400,6 +476,60 @@ def self_test() -> int:
              [test("release_notes_v04", release_notes_fake_cmake, ["v02", "planning"])], "planning-test-needs-build"),
             ("the release-notes output renderer must remain in the planning lane",
              [test("release_notes_v04", release_notes_writer, ["v02"])], "unlabelled-planning-reader"),
+            ("the exact PPU admission mode does not read planning evidence",
+             [test("ppu_protocol_admission_controls", ppu_command("--self-test-admission"))], None),
+            ("the exact PPU packaging mode stays outside the unbuilt lane",
+             [test("ppu_protocol_packaging_controls",
+                   ppu_command("--self-test-packaging", "--build-dir", str(build)))], None),
+            ("the exact PPU runner mode may use its built runner outside the planning lane",
+             [test("ppu_protocol_runner_controls", ppu_built_command)], None),
+            ("the PPU offline control is labelled because it runs planning boundary controls",
+             [test("ppu_protocol_offline_controls", ppu_command("--self-test-offline"),
+                   ["ppu", "fixture-controls", "planning"])], None),
+            ("the PPU boundary control is labelled for its planning evidence reads",
+             [test("ppu_protocol_boundary_controls", ppu_command("--self-test-boundaries"),
+                   ["ppu", "fixture-controls", "planning"])], None),
+            ("the PPU evidence control is labelled for its planning evidence reads",
+             [test("ppu_protocol_evidence_controls", ppu_evidence_command,
+                   ["ppu", "fixture-controls", "planning"])], None),
+            ("the PPU baseline evidence control is labelled for its planning evidence reads",
+             [test("ppu_protocol_baseline_evidence_controls",
+                   ppu_command("--self-test-baseline-evidence"),
+                   ["ppu", "fixture-controls", "planning"])], None),
+            ("an unlabelled PPU boundary control is still a planning reader",
+             [test("ppu_protocol_boundary_controls", ppu_command("--self-test-boundaries"))],
+             "unlabelled-planning-reader"),
+            ("an unlabelled PPU baseline evidence control is still a planning reader",
+             [test("ppu_protocol_baseline_evidence_controls",
+                   ppu_command("--self-test-baseline-evidence"))], "unlabelled-planning-reader"),
+            ("an omitted PPU mode stays conservatively classified",
+             [test("ppu_protocol_admission_controls", [py, "-I", str(ppu_script)])],
+             "unlabelled-planning-reader"),
+            ("an extra PPU argument stays conservatively classified",
+             [test("ppu_protocol_admission_controls",
+                   ppu_command("--self-test-admission", "--candidate-root", str(source)))],
+             "unlabelled-planning-reader"),
+            ("a wrong PPU mode stays conservatively classified",
+             [test("ppu_protocol_admission_controls", ppu_command("--self-test-offline"))],
+             "unlabelled-planning-reader"),
+            ("combined PPU modes stay conservatively classified",
+             [test("ppu_protocol_admission_controls",
+                   ppu_command("--self-test-admission", "--self-test-evidence"))],
+             "unlabelled-planning-reader"),
+            ("a changed PPU script stays conservatively classified by its test name",
+             [test("ppu_protocol_admission_controls", [py, "-I", str(clean), "--self-test-admission"])],
+             "unlabelled-planning-reader"),
+            ("a changed PPU interpreter stays conservatively classified by its test name",
+             [test("ppu_protocol_admission_controls",
+                   [str(fake_python), "-I", str(ppu_script), "--self-test-admission"])],
+             "unlabelled-planning-reader"),
+            ("a PPU planning mode cannot smuggle a built runner",
+             [test("ppu_protocol_evidence_controls",
+                   [*ppu_evidence_command, "--runner", ppu_runner], ["planning"])],
+             "planning-test-needs-build"),
+            ("a PPU build mode cannot be placed in the planning lane",
+             [test("ppu_protocol_runner_controls", ppu_built_command, ["planning"])],
+             "planning-test-needs-build"),
         ]
         review_command = [py, "-I", str(source / "tests/scripts/verify-review-evidence.py"),
                           "--check", "--rev", "a" * 40, "--repo", str(source)]

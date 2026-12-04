@@ -1529,6 +1529,7 @@ state_canonical
 state_format_contract
 state_fork_census
 state_fork_census_controls
+state_fork_inventory_controls
 state_fork_matrix
 state_fork_matrix_shard_0
 state_fork_matrix_shard_1
