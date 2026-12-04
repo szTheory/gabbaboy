@@ -2,7 +2,7 @@
 
 ## Decision
 
-The original nine-case source gate refused all candidates at 0/9; that remains historical evidence, not an admission result. Under D-297, the active v0.5 external set is exactly the four pinned Mooneye timing ROMs. Their source, rights, model-family, builder, and repeated-output records now support bounded software execution; exact output digests are recorded below. The runner protocol and limits are specified but have not yet been exercised, so no execution result or renderer pass is claimed. The five Mealybug cases remain explicitly excluded because selected image/font rights and the DMG-CPU-B image mapping are unresolved. No Mealybug ROM or image is included in the active denominator.
+The original nine-case source gate refused all candidates at 0/9; that remains historical evidence, not an admission result. Under D-297, the active v0.5 external set is exactly the four pinned Mooneye timing ROMs. Their source, rights, model-family, builder, and repeated-output records support bounded software execution; exact output digests are recorded below. The manifest admits all four for the bounded software run. The one-shot baseline exercised all four and recorded two timeouts and two source-signature failures; none passed. This is an honest non-pass software observation, not a renderer qualification or hardware result. The five Mealybug cases remain explicitly excluded because selected image/font rights and the DMG-CPU-B image mapping are unresolved. No Mealybug ROM or image is included in the active denominator.
 
 ## Pinned repositories
 
@@ -28,14 +28,14 @@ These pins identify the reviewed source bytes. They do not imply that every sour
 
 ## D-297 active source set
 
-Only the four Mooneye rows in the historical mapping above are required for v0.5. Their exact helper closure, rights/model evidence, and candidate execution limits are recorded below. Eligibility remains false until the replacement plan reproduces and binds each ROM and exercises the finite software launch/result protocol.
+Only the four Mooneye rows in the historical mapping above are required for v0.5. Their exact helper closure, rights/model evidence, candidate execution limits, and reproduced ROM digests are recorded below. The manifest marks these exact payloads eligible for bounded software execution; eligibility means the inputs and protocol qualify for a run, not that the renderer passes.
 
 | Active ID | Source revision | Model evidence | Current status |
 |---|---|---|---|
-| `mooneye:acceptance/ppu/intr_2_mode3_timing.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Not yet payload-qualified |
-| `mooneye:acceptance/ppu/intr_2_mode0_timing.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Not yet payload-qualified |
-| `mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested DMG-family result; suite includes DMG-CPU-B | Not yet payload-qualified |
-| `mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Not yet payload-qualified |
+| `mooneye:acceptance/ppu/intr_2_mode3_timing.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Payload qualified; bounded run timed out |
+| `mooneye:acceptance/ppu/intr_2_mode0_timing.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Payload qualified; bounded run timed out |
+| `mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested DMG-family result; suite includes DMG-CPU-B | Payload qualified; bounded run failed assertions |
+| `mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s` | `31510e12eea6286d36eea060a6adde755e1067aa` | Author-attested suite DMG-CPU-B applicability | Payload qualified; bounded run failed assertions |
 
 The five Mealybug rows above are historical candidates and out of the active denominator. Their exact IDs and current rights/model refusal reasons remain in `fixtures/ppu/history/phase25-original-nine-case-manifest.json`.
 
@@ -99,7 +99,7 @@ The local core defines 140,448 half-dots per DMG frame (`456 * 154 * 2`). Adopt 
 
 The fixed integer manifest limits are 1123584, 1123584, 11235840, and 56179200 half-dots in active inventory order, with a 60-second parent wall limit per case.
 
-Source review itself did not execute assembled ROMs. The replacement recipe has since built each ROM twice with identical output, recorded below; the software protocol has not yet been exercised against those ROMs. No runner result or renderer pass is claimed. [Local frame constants: `src/core/gabbaboy.c:144-160,355-359`.]
+Source review itself did not execute assembled ROMs. The replacement recipe built each ROM twice with identical output, recorded below. The bounded software protocol was then exercised once against all four committed payloads: both interrupt cases reached their fixed half-dot caps without a result marker, and the HBlank/SCX and sprite cases reached the source assertion-failure signature. No case passed. This records the current software behavior; it does not establish physical hardware output or renderer correctness. [Local frame constants: `src/core/gabbaboy.c:144-160,355-359`.]
 
 The exact fixed manifest strings are: boot path `GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on.`; capture protocol `Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop.`; result signature `Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes.`
 
@@ -192,9 +192,9 @@ The per-file tables bind every selected root and transitive input to a byte coun
 
 All five Mealybug cases remain ineligible because the screenshot label does not identify DMG-CPU-B, embedded font and screenshot redistribution evidence is unresolved, RGBDS is not version-pinned, bootless PPU initialization is not established, and no finite runtime budgets or output digests exist.
 
-All four Mooneye payloads now have repeat-build evidence and recorded output digests. The software launch/result protocol and finite half-dot and wall-clock limits are documented, but the bounded runner and its result checks still need to be exercised. The manifest marks these four source-qualified payloads eligible for that bounded software run; this does not report an execution result or renderer pass. The Mooneye model, source-license, and zero-font replacement facts above are affirmative source-stage evidence.
+All four Mooneye payloads have repeat-build evidence and recorded output digests. The bounded runner executed each once at its fixed half-dot and wall-clock limits. Its exact report is preserved in the Phase 25 evidence: the two interrupt cases timed out before a result marker and the HBlank/SCX and sprite cases returned the source failure signature. These outcomes remain failures/timeouts; they are not renderer passes. The manifest's eligible status means the inputs and software protocol were qualified for this bounded run. The Mooneye model, source-license, and zero-font replacement facts above are affirmative source-stage evidence.
 
-Do not treat the four payloads as executed until the runner validates admission and bounded result handling. Keep all nine identities represented, with the five Mealybug cases excluded, and do not mark a requirement complete solely from repeat-build evidence.
+Keep all nine identities represented, with the five Mealybug cases excluded. The four-case baseline is a complete software observation but does not claim physical-hardware behavior or make the implementation pass the PPU timing cases.
 
 ## Per-case source evidence
 
