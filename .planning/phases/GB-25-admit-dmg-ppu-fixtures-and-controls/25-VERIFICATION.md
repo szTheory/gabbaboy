@@ -1,9 +1,11 @@
 ---
 phase: GB-25-admit-dmg-ppu-fixtures-and-controls
-verified: 2026-12-04T08:35:27.585Z
+verified: 2026-12-04T17:43:01Z
 status: passed
 score: 13/13 must-haves verified
 covered_files:
+  - .github/scripts/verify-release-gates.sh
+  - .github/workflows/ci.yml
   - .gitignore
   - .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-01-PLAN.md
   - .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-01-SUMMARY.md
@@ -17,12 +19,18 @@ covered_files:
   - .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-05-SUMMARY.md
   - .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-06-PLAN.md
   - .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-06-SUMMARY.md
+  - CMakeLists.txt
   - THIRD_PARTY_NOTICES.md
   - docs/ppu-corpus.md
   - fixtures/ppu/LICENSE.txt
   - fixtures/ppu/NOTICES.txt
   - fixtures/ppu/SOURCES.md
+  - fixtures/ppu/history/phase25-original-nine-case-manifest.json
   - fixtures/ppu/manifest.json
+  - fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb
+  - fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb
+  - fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb
+  - fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb
   - tests/CMakeLists.txt
   - tests/data/state-forks.json
   - tests/expected-tests.txt
@@ -37,9 +45,15 @@ covered_files:
   - tests/scripts/verify-workflow-policy-coverage.py
   - tests/test_ppu.c
   - tests/test_ppu_corpus.c
-covered_digest: "v4:sha256:019c67165728dacad0c3f86656094bfdc45c2c295af955b92025bdf90e04f1ae"
+covered_digest: "v4:sha256:8906c041de9797ae026e35ff41a0fa2c2a1f6959de7bdbdcac9d3f009008dca3"
 behavior_unverified: 0
 overrides_applied: 2
+re_verification:
+  previous_status: passed
+  previous_score: 13/13
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 overrides:
   - must_have: "fixtures/ppu/manifest.json provides a fixed nine-case admission record"
     reason: "Owner-approved D-297 replaced the active nine-case scope with four pinned Mooneye cases and retained all five Mealybug cases as excluded history. The exact original nine-case record is preserved at fixtures/ppu/history/phase25-original-nine-case-manifest.json; the active manifest now has four eligible rows and five excluded rows."
@@ -54,9 +68,9 @@ overrides:
 # Phase 25: Admit DMG PPU Fixtures and Controls — Verification Report
 
 **Phase Goal:** Developers can reproduce and interpret a fixed DMG PPU test corpus whose identities, rights, models, and result protocol are explicit.
-**Verified:** 2026-12-04T08:35:27.585Z
+**Verified:** 2026-12-04T17:43:01Z
 **Status:** passed
-**Re-verification:** No — initial goal-backward verification.
+**Re-verification:** Yes — refreshed against the final protected-main tree after covered runner/control files changed.
 
 ## Goal Achievement
 
@@ -65,18 +79,18 @@ overrides:
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
 | 1 | Exactly four pinned Mooneye cases are active and eligible; all five Mealybug cases remain excluded with their rights/model reasons. | ✓ VERIFIED | Current-head admission check passes: four exact committed Mooneye payloads are eligible and five Mealybug cases are excluded. |
-| 2 | Each active case has immutable source/helper, notice/rights, model, build-tool/recipe, payload, software protocol, and finite-budget identities before admission. | ✓ VERIFIED | Admission check at a17740ccb83a23cf67c673ab4e79ff4fa5ac12da passes against committed blobs. Manifest and SOURCES.md bind source closure, notices, WLA-DX, payload digests, protocol, half-dot caps, and 60-second wall caps. |
+| 2 | Each active case has immutable source/helper, notice/rights, model, build-tool/recipe, payload, software protocol, and finite-budget identities before admission. | ✓ VERIFIED | `--check-admission --rev 0225ac8177f41217ea87a4bb8a29483a4ad70838` passes against committed blobs. Manifest and SOURCES.md bind source closure, notices, WLA-DX, payload digests, protocol, half-dot caps, and 60-second wall caps. |
 | 3 | The historical nine-case refusal remains visible as 0/9 evidence; unqualified cases cannot enter the active eligible set. | ✓ VERIFIED | 25-01 remains halted at 0/9; the original manifest is preserved under fixtures/ppu/history/. Current inventory still accounts for all nine IDs and only four can be eligible. Superseded original-plan artifacts are recorded as D-297 overrides. |
 | 4 | Qualified inputs can be explicitly reproduced and checked for drift without ordinary tests rewriting fixtures. | ✓ VERIFIED | reproduce-ppu-mooneye.sh --compare reads the fixed manifest/source closure, repeats builds, and compares output digests without changing ordinary inputs. Two matching builds and exact byte comparison are recorded in Phase 25 validation. |
-| 5 | The bounded runner preserves one row per active case, distinguishes all six outcomes, and cannot report success for missing or incorrect results. | ✓ VERIFIED | tests/test_ppu_corpus.c fixes the four IDs, validates ROM size/model, applies finite per-case half-dot caps, and emits distinct outcomes/nonzero exits. The Python parent bounds child time/output, reaps timed-out children, derives row totals, and publishes atomically. Runner, outcome, parser, report, and evidence controls passed in the final full suite. |
-| 6 | Independent project-owned software expectations cover fetch/scroll, window, object, palette/priority, and boundary behavior, and reject changed observations. | ✓ VERIFIED | tests/test_ppu.c creates known scenes and emits samples. Separate Python expected-pixel/timeline values cover these behaviors; mutation controls reject changed pixels/timestamps. |
-| 7 | The existing CPU/timer-only Mooneye admission contract and core/CGB/v0.4 behavior boundaries remain intact. | ✓ VERIFIED | Current-head boundary check passed against pre-Phase-25 base 8c6a7be351476d9f757ecb99626b2aeba4467e7a and reports the existing CPU/timer verifier passed. |
-| 8 | Historical D-209 source/notice alternatives remain byte-pinned while Phase 25 notice/checker changes have causal refusals. | ✓ VERIFIED | The six focused immutable-source tests and changed-byte negatives passed as recorded in 25-VALIDATION.md; the security audit found no open threats. |
-| 9 | Source archives include selected PPU inputs/notices, installed consumer packages exclude them, and ordinary tests/builds stay offline. | ✓ VERIFIED | Plan 25-04 archive/install and offline checks passed. CMake builds the runner without registering the external corpus as a CTest. |
-| 10 | The actual corpus report retains exact input, core, runner, budget, row, output, and process-status identities, including the original nonzero result. | ✓ VERIFIED | The one run at implementation 9e7458fdf93b458786cc3b2abf35aa74cb0f75f1 was 4/4 eligible and executed, 0/4 passed: two timeouts and two source-signature failures. Current-head evidence check passed and confirmed a complete non-pass observation; baseline SHA-256 is 0253e2283a2e677f703cfe0ccba10b1d0b3d94e89bd908739a5ff7fa732b4df3. The corpus was not rerun. |
+| 5 | The bounded runner preserves one row per active case, distinguishes all six outcomes, and cannot report success for missing or incorrect results. | ✓ VERIFIED | `tests/test_ppu_corpus.c` fixes the four IDs, validates ROM size/model, applies finite per-case half-dot caps, and emits distinct outcomes/nonzero exits. Its parent bounds child time/output, kills and reaps timed-out children, derives row totals, and publishes atomically. The named `ppu_protocol_outcome_controls` test passed and exercises the six result classes, timeout cleanup, complete identities, and failure exits. |
+| 6 | Independent project-owned software expectations cover fetch/scroll, window, object, palette/priority, and boundary behavior, and reject changed observations. | ✓ VERIFIED | `tests/test_ppu.c` emits observations from known scenes; independent Python expectations cover pixels and timelines and reject mutations. Named `ppu_owned_pixel_controls` and `ppu_owned_boundary_controls` both passed, and exact-head protected CI passed the complete implementation tree. |
+| 7 | The existing CPU/timer-only Mooneye admission contract and core/CGB/v0.4 behavior boundaries remain intact. | ✓ VERIFIED | `--check-boundaries --rev 0225ac8177f41217ea87a4bb8a29483a4ad70838` passes against pre-Phase-25 base 8c6a7be351476d9f757ecb99626b2aeba4467e7a and confirms the existing CPU/timer verifier passes. |
+| 8 | Historical D-209 source/notice alternatives remain byte-pinned while Phase 25 notice/checker changes have causal refusals. | ✓ VERIFIED | The immutable-source and changed-byte negatives are included in the passing protected exact-head test inventory; the security audit recorded no open threats. |
+| 9 | Source archives include selected PPU inputs/notices, installed consumer packages exclude them, and ordinary tests/builds stay offline. | ✓ VERIFIED | Archive/install and offline controls are registered in CMake and passed in exact-head CI. Linux x64, macOS ARM64, and player installed-package consumer checks passed. The corpus executable is built for explicit use but never registered as an ordinary ROM-running CTest. |
+| 10 | The actual corpus report retains exact input, core, runner, budget, row, output, and process-status identities, including the original nonzero result. | ✓ VERIFIED | The preserved one-shot record is 4/4 eligible and executed, 0/4 passed: two timeouts and two source-signature failures, with nonzero raw and report-check exits. `--check-evidence --rev 0225ac8177f41217ea87a4bb8a29483a4ad70838` confirms the complete source-bound non-pass observation; the corpus was not rerun. |
 | 11 | Reports distinguish Mooneye author-attested expectations, project-owned controls, and GabbaBoy software results, and preserve exclusions/failures. | ✓ VERIFIED | docs/ppu-corpus.md, fixtures/ppu/SOURCES.md, 25-EVIDENCE.md, and 25-BASELINE.json distinguish evidence classes and make no hardware, image-oracle, or broad compatibility claim. |
-| 12 | Planning/state-fork integration treats PPU cases as metadata and leaves the existing continuation matrix unchanged. | ✓ VERIFIED | Plan 25-06 inventory controls report four active payloads, five exclusions, no PPU scheduling/execution, and the existing 153 continuation cases. |
-| 13 | Every configured ordinary test passes independently of the non-pass renderer observation. | ✓ VERIFIED | The final suite at implementation head 6968b422d550be35e01f32dafcfcc5c5a6903cad recorded 1,958 passed, 0 failed, 0 not run. No source/test code changed after that head; current admission, evidence, and boundary checks also pass. |
+| 12 | Planning/state-fork integration treats PPU cases as metadata and leaves the existing continuation matrix unchanged. | ✓ VERIFIED | Current inventory controls count four active payloads and five exclusions without scheduling or executing PPU ROMs; the 153-case continuation matrix remains unchanged. The inventory and planning-label checks are in the exact-head CI suite. |
+| 13 | Every configured ordinary test passes independently of the non-pass renderer observation. | ✓ VERIFIED | PR #160 head 742975b4c0a8a502dc255ca8e3d9c6fbcc1da52d has every required check green. Its Windows inventory passed 1,821/1,821, Linux CTest passed 1,958/1,958, ASan/UBSan passed 1,869/1,869, and macOS and package checks passed. The matching measured implementation tree differs only in the evidence document. |
 
 **Score:** 13/13 truths verified (0 present, behavior-unverified).
 
@@ -123,20 +137,22 @@ Some plan links cross a CMake target or emitted observation, so the GSD direct-r
 
 | Artifact | Data | Source | Real data | Status |
 |----------|------|--------|-----------|--------|
-| --run | Committed ROM → bounded DMG-CPU-B child → JSON rows → atomic report | Fixture bytes, emulator core, child result markers | Yes | ✓ FLOWING |
-| --check-evidence | Manifest/source/runner/baseline/process fields | Git blobs at exact revisions | Yes | ✓ FLOWING |
-| Owned controls | Test scenes → sampled pixels/timing → separate expected tuples | test_ppu.c plus fixed Python expectations | Yes | ✓ FLOWING |
+| --run | Committed ROM → bounded DMG-CPU-B child → JSON rows → atomic report | Pinned Git blobs, emulator core, parsed child result markers | Yes | ✓ FLOWING |
+| --check-evidence | Manifest/source/runner/baseline/process fields | Git blobs at the requested full revision | Yes | ✓ FLOWING |
+| Owned controls | Test scenes → sampled pixels/timing → separate expected tuples | `test_ppu.c` output checked against fixed Python expectations | Yes | ✓ FLOWING |
 
 ## Behavioral Spot-Checks
 
 | Behavior | Command/evidence | Result | Status |
 |----------|------------------|--------|--------|
-| Four-case admission and exclusions | --check-admission --rev a17740ccb83a23cf67c673ab4e79ff4fa5ac12da | 4/4 eligible, five excluded | ✓ PASS |
-| Baseline/report truthfulness (no replay) | --check-evidence --rev a17740ccb83a23cf67c673ab4e79ff4fa5ac12da | 4/4 eligible/executed, 0/4 passed, complete non-pass record | ✓ PASS |
-| Preserved CPU/timer/core/CGB/v0.4 boundaries | --check-boundaries --rev a17740ccb83a23cf67c673ab4e79ff4fa5ac12da | All declared boundaries match | ✓ PASS |
-| Complete ordinary suite | Recorded ctest --preset phase1 --output-on-failure --no-tests=error at 6968b422 | 1,958 passed, 0 failed, 0 not run; not repeated | ✓ PASS |
+| Four-case admission and exclusions | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-admission --rev 0225ac8177f41217ea87a4bb8a29483a4ad70838` | 4/4 eligible; five Mealybug cases excluded | ✓ PASS |
+| Baseline/report truthfulness (no replay) | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev 0225ac8177f41217ea87a4bb8a29483a4ad70838` | 4/4 eligible/executed, 0/4 passed, complete non-pass record | ✓ PASS |
+| Preserved CPU/timer/core/CGB/v0.4 boundaries | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-boundaries --rev 0225ac8177f41217ea87a4bb8a29483a4ad70838` | All declared boundaries match; existing CPU/timer verifier passed | ✓ PASS |
+| Bounded runner outcomes and timeout cleanup | `ctest --test-dir build --output-on-failure --no-tests=error -R '^ppu_protocol_outcome_controls$'` | Named synthetic control passed in 3.93 seconds; no external ROM invoked | ✓ PASS |
+| Independent software pixel and timing expectations | `ctest --test-dir build --output-on-failure --no-tests=error -R '^ppu_owned_pixel_controls$|^ppu_owned_boundary_controls$'` | Both named controls passed; mutation guards exercised; no external ROM invoked | ✓ PASS |
+| Protected exact-head regression and package checks | PR #160 head `742975b4c0a8a502dc255ca8e3d9c6fbcc1da52d`; exact-head required check rollup | Windows 1,821/1,821, Linux 1,958/1,958, ASan/UBSan 1,869/1,869; macOS and installed-package checks passed | ✓ PASS |
 
-No ROM was run in this verification pass. Current-head checks read committed evidence only.
+No external PPU corpus ROM was run in this verification pass. The three named CTests use synthetic runner inputs and project-owned scenes; current-head admission, evidence, and boundary checks read committed evidence only.
 
 ## Probe Execution
 
@@ -146,16 +162,16 @@ No probe scripts are declared by the Phase 25 plans; not applicable.
 
 | Requirement | Source plans | Status | Evidence |
 |-------------|--------------|--------|----------|
-| PPU-01 | 25-02, 25-04, 25-05 | ✓ SATISFIED | Four admitted fixtures have source, rights/notices, tool, model, protocol, budget and payload evidence. REQUIREMENTS.md remains Pending until the approved native phase-completion transition. |
-| PPU-02 | 25-02, 25-03, 25-05, 25-06 | ✓ SATISFIED | Four-row protocol, exact denominators, outcome distinctions, negative controls and truthful non-pass evidence are verified. Tracker status remains Pending until the native transition. |
+| PPU-01 | 25-02, 25-04, 25-05 | ✓ SATISFIED | Four admitted fixtures have source, rights/notices, tool, model, protocol, budget and payload evidence. The protected-main roadmap and requirements tracker both record Phase 25 and PPU-01 complete. |
+| PPU-02 | 25-02, 25-03, 25-05, 25-06 | ✓ SATISFIED | Four-row protocol, exact denominators, outcome distinctions, negative controls and truthful non-pass evidence are verified. The protected-main roadmap and requirements tracker both record Phase 25 and PPU-02 complete. |
 
-**Coverage:** 2/2 in-repository requirements satisfied; project tracking awaits protected handoff and native phase transition.
+**Coverage:** 2/2 in-repository requirements satisfied and tracked complete after the protected merge and native phase transition.
 
 ## Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| — | — | None in the Phase 25 implementation files | — | No unresolved source/test debt markers or placeholder behavior found. Historical summaries retain their completion-time notes. |
+| `tests/test_ppu.c`, `tests/test_ppu_corpus.c`, checker/test helpers | `return NULL`, empty helper returns, negative-control “placeholder” string | ℹ️ Informational | These are lookup/error returns or rejection-test text, not empty user-facing behavior. No unresolved `TBD`, `FIXME`, or `XXX` markers were found. |
 
 ## Human Verification Required
 
@@ -163,9 +179,9 @@ None — source, rights, model, runner, package, and test claims are established
 
 ## Gaps Summary
 
-No in-repository Phase 25 goal gaps remain. The 0/4 pass result is a non-pass renderer observation (two timeouts, two source-signature failures), as required. The ROADMAP.md and REQUIREMENTS.md lifecycle fields still show pre-completion progress; the native phase transition must reconcile them after protected PR review and required checks. This report does not claim that external handoff is complete.
+No in-repository Phase 25 goal gaps remain. The 0/4 pass result is the retained non-pass renderer observation (two timeouts, two source-signature failures), as required by the fixed-corpus scope. The protected PR merge, required checks, and native phase transition are reflected in the current repository state. The renderer result is not a renderer qualification and remains explicit for follow-on PPU work.
 
 ---
 
-_Verified: 2026-12-04T08:35:27.585Z_  
+_Verified: 2026-12-04T17:43:01Z_
 _Verifier: the agent (gsd-verifier)_

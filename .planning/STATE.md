@@ -5,11 +5,11 @@ milestone_name: DMG PPU Timing
 current_phase: 26
 current_phase_name: Fetch-Latched DMG Pixels
 status: planning
-stopped_at: Phase 25 complete locally; protected PR review/checks/merge pending before Phase 26
-last_updated: "2026-12-04T09:52:50.303Z"
+stopped_at: "Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26."
+last_updated: "2026-12-04T17:48:20.649Z"
 last_activity: 2026-12-04
-last_activity_desc: "Phase 25 shipped as PR #160"
-state_head: fc511cd738ece904d4d30254788faba2a1384559
+last_activity_desc: "Phase 25 verification refreshed; awaiting protected PR #161"
+state_head: 0225ac8177f41217ea87a4bb8a29483a4ad70838
 progress:
   total_phases: 4
   completed_phases: 1
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (planning waits for the protected Phase 25 handoff)
+**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (discussion starts after the Phase 25 verification-refresh PR merges)
 
 ## Current Position
 
 Phase: 26 — Fetch-Latched DMG Pixels
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-04 -- Phase 25 shipped as PR #160
+Last activity: 2026-12-04 -- Phase 25 verification refreshed on protected main
 
 Progress: [███░░░░░░░] 25%
 
@@ -62,15 +62,15 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 is complete in local planning state: goal verification passed 13/13, automated UAT closure passed 20/20 with zero human checkpoints, Nyquist validation is complete, and security verification reports zero open threats. The native transition marked PPU-01/02 complete. The original 25-01 0/9 halt remains historical under D-297. The four active Mooneye cases remain 4/4 eligible and executed, 0/4 passed; preserve the two timeouts and two failures without claiming a renderer pass. Protected PR review, required checks, and merge are pending.
+**Current stage:** Phase 25 goal verification passed 13/13 against merged PR #160; a verification-refresh PR is now pending protected review/checks/merge. The historical 25-01 0/9 halt and 4/4 executed, 0/4 passed renderer result remain unchanged.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — is ready to plan but remains unstarted until the Phase 25 protected PR is reviewed, passes fresh required checks, and merges. Phases 26–28 remain authorized under the owner's explicit autonomous milestone instruction.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to discuss after PR #161 merges.
 
-**Next route:** Complete the Phase 25 protected PR handoff, then start Phase 26 discussion. No gameplay check or owner source/rights research is needed.
+**Next route:** Complete the protected PR #161 verification refresh, then start Phase 26 discussion using existing research and D-298.
 
-**Who acts next:** The assistant continues autonomously; no owner action is needed. Stop only for a real safety, correctness, security, or external protected-branch gate.
+**Who acts next:** The assistant continues autonomously; no owner action is needed. The current gate is the protected PR #161 review, required checks, and merge.
 
-**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
+**Next command:** $gsd-discuss-phase 26 after the protected Phase 25 verification-refresh PR merges
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -183,13 +183,13 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-04T08:48:28.000Z
-**Stopped at:** Phase 25 completed locally; protected PR handoff pending before Phase 26
+**Last session:** 2026-12-04T17:47:17.069Z
+**Stopped at:** Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26.
 **Current stage:** Phase 25 goal verification passed 13/13. The generated UAT closure passed 20/20 automated checks with no human checkpoints, Nyquist validation is complete, and security verification found zero open threats. The native transition marked PPU-01/02 complete. Preserve the historical Plan 25-01 0/9 halt and the active renderer result of 4/4 executed, 0/4 passed.
-**Next step:** Open the Phase 25 PR, obtain independent exact-head review and fresh required checks, and merge through branch protection.
+**Next step:** Complete PR #161's protected review, required checks, and merge; then discuss Phase 26 using existing research and D-298.
 **Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
 **Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to plan, but unstarted until Phase 25's protected handoff completes.
-**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/.continue-here.md
+**Resume file:** None
 
 ### Blockers
 
