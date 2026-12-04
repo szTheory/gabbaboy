@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import contextlib
 import hashlib
+import io
 import json
 import math
 import os
@@ -18,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import tarfile
 from collections.abc import Mapping
 from typing import Any
 from unittest import mock
@@ -35,6 +38,8 @@ MAX_REASON_CHARS = 256
 MAX_LEDGER_BYTES = 256 * 1024
 MAX_RAW_CHILD_BYTES = 256 * 1024
 MAX_RUNNER_BYTES = 64 * 1024 * 1024
+MAX_SOURCE_ARCHIVE_BYTES = 64 * 1024 * 1024
+MAX_SOURCE_ARCHIVE_FILES = 32
 GIT_TIMEOUT_SECONDS = 10
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -95,6 +100,15 @@ MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 PPU_METADATA_FILES = (MANIFEST_PATH, SOURCES_PATH, NOTICES_PATH, LEGACY_MANIFEST_PATH)
 SOURCE_CANDIDATE_FILES = PPU_METADATA_FILES + (FONT_SOURCE_PATH, FONT_NOTICE_PATH)
+PHASE25_BOUNDARY_COMMIT = "8c6a7be351476d9f757ecb99626b2aeba4467e7a"
+PHASE25_BOUNDARY_FILES = (
+    "cmake/VerifyMooneye.cmake",
+    "fixtures/mooneye/manifest.json",
+    "fixtures/mooneye/daa.gb",
+    "fixtures/mooneye/tim00.gb",
+    "fixtures/mooneye/tim00_div_trigger.gb",
+    "tests/scripts/reproduce-mooneye.sh",
+)
 
 
 def fixed_payload_paths(expected: tuple[str, str, str, str]) -> tuple[str, str | None]:
@@ -107,6 +121,10 @@ def fixed_payload_paths(expected: tuple[str, str, str, str]) -> tuple[str, str |
 
 ACTIVE_PAYLOAD_FILES = tuple(fixed_payload_paths(item)[0] for item in INVENTORY)
 ALL_ADMITTED_CANDIDATE_FILES = set(PPU_METADATA_FILES) | set(ACTIVE_PAYLOAD_FILES)
+SOURCE_ARCHIVE_FILES = frozenset(
+    set(PPU_METADATA_FILES) | set(ACTIVE_PAYLOAD_FILES) |
+    {FONT_SOURCE_PATH, FONT_NOTICE_PATH, "fixtures/mooneye/LICENSE.txt", "THIRD_PARTY_NOTICES.md"}
+)
 
 TOP_KEYS = {"schema_version", "inventory", "excluded"}
 CASE_KEYS = {"id", "family", "source_path", "expected_model", "oracle_class", "eligibility", "qualification"}
@@ -1296,6 +1314,270 @@ def check_admission(root: pathlib.Path, rev: str) -> int:
         return 1
 
 
+def source_archive_bytes(root: pathlib.Path, rev: str) -> bytes:
+    resolved = revision(root, rev)
+    expected_size = 0
+    for path in sorted(SOURCE_ARCHIVE_FILES):
+        limit = MAX_ROM_BYTES if path in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES
+        data = bounded_git_blob(root, resolved, path, limit)
+        expected_size += len(data)
+        if expected_size > MAX_SOURCE_ARCHIVE_BYTES:
+            raise Reject("source archive inputs exceed the aggregate size cap")
+    result = subprocess.run(
+        ["git", "archive", "--format=tar", resolved, "--", *sorted(SOURCE_ARCHIVE_FILES)],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if result.returncode != 0 or len(result.stdout) > MAX_SOURCE_ARCHIVE_BYTES:
+        raise Reject("cannot create bounded immutable PPU source archive")
+    return result.stdout
+
+
+def validate_source_archive(raw: bytes, root: pathlib.Path, rev: str) -> int:
+    if len(raw) > MAX_SOURCE_ARCHIVE_BYTES:
+        raise Reject("source archive exceeds the 64 MiB cap")
+    resolved = revision(root, rev)
+    expected: dict[str, bytes] = {}
+    total = 0
+    for path in sorted(SOURCE_ARCHIVE_FILES):
+        limit = MAX_ROM_BYTES if path in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES
+        data = bounded_git_blob(root, resolved, path, limit)
+        total += len(data)
+        if total > MAX_SOURCE_ARCHIVE_BYTES:
+            raise Reject("source archive inputs exceed the aggregate size cap")
+        expected[path] = data
+    seen: set[str] = set()
+    total = 0
+    try:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+            members = archive.getmembers()
+            if len(members) > MAX_SOURCE_ARCHIVE_FILES:
+                raise Reject("source archive has too many entries")
+            for member in members:
+                name = member.name[:-1] if member.isdir() and member.name.endswith("/") else member.name
+                path = pathlib.PurePosixPath(name)
+                if (not name or name.startswith("/") or "\\" in name or "\x00" in name or
+                        any(part in ("", ".", "..") for part in path.parts) or path.as_posix() != name):
+                    raise Reject("source archive contains an unsafe path")
+                if member.isdir():
+                    if not any(item.startswith(name.rstrip("/") + "/") for item in expected):
+                        raise Reject("source archive contains an unexpected directory")
+                    continue
+                if not member.isfile() or member.issym() or member.islnk():
+                    raise Reject("source archive contains a non-regular entry")
+                if name not in expected or name in seen:
+                    raise Reject("source archive contains an unexpected or duplicate file")
+                limit = MAX_ROM_BYTES if name in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES
+                if member.size < 0 or member.size > limit:
+                    raise Reject("source archive entry exceeds its size cap")
+                total += member.size
+                if total > MAX_SOURCE_ARCHIVE_BYTES:
+                    raise Reject("source archive entries exceed the aggregate size cap")
+                stream = archive.extractfile(member)
+                if stream is None:
+                    raise Reject("source archive file cannot be read")
+                data = stream.read(limit + 1)
+                if len(data) != member.size or len(data) > limit or data != expected[name]:
+                    raise Reject(f"source archive bytes differ from immutable Git blob: {name}")
+                seen.add(name)
+    except (tarfile.TarError, OSError) as error:
+        raise Reject(f"invalid source archive: {str(error)[:MAX_REASON_CHARS]}") from None
+    missing = sorted(set(expected) - seen)
+    if missing:
+        raise Reject(f"source archive is missing required input or notice: {missing[0]}")
+    return len(seen)
+
+
+def validate_install_tree(prefix: pathlib.Path, manifest_path: pathlib.Path) -> int:
+    prefix = prefix.resolve(strict=True)
+    if prefix.is_symlink() or not prefix.is_dir():
+        raise Reject("install prefix must be a real directory")
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise Reject("CMake install_manifest.txt is missing or linked")
+    raw_manifest = manifest_path.read_bytes()
+    if len(raw_manifest) > 4 * 1024 * 1024:
+        raise Reject("install_manifest.txt exceeds its size cap")
+    try:
+        lines = raw_manifest.decode("utf-8", "strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("install_manifest.txt is not UTF-8") from None
+    if not lines or len(lines) > 16384 or any(not line or "\x00" in line for line in lines):
+        raise Reject("install_manifest.txt has an invalid entry list")
+    recorded: set[str] = set()
+    for line in lines:
+        candidate = pathlib.Path(line)
+        if not candidate.is_absolute():
+            raise Reject("install_manifest.txt contains a relative path")
+        try:
+            relative = candidate.relative_to(prefix).as_posix()
+        except ValueError:
+            raise Reject("install_manifest.txt contains a path outside the task install prefix") from None
+        if not relative or relative == "." or relative in recorded:
+            raise Reject("install_manifest.txt contains an empty or duplicate path")
+        lowered = relative.lower()
+        parts = pathlib.PurePosixPath(lowered).parts
+        basename = pathlib.PurePosixPath(lowered).name
+        if ("ppu" in parts or "mealybug" in parts or "mooneye" in parts or
+                basename.startswith("test_") or basename in {
+                    "wla-gb", "wlalink", "rgbasm", "rgblink", "rgbfix", "font-source.c",
+                    "verify-ppu-fixtures.py", "test_ppu", "test_ppu_corpus",
+                }):
+            raise Reject(f"PPU input, builder, or test binary leaked into consumer install: {relative}")
+        try:
+            info = candidate.lstat()
+        except OSError:
+            raise Reject("install_manifest.txt names a missing installed file") from None
+        if not stat.S_ISREG(info.st_mode):
+            raise Reject("install_manifest.txt names a non-regular installed file")
+        recorded.add(relative)
+    actual: set[str] = set()
+    for current, dirs, files in os.walk(prefix, topdown=True, followlinks=False):
+        current_path = pathlib.Path(current)
+        for name in dirs:
+            if (current_path / name).is_symlink():
+                raise Reject("consumer install contains a linked directory")
+        for name in files:
+            path = current_path / name
+            if path.is_symlink() or not path.is_file():
+                raise Reject("consumer install contains a non-regular file")
+            actual.add(path.relative_to(prefix).as_posix())
+    if actual != recorded:
+        unexpected = sorted(actual - recorded)
+        missing = sorted(recorded - actual)
+        raise Reject(f"installed tree differs from actual install_manifest.txt: {unexpected[0] if unexpected else missing[0]}")
+    return len(recorded)
+
+
+@contextlib.contextmanager
+def installed_candidate(build_dir: pathlib.Path, prefix: pathlib.Path):
+    build_dir = build_dir.resolve(strict=True)
+    cache_path = build_dir / "CMakeCache.txt"
+    if cache_path.is_symlink() or not cache_path.is_file():
+        raise Reject("build directory is not a configured CMake tree")
+    cache = cache_path.read_text(encoding="utf-8", errors="strict")
+    source_line = next((line for line in cache.splitlines() if line.startswith("CMAKE_HOME_DIRECTORY:INTERNAL=")), None)
+    if source_line is None or pathlib.Path(source_line.split("=", 1)[1]).resolve() != pathlib.Path(__file__).resolve().parents[2]:
+        raise Reject("build directory is not configured from this source checkout")
+    prefix = prefix.absolute()
+    if prefix.exists() or prefix.is_symlink():
+        raise Reject("task install prefix already exists; refusing to overwrite it")
+    prefix.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path = build_dir / "install_manifest.txt"
+    backup: bytes | None = None
+    backup_mode: int | None = None
+    if manifest_path.exists() or manifest_path.is_symlink():
+        if manifest_path.is_symlink() or not manifest_path.is_file():
+            raise Reject("existing CMake install_manifest.txt is not a regular file")
+        info = manifest_path.stat()
+        backup = manifest_path.read_bytes()
+        backup_mode = stat.S_IMODE(info.st_mode)
+    try:
+        result = subprocess.run(
+            ["cmake", "--install", str(build_dir), "--prefix", str(prefix)],
+            cwd=pathlib.Path(__file__).resolve().parents[2],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False,
+        )
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+            raise Reject(f"CMake consumer install failed: {detail}")
+        yield manifest_path
+    finally:
+        if backup is None:
+            try:
+                manifest_path.unlink()
+            except FileNotFoundError:
+                pass
+        else:
+            manifest_path.write_bytes(backup)
+            if backup_mode is not None:
+                manifest_path.chmod(backup_mode)
+
+
+def check_packaging(root: pathlib.Path, rev: str, build_dir: pathlib.Path,
+                    install_prefix: pathlib.Path) -> int:
+    install_prefix = install_prefix.absolute()
+    if install_prefix.exists() or install_prefix.is_symlink():
+        print("PPU packaging rejected: task install prefix already exists; refusing to overwrite it", file=sys.stderr)
+        return 1
+    success = False
+    try:
+        resolved = revision(root, rev)
+        archive = source_archive_bytes(root, resolved)
+        archive_count = validate_source_archive(archive, root, resolved)
+        with installed_candidate(build_dir, install_prefix) as manifest_path:
+            installed_count = validate_install_tree(install_prefix, manifest_path)
+        print(f"PASS: PPU packaging revision={resolved} archive_files={archive_count} installed_files={installed_count}; PPU inputs and tools are absent from consumer install")
+        success = True
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU packaging rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+    finally:
+        if not success and install_prefix.exists():
+            shutil.rmtree(install_prefix)
+
+
+def self_test_packaging(root: pathlib.Path, build_dir: pathlib.Path) -> int:
+    root = root.resolve(strict=True)
+    resolved_result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                     timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if resolved_result.returncode != 0:
+        raise Reject("cannot resolve HEAD for packaging self-test")
+    resolved = resolved_result.stdout.decode("ascii", "strict").strip()
+    revision(root, resolved)
+    archive = source_archive_bytes(root, resolved)
+    validate_source_archive(archive, root, resolved)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
+            output = io.BytesIO()
+            with tarfile.open(fileobj=output, mode="w:") as mutated:
+                for member in source.getmembers():
+                    if member.name == NOTICES_PATH:
+                        continue
+                    stream = source.extractfile(member) if member.isfile() else None
+                    mutated.addfile(copy.copy(member), stream)
+            try:
+                validate_source_archive(output.getvalue(), root, resolved)
+            except Reject as error:
+                if "missing required input or notice" not in str(error):
+                    raise Reject("missing-notice control failed for the wrong reason") from None
+            else:
+                raise Reject("missing-notice archive control was accepted")
+    except (tarfile.TarError, OSError) as error:
+        raise Reject(f"cannot build missing-notice archive control: {str(error)[:MAX_REASON_CHARS]}") from None
+
+    build_dir = build_dir.resolve(strict=True)
+    owned_parent = build_dir / "ppu"
+    owned_parent.mkdir(parents=True, exist_ok=True)
+    prefix = owned_parent / f"packaging-selftest-{os.getpid()}-{os.urandom(4).hex()}"
+    injected: pathlib.Path | None = None
+    try:
+        with installed_candidate(build_dir, prefix) as manifest_path:
+            validate_install_tree(prefix, manifest_path)
+            original_manifest = manifest_path.read_bytes()
+            injected = prefix / "share/gabbaboy/fixtures/ppu/injected.gb"
+            injected.parent.mkdir(parents=True, exist_ok=True)
+            injected.write_bytes(b"synthetic negative control; not a ROM\n")
+            manifest_path.write_bytes(original_manifest + str(injected).encode("utf-8") + b"\n")
+            try:
+                validate_install_tree(prefix, manifest_path)
+            except Reject as error:
+                if "PPU input, builder, or test binary leaked" not in str(error):
+                    raise Reject("installed-fixture control failed for the wrong reason") from None
+            else:
+                raise Reject("injected installed PPU fixture control was accepted")
+            manifest_path.write_bytes(original_manifest)
+            injected.unlink()
+            shutil.rmtree(injected.parent)
+        print("PASS: PPU packaging controls positive archive/install=1 negative_controls=2")
+        return 0
+    finally:
+        if injected is not None and injected.exists():
+            injected.unlink()
+        if prefix.exists():
+            shutil.rmtree(prefix)
+
+
 def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
                     target_name: str = "test_ppu_corpus") -> tuple[pathlib.Path, str, int]:
     path = pathlib.Path(os.path.abspath(path))
@@ -2317,6 +2599,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-source", action="store_true")
     modes.add_argument("--check-inventory", action="store_true")
     modes.add_argument("--self-test-admission", action="store_true")
+    modes.add_argument("--check-packaging", action="store_true")
+    modes.add_argument("--self-test-packaging", action="store_true")
     modes.add_argument("--check-admission", action="store_true")
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
@@ -2325,6 +2609,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--self-test-protocol", action="store_true")
     modes.add_argument("--self-test-owned-controls", action="store_true")
     parser.add_argument("--rev")
+    parser.add_argument("--build-dir", type=pathlib.Path)
+    parser.add_argument("--install-prefix", type=pathlib.Path)
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--runner", type=pathlib.Path)
     parser.add_argument("--ppu-runner", type=pathlib.Path)
@@ -2333,6 +2619,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
     args = parser.parse_args(argv)
+    if args.self_test_packaging:
+        if (args.rev is not None or args.install_prefix is not None or args.report is not None or
+                args.runner is not None or args.ppu_runner is not None or args.candidate_root is not None or
+                args.stage is not None or args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("--self-test-packaging accepts only --build-dir")
+        root = pathlib.Path(__file__).resolve().parents[2]
+        try:
+            return self_test_packaging(root, args.build_dir or root / "build")
+        except (Reject, OSError, subprocess.SubprocessError) as error:
+            print(f"PPU packaging self-test rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+            return 1
+    if args.check_packaging:
+        if args.rev is None or args.build_dir is None or args.install_prefix is None:
+            parser.error("--check-packaging requires --rev, --build-dir, and --install-prefix")
+        if any((args.report, args.runner, args.ppu_runner, args.candidate_root, args.stage,
+                args.protocol_scope, args.owned_scope)):
+            parser.error("--check-packaging does not accept runner, report, or candidate options")
+        root = pathlib.Path.cwd().resolve(strict=True)
+        return check_packaging(root, args.rev, args.build_dir, args.install_prefix)
+    if args.build_dir is not None or args.install_prefix is not None:
+        parser.error("--build-dir/--install-prefix apply only to packaging modes")
     if args.self_test_owned_controls:
         if (args.ppu_runner is None or args.rev is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or

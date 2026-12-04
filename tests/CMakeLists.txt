@@ -937,6 +937,10 @@ endforeach()
 add_test(NAME ppu_protocol_admission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
 set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_protocol_packaging_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-packaging --build-dir "${PROJECT_BINARY_DIR}")
+set_tests_properties(ppu_protocol_packaging_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 add_test(NAME ppu_fixed_inventory
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --check-inventory --candidate-root "${PROJECT_SOURCE_DIR}")

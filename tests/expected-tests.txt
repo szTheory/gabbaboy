@@ -212,6 +212,7 @@ ppu_timing_lcd
 ppu_timing_fetch
 ppu_timing_partition
 ppu_protocol_admission_controls
+ppu_protocol_packaging_controls
 ppu_protocol_outcome_controls
 ppu_protocol_parser_controls
 ppu_protocol_report_controls
