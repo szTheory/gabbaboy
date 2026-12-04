@@ -1775,8 +1775,20 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     policy_path = "cmake/VerifyMooneye.cmake"
     original = baseline[policy_path]
     require_boundary_identity(policy_path, original, original)
+    original_bytes = bounded_git_blob(root, PHASE25_BOUNDARY_COMMIT, policy_path, MAX_CLOSURE_FILE_BYTES)
+    original_oid = hashlib.sha1(
+        b"blob " + str(len(original_bytes)).encode("ascii") + b"\0" + original_bytes
+    ).hexdigest()
+    if original_oid != original[1] or not original_bytes:
+        raise Reject("cannot construct a valid one-byte CPU/timer policy mutation")
+    mutated_bytes = bytes((original_bytes[0] ^ 1,)) + original_bytes[1:]
+    mutated_oid = hashlib.sha1(
+        b"blob " + str(len(mutated_bytes)).encode("ascii") + b"\0" + mutated_bytes
+    ).hexdigest()
+    if mutated_oid == original_oid:
+        raise Reject("one-byte CPU/timer policy mutation preserved its Git blob identity")
     try:
-        require_boundary_identity(policy_path, original, (original[0], original[1] + "mutated"))
+        require_boundary_identity(policy_path, original, (original[0], mutated_oid))
     except Reject as error:
         if "protected CPU/timer/core/v0.4 boundary changed" not in str(error):
             raise Reject("CPU/timer policy mutation control failed for the wrong reason") from None
