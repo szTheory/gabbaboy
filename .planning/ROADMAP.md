@@ -63,7 +63,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 25
 **Requirements**: PPU-03
 **Plan cap**: 8
-**Plans**: 2/7 plans executed
+**Plans**: 3/7 plans executed
 **Wave 1**
 - [x] 26-01-PLAN.md
 
@@ -71,7 +71,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [x] 26-02-PLAN.md
 
 **Wave 3**
-- [ ] 26-03-PLAN.md
+- [x] 26-03-PLAN.md
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 26-04-PLAN.md
@@ -122,18 +122,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
-| 26. Fetch-Latched DMG Pixels | v0.5 | 2/7 | In Progress | — |
+| 26. Fetch-Latched DMG Pixels | v0.5 | 3/7 | In Progress | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Phase 25 is complete after protected PR #161 merged. Preserve its historical Plan 25-01 0/9 halt and the actual four-case timing result of 4/4 executed, 0/4 passing; this is not renderer success. Phase 26 Plans 26-01 and 26-02 are complete: the supported-DMG fetch/state path and causal map, plane, register, palette, and guest-VRAM controls pass focused software checks. Plan 26-02 needed no production edit because the earlier implementation already met its new hand-derived cases; its immutable source mutants prove the controls reject live rereads and fabricated traces. PPU-03 remains pending with five Phase 26 plans left. The narrow 26-07 file-count exception is recorded in `26-SOURCE-AUDIT.md`.
+**Current stage:** Phase 25 is complete after protected PR #161 merged. Preserve its historical Plan 25-01 0/9 halt and actual four-case timing result of 4/4 executed, 0/4 passing; this is not renderer success. Phase 26 Plans 26-01 through 26-03 are complete. Plan 26-01 established the supported-DMG fetch/state path, and Plan 26-02's causal map, plane, register, palette, and guest-VRAM controls pass without needing another production edit. Plan 26-03's startup, partition, state-continuation, and source-mutant controls pass. D-304 preserves two owned-window failures introduced by Plan 26-01; Plan 26-04 owns fixing them with their existing expected values unchanged. PPU-03 remains pending with four Phase 26 plans left. The narrow 26-07 file-count exception remains recorded in `26-SOURCE-AUDIT.md`.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — continue with Plan 26-03 in Wave 3.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — continue with Plan 26-04 in Wave 4.
 
-**Next route:** Execute Plans 26-03 through 26-07 and complete Phase 26's required gates, then continue to Phase 27 — Window and Object Timing — under the existing v0.5 milestone authorization.
+**Next route:** Execute Plans 26-04 through 26-07 and complete Phase 26's required gates, then continue to Phase 27 — Window and Object Timing — under the existing v0.5 milestone authorization.
 
-**Next command:** `$gsd-execute-phase 26 --wave 3`.
+**Next command:** `$gsd-execute-phase 26 --wave 4`.
 
 No owner gameplay check is needed for the source, rights, or model provenance. Do not infer renderer success from build or project-owned runner controls.
