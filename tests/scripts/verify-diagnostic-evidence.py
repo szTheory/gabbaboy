@@ -36,6 +36,7 @@ NOTICE_INDEX_PIN = "3d0587d49e7d88815c6af7dc36f4810579a8dc48"
 NOTICE_INDEX_SHA256 = "3ed10aa3c89249ab7e43364af94e667f14618befbd6168ba60e0211561417b37"
 NOTICE_PHASE25_PPU_PIN = "7e6618d097286107db16f259db9041ed8104c91b"
 NOTICE_PHASE25_PPU_INDEX_SHA256 = "92aa14ca71e3d844fc64af0c315fc234cac2137d19f48ce01b86a8e0828683e9"
+PHASE25_PPU_TREE_OID = "be836b505ea1a6cec03817dd716f6752787d2f25"
 PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
 NOTICE_PPU_MATERIAL_ANCHOR = b"| Mooneye DMG and CGB test ROMs (3 and 9) |"
 NOTICE_PPU_DIGEST_ANCHOR = b"| `mooneye-mbc` |"
@@ -105,7 +106,7 @@ BOUNDARY_PATHS = (
 )
 FORBIDDEN_DIRS = ("fixtures/acid2", "fixtures/gbmicrotest", "fixtures/ppu")
 PHASE24_ADMITTED_FIXTURE_DIRS = ("fixtures/acid2", "fixtures/gbmicrotest")
-PHASE25_ADMITTED_FIXTURE_DIRS = ("fixtures/ppu",)
+PHASE25_PPU_FIXTURE_DIR = "fixtures/ppu"
 FORBIDDEN_FILES = (
     "tests/external/diagnostic-package-identities.json",
     "tests/scripts/verify-diagnostic-packages.py",
@@ -686,9 +687,27 @@ def forbidden_fixture_path(path: str, content: bytes = b"") -> bool:
     return False
 
 
-def admitted_fixture_path(path: str) -> bool:
+def phase24_admitted_fixture_path(path: str) -> bool:
     return any(path == directory or path.startswith(directory + "/")
-               for directory in (*PHASE24_ADMITTED_FIXTURE_DIRS, *PHASE25_ADMITTED_FIXTURE_DIRS))
+               for directory in PHASE24_ADMITTED_FIXTURE_DIRS)
+
+
+def phase25_ppu_fixture_path(path: str) -> bool:
+    return path == PHASE25_PPU_FIXTURE_DIR or path.startswith(PHASE25_PPU_FIXTURE_DIR + "/")
+
+
+def require_phase25_ppu_tree(tree_oid: str) -> None:
+    if not HEX40.fullmatch(tree_oid) or tree_oid != PHASE25_PPU_TREE_OID:
+        raise Reject("phase25-ppu-package-tree-changed")
+
+
+def validate_phase25_ppu_tree(root: pathlib.Path, revision: str) -> None:
+    try:
+        tree_oid = git(root, "rev-parse", "--verify", "--end-of-options",
+                       f"{revision}:{PHASE25_PPU_FIXTURE_DIR}", limit=1024).decode("ascii").strip()
+    except Reject:
+        raise Reject("phase25-ppu-package-tree-unavailable") from None
+    require_phase25_ppu_tree(tree_oid)
 
 
 def is_svg_document(content: bytes) -> bool:
@@ -788,6 +807,10 @@ def added_paths(root: pathlib.Path, revision: str) -> list[dict[str, Any]]:
               BASELINE, revision, "--")
     paths = [item.decode("utf-8", "strict") for item in raw.split(b"\0") if item]
     entries = tree_entries(root, revision)
+    if any(phase25_ppu_fixture_path(path) for path in paths):
+        # The reviewed tree pins all nine package files, including the notice,
+        # manifest, source record, history record, and four ROM payloads.
+        validate_phase25_ppu_tree(root, revision)
     for path in paths:
         entry = entries.get(path)
         if entry is None:
@@ -795,9 +818,10 @@ def added_paths(root: pathlib.Path, revision: str) -> list[dict[str, Any]]:
         oid, size, mode = entry
         if mode == "120000" or size > MAX_OUTPUT:
             raise Reject("added-path-content-unavailable:" + path)
-        if admitted_fixture_path(path):
+        if phase24_admitted_fixture_path(path) or phase25_ppu_fixture_path(path):
             # Repository fixture admission and package exclusion have separate
-            # checks; this historical inventory reader records paths/sizes only.
+            # checks. The Phase 25 subtree was verified above; this historical
+            # inventory reader records its exact paths and sizes only.
             continue
         require_no_diagnostic_payload([path])
         content = git(root, "cat-file", "blob", oid, limit=MAX_OUTPUT)
@@ -1399,13 +1423,20 @@ def self_test(snapshot: dict[str, bytes], controls: bool,
     expect_reject(lambda: require_no_diagnostic_payload(
         ["fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb"]),
         "diagnostic-payload-added", "phase25-ppu-fixture-path")
-    if (not admitted_fixture_path("fixtures/acid2/manifest.json")
-            or not admitted_fixture_path("fixtures/gbmicrotest/manifest.json")
-            or not admitted_fixture_path("fixtures/ppu/manifest.json")
-            or not admitted_fixture_path("fixtures/ppu/payloads/mooneye/test.gb")
-            or admitted_fixture_path("fixtures/ppu-unreviewed/manifest.json")
-            or admitted_fixture_path("fixtures/unreviewed/manifest.json")):
-        raise Reject("self-test-admitted-fixture-boundary")
+    if (not phase24_admitted_fixture_path("fixtures/acid2/manifest.json")
+            or not phase24_admitted_fixture_path("fixtures/gbmicrotest/manifest.json")
+            or phase24_admitted_fixture_path("fixtures/ppu/manifest.json")
+            or phase24_admitted_fixture_path("fixtures/unreviewed/manifest.json")
+            or not phase25_ppu_fixture_path("fixtures/ppu/manifest.json")
+            or not phase25_ppu_fixture_path("fixtures/ppu/payloads/mooneye/test.gb")
+            or phase25_ppu_fixture_path("fixtures/ppu-unreviewed/manifest.json")):
+        raise Reject("self-test-fixture-path-boundary")
+    pinned_ppu_tree = git(repo, "rev-parse", "--verify", "--end-of-options",
+                          f"{NOTICE_PHASE25_PPU_PIN}:{PHASE25_PPU_FIXTURE_DIR}",
+                          limit=1024).decode("ascii").strip()
+    require_phase25_ppu_tree(pinned_ppu_tree)
+    expect_reject(lambda: require_phase25_ppu_tree("0" * 40),
+                  "phase25-ppu-package-tree-changed", "changed-or-extra-ppu-package-file")
     expect_reject(lambda: require_no_diagnostic_payload(
         ["assets/renamed-control.gb"]),
         "diagnostic-payload-added", "renamed-rom-path")
