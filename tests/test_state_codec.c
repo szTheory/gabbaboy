@@ -656,8 +656,81 @@ static int state_fetch_tracer(void) {
         return 1;
     }
 
+    /* Enter the real window transition, then save at the first retained window
+     * map byte. The source/cursor pair is reachable through the public PPU dot
+     * callback, not manufactured directly in the serialized body. */
+    source->lcdc = 0xF1u;
+    source->bgp = 0xE4u;
+    source->wx = 0u;
+    source->wy = 0u;
+    source->ly = 0u;
+    source->ppu_dot = 80u;
+    source->ppu_half_phase = 0u;
+    source->ppu_window_line = 0u;
+    source->ppu_window_line_drawn = 0u;
+    source->vram[0][0x1800u] = 0u;
+    source->vram[0][0x1C00u] = 1u;
+    for (unsigned row = 0u; row < 8u; ++row) {
+        source->vram[0][0x0010u + row * 2u] = 0u;
+        source->vram[0][0x0011u + row * 2u] = 0xFFu;
+    }
+    ppu_begin_object_scan(source);
+    ppu_begin_transfer(source);
+    ppu_set_mode(source, 3u);
+    int window_map_reached = 0;
+    for (unsigned step = 0u; step < 32u; ++step) {
+        ppu_transfer_dot_dmg(source);
+        if (source->ppu_window_started != 0u && source->ppu_fetch_source == 1u &&
+            source->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_DATA) {
+            window_map_reached = 1;
+            break;
+        }
+    }
+    const int reachable_window_fetch = window_map_reached && source->ly == 0u &&
+        source->ppu_mode == 3u && source->ppu_fetch_map_address == 0x9C00u &&
+        source->ppu_fetch_source_cursor == 0u && source->ppu_fetch_enqueued == 0u;
+    if (!reachable_window_fetch || gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: reachable window-source map-data state\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit invalid_window_source_relations[] = {
+        {"ppu_window_started", 0u, 0u},
+        {"ppu_fetch_source_cursor", 0u, 1u}
+    };
+    for (size_t i = 0u; i < sizeof(invalid_window_source_relations) /
+                               sizeof(invalid_window_source_relations[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size,
+                                         &invalid_window_source_relations[i], 1u)) {
+            fprintf(stderr, "FAIL state_fetch_tracer: accepted window relation mutation %s\n",
+                    invalid_window_source_relations[i].path);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    const gbb_run_result window_source_future = gbb_run(source, 140448u, NULL, 0u);
+    const gbb_run_result window_target_future = gbb_run(target, 140448u, NULL, 0u);
+    if (!same_run_result(window_source_future, window_target_future) ||
+        window_source_future.reason != GBB_STOP_BUDGET ||
+        gbb_copy_frame(source, source_pixels, sizeof(source_pixels), GBB_FRAME_WIDTH,
+                       &source_info) != GBB_OK ||
+        gbb_copy_frame(target, target_pixels, sizeof(target_pixels), GBB_FRAME_WIDTH,
+                       &target_info) != GBB_OK ||
+        !same_frame_info(source_info, target_info) ||
+        memcmp(source_pixels, target_pixels, sizeof(source_pixels)) != 0 ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: window fetch continuation\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
     gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
-    puts("state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal startup-cuts=pre+post invalid-relations=output-before-startup old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
+    puts("state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal startup-cuts=pre+post window-cut=map-data source=window invalid-relations=window-source+cursor old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
     return 0;
 }
 
