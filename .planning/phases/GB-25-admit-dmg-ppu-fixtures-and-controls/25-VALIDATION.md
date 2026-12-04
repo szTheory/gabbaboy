@@ -63,4 +63,20 @@ The full GOAL/REQ/RESEARCH/CONTEXT audit and dependency graph are in 25-PLAN-COV
 
 No SPEC exists. D-297 resolves the active inventory, software launch protocol, and bounded runner policy; exact reproduced ROM bytes, qualification, execution and result evidence remain unproven until the planned checks run. The five Mealybug rights/model gaps remain explicit exclusions, not unresolved active requirements.
 
+## Plan 25-05 execution record
+
+### One-shot baseline
+
+The single authorized `--run` invocation completed at committed implementation revision `9e7458fdf93b458786cc3b2abf35aa74cb0f75f1`: 4/4 eligible and executed, 0 passed, 2 timed out and 2 reported the expected source assertion-failure signature. The raw command returned 1, and `--check-report` returned 1 while validating the complete truthful non-pass ledger. The report is retained as `25-BASELINE.json`; no corpus rerun is authorized or planned.
+
+### First full-suite attempt and bounded integration correction
+
+The first ordinary `phase1` CTest attempt was interrupted after about nine minutes at approximately test 880 of 1,957. It was not a completed suite result. The first observed failure was test 591, `v02_adoption_docs`, with `notice-fixture-missing:ppu`; the 199 `phase23_docs_controls_shard_*` failures repeated the same missing `fixtures/ppu/LICENSE.txt` contract after PPU's manifest made that fixture directory visible. Other notice-dependent v0.2 contracts also reported that PPU was absent from the notice inventory. The evidence and timing are retained here; the partial CTest log remains under ignored `build/Testing/Temporary/` and is not source evidence.
+
+The run also exposed test 810, `v02_delivery_controls`, as a separate environment issue. Its exact diagnostic was `REJECT judge-checkout: trusted judge repository cannot check out the source commit`. An isolated low-level reproduction of its trusted-validator `git worktree add --detach` exited 128 in the default sandbox with `fatal: could not create leading directories of '.git/worktrees/tree': Operation not permitted`. The same exact checkout succeeded with the narrowly elevated permission; `git worktree remove` succeeded and the diagnostic temporary parent was removed and verified absent. This distinguishes sandbox denial of writes under `.git/worktrees` from a missing commit, dirty checkout, build output, or denied temporary directory. Run the one fresh full suite with permission limited to this required Git worktree operation, and retain the default-sandbox failure and elevated diagnostic success as separate evidence.
+
+The narrow file-scope adjustment is recorded in `25-PLAN-EXCEPTION.md`: copy the pinned Mooneye license into PPU's required per-directory notice location, add exact manifest/license digests to the existing notice tables, and extend only the existing exact PPU metadata/archive inventory. It does not alter emulator behavior, ROM identities, execution results, budgets, or phase-plan allowances.
+
+The focused adoption docs checker passed all 490 current checks after the notice-table rows were added. The repository fixture-admission check then found a second exact integration contract: the historical Acid2 admission pin only allowed its one reviewed status-line update in `THIRD_PARTY_NOTICES.md`. The Plan 25-05 adjustment extends that existing overlay with only the exact PPU material and digest rows, pins the resulting complete notice bytes, and retains negative checks for altered PPU digests and unrelated notice edits. This preserves the prior D-209 snapshot and rejects any other index change.
+
 Security remains enforced, with fresh plan threat IDs T-25-04 through T-25-10 and recurring T-25-SC; historical T-25-01 through T-25-03 are unchanged. Mark nyquist_compliant and wave_0_complete true only after actual implementation verification, never from this task map alone. No user fixture inspection, hardware activity, author contact or replacement search is needed for this planned route.

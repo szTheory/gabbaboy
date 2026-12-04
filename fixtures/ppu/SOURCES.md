@@ -77,6 +77,8 @@ The project-owned generator is `fixtures/mooneye/font-source.c` (873 bytes, SHA-
 
 `fixtures/ppu/NOTICES.txt` contains the pinned Mooneye MIT notice and the project-generated zero-font notice above; its 1,862 bytes have SHA-256 `6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b`. WLA-DX is used only for explicit reproduction; it is not linked into or distributed with fixture ROMs.
 
+`fixtures/ppu/LICENSE.txt` is an exact copy of the pinned Mooneye suite `LICENSE` at revision `31510e12eea6286d36eea060a6adde755e1067aa`. It is 1,096 bytes with SHA-256 `8a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88`. This per-directory copy satisfies the repository fixture-notice inventory; `NOTICES.txt` continues to record the specific derivative and generated-font notices.
+
 The exact per-case source closure is listed below. Code entries use `SOURCES.md#mooneye-source-license`; the project generator and zero-filled include use `SOURCES.md#mooneye-font-replacement`.
 
 ### `SOURCES.md#mooneye-model`

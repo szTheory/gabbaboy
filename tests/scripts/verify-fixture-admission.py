@@ -52,7 +52,16 @@ NOTICE_ACID2_STATUS_AFTER = (
     b"are controlled-composition evidence, not mode-3 timing evidence. See\n"
     b"fixtures/acid2/SOURCES.md and the Phase 24 closeout record."
 )
+NOTICE_PPU_MATERIAL_ROW = (
+    b"| Mooneye DMG PPU timing ROMs (4) | Mooneye Test Suite revision `31510e12eea6286d36eea060a6adde755e1067aa` (Gekkio), MIT; headless-report derivatives with a zero-filled font replacement; WLA-DX is a GPL-2.0-or-later build tool that is not bundled or linked; repository test fixtures only, not installed or packaged | `fixtures/ppu/manifest.json`: `2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0`; per-ROM digests in `fixtures/ppu/SOURCES.md` | per-ROM digests in manifest and `SOURCES.md` | `fixtures/ppu/LICENSE.txt`: `8a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88`; `fixtures/ppu/NOTICES.txt`: `6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b` |\n"
+)
+NOTICE_PPU_DIGEST_ROW = (
+    b"| `ppu` | `2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0` | `8a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88` |\n"
+)
+NOTICE_PPU_MATERIAL_ANCHOR = b"| Mooneye DMG and CGB test ROMs (3 and 9) |"
+NOTICE_PPU_DIGEST_ANCHOR = b"| `mooneye-mbc` |"
 NOTICE_D209_APPROVED_INDEX_SHA256 = "38820b1dbf48d099438ccc5381d5d75d3b03ea18433e5ea46b7cbd744c1d0011"
+NOTICE_PHASE25_PPU_INDEX_SHA256 = "92aa14ca71e3d844fc64af0c315fc234cac2137d19f48ce01b86a8e0828683e9"
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_FIXTURE_BYTES = 256 * 1024 * 1024
@@ -75,6 +84,7 @@ PPU_ADMITTED_FILES = {
     "fixtures/ppu/manifest.json",
     "fixtures/ppu/SOURCES.md",
     "fixtures/ppu/NOTICES.txt",
+    "fixtures/ppu/LICENSE.txt",
     "fixtures/ppu/history/phase25-original-nine-case-manifest.json",
     "fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb",
     "fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb",
@@ -994,25 +1004,53 @@ def _check_product_policy_identity(policy_bytes: bytes) -> None:
 
 
 def _check_product_notice_index(baseline_index: bytes, current_index: bytes) -> None:
-    """Allow the baseline, reviewed product claim, or the exact D-209 notice snapshot."""
+    """Allow the baseline, reviewed product claim, or exact D-209/Phase 25 snapshots."""
     if baseline_index.count(NOTICE_BASELINE_PRODUCT_CLAIM) != 1:
         raise Reject("product-source-mismatch", "baseline product-policy paragraph is not uniquely identifiable")
     approved_index = baseline_index.replace(NOTICE_BASELINE_PRODUCT_CLAIM, NOTICE_APPROVED_PRODUCT_CLAIM, 1)
     if (current_index not in (baseline_index, approved_index)
-            and sha256(current_index) != NOTICE_D209_APPROVED_INDEX_SHA256):
-        raise Reject("product-source-mismatch", "THIRD_PARTY_NOTICES.md differs from the exact approved D-209 notice snapshot")
+            and sha256(current_index) not in (NOTICE_D209_APPROVED_INDEX_SHA256,
+                                              NOTICE_PHASE25_PPU_INDEX_SHA256)):
+        raise Reject("product-source-mismatch", "THIRD_PARTY_NOTICES.md differs from the exact approved notice snapshots")
+
+
+def _insert_phase25_ppu_notice_rows(index: bytes) -> bytes | None:
+    """Insert only the two exact PPU rows at their fixed notice-table anchors."""
+    lines = index.splitlines(keepends=True)
+    if (any(line.startswith(b"| Mooneye DMG PPU timing ROMs (4) |") for line in lines)
+            or any(line.startswith(b"| `ppu` |") for line in lines)):
+        return None
+    material = [i for i, line in enumerate(lines) if line.startswith(NOTICE_PPU_MATERIAL_ANCHOR)]
+    digests = [i for i, line in enumerate(lines) if line.startswith(NOTICE_PPU_DIGEST_ANCHOR)]
+    if len(material) != 1 or len(digests) != 1:
+        return None
+    if not lines[material[0]].endswith(b"\n") or not lines[digests[0]].endswith(b"\n"):
+        return None
+    lines.insert(material[0] + 1, NOTICE_PPU_MATERIAL_ROW)
+    # The first insertion can only affect the digest anchor when its line preceded it.
+    digest_anchor = next(i for i, line in enumerate(lines)
+                         if line.startswith(NOTICE_PPU_DIGEST_ANCHOR))
+    lines.insert(digest_anchor + 1, NOTICE_PPU_DIGEST_ROW)
+    return b"".join(lines)
 
 
 def _notice_index_matches_admission_pin(pinned_index: bytes, current_index: bytes,
                                         index_path: str) -> bool:
-    """Permit the exact global Acid2 status update while pinning all other notice bytes."""
+    """Permit exact Acid2 and Phase 25 PPU overlays while pinning all other bytes."""
     if current_index == pinned_index:
         return True
-    if (index_path != "THIRD_PARTY_NOTICES.md"
-            or pinned_index.count(NOTICE_ACID2_STATUS_BEFORE) != 1):
+    if index_path != "THIRD_PARTY_NOTICES.md":
         return False
-    return current_index == pinned_index.replace(NOTICE_ACID2_STATUS_BEFORE,
-                                                  NOTICE_ACID2_STATUS_AFTER, 1)
+    if pinned_index.count(NOTICE_ACID2_STATUS_BEFORE) == 1:
+        approved = pinned_index.replace(NOTICE_ACID2_STATUS_BEFORE, NOTICE_ACID2_STATUS_AFTER, 1)
+    elif pinned_index.count(NOTICE_ACID2_STATUS_AFTER) == 1:
+        approved = pinned_index
+    else:
+        return False
+    if current_index == approved:
+        return True
+    ppu_overlay = _insert_phase25_ppu_notice_rows(approved)
+    return ppu_overlay is not None and current_index == ppu_overlay
 
 
 def _product_source_expectations(root: Path, rules: dict, layout: str) -> tuple[dict[str, dict], set[str], bytes]:
@@ -1425,14 +1463,25 @@ def _self_test_product_notice_index(repo_root: Path) -> int:
 
 
 def _self_test_acid2_notice_admission_overlay() -> int:
-    pinned = b"prefix\n" + NOTICE_ACID2_STATUS_BEFORE + b"\nsuffix\n"
-    approved = b"prefix\n" + NOTICE_ACID2_STATUS_AFTER + b"\nsuffix\n"
+    pinned = (b"prefix\n" + NOTICE_ACID2_STATUS_BEFORE + b"\n" +
+              NOTICE_PPU_MATERIAL_ANCHOR + b" synthetic baseline row\n" +
+              NOTICE_PPU_DIGEST_ANCHOR + b" synthetic baseline row\n" + b"suffix\n")
+    approved = pinned.replace(NOTICE_ACID2_STATUS_BEFORE, NOTICE_ACID2_STATUS_AFTER, 1)
+    ppu_approved = _insert_phase25_ppu_notice_rows(approved)
+    if ppu_approved is None:
+        raise Reject("self-test-acid2-notice-admission-overlay", "could not construct exact Phase 25 overlay")
     cases = (
         ("exact-acid2-status-update", approved, "THIRD_PARTY_NOTICES.md", True),
+        ("exact-ppu-notice-addition", ppu_approved, "THIRD_PARTY_NOTICES.md", True),
         ("status-change-on-other-path", approved, "fixtures/acid2/LICENSE.txt", False),
         ("altered-status-result", approved.replace(b"19,840", b"19,839", 1),
          "THIRD_PARTY_NOTICES.md", False),
         ("unrelated-index-edit", approved + b"unreviewed\n", "THIRD_PARTY_NOTICES.md", False),
+        ("altered-ppu-notice-digest", ppu_approved.replace(
+            b"8a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88",
+            b"0a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88", 1),
+         "THIRD_PARTY_NOTICES.md", False),
+        ("ppu-notice-with-unrelated-edit", ppu_approved + b"unreviewed\n", "THIRD_PARTY_NOTICES.md", False),
         ("duplicate-status-anchor", pinned + NOTICE_ACID2_STATUS_BEFORE,
          "THIRD_PARTY_NOTICES.md", False),
     )

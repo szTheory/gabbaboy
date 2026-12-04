@@ -103,3 +103,11 @@ The admission/execution evidence is complete: exactly 4/4 cases were eligible an
   "result_claim": "complete_nonpass_observation"
 }
 ```
+
+## Ordinary-suite integration finding
+
+The first configured ordinary CTest run was stopped after approximately nine minutes at roughly test 880 of 1,957, once the common fixture-notice defect had been identified. It was not a completed suite result. The first observed failure was test 591, `v02_adoption_docs`, with `notice-fixture-missing:ppu`; 199 `phase23_docs_controls_shard_*` failures repeated the same missing `fixtures/ppu/LICENSE.txt` condition. The PPU manifest made this fixture directory visible to the shared notice inventory, which requires one `LICENSE.txt` per fixture directory and a matching notice-table row. The partial log remains in ignored `build/Testing/Temporary/LastTest.log.tmp23d9b`; it is diagnostic output, not a passed or complete suite.
+
+Test 810, `v02_delivery_controls`, failed separately because the trusted validator could not create its temporary Git worktree in the default sandbox. The exact low-level `git worktree add --detach` attempt returned 128 with `fatal: could not create leading directories of '.git/worktrees/tree': Operation not permitted`; the same checkout succeeded under narrowly elevated permission, and its worktree plus temporary parent were removed and verified absent. The final full ordinary suite must use that narrow permission for this trusted-validator worktree operation. This environmental adjustment does not change the ROM baseline or any test behavior.
+
+The missing notice is corrected under the bounded exception in `25-PLAN-EXCEPTION.md`. The full ordinary suite will be attempted once after the focused adoption/docs and PPU packaging checks pass; the one-shot ROM corpus run above will not be repeated.

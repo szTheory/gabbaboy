@@ -64,6 +64,9 @@ LEGACY_MANIFEST_PATH = "fixtures/ppu/history/phase25-original-nine-case-manifest
 LEGACY_MANIFEST_SHA256 = "03afc476af54240b747d32a130d8183bc76e4cd921a8162315e5032e881e9514"
 NOTICES_PATH = "fixtures/ppu/NOTICES.txt"
 NOTICES_SHA256 = "6e8bd303287a95d6dc992533fe3263345fdd07939cfd36e33c991cfc2e55dd0b"
+LICENSE_PATH = "fixtures/ppu/LICENSE.txt"
+LICENSE_SIZE = 1096
+LICENSE_SHA256 = "8a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88"
 SOURCE_SIGNATURE = "Pass: B,C,D,E,H,L = 3,5,8,13,21,34; fail: B,C,D,E,H,L = six 0x42 bytes."
 SOURCE_BOOT_PATH = "GabbaBoy DMG-CPU-B software profile; start at cartridge entry 0x0100; not measured hardware power-on."
 SOURCE_CAPTURE = "Start at 0x0100, follow the guest's PPU synchronization, and inspect registers at the first LD B,B marker before its report loop."
@@ -99,11 +102,12 @@ EXCLUDED_INVENTORY = (
 EXPECTED_EXCLUDED_IDS = tuple(row[0] for row in EXCLUDED_INVENTORY)
 MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
-PPU_METADATA_FILES = (MANIFEST_PATH, SOURCES_PATH, NOTICES_PATH, LEGACY_MANIFEST_PATH)
+PPU_METADATA_FILES = (MANIFEST_PATH, SOURCES_PATH, NOTICES_PATH, LICENSE_PATH, LEGACY_MANIFEST_PATH)
 SOURCE_CANDIDATE_FILES = PPU_METADATA_FILES + (FONT_SOURCE_PATH, FONT_NOTICE_PATH)
 PHASE25_EVIDENCE_DIR = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls"
 PHASE25_BASELINE_PATH = f"{PHASE25_EVIDENCE_DIR}/25-BASELINE.json"
 PHASE25_EVIDENCE_PATH = f"{PHASE25_EVIDENCE_DIR}/25-EVIDENCE.md"
+PHASE25_BASELINE_IMPLEMENTATION_REV = "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1"
 PPU_CORPUS_DOC_PATH = "docs/ppu-corpus.md"
 MAX_EVIDENCE_BYTES = 256 * 1024
 EVIDENCE_CANDIDATE_FILES = frozenset({
@@ -618,8 +622,21 @@ def immutable_check(root: pathlib.Path, rev: str) -> tuple[dict[str, Any], list[
     manifest_raw = bounded_git_blob(root, rev, MANIFEST_PATH, MAX_MANIFEST_BYTES)
     sources_raw = bounded_git_blob(root, rev, SOURCES_PATH, MAX_SOURCES_BYTES)
     notices_raw = bounded_git_blob(root, rev, NOTICES_PATH, MAX_NOTICES_BYTES)
+    try:
+        pinned_license_blob(root, rev)
+    except Reject as error:
+        if (rev != PHASE25_BASELINE_IMPLEMENTATION_REV or
+                str(error) != f"committed path missing or ambiguous: {LICENSE_PATH}"):
+            raise
     legacy_raw = bounded_git_blob(root, rev, LEGACY_MANIFEST_PATH, MAX_LEGACY_MANIFEST_BYTES)
     return validate_manifest(manifest_raw, sources_raw, notices_raw, legacy_raw, root, rev)
+
+
+def pinned_license_blob(root: pathlib.Path, rev: str) -> bytes:
+    raw = bounded_git_blob(root, rev, LICENSE_PATH, LICENSE_SIZE)
+    if len(raw) != LICENSE_SIZE or hashlib.sha256(raw).hexdigest() != LICENSE_SHA256:
+        raise Reject("Mooneye MIT fixture license bytes changed")
+    return raw
 
 
 def fallback_report(rev: str | None, message: str) -> dict[str, Any]:
@@ -1137,6 +1154,7 @@ def snapshot_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> 
         MANIFEST_PATH: MAX_MANIFEST_BYTES,
         SOURCES_PATH: MAX_SOURCES_BYTES,
         NOTICES_PATH: MAX_NOTICES_BYTES,
+        LICENSE_PATH: LICENSE_SIZE,
         LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
         FONT_SOURCE_PATH: 4096,
         FONT_NOTICE_PATH: 4096,
@@ -1193,6 +1211,7 @@ def candidate_source_self_test(candidate_root: pathlib.Path) -> int:
             manifest_raw = (fixture / MANIFEST_PATH).read_bytes()
             sources_raw = (fixture / SOURCES_PATH).read_bytes()
             notices_raw = (fixture / NOTICES_PATH).read_bytes()
+            license_raw = (fixture / LICENSE_PATH).read_bytes()
             legacy_raw = (fixture / LEGACY_MANIFEST_PATH).read_bytes()
             font_source_raw = (fixture / FONT_SOURCE_PATH).read_bytes()
             font_notice_raw = (fixture / FONT_NOTICE_PATH).read_bytes()
@@ -1230,11 +1249,43 @@ def candidate_source_self_test(candidate_root: pathlib.Path) -> int:
             wrong_notice = copy.deepcopy(base_manifest)
             mutations.append(("changed-notice-bytes", wrong_notice, notices_raw + b"x"))
 
+            changed_license = bytearray(license_raw)
+            changed_license[0] ^= 1
+            license_negative = {
+                MANIFEST_PATH: manifest_raw,
+                SOURCES_PATH: sources_raw,
+                NOTICES_PATH: notices_raw,
+                LICENSE_PATH: bytes(changed_license),
+                LEGACY_MANIFEST_PATH: legacy_raw,
+                FONT_SOURCE_PATH: font_source_raw,
+                FONT_NOTICE_PATH: font_notice_raw,
+            }
+            negative = temp / "negative-license-bytes"
+            negative_rev = commit_candidate_snapshot(negative, license_negative)
+            rejected = run_cli(negative, "--check-source", "--rev", negative_rev)
+            if rejected.returncode == 0 or b"Mooneye MIT fixture license bytes changed" not in rejected.stderr:
+                raise Reject("immutable source gate failed to reject changed license bytes")
+
+            missing_license = {
+                MANIFEST_PATH: manifest_raw,
+                SOURCES_PATH: sources_raw,
+                NOTICES_PATH: notices_raw,
+                LEGACY_MANIFEST_PATH: legacy_raw,
+                FONT_SOURCE_PATH: font_source_raw,
+                FONT_NOTICE_PATH: font_notice_raw,
+            }
+            negative = temp / "negative-missing-license"
+            negative_rev = commit_candidate_snapshot(negative, missing_license)
+            rejected = run_cli(negative, "--check-source", "--rev", negative_rev)
+            if rejected.returncode == 0 or b"committed path missing or ambiguous" not in rejected.stderr:
+                raise Reject("immutable source gate failed to reject a candidate without its license")
+
             for index, (label, changed, notice_bytes) in enumerate(mutations):
                 files = {
                     MANIFEST_PATH: json.dumps(changed, sort_keys=True, indent=2, allow_nan=True).encode() + b"\n",
                     SOURCES_PATH: sources_raw,
                     NOTICES_PATH: notice_bytes,
+                    LICENSE_PATH: license_raw,
                     LEGACY_MANIFEST_PATH: legacy_raw,
                     FONT_SOURCE_PATH: font_source_raw,
                     FONT_NOTICE_PATH: font_notice_raw,
@@ -1248,7 +1299,7 @@ def candidate_source_self_test(candidate_root: pathlib.Path) -> int:
             literal_head = run_cli(fixture, "--check-source", "--rev", "HEAD")
             if literal_head.returncode == 0:
                 raise Reject("immutable source gate accepted literal HEAD instead of a full commit id")
-            print("PASS: current four-case source candidate is immutable and qualified; 9 causal negatives rejected")
+            print("PASS: current four-case source candidate is immutable and qualified; 11 causal negatives rejected")
             return 0
     except (Reject, OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
         print(f"Candidate source admission self-test failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
@@ -1346,7 +1397,7 @@ def source_archive_bytes(root: pathlib.Path, rev: str) -> bytes:
     expected_size = 0
     for path in sorted(SOURCE_ARCHIVE_FILES):
         limit = MAX_ROM_BYTES if path in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES
-        data = bounded_git_blob(root, resolved, path, limit)
+        data = pinned_license_blob(root, resolved) if path == LICENSE_PATH else bounded_git_blob(root, resolved, path, limit)
         expected_size += len(data)
         if expected_size > MAX_SOURCE_ARCHIVE_BYTES:
             raise Reject("source archive inputs exceed the aggregate size cap")
@@ -1367,7 +1418,7 @@ def validate_source_archive(raw: bytes, root: pathlib.Path, rev: str) -> int:
     total = 0
     for path in sorted(SOURCE_ARCHIVE_FILES):
         limit = MAX_ROM_BYTES if path in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES
-        data = bounded_git_blob(root, resolved, path, limit)
+        data = pinned_license_blob(root, resolved) if path == LICENSE_PATH else bounded_git_blob(root, resolved, path, limit)
         total += len(data)
         if total > MAX_SOURCE_ARCHIVE_BYTES:
             raise Reject("source archive inputs exceed the aggregate size cap")
@@ -1606,22 +1657,23 @@ def self_test_packaging(root: pathlib.Path, build_dir: pathlib.Path) -> int:
     validate_source_archive(archive, root, resolved)
     negative_controls = 0
     try:
-        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
-            output = io.BytesIO()
-            with tarfile.open(fileobj=output, mode="w:") as mutated:
-                for member in source.getmembers():
-                    if member.name == NOTICES_PATH:
-                        continue
-                    stream = source.extractfile(member) if member.isfile() else None
-                    mutated.addfile(copy.copy(member), stream)
-            try:
-                validate_source_archive(output.getvalue(), root, resolved)
-            except Reject as error:
-                if "missing required input or notice" not in str(error):
-                    raise Reject("missing-notice control failed for the wrong reason") from None
-            else:
-                raise Reject("missing-notice archive control was accepted")
-        negative_controls += 1
+        for missing_path in (NOTICES_PATH, LICENSE_PATH):
+            with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
+                output = io.BytesIO()
+                with tarfile.open(fileobj=output, mode="w:") as mutated:
+                    for member in source.getmembers():
+                        if member.name == missing_path:
+                            continue
+                        stream = source.extractfile(member) if member.isfile() else None
+                        mutated.addfile(copy.copy(member), stream)
+                try:
+                    validate_source_archive(output.getvalue(), root, resolved)
+                except Reject as error:
+                    if "missing required input or notice" not in str(error):
+                        raise Reject("missing-notice control failed for the wrong reason") from None
+                else:
+                    raise Reject(f"missing archive notice control was accepted: {missing_path}")
+            negative_controls += 1
     except (tarfile.TarError, OSError) as error:
         raise Reject(f"cannot build missing-notice archive control: {str(error)[:MAX_REASON_CHARS]}") from None
 
@@ -2712,7 +2764,8 @@ def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.
     paths |= set(EVIDENCE_CANDIDATE_FILES)
     limits = {
         MANIFEST_PATH: MAX_MANIFEST_BYTES, SOURCES_PATH: MAX_SOURCES_BYTES,
-        NOTICES_PATH: MAX_NOTICES_BYTES, LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
+        NOTICES_PATH: MAX_NOTICES_BYTES, LICENSE_PATH: LICENSE_SIZE,
+        LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
         FONT_SOURCE_PATH: 4096, FONT_NOTICE_PATH: 4096,
         PHASE25_BASELINE_PATH: MAX_LEDGER_BYTES, PHASE25_EVIDENCE_PATH: MAX_EVIDENCE_BYTES,
         PPU_CORPUS_DOC_PATH: MAX_EVIDENCE_BYTES, "tests/scripts/verify-ppu-fixtures.py": MAX_CLOSURE_FILE_BYTES,
@@ -2899,6 +2952,7 @@ def synthetic_execution_repository(source_root: pathlib.Path, destination: pathl
         MANIFEST_PATH: MAX_MANIFEST_BYTES,
         SOURCES_PATH: MAX_SOURCES_BYTES,
         NOTICES_PATH: MAX_NOTICES_BYTES,
+        LICENSE_PATH: LICENSE_SIZE,
         LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
         FONT_SOURCE_PATH: 4096,
         FONT_NOTICE_PATH: 4096,
