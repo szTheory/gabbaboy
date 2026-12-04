@@ -448,6 +448,9 @@ jobs:
         run: cmake --preset phase1-asan -DGBB_TEST_INSTALL_PREFIX=
       - name: Confirm sanitizer cache option
         run: cmake -LA -N build-asan | grep -q '^GABBABOY_ENABLE_SANITIZERS:BOOL=ON$'
+      # The release-gate self-test reads the configured CTest inventory from build/.
+      - name: Configure release-gate self-test tree
+        run: cmake -S . -B build -DGBB_TEST_INSTALL_PREFIX=
       # This source/workflow contract does not depend on the native build; keep
       # its mutation controls out of the 60-minute native full-suite lane.
       - name: Self-test the release gates
