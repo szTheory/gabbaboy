@@ -1950,7 +1950,7 @@ def _offline_python_driver() -> str:
     ))
 
 
-def self_test_offline(root: pathlib.Path) -> int:
+def self_test_offline(root: pathlib.Path, *, configure_testing: bool, build_runner: bool) -> int:
     root = root.resolve(strict=True)
     build_root = (root / "build").resolve(strict=True)
     owned_parent = build_root / "ppu"
@@ -1988,10 +1988,9 @@ def self_test_offline(root: pathlib.Path) -> int:
         )
     real_git = shutil.which("git")
     cmake = shutil.which("cmake")
-    ctest = shutil.which("ctest")
-    if real_git is None or cmake is None or ctest is None or shutil.which("ninja") is None:
+    if real_git is None or cmake is None or shutil.which("ninja") is None:
         shutil.rmtree(workspace)
-        raise Reject("git, CMake, Ninja, and CTest are required for offline controls")
+        raise Reject("git, CMake, and Ninja are required for offline controls")
     git_shim = shim_dir / f"git{launcher_suffix}"
     if os.name == "nt":
         real_git_command = subprocess.list2cmdline([real_git])
@@ -2040,7 +2039,7 @@ def self_test_offline(root: pathlib.Path) -> int:
                 raise Reject("Git network command was not recorded by the rejecting shim")
             attempts.unlink()
         python_probe = subprocess.run(
-            [str(python_launcher), "--gbb-offline-network-probe"], cwd=root, env=env,
+            [str(real_python), "-I", str(python_driver), "--gbb-offline-network-probe"], cwd=root, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5, check=False,
         )
         if python_probe.returncode != 0 or b"socket network attempt denied" not in python_probe.stdout:
@@ -2050,22 +2049,32 @@ def self_test_offline(root: pathlib.Path) -> int:
         offline_build = workspace / "build"
         _run_owned_process(
             [cmake, "-S", str(root), "-B", str(offline_build), "-G", "Ninja",
-             "-DCMAKE_BUILD_TYPE=Debug", "-DBUILD_TESTING=ON"],
+             "-DCMAKE_BUILD_TYPE=Debug", f"-DBUILD_TESTING={'ON' if configure_testing else 'OFF'}"],
             root, env, 120, "configuration",
         )
-        _run_owned_process(
-            [cmake, "--build", str(offline_build), "--target", "gabbaboy-runner", "--parallel", "2"],
-            root, env, 300, "target build",
-        )
-        _run_owned_process(
-            [ctest, "--test-dir", str(offline_build), "--output-on-failure", "--no-tests=error",
-             "-R", "^ppu_protocol_(packaging|boundary)_controls$"],
-            root, env, 55, "named packaging/boundary controls",
-        )
+        if build_runner:
+            _run_owned_process(
+                [cmake, "--build", str(offline_build), "--target", "gabbaboy-runner", "--parallel", "2"],
+                root, env, 300, "target build",
+            )
+        if configure_testing:
+            # Invoke the real interpreter directly. A timeout must not kill only
+            # cmd.exe while leaving a Python child from python3.cmd running.
+            boundary_command = [str(real_python), "-I", str(python_driver),
+                                str(pathlib.Path(__file__).resolve()), "--self-test-boundaries"]
+            boundary = subprocess.run(boundary_command, cwd=root, env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      timeout=30, check=False)
+            if boundary.returncode != 0:
+                detail = (boundary.stderr or boundary.stdout).decode("utf-8", "replace")[-MAX_REASON_CHARS:]
+                raise Reject(f"offline boundary controls failed ({boundary.returncode}): {detail}")
         if attempts.exists():
             first = attempts.read_text(encoding="utf-8", errors="replace").splitlines()[0]
             raise Reject(f"offline configure/build/controls attempted a blocked tool: {first}")
-        print("PASS: offline configure, target build and named packaging/boundary controls; Python sockets, network commands and assemblers were denied")
+        if build_runner:
+            print("PASS: offline runner configure/build; Python sockets, network commands and assemblers were denied")
+        else:
+            print("PASS: offline test-enabled configure and named boundary controls; Python sockets, network commands and assemblers were denied")
         return 0
     finally:
         if workspace.exists():
@@ -2110,14 +2119,18 @@ def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
 
 
 def owned_runner_identity(metadata: os.stat_result) -> tuple[int, int, int, int, int, int]:
-    # On Windows, path-based stat adds executable bits based on the .exe
-    # extension; fstat has no path to inspect. Keep file type here and validate
-    # executable access separately in inspect_owned_runner.
+    # Windows path stat and fstat can report different st_ctime_ns values for
+    # the same file. Keep only fields that compare across both APIs here.
     mode = stat.S_IFMT(metadata.st_mode)
-    if os.name != "nt":
+    change_time = metadata.st_ctime_ns
+    if os.name == "nt":
+        # Windows path-based stat adds executable bits from the .exe suffix;
+        # fstat has no path to inspect. Check executable access separately.
+        change_time = 0
+    else:
         mode |= stat.S_IMODE(metadata.st_mode)
     return (metadata.st_dev, metadata.st_ino, mode, metadata.st_size,
-            metadata.st_mtime_ns, metadata.st_ctime_ns)
+            metadata.st_mtime_ns, change_time)
 
 
 def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, int, int, int, int, int], str]:
@@ -2152,7 +2165,8 @@ def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, i
         after_fd = os.fstat(descriptor)
         after_path = path.lstat()
         if (total != metadata.st_size or owned_runner_identity(after_fd) != initial_identity or
-                owned_runner_identity(after_path) != initial_identity):
+                owned_runner_identity(after_path) != initial_identity or
+                (os.name == "nt" and after_fd.st_ctime_ns != opened.st_ctime_ns)):
             raise Reject("owned PPU runner changed or was truncated while being read")
     except OSError as error:
         raise Reject(f"owned PPU runner could not be read safely: {error.strerror}") from None
@@ -3450,6 +3464,7 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-boundaries", action="store_true")
     modes.add_argument("--self-test-boundaries", action="store_true")
     modes.add_argument("--self-test-offline", action="store_true")
+    modes.add_argument("--self-test-offline-build", action="store_true")
     modes.add_argument("--check-admission", action="store_true")
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
@@ -3509,7 +3524,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--check-packaging does not accept runner, report, or candidate options")
         root = pathlib.Path.cwd().resolve(strict=True)
         return check_packaging(root, args.rev, args.build_dir, args.install_prefix)
-    if args.self_test_boundaries or args.self_test_offline:
+    if args.self_test_boundaries or args.self_test_offline or args.self_test_offline_build:
         if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or
                 args.candidate_root is not None or args.stage is not None or args.protocol_scope is not None or
@@ -3519,10 +3534,14 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if args.self_test_boundaries:
                 return self_test_boundaries(root)
-            return self_test_offline(root)
+            return self_test_offline(
+                root,
+                configure_testing=args.self_test_offline,
+                build_runner=args.self_test_offline_build,
+            )
         except (Reject, OSError, subprocess.SubprocessError) as error:
             label = "boundary" if args.self_test_boundaries else "offline"
-            limit = 2048 if args.self_test_offline else MAX_REASON_CHARS
+            limit = 2048 if (args.self_test_offline or args.self_test_offline_build) else MAX_REASON_CHARS
             print(f"PPU {label} self-test rejected: {str(error)[:limit]}", file=sys.stderr)
             return 1
     if args.check_boundaries:

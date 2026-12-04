@@ -214,6 +214,7 @@ ppu_timing_partition
 ppu_protocol_admission_controls
 ppu_protocol_packaging_controls
 ppu_protocol_offline_controls
+ppu_protocol_offline_build_controls
 ppu_protocol_boundary_controls
 ppu_protocol_outcome_controls
 ppu_protocol_parser_controls

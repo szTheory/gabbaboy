@@ -944,11 +944,19 @@ set_tests_properties(ppu_protocol_packaging_controls PROPERTIES TIMEOUT 60 LABEL
 add_test(NAME ppu_protocol_offline_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-offline)
+add_test(NAME ppu_protocol_offline_build_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-offline-build)
 add_test(NAME ppu_protocol_boundary_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-boundaries)
-set_tests_properties(ppu_protocol_offline_controls ppu_protocol_boundary_controls
+set_tests_properties(ppu_protocol_offline_controls ppu_protocol_offline_build_controls
+                     ppu_protocol_boundary_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+# Each offline stage gets the CTest worker pool alone and keeps the existing
+# 60-second cap: test-enabled configure, build-only configure/runner build.
+set_tests_properties(ppu_protocol_offline_controls ppu_protocol_offline_build_controls
+  PROPERTIES RUN_SERIAL TRUE)
 add_test(NAME ppu_fixed_inventory
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --check-inventory --candidate-root "${PROJECT_SOURCE_DIR}")
@@ -989,7 +997,8 @@ set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
                      ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
                      ppu_owned_pixel_controls ppu_owned_boundary_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
-set_tests_properties(ppu_protocol_offline_controls ppu_protocol_boundary_controls
+set_tests_properties(ppu_protocol_offline_controls
+                     ppu_protocol_boundary_controls
                      ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
   PROPERTIES LABELS "ppu;fixture-controls;planning")
 

@@ -110,7 +110,8 @@ def is_planning_reader(command: list[str], source: str, build: str) -> bool:
 
 PPU_CHECKER_TESTS = {
     "ppu_protocol_admission_controls", "ppu_protocol_packaging_controls",
-    "ppu_protocol_offline_controls", "ppu_protocol_boundary_controls",
+    "ppu_protocol_offline_controls", "ppu_protocol_offline_build_controls",
+    "ppu_protocol_boundary_controls",
     "ppu_fixed_inventory", "ppu_protocol_runner_controls", "ppu_protocol_outcome_controls",
     "ppu_protocol_parser_controls", "ppu_protocol_report_controls",
     "ppu_protocol_evidence_controls", "ppu_protocol_baseline_evidence_controls",
@@ -133,6 +134,7 @@ def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, b
     static_modes: dict[str, tuple[list[str], bool]] = {
         "ppu_protocol_admission_controls": (["--self-test-admission"], False),
         "ppu_protocol_offline_controls": (["--self-test-offline"], True),
+        "ppu_protocol_offline_build_controls": (["--self-test-offline-build"], False),
         "ppu_protocol_boundary_controls": (["--self-test-boundaries"], True),
         "ppu_fixed_inventory": (["--check-inventory", "--candidate-root", source_path], False),
         "ppu_protocol_parser_controls": (["--self-test-protocol", "--protocol-scope", "parser"], False),
@@ -486,6 +488,9 @@ def self_test() -> int:
             ("the PPU offline control is labelled because it runs planning boundary controls",
              [test("ppu_protocol_offline_controls", ppu_command("--self-test-offline"),
                    ["ppu", "fixture-controls", "planning"])], None),
+            ("the PPU offline runner build stays out of the unbuilt planning lane",
+             [test("ppu_protocol_offline_build_controls", ppu_command("--self-test-offline-build"),
+                   ["ppu", "fixture-controls"])], None),
             ("the PPU boundary control is labelled for its planning evidence reads",
              [test("ppu_protocol_boundary_controls", ppu_command("--self-test-boundaries"),
                    ["ppu", "fixture-controls", "planning"])], None),
@@ -499,6 +504,9 @@ def self_test() -> int:
             ("an unlabelled PPU boundary control is still a planning reader",
              [test("ppu_protocol_boundary_controls", ppu_command("--self-test-boundaries"))],
              "unlabelled-planning-reader"),
+            ("the PPU offline runner build does not need the planning label",
+             [test("ppu_protocol_offline_build_controls", ppu_command("--self-test-offline-build"))],
+             None),
             ("an unlabelled PPU baseline evidence control is still a planning reader",
              [test("ppu_protocol_baseline_evidence_controls",
                    ppu_command("--self-test-baseline-evidence"))], "unlabelled-planning-reader"),
