@@ -12,6 +12,7 @@ import math
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import signal
 import stat
@@ -109,6 +110,18 @@ PHASE25_BOUNDARY_FILES = (
     "fixtures/mooneye/tim00_div_trigger.gb",
     "tests/scripts/reproduce-mooneye.sh",
 )
+PHASE25_BOUNDARY_TREE_SPECS = (
+    "src/core", "include/gabbaboy", "fixtures/mooneye", "fixtures/acid2", "fixtures/age",
+    "cmake/VerifyMooneye.cmake", "tests/scripts/reproduce-mooneye.sh",
+    ".planning/milestones/v0.4-MILESTONE-AUDIT.md",
+    ".planning/milestones/v0.4-REQUIREMENTS.md",
+    ".planning/milestones/v0.4-ROADMAP.md", ".planning/v0.4-MILESTONE-AUDIT.md",
+    ".planning/phases/GB-23-qualified-v0-4-0-release/23-EVIDENCE.md",
+    ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-EVIDENCE.md",
+)
+MAX_BOUNDARY_TREE_BYTES = 32 * 1024 * 1024
+MAX_BOUNDARY_TREE_FILES = 16384
+MAX_OFFLINE_OUTPUT_BYTES = 8 * 1024 * 1024
 INSTALL_SOURCE_PATHS = (
     "CMakeLists.txt", "cmake", "include", "src", "docs/host-contract.json", "LICENSE",
     "fixtures/tracer", "fixtures/visible-demo", "fixtures/mbc1-continuation",
@@ -1652,6 +1665,330 @@ def self_test_packaging(root: pathlib.Path, build_dir: pathlib.Path) -> int:
             shutil.rmtree(prefix)
 
 
+def committed_boundary_tree(root: pathlib.Path, rev: str) -> dict[str, tuple[str, str]]:
+    resolved = revision(root, rev)
+    result = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", resolved, "--", *PHASE25_BOUNDARY_TREE_SPECS],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if result.returncode != 0 or len(result.stdout) > MAX_BOUNDARY_TREE_BYTES:
+        raise Reject("cannot read bounded immutable CPU/timer/core boundary tree")
+    records: dict[str, tuple[str, str]] = {}
+    for raw_record in result.stdout.split(b"\0"):
+        if not raw_record:
+            continue
+        try:
+            metadata, raw_path = raw_record.split(b"\t", 1)
+            mode, kind, object_id = metadata.decode("ascii", "strict").split(" ")
+            path = raw_path.decode("utf-8", "strict")
+        except (UnicodeDecodeError, ValueError):
+            raise Reject("immutable CPU/timer/core tree contains an invalid Git record") from None
+        pure = pathlib.PurePosixPath(path)
+        if (kind != "blob" or mode not in ("100644", "100755") or not path or pure.is_absolute() or
+                "\\" in path or any(part in ("", ".", "..") for part in pure.parts) or path in records):
+            raise Reject("immutable CPU/timer/core tree contains a non-regular or unsafe path")
+        records[path] = (mode, object_id)
+        if len(records) > MAX_BOUNDARY_TREE_FILES:
+            raise Reject("immutable CPU/timer/core tree has too many files")
+    missing = sorted(set(PHASE25_BOUNDARY_FILES) - set(records))
+    if missing:
+        raise Reject(f"fixed CPU/timer boundary input is missing: {missing[0]}")
+    return records
+
+
+def require_boundary_identity(path: str, expected: object, actual: object) -> None:
+    if expected != actual:
+        raise Reject(f"protected CPU/timer/core/v0.4 boundary changed: {path}")
+
+
+def require_boundary_worktree(root: pathlib.Path, rev: str) -> None:
+    difference = subprocess.run(
+        ["git", "diff", "--quiet", rev, "--", *PHASE25_BOUNDARY_TREE_SPECS],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if difference.returncode != 0:
+        raise Reject("CPU/timer/core/v0.4 boundary worktree differs from its immutable commit")
+    status = subprocess.run(
+        ["git", "status", "--short", "--untracked-files=all", "--", *PHASE25_BOUNDARY_TREE_SPECS],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if status.returncode != 0 or status.stdout:
+        raise Reject("untracked or modified CPU/timer/core/v0.4 boundary files are present")
+
+
+def run_mooneye_contract(root: pathlib.Path, rev: str) -> None:
+    for path in PHASE25_BOUNDARY_FILES:
+        target = root.joinpath(*pathlib.PurePosixPath(path).parts)
+        try:
+            metadata = target.lstat()
+            current = target.read_bytes()
+        except OSError as error:
+            raise Reject(f"CPU/timer verifier input unavailable: {path}: {error.strerror}") from None
+        if not stat.S_ISREG(metadata.st_mode) or target.is_symlink():
+            raise Reject(f"CPU/timer verifier input is not a regular file: {path}")
+        limit = MAX_ROM_BYTES if path.endswith(".gb") else MAX_CLOSURE_FILE_BYTES
+        pinned = bounded_git_blob(root, rev, path, limit)
+        if current != pinned:
+            raise Reject(f"CPU/timer verifier worktree input differs from immutable revision: {path}")
+    result = subprocess.run(
+        ["cmake", f"-DGBB_MOONEYE_DIR={root / 'fixtures/mooneye'}",
+         "-P", str(root / "cmake/VerifyMooneye.cmake")],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"existing CPU/timer Mooneye verifier failed: {detail}")
+
+
+def check_boundaries(root: pathlib.Path, rev: str) -> int:
+    try:
+        resolved = revision(root, rev)
+        baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
+        expected = committed_boundary_tree(root, baseline)
+        actual = committed_boundary_tree(root, resolved)
+        if set(actual) != set(expected):
+            extra = sorted(set(actual) - set(expected))
+            missing = sorted(set(expected) - set(actual))
+            raise Reject(f"protected boundary path set changed: {extra[0] if extra else missing[0]}")
+        for path in sorted(expected):
+            require_boundary_identity(path, expected[path], actual[path])
+        require_boundary_worktree(root, resolved)
+        run_mooneye_contract(root, resolved)
+        print(f"PASS: immutable CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"CPU/timer boundary check rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+def self_test_boundaries(root: pathlib.Path) -> int:
+    root = root.resolve(strict=True)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if head.returncode != 0:
+        raise Reject("cannot resolve HEAD for boundary self-test")
+    resolved = head.stdout.decode("ascii", "strict").strip()
+    revision(root, resolved)
+    if check_boundaries(root, resolved) != 0:
+        raise Reject("positive immutable CPU/timer boundary check failed")
+    baseline = committed_boundary_tree(root, PHASE25_BOUNDARY_COMMIT)
+    policy_path = "cmake/VerifyMooneye.cmake"
+    original = baseline[policy_path]
+    require_boundary_identity(policy_path, original, original)
+    try:
+        require_boundary_identity(policy_path, original, (original[0], original[1] + "mutated"))
+    except Reject as error:
+        if "protected CPU/timer/core/v0.4 boundary changed" not in str(error):
+            raise Reject("CPU/timer policy mutation control failed for the wrong reason") from None
+    else:
+        raise Reject("CPU/timer policy mutation control was accepted")
+
+    policy_checker = pathlib.Path(__file__).with_name("verify-fixture-admission.py")
+    policy_test = subprocess.run(
+        [sys.executable, "-I", str(policy_checker), "--repo-root", str(root), "--self-test-ppu-boundary"],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if policy_test.returncode != 0 or b"negative_controls=1" not in policy_test.stdout:
+        detail = (policy_test.stderr or policy_test.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"excluded PPU payload promotion control failed: {detail}")
+    print("PASS: immutable CPU/timer boundary controls positive=1 negative_controls=2")
+    return 0
+
+
+def _run_owned_process(command: list[str], cwd: pathlib.Path, env: dict[str, str],
+                       timeout: int, label: str) -> bytes:
+    process = subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, start_new_session=(os.name != "nt"))
+    try:
+        output, _ = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        else:
+            process.terminate()
+        try:
+            output, _ = process.communicate(timeout=2)
+        except subprocess.TimeoutExpired:
+            if os.name != "nt":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+            output, _ = process.communicate()
+        raise Reject(f"offline {label} timed out; owned process group was stopped") from None
+    if len(output) > MAX_OFFLINE_OUTPUT_BYTES:
+        raise Reject(f"offline {label} output exceeded its cap")
+    if process.returncode != 0:
+        detail = output[-2048:].decode("utf-8", "replace").strip()
+        raise Reject(f"offline {label} failed ({process.returncode}): {detail}")
+    return output
+
+
+def _write_executable(path: pathlib.Path, content: str) -> None:
+    path.write_text(content, encoding="utf-8")
+    if os.name != "nt":
+        path.chmod(0o755)
+
+
+def _offline_python_driver() -> str:
+    return "\n".join((
+        "import errno, os, runpy, socket, subprocess, sys",
+        "def blocked(*args, **kwargs):",
+        "    raise OSError(errno.EACCES, 'Phase 25 offline control denied socket access')",
+        "class OfflineSocket(socket.socket):",
+        "    def connect(self, *args, **kwargs): return blocked()",
+        "    def connect_ex(self, *args, **kwargs): return blocked()",
+        "    def sendto(self, *args, **kwargs): return blocked()",
+        "socket.socket = OfflineSocket",
+        "socket.create_connection = blocked",
+        "socket.getaddrinfo = blocked",
+        "sys.executable = os.environ.get('GBB_OFFLINE_PYTHON', sys.executable)",
+        "arguments = sys.argv[1:]",
+        "if arguments and arguments[0] == '--gbb-offline-network-probe':",
+        "    try: socket.create_connection(('127.0.0.1', 9), timeout=0.1)",
+        "    except OSError as error:",
+        "        if 'Phase 25 offline control denied socket access' not in str(error):",
+        "            raise SystemExit('network denial control failed for the wrong reason')",
+        "        print('PASS: Python socket network attempt denied')",
+        "        probe_code = \"import socket; socket.create_connection(('127.0.0.1', 9), timeout=0.1)\"",
+        "        child = subprocess.run([sys.executable, '-I', '-c', probe_code], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)",
+        "        if child.returncode == 0 or b'Phase 25 offline control denied socket access' not in child.stderr:",
+        "            raise SystemExit('nested Python socket denial control failed')",
+        "        raise SystemExit(0)",
+        "    raise SystemExit('Python socket network attempt was not denied')",
+        "if arguments and arguments[0] in ('--version', '-V'):",
+        "    print('Python ' + sys.version.split()[0]); raise SystemExit(0)",
+        "if arguments and arguments[0] == '-I': arguments = arguments[1:]",
+        "if arguments and arguments[0] == '-c':",
+        "    source = arguments[1]; sys.argv = ['-c', *arguments[2:]]",
+        "    exec(compile(source, '<offline-python-command>', 'exec'), {'__name__': '__main__'})",
+        "elif arguments and arguments[0] == '-m':",
+        "    module = arguments[1]; sys.argv = [module, *arguments[2:]]",
+        "    runpy.run_module(module, run_name='__main__', alter_sys=True)",
+        "elif arguments:",
+        "    sys.argv = arguments; runpy.run_path(arguments[0], run_name='__main__')",
+        "else: print('Python ' + sys.version.split()[0])",
+        "",
+    ))
+
+
+def self_test_offline(root: pathlib.Path) -> int:
+    root = root.resolve(strict=True)
+    build_root = (root / "build").resolve(strict=True)
+    owned_parent = build_root / "ppu"
+    owned_parent.mkdir(parents=True, exist_ok=True)
+    workspace = owned_parent / f"offline-controls-{os.getpid()}-{os.urandom(4).hex()}"
+    workspace.mkdir()
+    attempts = workspace / "blocked-command-attempts.txt"
+    shim_dir = workspace / "bin"
+    shim_dir.mkdir()
+    python_driver = workspace / "offline-python.py"
+    launcher_suffix = ".cmd" if os.name == "nt" else ""
+    python_launcher = shim_dir / f"python3{launcher_suffix}"
+    real_python = pathlib.Path(sys.executable).resolve(strict=True)
+    python_driver.write_text(_offline_python_driver(), encoding="utf-8")
+    if os.name == "nt":
+        python_command = subprocess.list2cmdline([str(real_python), "-I", str(python_driver)])
+        python_launcher_body = f"@echo off\r\n{python_command} %*\r\nexit /b %errorlevel%\r\n"
+    else:
+        python_launcher_body = ("#!/bin/sh\nexec " + shlex.quote(str(real_python)) + " -I " +
+                                shlex.quote(str(python_driver)) + ' "$@"\n')
+    _write_executable(python_launcher, python_launcher_body)
+    attempts_q = shlex.quote(str(attempts))
+    blocked_tools = (
+        "curl", "wget", "fetch", "ftp", "ssh", "scp", "sftp", "nc", "netcat", "socat",
+        "wla-gb", "wlalink", "rgbasm", "rgblink", "rgbfix",
+    )
+    for name in blocked_tools:
+        suffix = ".cmd" if os.name == "nt" else ""
+        if os.name == "nt":
+            body = f"@echo off\r\n>>{subprocess.list2cmdline([str(attempts)])} echo {name} %*\r\nexit /b 86\r\n"
+        else:
+            body = f"#!/bin/sh\nprintf '%s\\n' \"{name} $*\" >> {attempts_q}\nexit 86\n"
+        _write_executable(
+            shim_dir / f"{name}{suffix}", body,
+        )
+    real_git = shutil.which("git")
+    cmake = shutil.which("cmake")
+    ctest = shutil.which("ctest")
+    if real_git is None or cmake is None or ctest is None or shutil.which("ninja") is None:
+        shutil.rmtree(workspace)
+        raise Reject("git, CMake, Ninja, and CTest are required for offline controls")
+    git_shim = shim_dir / f"git{launcher_suffix}"
+    if os.name == "nt":
+        real_git_command = subprocess.list2cmdline([real_git])
+        attempts_command = subprocess.list2cmdline([str(attempts)])
+        git_shim_body = (
+            "@echo off\r\n"
+            "if /i \"%~1\"==\"clone\" goto deny\r\n"
+            "if /i \"%~1\"==\"fetch\" goto deny\r\n"
+            "if /i \"%~1\"==\"pull\" goto deny\r\n"
+            "if /i \"%~1\"==\"push\" goto deny\r\n"
+            "if /i \"%~1\"==\"ls-remote\" goto deny\r\n"
+            "if /i \"%~1\"==\"submodule\" goto deny\r\n"
+            "if /i \"%~1\"==\"remote\" goto deny\r\n"
+            f"{real_git_command} %*\r\nexit /b %errorlevel%\r\n"
+            ":deny\r\n"
+            f">>{attempts_command} echo git %*\r\nexit /b 86\r\n"
+        )
+    else:
+        git_shim_body = (
+            "#!/bin/sh\ncase \"${1:-}\" in clone|fetch|pull|push|ls-remote|submodule|remote)\n" +
+            f"  printf '%s\\n' \"git $*\" >> {attempts_q}; exit 86;;\n" +
+            f"esac\nexec {shlex.quote(real_git)} \"$@\"\n"
+        )
+    _write_executable(git_shim, git_shim_body)
+    env = os.environ.copy()
+    env["PATH"] = str(shim_dir) + os.pathsep + env.get("PATH", "")
+    env["GBB_OFFLINE_ATTEMPTS"] = str(attempts)
+    env["GBB_OFFLINE_PYTHON"] = str(python_launcher)
+    try:
+        for command in (("curl",), ("wla-gb",), ("git", "fetch", "origin")):
+            probe = subprocess.run(command, cwd=root, env=env, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, timeout=5, check=False)
+            if probe.returncode != 86 or not attempts.is_file():
+                raise Reject(f"offline command shim did not reject {' '.join(command)}")
+            if command[0] == "git" and "git fetch" not in attempts.read_text(encoding="utf-8"):
+                raise Reject("Git network command was not recorded by the rejecting shim")
+            attempts.unlink()
+        python_probe = subprocess.run(
+            [str(python_launcher), "--gbb-offline-network-probe"], cwd=root, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5, check=False,
+        )
+        if python_probe.returncode != 0 or b"socket network attempt denied" not in python_probe.stdout:
+            detail = (python_probe.stderr or python_probe.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+            raise Reject(f"Python socket denial control failed: {detail}")
+
+        offline_build = workspace / "build"
+        _run_owned_process(
+            [cmake, "-S", str(root), "-B", str(offline_build), "-G", "Ninja",
+             "-DCMAKE_BUILD_TYPE=Debug", "-DBUILD_TESTING=ON"],
+            root, env, 120, "configuration",
+        )
+        _run_owned_process(
+            [cmake, "--build", str(offline_build), "--target", "gabbaboy-runner", "--parallel", "2"],
+            root, env, 300, "target build",
+        )
+        _run_owned_process(
+            [ctest, "--test-dir", str(offline_build), "--output-on-failure", "--no-tests=error",
+             "-R", "^ppu_protocol_(packaging|boundary)_controls$"],
+            root, env, 55, "named packaging/boundary controls",
+        )
+        if attempts.exists():
+            first = attempts.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+            raise Reject(f"offline configure/build/controls attempted a blocked tool: {first}")
+        print("PASS: offline configure, target build and named packaging/boundary controls; Python sockets, network commands and assemblers were denied")
+        return 0
+    finally:
+        if workspace.exists():
+            shutil.rmtree(workspace)
+
+
 def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
                     target_name: str = "test_ppu_corpus") -> tuple[pathlib.Path, str, int]:
     path = pathlib.Path(os.path.abspath(path))
@@ -2675,6 +3012,9 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--self-test-admission", action="store_true")
     modes.add_argument("--check-packaging", action="store_true")
     modes.add_argument("--self-test-packaging", action="store_true")
+    modes.add_argument("--check-boundaries", action="store_true")
+    modes.add_argument("--self-test-boundaries", action="store_true")
+    modes.add_argument("--self-test-offline", action="store_true")
     modes.add_argument("--check-admission", action="store_true")
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
@@ -2712,6 +3052,31 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--check-packaging does not accept runner, report, or candidate options")
         root = pathlib.Path.cwd().resolve(strict=True)
         return check_packaging(root, args.rev, args.build_dir, args.install_prefix)
+    if args.self_test_boundaries or args.self_test_offline:
+        if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
+                args.report is not None or args.runner is not None or args.ppu_runner is not None or
+                args.candidate_root is not None or args.stage is not None or args.protocol_scope is not None or
+                args.owned_scope is not None):
+            parser.error("boundary/offline self-tests accept no additional options")
+        root = pathlib.Path(__file__).resolve().parents[2]
+        try:
+            if args.self_test_boundaries:
+                return self_test_boundaries(root)
+            return self_test_offline(root)
+        except (Reject, OSError, subprocess.SubprocessError) as error:
+            label = "boundary" if args.self_test_boundaries else "offline"
+            limit = 2048 if args.self_test_offline else MAX_REASON_CHARS
+            print(f"PPU {label} self-test rejected: {str(error)[:limit]}", file=sys.stderr)
+            return 1
+    if args.check_boundaries:
+        if args.rev is None:
+            parser.error("--check-boundaries requires --rev")
+        if (args.build_dir is not None or args.install_prefix is not None or args.report is not None or
+                args.runner is not None or args.ppu_runner is not None or args.candidate_root is not None or
+                args.stage is not None or args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("--check-boundaries accepts only --rev")
+        root = pathlib.Path.cwd().resolve(strict=True)
+        return check_boundaries(root, args.rev)
     if args.build_dir is not None or args.install_prefix is not None:
         parser.error("--build-dir/--install-prefix apply only to packaging modes")
     if args.self_test_owned_controls:

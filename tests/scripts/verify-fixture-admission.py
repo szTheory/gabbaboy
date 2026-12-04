@@ -849,6 +849,28 @@ def check_ppu_inventory(root: Path) -> None:
         raise Reject("ppu-inventory-invalid", detail or "fixed PPU metadata validation failed")
 
 
+def validate_ppu_admitted_path_set(paths: set[str]) -> None:
+    if paths == PPU_ADMITTED_FILES:
+        return
+    extra = sorted(paths - PPU_ADMITTED_FILES)
+    missing = sorted(PPU_ADMITTED_FILES - paths)
+    if extra:
+        raise Reject("ppu-fixture-payload-requires-source-admission", extra[0])
+    raise Reject("ppu-inventory-invalid", missing[0] if missing else "fixtures/ppu")
+
+
+def self_test_ppu_boundary() -> None:
+    validate_ppu_admitted_path_set(set(PPU_ADMITTED_FILES))
+    promoted = set(PPU_ADMITTED_FILES) | {"fixtures/ppu/payloads/mealybug/m3_unqualified.gb"}
+    try:
+        validate_ppu_admitted_path_set(promoted)
+    except Reject as error:
+        if error.code != "ppu-fixture-payload-requires-source-admission":
+            raise Reject("ppu-boundary-control-wrong-rejection", str(error)) from None
+    else:
+        raise Reject("ppu-boundary-control-bypass", "excluded Mealybug payload was accepted")
+
+
 def check_repository(root: Path, baseline: str, baseline_root: Path | None = None) -> dict:
     # The subject supplies current bytes and policy; only immutable baseline objects may
     # come from a separate trusted object store used by source-only mutant harnesses.
@@ -881,12 +903,7 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
         # this repository-wide gate limited to that verifier's exact admitted paths;
         # it must never admit arbitrary PPU ROMs, images, or assets.
         if fixture_id == "ppu":
-            if new != PPU_ADMITTED_FILES:
-                extra = sorted(new - PPU_ADMITTED_FILES)
-                missing = sorted(PPU_ADMITTED_FILES - new)
-                if extra:
-                    raise Reject("ppu-fixture-payload-requires-source-admission", extra[0])
-                raise Reject("ppu-inventory-invalid", missing[0] if missing else "fixtures/ppu")
+            validate_ppu_admitted_path_set(new)
             check_ppu_inventory(root)
             changed += 1
             continue
@@ -2489,6 +2506,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--self-test", action="store_true")
+    modes.add_argument("--self-test-ppu-boundary", action="store_true")
     modes.add_argument("--self-test-packages", action="store_true")
     modes.add_argument("--check-manifest")
     modes.add_argument("--check-repository", action="store_true")
@@ -2513,7 +2531,12 @@ def main(argv: list[str] | None = None) -> int:
         policy = parse_json((root / "cmake/FixtureAdmissionPolicy.json").read_bytes(), "FixtureAdmissionPolicy.json")
         if policy.get("schema_version") != 1 or policy.get("baseline_commit") != BASELINE_COMMIT:
             raise Reject("policy-invalid", "baseline commit differs from the reviewed full identity")
-        if args.self_test:
+        if args.self_test_ppu_boundary:
+            if args.write_inventory or args.inventory or args.notice_sidecar or args.layout:
+                parser.error("--self-test-ppu-boundary accepts no product-tree arguments")
+            self_test_ppu_boundary()
+            print("PASS: PPU fixture allowlist controls positive=1 negative_controls=1")
+        elif args.self_test:
             self_test()
         elif args.self_test_packages:
             self_test_packages(args.layout)
