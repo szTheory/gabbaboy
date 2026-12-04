@@ -1,33 +1,33 @@
 # Phase 25 source coverage — D-297 replacement route
 
-Five ordinary plan files remain; only the four unstarted files 25-02 through 25-05 are revised. 25-01 and its original halted 0/9 outcome are historical and unchanged. The sixth slot remains reserved for the single permitted gap round. At most two review-fix rounds and one gap round remain the governing limits; this revision does not renew spent reviews, operations or budgets.
+Phase 25 has six plan slots: five ordinary plans and one reserved gap plan. Plan 25-01 and its original halted 0/9 outcome are historical and unchanged; 25-02 through 25-04 have summaries; 25-05 remains open at the ordinary-suite gate; and 25-06 is the sole gap plan. At most two review-fix rounds and one gap round apply; this route does not renew spent reviews, operations or budgets.
 
-Exactly four pinned Mooneye timing IDs are active. The five original Mealybug IDs remain excluded/unqualified metadata with their exact pins and reasons. Exclusion is an explicit owner-approved scope revision under D-297, not qualification or retroactive success. Current active eligibility remains 0/4 until implementation establishes exact outputs and admission; no ROM was built or run during this planning edit.
+Exactly four pinned Mooneye timing IDs are active, and all four are source-qualified and admitted. The five original Mealybug IDs remain excluded/unqualified metadata with their exact pins and reasons. Exclusion is an explicit owner-approved scope revision under D-297, not qualification or retroactive success. The one-shot baseline has 4/4 eligible and executed, 0/4 passed, with two timeouts and two source-signature failures. Preserve that nonzero result; no ROM rerun is authorized.
 
 ## Multi-source audit
 
 | Source | Required item | Concrete coverage | Status |
 |---|---|---|---|
-| GOAL | Reproducible and interpretable fixed DMG corpus | 02/1–3 source/reproduction/runner; 05/1 evidence/docs | COVERED |
-| GOAL | Exactly four admitted inputs and five disclosed exclusions | 02/1–3; 03/2; 05/1 | COVERED |
+| GOAL | Reproducible and interpretable fixed DMG corpus | 02/1–3 source/reproduction/runner; 05/1 evidence/docs; 06/1–3 integration/accounting | COVERED |
+| GOAL | Exactly four admitted inputs and five disclosed exclusions | 02/1–3; 03/2; 05/1; 06/2–3 preserve exact inventories/results | COVERED |
 | GOAL | Independent pixel/timing controls and intact CPU/timer contract | 03/3; 04/2 | COVERED |
-| REQ | PPU-01 source/helper, tool/recipe, ROM, rights, model, software protocol, finite-budget bindings | 02/1–3; 04/1; 05/1 | COVERED |
-| REQ | PPU-02 four-row ledger, exact 4/4 admission/execution, classifications and controls | 02/3; 03/1–3; 05/1–2 | COVERED |
-| CONTEXT | D-01 amended: exact four Mooneye IDs, five excluded histories, no replacements | 02/1–3; 03/2; 05/1 | COVERED |
-| CONTEXT | D-02 amended: qualify source/helper/tool/rights/model/protocol/budgets and exact zero-font/output identities before consumption | 02/1 source gate; 02/2 repeat-build; 02/3 admission; 05/1 execution gate | COVERED |
-| CONTEXT | D-03: software/author-attested evidence and honest renderer failures; independent pixel/fetch/window/object/palette/priority/boundary controls | 03/3 independent expectations/mutations; 02/3 raw exits; 05/1 labels/baseline | COVERED |
-| CONTEXT | D-04: exact checked-in bytes/notices, source archive inclusion, consumer exclusion | 02/1–2; 04/1 real archive/install | COVERED |
-| CONTEXT | D-05: separately invoked pinned reproduction; offline/no-new-dependency ordinary builds | 02/2; 04/2 | COVERED |
-| CONTEXT | D-06 amended: complete fixed four-row ledger, derived totals, 4/4 admission/execution, separate five exclusions | 02/3; 03/1–2; 05/1 | COVERED |
-| CONTEXT | D-07: six terminal outcomes, eligibility/execution independence, strict bounded JSON, atomic write, causal positive/negative controls | 02/3; 03/1–2 | COVERED |
+| REQ | PPU-01 source/helper, tool/recipe, ROM, rights, model, software protocol, finite-budget bindings | 02/1–3; 04/1; 05/1; 06/1–2 preserve exact notice/package/manifest checks | COVERED |
+| REQ | PPU-02 four-row ledger, exact 4/4 admission/execution, classifications and controls | 02/3; 03/1–3; 05/1–2; 06/2–3 preserve metadata and verify evidence without replay | COVERED |
+| CONTEXT | D-01 amended: exact four Mooneye IDs, five excluded histories, no replacements | 02/1–3; 03/2; 05/1; 06/2–3 preserve the fixed denominator | COVERED |
+| CONTEXT | D-02 amended: qualify source/helper/tool/rights/model/protocol/budgets and exact zero-font/output identities before consumption | 02/1 source gate; 02/2 repeat-build; 02/3 admission; 05/1 execution gate; 06/1 exact source alternatives | COVERED |
+| CONTEXT | D-03: software/author-attested evidence and honest renderer failures; independent pixel/fetch/window/object/palette/priority/boundary controls | 03/3 independent expectations/mutations; 02/3 raw exits; 05/1 labels/baseline; 06/2–3 metadata-only and baseline preservation | COVERED |
+| CONTEXT | D-04: exact checked-in bytes/notices, source archive inclusion, consumer exclusion | 02/1–2; 04/1 real archive/install; 06/1 exact notice/package overlays | COVERED |
+| CONTEXT | D-05: separately invoked pinned reproduction; offline/no-new-dependency ordinary builds | 02/2; 04/2; 06/3 fresh ordinary suite | COVERED |
+| CONTEXT | D-06 amended: complete fixed four-row ledger, derived totals, 4/4 admission/execution, separate five exclusions | 02/3; 03/1–2; 05/1; 06/2–3 preserve exact rows and exclusions | COVERED |
+| CONTEXT | D-07: six terminal outcomes, eligibility/execution independence, strict bounded JSON, atomic write, causal positive/negative controls | 02/3; 03/1–2; 06/1–3 retain exact evidence alternatives and controls | COVERED |
 | RESEARCH | Pinned Mooneye roots/helper closures/tool/version/zero-font candidate | 02/1–2 exact source gate and repeat comparator | COVERED |
 | RESEARCH | Source-backed launch and first result marker/Fibonacci register protocol | 02/1 source policy; 02/3 owned protocol execution; 03/1 altered signature | COVERED |
 | RESEARCH | Conservative half-dot cap candidates and missing finite wall policy/output hashes | 02/1 fixes finite policy; 02/2 measures ROM hashes; 02/3 enforces both caps | COVERED |
 | RESEARCH | Mealybug rights/model/build/boot/reference uncertainties | 02/1 preserves excluded reasons; 03/2 rejects promotion; 05/1 discloses limits | COVERED as exclusions per D-297 |
 | RESEARCH | Strict identities, immutable source snapshots, JSON/path/process bounds and causal negatives | 02/1–3; 03/1–2; 04/1 | COVERED |
-| RESEARCH | CPU/timer-only verifier/reproduction and core/public/CGB/v0.4 preservation | 04/2 immutable boundary check | COVERED |
+| RESEARCH | CPU/timer-only verifier/reproduction and core/public/CGB/v0.4 preservation | 04/2 immutable boundary check; 06/3 final baseline-boundary check | COVERED |
 | RESEARCH | Source-archive/install boundary, offline operation | 04/1–2 actual checks plus mutation controls | COVERED |
-| RESEARCH | Phase-local evidence, fixed scope and no hardware claim | 05/1–2 | COVERED |
+| RESEARCH | Phase-local evidence, fixed scope and no hardware claim | 05/1–2; 06/1–3 evidence integration and cleanup | COVERED |
 
 No CONTEXT deferred ideas exist. Superseded research instructions requiring nine active admissions or Mealybug image decoding are historical constraints replaced by D-297; no selected image bytes, PNG decoder, RGBDS build, image oracle or physical hardware qualification is planned. The original fixed-nine source outcome is preserved, not claimed covered by a new four-case success. Downstream fetch-latching, variable mode-3, state/performance/final CGB requirements remain assigned to Phases 26–28.
 
@@ -45,8 +45,11 @@ No CONTEXT deferred ideas exist. Superseded research instructions requiring nine
 | 04/2 offline/boundaries | 04/1 and preceding controls | Offline operation, exact preserved baseline and causal negatives | No | 3 |
 | 05/1 actual baseline | 4/4 admission and all focused controls | Explicit raw execution status, four-row baseline, five exclusions, docs/evidence | No; missing execution blocks | 4 |
 | 05/2 verification/handoff | Committed 05/1 evidence | Passing ordinary suite and separately recorded baseline, cleanup and handoff | No | 4 |
+| 06/1 historical/package repair | Committed 25-05 failure chronology and pinned source revisions | Exact missing Git objects, exact Phase 25 notice/checker alternatives, retained D-209 paths | No; origin fetch failure stops | 4, selected alone with `--gaps-only` |
+| 06/2 metadata/CTest integration | 25-04 completion and committed PPU manifest | Exact planning modes, executing-state control, metadata-only PPU inventory, unchanged 153 continuation cases | No; no PPU ROM execution | 4, selected alone with `--gaps-only` |
+| 06/3 compatibility/full suite | Tasks 06/1–2 committed; exact release-0.4.0 base | Correct ignored cache pin, targeted gates, one fresh full ordinary suite, cleanup/updated evidence | No; any red test keeps 25-05 open | 4, selected alone with `--gaps-only` |
 
-All plans share the production checker and CTest inventory, so no same-wave parallelism is safe. The active dependency chain is 25-02 → 25-03 → 25-04 → 25-05. Plan 25-02 has no dependency on 25-01: the latter remains halted historical evidence, not a demand to complete or rewrite it. Plan 25-02 starts from D-297 and the pinned source records, and later plans assert concrete committed prerequisites rather than presuming the original gate passed.
+All plans share the production checker and CTest inventory, so no same-wave parallelism is safe. The implementation dependency chain is 25-02 → 25-03 → 25-04 → 25-05. Plan 25-06 depends on completed 25-04 and the committed failure evidence from 25-05, but is selected only with `$gsd-execute-phase 25 --gaps-only`; this lets it repair the failed 25-05 gate without waiting on a missing 25-05 summary or running both plans in parallel. Plan 25-02 has no dependency on 25-01: the latter remains halted historical evidence, not a demand to complete or rewrite it. Plan 25-02 starts from D-297 and the pinned source records, and later plans assert concrete committed prerequisites rather than presuming the original gate passed.
 
 ## Verification direction and baseline placement
 
@@ -56,7 +59,7 @@ Every --rev argument resolves to a full lowercase immutable SHA using git rev-pa
 
 ## Narrow task sizing exception
 
-The single narrow plan-size exception is recorded in `25-PLAN-EXCEPTION.md`. Plan 25-02 names 13 files total across its three ordered tasks. Task 2's eight files (one `.gitignore` file containing four exact path exceptions, one recipe script, four ROMs, manifest, and SOURCES) form an atomic repeat-build contract. Task 3's four files include a build-only CMake target required by the plan's explicit build command and the repository-wide fixture gate update required to admit only the exact Phase 25 PPU inventory; it does not register the external corpus with CTest or broaden other fixture policies. Keeping source qualification, reproducible output, and its first runner in this existing plan preserves the required dependency order and avoids a sixth ordinary plan. This adds only required Phase 25 gate plumbing and the documented generic plan-size exception; it adds no candidate, renderer behavior, operation/resource budget, review/gap allowance, phase cap or milestone cap. Task 1 touches four files. No exception authorizes a failed source gate, larger execution cap or missing evidence.
+The narrow plan-size exceptions are recorded in `25-PLAN-EXCEPTION.md`. Plan 25-02's 13-file source/reproduction/runner contract remains unchanged. Plan 25-06 uses one seven-file task for coupled checker/spec/CTest inventory updates and updates evidence, validation, coverage, and continuation records. It consumes the existing sixth slot and one gap round; it adds no candidate, renderer behavior, operation/resource budget, review allowance, phase cap or milestone cap. No exception authorizes a failed source gate, a larger execution cap, or missing evidence.
 
 Calibration returned factor 1, sample_count 0, confidence low. Estimates therefore equal raw projections and use low confidence; this is measured calibration metadata, not a self-rated prediction.
 
@@ -66,4 +69,4 @@ Each new summary uses block-style coverage entries with id, description, human_j
 
 ## Remaining gates
 
-The route is planned, not executed. Exact ROM hashes/repeat equality, implemented protocol controls, 4/4 admission/execution, actual baseline, ordinary regression results and protected review/check/merge remain future evidence. No fixture build, ROM run, native app, dependency install or phase transition was performed by these planning edits.
+Plan 25-01 remains the historical 0/9 halt. Plans 25-02 through 25-04 are complete. Plan 25-05's source, four-case admission and one-shot baseline are recorded, but its ordinary-suite gate is open: the first full suite had 26 failures and 21 dependent tests not run. Plan 25-06 is planned but not yet executed. The remaining evidence is its targeted integration controls, unchanged continuation matrix, one fresh full ordinary suite, truthful baseline/boundary checks, cleanup, Plan 25-05 summary/UAT closure, and the protected review/check/merge handoff. No PPU ROM rerun, emulator behavior change, native-app use or dependency install is authorized by this gap plan.

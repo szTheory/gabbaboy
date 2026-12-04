@@ -1,6 +1,6 @@
 ---
 phase: GB-25-admit-dmg-ppu-fixtures-and-controls
-reviewed: 2026-12-03T15:12:34Z
+reviewed: 2026-12-04T04:40:08Z
 depth: standard
 files_reviewed: 5
 files_reviewed_list:
@@ -20,19 +20,23 @@ status: clean
 
 # Phase GB-25: Code Review Report
 
-**Reviewed:** 2026-12-03T15:12:34Z
+**Reviewed:** 2026-12-04T04:40:08Z
 **Depth:** standard
 **Files Reviewed:** 5
 **Status:** clean
 
 ## Summary
 
-Re-reviewed the five changed source files and the three prior findings. CR-01 is resolved: the immutable audit reads each admitted ROM and Mealybug reference from the requested commit, restricts each to its fixed path, and verifies its recorded size and SHA-256. WR-01 is resolved: the live inventory check validates the fixed nine-row metadata set and is called by both CTest and the repository fixture-admission gate. WR-02 is resolved: `SOURCES.md` now records the same Mooneye tree hash pinned by the checker. The current manifest retains all nine cases as ineligible with payloads pending; source qualification remains blocked by the documented evidence gaps. No new correctness or security issues were found.
+The final review covered the Phase 25 source changes, including commit `7e6618d0` and its interactions with the previously reviewed admission and packaging paths. The new license is pinned to the exact Mooneye license bytes, required in current candidate and archive snapshots, and omitted from the consumer install. The sole historical exception is tied to the exact baseline-producing commit whose tree has no PPU license path. The notice checker preserves the prior D-209 snapshot and allows only the exact Phase 25 notice snapshot and exact admission overlay. I found no correctness, security, or maintainability defects. The full CTest run was executing separately; no tests were run as part of this review.
 
-All reviewed files meet quality standards. No issues found.
+The prior review's three findings remain recorded as resolved in `25-REVIEW-FIX.md`; this round found no new issues.
+
+## Narrative Findings (AI reviewer)
+
+No findings.
 
 ---
 
-_Reviewed: 2026-12-03T15:12:34Z_
+_Reviewed: 2026-12-04T04:40:08Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_

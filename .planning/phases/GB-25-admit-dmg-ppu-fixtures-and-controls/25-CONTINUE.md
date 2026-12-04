@@ -2,18 +2,20 @@
 
 ## Completed
 
-Phase 25 — Admit DMG PPU Fixtures and Controls — has five plan slots, with 25-01 halted at its original 0/9 source gate. That result remains historical. The owner authorized D-297 to update the active corpus to exactly four pinned Mooneye timing cases, keep all five Mealybug cases excluded/unqualified, and continue autonomously through v0.5 closeout. The Phase 25 replacement plans are being reconciled to that route; no ROM was built or run during planning.
+Phase 25 plans 25-02 through 25-04 are complete; 25-01 remains halted at its original 0/9 source gate. Plan 25-05 recorded the exact four admitted and executed cases, with 0/4 passing, two timeouts, and two source-signature failures. The original nonzero result is preserved and must not be rerun. The first complete ordinary suite at `7e6618d0` exposed 26 failures and 21 dependent tests that did not run; the exact causes and chronology are retained in `25-EVIDENCE.md` and `25-VALIDATION.md`.
+
+The sole reserved gap plan, 25-06, repairs those integration checks. It does not change emulator behavior or execute the PPU ROMs. Its inventory check accounts for the four PPU payloads and five exclusions as metadata only; Phase 28 still owns PPU continuation qualification.
 
 ## Next
 
-Finish the remaining plan consistency fixes, run the GSD structure/index checks, and obtain the final independent plan review. If it passes, start Plan 25-02. Its source qualification check must pass before any external ROM is fetched or built; reproduction then binds exact outputs before the runner can execute them. An incomplete or failing case remains a real stop for Phase 25, with no automatic cap increase.
+After the corrected plan passes its independent plan check, execute only the gap plan with `$gsd-execute-phase 25 --gaps-only`. If its targeted controls, state-fork matrix, and one fresh complete ordinary suite pass, the orchestrator can finish Plan 25-05's summary and UAT closure, then perform the separate protected PR/review/required-check handoff. Stop and preserve the exact failed gate if any check remains red; do not spend another gap or review-fix round.
 
-**In plain terms:** there is no gameplay test for you to do. The remaining work is source review, reproducible ROM building, and software checks. The old Mealybug screenshot rights/model problem is kept visible as an exclusion; it is no longer part of the active denominator.
+**In plain terms:** the remaining work is repository validation. You do not need to play a game or inspect the ROMs; rights, source, and historical test evidence are being checked from the pinned files and Git history.
 
-**Who acts next:** The assistant continues with planning validation and, after a clean review, Phase 25 execution. No owner action is needed unless an actual correctness, security, resource, or protected-branch gate blocks progress.
+**Who acts next:** The assistant continues with plan validation and then the gap-only execution. No owner action is currently needed.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls is active. Phase 26 — Fetch-Latched DMG Pixels follows only after Phase 25 completes its local evidence and protected PR handoff.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls — remains active. Phase 26 — Fetch-Latched DMG Pixels — follows only after Phase 25's local evidence and protected handoff complete.
 
-**Next command:** `$gsd-plan-phase 25 --skip-research` resumes the already researched plan review route; after it passes, execute with `$gsd-execute-phase 25`.
+**Next command:** `$gsd-execute-phase 25 --gaps-only` (after the corrected plan passes independent review).
 
-Keep v0.4 dispositions/archive bytes, D-209 gaps, CGB limits, no-hardware-claim rules, plan/review/gap caps, and protected branch conditions unchanged. Auto-advance and auto-chain remain false; autonomous continuation applies only to the user-authorized v0.5 milestone.
+Keep the four-case one-shot baseline, five exclusions, v0.4 archive bytes and accepted gaps, D-209 dispositions, CGB/hardware limits, phase/plan/review/gap caps, and protected branch conditions unchanged. Automatic phase advance and auto-chain remain false; the owner authorized autonomous continuation across the v0.5 milestone.
