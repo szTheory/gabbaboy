@@ -6,7 +6,7 @@ failure-direction: "preserve all earlier failures and stop on any new failure"
 validate-only: true
 ---
 
-# Plan 25-03 Continuation — D-299 Fixture, D-300 Runner, D-301 Expectation
+# Plan 25-03 Continuation — D-299 Fixture, D-300 Runner, D-301/302 Expectations
 
 ## Preserved first result
 
@@ -53,5 +53,11 @@ cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && pyth
 The D-300 result above is historical. Do not repeat it; the D-301 pass is the only authorized corrected attempt.
 
 **Observed D-301 result:** Configure and build passed. The direct runner launched, then the fixed pixel observation comparator rejected `sprites_8x8_flip_palettes`: `(24,0)` expected shade 2 but the runner emitted shade 3 (`[[0,0,2],[8,0,0],[15,0,2],[16,0,3],[24,0,3]]`). The direct self-test exited 1; no boundary control or CTest ran. This failure is outside the authorized full-frame generator correction. Preserve it and stop with no retry or other edits.
+
+## D-302 narrow correction
+
+Static guest derivation: OAM object 3 covers x=16..23; object 4 begins at x=24 and uses solid raw color 3; OBP0 `$E4` maps raw color 3 to shade 3. The existing C full-frame expectation agrees. Change only the Python `OWNED_PIXEL_EXPECTATIONS['sprites_8x8_flip_palettes']` sample from `[24,0,2]` to `[24,0,3]`. Preserve the D-301 mismatch and every earlier failure; do not change core, C frame expectation, other samples, comparator, or external corpus. `failure-direction` remains `preserve all earlier failures and stop on any new failure`; `validate-only: true`.
+
+Commit only the Python checker and these D-302 records with native GSD, then run configure/build/direct owned self-test/registered pixel+boundary CTests once. Any new failure is retained and stops with no retry. If all pass, complete Plan 25-03 summary and state/roadmap bookkeeping, then stop before Plan 25-04.
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.
