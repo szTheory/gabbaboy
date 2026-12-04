@@ -68,6 +68,6 @@ The owner authorized this narrow correction after D-302. Independent static sour
 
 Commit only `tests/scripts/verify-ppu-fixtures.py`, `.planning/context/DECISIONS.md`, and this continuation note through native GSD. Then run configure, build, the direct owned self-test, and the registered pixel and boundary CTests exactly once at the committed head. The owned runner executes directly and creates no temporary directory. Any configure, build, setup, assertion, or CTest failure is preserved and stops with no retry. Do not run external ROMs or start Plan 25-04.
 
-**Observed D-303 result:** Pending the sole authorized verification pass.
+**Observed D-303 one-time result:** Configure and build passed; immutable fixture admission remained 3 changed files against baseline `7cc6495e64f3645caa120e7458f754585b788985`. The direct owned self-test passed all independent pixel and boundary records, including 9 pixel and 4 boundary causal negatives. Both registered owned-control CTests passed. The D-302 mismatch remains recorded above as its historical result; no external ROM was run. Plan 25-03 may now close after summary/state/roadmap bookkeeping; do not start Plan 25-04 from this continuation.
 
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.

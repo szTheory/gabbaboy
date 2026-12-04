@@ -42,10 +42,10 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Nothing
 **Requirements**: PPU-01, PPU-02
 **Plan cap**: 6
-**Plans**: 2/5 plan summaries recorded; 25-01 is halted, 25-02 is complete, and 25-03 through 25-05 are not started
+**Plans**: 3/5 plan summaries recorded; 25-01 is halted, 25-02 and 25-03 are complete, and 25-04 and 25-05 are not started
 - [x] 25-01-PLAN.md
 - [x] 25-02-PLAN.md
-- [ ] 25-03-PLAN.md
+- [x] 25-03-PLAN.md
 - [ ] 25-04-PLAN.md
 - [ ] 25-05-PLAN.md
 **Success Criteria** (what must be TRUE):
@@ -54,7 +54,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
   3. Independent project-owned timing/pixel controls accept known outputs and reject changed outputs across fetch, scroll, window, object, palette/priority, and boundary behavior; the existing CPU/timer-only Mooneye admission contract remains intact.
   4. Reports label Mooneye author-attested model expectations, project-owned software controls, and GabbaBoy software execution separately; they disclose excluded Mealybug cases and retain current renderer failures without converting them into passes.
 
-**Current progress**: Plan 25-02 qualified and repeat-built the four approved ROMs, and immutable admission reports 4/4 eligible. The owned software runner's full-signature positive and changed-signature negative controls passed. No external ROM has run; actual execution belongs to Plan 25-05, so PPU-01 and PPU-02 remain pending.
+**Current progress**: Plan 25-02 qualified and repeat-built the four approved ROMs, and immutable admission reports 4/4 eligible. Plan 25-03 added production report controls and independent project-owned pixel/timeline controls; the final owned-control run and both registered tests passed. No external ROM has run; actual execution belongs to Plan 25-05, so PPU-01 and PPU-02 remain pending.
 
 ### Phase 26: Fetch-Latched DMG Pixels
 
@@ -107,9 +107,9 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 ## Next
 
-**Current stage:** Plan 25-02 is complete. All four pinned Mooneye ROMs passed the source gate, repeat-build comparison, and immutable admission check; all five Mealybug cases remain excluded. Owned software-runner controls accept the full register signature and reject a changed signature. No external ROM has been executed, no renderer result is claimed, and PPU-01/PPU-02 remain pending. The original 25-01 result remains historical 0/9 evidence.
+**Current stage:** Phase 25 Plans 25-01 through 25-03 are recorded; 25-01 remains halted, and Plans 25-02 and 25-03 are complete. Plan 25-03's production report controls and independent synthetic pixel/timeline controls passed, including the final registered owned-control tests. All four pinned Mooneye ROMs remain admitted, but none has been executed; all five Mealybug cases remain excluded. PPU-01/PPU-02 stay pending, and the original 25-01 result remains historical 0/9 evidence.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-03 is next. Phase 26 follows only after Phase 25's required controls, package checks, four actual ROM runs, and protected handoff.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-04 is next for package and offline-boundary checks. Plan 25-05 owns the four actual ROM runs. Phase 26 follows only after Phase 25's required checks, actual runs, and protected handoff.
 
 **Next command:** `$gsd-execute-phase 25`.
 

@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 25",
-    "label": "Execute Phase 25",
-    "reason": "Plan 25-02 is complete; Plan 25-03 is next in the active Phase 25."
+    "command": "$gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 4 · 0% · executing"
   },
-  "updated_at": "2026-12-03T20:06:59.773Z"
+  "updated_at": "2026-12-04T02:33:19.205Z"
 }
