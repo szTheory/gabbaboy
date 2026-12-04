@@ -1,16 +1,20 @@
 ---
 phase: "GB-25"
 slug: "admit-dmg-ppu-fixtures-and-controls"
-status: in_progress
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-02"
 updated: "2026-12-04"
 ---
 
-# Phase GB-25 — D-297 validation strategy
+# Phase GB-25 — D-297 validation record
 
-D-297 authorizes exactly four pinned Mooneye timing cases. The original 25-01 source refusal at 0/9 remains unchanged historical evidence; all five Mealybug identities remain excluded/unqualified, outside active denominators. Active eligibility is still 0/4 until exact outputs and qualification exist. This is a planned validation map, not implementation or fresh execution evidence. No ROM was built/run during this edit.
+D-297 authorizes exactly four pinned Mooneye timing cases. The original 25-01 source refusal at 0/9 remains unchanged historical evidence; all five Mealybug identities remain excluded/unqualified, outside active denominators. Plans 25-02 through 25-06 completed the four-case admission, controls, and evidence work. The retained one-shot result is 4/4 eligible and executed, 0/4 passed; it is an honest non-pass renderer observation, not a renderer qualification. No external ROM was run during this validation audit.
+
+This map was reconciled against all six plan summaries and the generated UAT closure. A fresh focused selection at docs-only HEAD `593dea8b9b380f13fc6c59e32c5758b94a1daf30` passed all 18 `ppu_*` CTests. At the same immutable revision, `--check-evidence` and `--check-boundaries` passed. No behavioral coverage gap remained, so this audit added no new test file. The complete ordinary suite result remains the recorded 1,958/1,958 pass at implementation head `6968b422d550be35e01f32dafcfcc5c5a6903cad`; it was not repeated.
+
+`status: validated` describes this automated validation map only. It does not change requirement tracking, complete the phase's protected PR/review/check/merge handoff, or qualify the renderer; those boundaries and the 0/4 result remain as recorded.
 
 ## Infrastructure and result separation
 
@@ -20,24 +24,24 @@ Ordinary CTests must all pass: protocol controls prove classification/reporting,
 
 ## Task-level sampling map
 
-Commands assume repository root; modes marked planned do not exist yet. Full command bodies and failure directions are in their task plans. No future mode is asserted as a current working check.
+Commands assume repository root. Status distinguishes passing controls from the retained non-pass external observation; the latter is never described as a test pass. Full command bodies and failure directions are in their task plans.
 
 | Task | Requirement / threat | Concrete automated command | Failure direction / evidence | Status |
 |---|---|---|---|---|
-| 02/1 source tracer | PPU-01/02; T-25-04 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission --candidate-root . --stage source` | Current candidate source gate must pass four active records and preserve five exclusions; causal mutations must fail | Existing mode requires D-297 extension |
-| 02/2 explicit reproduction | PPU-01; T-25-04 | `bash -n tests/scripts/reproduce-ppu-mooneye.sh && bash tests/scripts/reproduce-ppu-mooneye.sh --self-test-recipe && bash tests/scripts/reproduce-ppu-mooneye.sh --candidate-repeat-check && bash tests/scripts/reproduce-ppu-mooneye.sh --compare` | Nonzero, pin mismatch, unequal repeat or measured output drift blocks; exact hashes are measured outputs | Planned |
-| 02/3 runner | PPU-01/02; T-25-05 | `cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu_corpus && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-runner-tracer --runner build/tests/test_ppu_corpus && python3 -I tests/scripts/verify-ppu-fixtures.py --check-admission --rev "$(git rev-parse HEAD)"` | Owned tracer and immutable 4/4 admission must pass; partial/non-pass raw results cannot return zero | Planned |
-| 03/1 outcomes | PPU-02; T-25-06/07 | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_protocol_outcome_controls$'` | All six exact classifications and both timeouts required; no match/nonzero fails | Planned |
-| 03/2 parser/report | PPU-02; T-25-06/07 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-protocol && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_protocol_(parser|report)_controls$'` | Lost/promoted IDs, forged totals, malformed input or broken atomic replacement blocks | Planned |
-| 03/3 owned expectations | PPU-02; T-25-06 | `cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'` | Hand-authored expected pixels/timestamps must pass and altered shade/priority/timestamp must fail | Planned |
-| 04/1 packaging | PPU-01/02; T-25-08/09 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-packaging && python3 -I tests/scripts/verify-ppu-fixtures.py --check-packaging --rev "$(git rev-parse HEAD)" --build-dir build --install-prefix build/ppu/packaging-install` | Actual archive/install bindings required; notice loss or installed fixture leak blocks | Planned; build precedes it |
-| 04/2 boundaries/offline | PPU-01/02; T-25-08/09 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-boundaries && python3 -I tests/scripts/verify-ppu-fixtures.py --check-boundaries --rev "$(git rev-parse HEAD)" && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_protocol_(packaging|offline|boundary)_controls$'` | Immutable CPU/timer/core/CGB/v0.4 mutation or prohibited tool/network use blocks | Planned |
-| 05/1 raw baseline | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --run --runner build/tests/test_ppu_corpus --rev "$(git rev-parse HEAD)" --report build/ppu/ledger.json` | Actual zero only when four pass; fail/timeout is nonzero retained observation. Missing/invalid/wrong_model, short eligibility/execution or corrupt report blocks phase | Explicit one-shot invocation completed: 4/4 executed, 0/4 passed; never CTest |
-| 05/1 evidence | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-evidence --candidate-root . && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-baseline-evidence` | Exact candidate must validate; altered identity/outcome/exit/claims must fail; honest non-pass is not renamed pass | Completed; final immutable evidence check passes |
-| 05/2 ordinary suite | PPU-01/02; T-25-10 | `cmake --preset phase1 && cmake --build --preset phase1 && ctest --preset phase1 --output-on-failure --no-tests=error && python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev "$(git rev-parse HEAD)"` | Every registered control/regression must pass; no raw corpus exception or inversion | Pass at `6968b422`; all 1,958 tests passed |
-| 06/1 historical sources and notices | PPU-01/02; T-25-11 | Six focused immutable-source and notice CTests | Exact historical bytes and current notice/checker alternatives pass; altered bytes, anchors and identities refuse | Pass, 6/6 |
-| 06/2 planning labels and metadata inventory | PPU-01/02; T-25-12 | Direct path/label/inventory controls plus `planning_labels`, `planning_labels_controls`, `plan_cap`, `planning_hygiene_controls`, and `state_fork_inventory_controls` | Exact known PPU modes are classified; malformed argv remains conservative; PPU metadata does not enter continuation execution | Pass, 5/5 CTests; inventory self-test reports 4 active, 5 excluded and 153 continuation cases |
-| 06/3 compatibility and full ordinary suite | PPU-01/02; T-25-13 | State-pin/inventory pair, `ctest --preset phase1 --output-on-failure --no-tests=error -R '^state_fork_'`, complete `phase1` CTest, evidence and boundary checks | Exact release base and complete suite pass; raw baseline bytes/results remain unchanged | Pass: 3/3 focused, 38/38 state-fork, 1,958/1,958 full suite |
+| 02/1 source tracer | PPU-01/02; T-25-04 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission --candidate-root . --stage source` | Four active source records and five excluded identities are checked; missing bindings and excluded promotion are rejected | Pass in Plan 25-02; immutable admission reports exactly 4/4 eligible |
+| 02/2 explicit reproduction | PPU-01; T-25-04 | `bash -n tests/scripts/reproduce-ppu-mooneye.sh && bash tests/scripts/reproduce-ppu-mooneye.sh --self-test-recipe && bash tests/scripts/reproduce-ppu-mooneye.sh --candidate-repeat-check && bash tests/scripts/reproduce-ppu-mooneye.sh --compare` | Pin mismatch, unequal repeats, recipe mutation, or measured output drift blocks | Pass in Plan 25-02; two clean builds matched and committed payload digests matched reproduction |
+| 02/3 runner | PPU-01/02; T-25-05 | `cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu_corpus && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-runner-tracer --runner build/tests/test_ppu_corpus && python3 -I tests/scripts/verify-ppu-fixtures.py --check-admission --rev 7549c348c8dfc24d7aeb7665f0907295b63ff732` | The owned tracer and immutable 4/4 admission pass; raw non-pass results remain nonzero | Pass in Plan 25-02; raw outcome protocol remains separate from synthetic controls |
+| 03/1 outcomes | PPU-02; T-25-06/07 | `ctest --test-dir build --output-on-failure --no-tests=error -R '^ppu_protocol_(runner|outcome)_controls$'` | Pass requires all six classifications, both timeout paths, complete identities, and exact exit behavior | Pass in Plan 25-03 and in the focused 18-test audit run |
+| 03/2 parser/report | PPU-02; T-25-06/07 | `ctest --test-dir build --output-on-failure --no-tests=error -R '^ppu_protocol_(parser|report)_controls$'` | Lost/promoted IDs, forged totals, malformed input, and broken atomic replacement are rejected | Pass in Plan 25-03 and in the focused 18-test audit run |
+| 03/3 owned expectations | PPU-02; T-25-06 | `ctest --test-dir build --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'` | Hand-authored pixel/timeline expectations pass and causal shade/priority/timestamp mutations fail | Pass in Plan 25-03 and in the focused 18-test audit run; software controls only |
+| 04/1 packaging | PPU-01/02; T-25-08/09 | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-packaging --rev 54f338671f36ec2a8c7fbbdd31ff042dacfe1bf8 --build-dir build --install-prefix build/ppu/packaging-install` | Exact archive bindings and actual installed-file exclusion are required | Pass in Plan 25-04; archive had 13 files and consumer install had 19 permitted files |
+| 04/2 boundaries/offline | PPU-01/02; T-25-08/09 | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-boundaries --rev 593dea8b9b380f13fc6c59e32c5758b94a1daf30` and `ctest --test-dir build --output-on-failure --no-tests=error -R '^ppu_protocol_(offline|boundary)_controls$'` | Immutable CPU/timer/core/CGB/v0.4 changes and the exercised prohibited tool/network routes are rejected | Pass at current audit HEAD; direct boundary check passed and both focused controls passed |
+| 05/1 raw baseline | PPU-01/02; T-25-10 | The single command is recorded in `25-EVIDENCE.md`; do not replay it | Four rows must remain complete and actual exits/outcomes truthful; renderer failures remain nonzero | Observed non-pass once: 4/4 eligible and executed, 0/4 passed; 2 timeouts, 2 failures; raw and report-check exits were 1. Not a green test and never CTest |
+| 05/1 evidence | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev 593dea8b9b380f13fc6c59e32c5758b94a1daf30` | Exact input/result identities and result claims must validate without changing the stored baseline | Pass at current audit HEAD; retains the original one-shot non-pass record |
+| 05/2 ordinary suite | PPU-01/02; T-25-10 | `ctest --preset phase1 --output-on-failure --no-tests=error` | All registered controls/regressions must pass; raw corpus must not be hidden, skipped, inverted, or registered | Pass at implementation head `6968b422`; 1,958 passed, 0 failed, 0 not run; not repeated in this audit |
+| 06/1 historical sources and notices | PPU-01/02; T-25-11 | Six focused immutable-source and notice CTests | Exact historical bytes and current notice/checker alternatives pass; altered bytes, anchors, and identities refuse | Pass, 6/6 in Plan 25-06 |
+| 06/2 planning labels and metadata inventory | PPU-01/02; T-25-12 | Direct path/label/inventory controls plus `planning_labels`, `planning_labels_controls`, `plan_cap`, `planning_hygiene_controls`, and `state_fork_inventory_controls` | Exact known PPU modes are classified; malformed argv remains conservative; PPU metadata does not enter continuation execution | Pass, 5/5 CTests; inventory self-test reports 4 active, 5 excluded, and 153 continuation cases |
+| 06/3 compatibility and full ordinary suite | PPU-01/02; T-25-13 | State-pin/inventory pair, `ctest --preset phase1 --output-on-failure --no-tests=error -R '^state_fork_'`, complete `phase1` CTest, evidence and boundary checks | Exact release base and complete suite pass; raw baseline bytes/results remain unchanged | Pass: 3/3 focused, 38/38 state-fork, 1,958/1,958 full suite at implementation head `6968b422` |
 
 Historical checks from 25-01 remain historical, including its exact nine-ID refusal controls and source gate. The future four-active/five-excluded checker must not reinterpret their original denominator. Old source-only synthetic payload positives do not prove ROM admission/execution.
 
@@ -50,13 +54,13 @@ Required negatives cover excluded promotion, missing/duplicate IDs, altered sour
 ## Wave 0 and evidence gates
 
 - [x] Existing source-audit infrastructure and original nine-ID refusal history exist.
-- [ ] D-297 candidate source contract and exact four-active/five-excluded controls pass.
-- [ ] Four repeat-built ROMs, exact hashes/notices/protocol and both finite budgets qualify; admission is exactly 4/4.
-- [ ] Runner and strict parser/publication controls pass; five exclusions cannot be promoted.
-- [ ] Independent original pixel/fetch, scroll, window, object, palette/priority and boundary controls pass with causal negatives.
-- [ ] Actual immutable archive/install/offline and preserved CPU/timer/core/CGB/v0.4 boundaries pass.
-- [ ] Explicit raw baseline retains 4/4 executed rows and honest actual status; durable evidence validates.
-- [ ] All ordinary registered tests pass; summaries use GSD block coverage; generated UAT closure passes after summaries exist.
+- [x] D-297 candidate source contract and exact four-active/five-excluded controls pass.
+- [x] Four repeat-built ROMs, exact hashes/notices/protocol and both finite budgets qualify; admission is exactly 4/4.
+- [x] Runner and strict parser/publication controls pass; five exclusions cannot be promoted.
+- [x] Independent original pixel/fetch, scroll, window, object, palette/priority and boundary controls pass with causal negatives.
+- [x] Actual immutable archive/install/offline and preserved CPU/timer/core/CGB/v0.4 boundaries pass.
+- [x] Explicit raw baseline retains 4/4 executed rows and honest actual status; durable evidence validates.
+- [x] All ordinary registered tests pass; summaries use GSD block coverage; generated UAT closure passes after summaries exist.
 
 Every future summary coverage entry has block fields id, description, human_judgment: false, verification with allowed kind unit/integration/e2e/automated_ui/other, concrete ref and status: pass; no flow maps, ctest kind or inline comments. Preserve the original halted 25-01 summary. Use `python3 -I tests/scripts/verify-uat-closure.py .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls --write .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-UAT-EVIDENCE.md` and its `--self-test` after summaries exist; do not invent manual UAT. Protected PR exact-head review, required contexts and server merge are separate downstream acceptance gates.
 
@@ -64,7 +68,7 @@ Every future summary coverage entry has block fields id, description, human_judg
 
 The full GOAL/REQ/RESEARCH/CONTEXT audit and dependency graph are in 25-PLAN-COVERAGE.md. Five ordinary plans plus the reserved sixth slot remain unchanged, with at most two review-fix rounds and one gap round; no spent allowance is renewed. The narrow seven-file 02/2 recipe/output exception changes only generic task sizing. Preserve fixed budgets, disabled auto flags, all v0.4 accepted gaps/archive bytes, CGB scope and no hardware claims. Each executor stops this phase before another begins; the orchestrator owns the authorized D-297 autonomous boundary.
 
-No SPEC exists. This validation map was written before implementation. The Plan 25-05 results below now record exact four-case admission, source-bound reproduction and the complete one-shot software observation; they do not establish physical-hardware results. The five Mealybug rights/model gaps remain explicit exclusions, not unresolved active requirements.
+No SPEC exists. This validation map now records completed implementation checks and the later Plan 25-06 integration repair. The Plan 25-05 result records exact four-case admission, source-bound reproduction and the complete one-shot software observation; it does not establish physical-hardware results. The five Mealybug rights/model gaps remain explicit exclusions, not unresolved active requirements.
 
 ## Plan 25-05 execution results
 
@@ -75,7 +79,7 @@ The first completed full ordinary suite was run at `7e6618d097286107db16f259db90
 The 26 failing tests were:
 
 - `v02_support_ledger`, `v02_support_ledger_controls`: the active v0.4 ledger producer `852f0c12224f7310d745a5d93713fcc668273001` is not available in the local Git object store.
-- `no_phase_paths`: the public PPU corpus page contained an internal planning path. That link was removed after the suite; the scanner then advanced to a distinct inventory error (`verify-planning-hygiene.py` has two protected-path hits while its allowlist pins one), which remains unresolved here.
+- `no_phase_paths`: the initial failed suite found an internal planning path in the public PPU corpus page. That link was removed; the scanner then exposed the distinct inventory overage documented here. Plan 25-06 later reconciled the measured hits, and its path-lint controls passed as recorded below.
 - `phase22_evidence_contract`: exact source-package boundary changed at `THIRD_PARTY_NOTICES.md` after the newly required PPU license rows.
 - `workflow_policy_coverage_controls`: the release recovery fixture checker no longer matches the exact D-209 overlay of its tagged trusted snapshot.
 - `planning_labels`: `ppu_protocol_admission_controls` reads planning inputs but is missing the `planning` label.
@@ -86,7 +90,7 @@ The 26 failing tests were:
 
 The 21 not-run tests were `state_portable_pins`; `state_fork_matrix`, `state_fork_census`, `state_fork_census_controls`, and `state_fork_mutant_controls`; all 16 `state_fork_mutants_shard_*`; and `state_fork_mutants`. They were blocked by the failed `state_pin_planning` or `state_fork_matrix_shard_*` prerequisites. The full output is retained in ignored `build/Testing/Temporary/LastTest.log`; the exact non-pass inventory is in `build/Testing/Temporary/LastTestsFailed.log`.
 
-These cross-phase integration failures are not being treated as passing exceptions. The ordinary-suite completion gate remains open for the parent orchestrator to resolve. `build/ppu/packaging-install`, `build/ppu/offline-controls-*`, and the trusted-validator temporary Git worktree were absent after the run; no running task-owned process remained.
+At this initial failed-suite head, these cross-phase integration failures were not treated as passing exceptions and the ordinary-suite gate remained open. Plan 25-06 resolved the recorded integration failures and completed the fresh ordinary suite below. At the time of the initial run, `build/ppu/packaging-install`, `build/ppu/offline-controls-*`, and the trusted-validator temporary Git worktree were absent, and no task-owned process remained.
 
 ## Plan 25-05 execution record
 
