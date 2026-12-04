@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 25
 current_phase_name: Admit DMG PPU Fixtures and Controls
 status: executing
-stopped_at: Completed 25-03-PLAN.md; Plan 25-04 is next
-last_updated: "2026-12-04T02:33:19.617Z"
+stopped_at: Completed 25-04-PLAN.md; Plan 25-05 is next
+last_updated: "2026-12-04T03:25:07.307Z"
 last_activity: 2026-12-03
-last_activity_desc: "Plan 25-03 complete: production report controls and independent project-owned pixel/timeline controls passed. No external ROM execution is claimed and PPU-01/PPU-02 remain pending for Plan 25-05."
-state_head: 06c65d3f7f2fa967c6215cb79a08616a516a8a29
+last_activity_desc: "Plan 25-04 complete: archive/install, offline, and immutable CPU/timer/core controls passed. No external ROM has run; PPU-01/PPU-02 remain pending for Plan 25-05."
+state_head: 54f338671f36ec2a8c7fbbdd31ff042dacfe1bf8
 progress:
   total_phases: 4
   completed_phases: 0
   total_plans: 5
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -30,9 +30,9 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: GB-25 (Admit DMG PPU Fixtures and Controls) — EXECUTING
-Plan: 4 of 5
+Plan: 5 of 5
 Status: Ready to execute
-Last activity: 2026-12-03 — Plan 25-03 passed production report and independent project-owned pixel/timeline controls. External ROM execution remains for Plan 25-05; PPU-01/PPU-02 remain pending.
+Last activity: 2026-12-03 — Plan 25-04 passed exact source archive/install checks, offline controls, and immutable CPU/timer/core boundary checks. The four admitted ROMs remain unexecuted; Plan 25-05 owns those runs and PPU-01/PPU-02 remain pending.
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -62,11 +62,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 Plan 25-03 is complete; Plans 25-01 and 25-02 retain their recorded outcomes. Production report controls and independent synthetic pixel/timeline controls passed, including the final registered tests. The four exact Mooneye ROMs remain admitted (4/4 eligible) but unexecuted; the five Mealybug cases remain excluded. No renderer result is claimed. The original 25-01 source-gate halt remains historical 0/9 evidence. PPU-01 and PPU-02 stay pending until Plan 25-05 records actual execution.
+**Current stage:** Phase 25 Plans 25-01 through 25-04 are recorded; 25-01 remains halted and Plans 25-02 through 25-04 are complete. Plan 25-04's exact source archive/install checks, offline controls, and immutable CPU/timer/core boundary checks passed. The four exact Mooneye ROMs remain admitted (4/4 eligible) but unexecuted; the five Mealybug cases remain excluded. No renderer result is claimed. The original 25-01 source-gate halt remains historical 0/9 evidence. PPU-01 and PPU-02 stay pending until Plan 25-05 records actual execution.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-04 is next for package and offline-boundary checks. Phases 26–28 remain required and will execute in order under the owner's explicit autonomous milestone authorization after Phase 25 closes.
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-05 is next for the four bounded external ROM runs. Phases 26–28 remain required and will execute in order under the owner's explicit autonomous milestone authorization after Phase 25 closes.
 
-**Next route:** Execute Phase 25 Plan 25-04 for package and offline-boundary checks, then Plan 25-05 for the explicitly bounded external ROM run. Keep the already-passing Plan 25-03 software controls distinct from the external results. No gameplay check is needed for source, rights, or model provenance. Preserve every actual renderer failure and every excluded Mealybug reason.
+**Next route:** Execute Plan 25-05 for the four explicitly bounded external ROM runs; preserve every actual renderer failure and keep those results distinct from the passing project-owned controls. Reconcile the stale “not yet payload-qualified” wording in `fixtures/ppu/SOURCES.md` alongside the reproduction/evidence documentation. No gameplay check or owner action is needed for this source, rights, or model provenance follow-up.
 
 **Who acts next:** The assistant continues autonomously; no owner action is needed. Stop only for a real safety, correctness, security, or external protected-branch gate.
 
@@ -116,6 +116,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 24 P01 | 98 min | 3 tasks | 8 files |
 | Phase 25 P02 | 76min | 3 tasks | 13 files |
 | Phase 25 P03 | 366 | 3 tasks | 6 files |
+| Phase 25 P04 | 34min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -176,17 +177,20 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 24]: D277: preserve terminal D276; correct only anchor_order and predecessor_auth_guard fixture expectations in a fresh D269-derived package; obtain one exact-byte/boundary review with no cap or operation reset
 - [Phase 24 D277 execution outcome]: the plan checker passed, but the sole exact-byte/boundary review returned terminal BLOCK because module-scope pattern and exception binders can rebind protected pins without being detected. Preserve the frozen D277 package and verdict; no controls or operations ran, and no D277 correction/review/launch may follow. Owner next authorizes any new scope through `$gsd-discuss-phase 24`.
 - [Phase 25]: Plan 25-03: independent synthetic pixel/timeline controls and production report controls pass; PPU-02 stays pending until Plan 25-05 records actual external ROM runs.
+- [Phase 25]: Bind archive and install evidence to a full resolved commit and the exact consumer product allowlist.
+- [Phase 25]: Treat offline evidence as scoped command-shim and recursive Python-socket controls, not universal OS network isolation.
+- [Phase 25]: Keep PPU-01 and PPU-02 pending until Plan 25-05 records actual external ROM execution.
 
 ## Session
 
-**Last session:** 2026-12-04T02:33:19.596Z
-**Stopped at:** Completed 25-03-PLAN.md; Plan 25-04 is next
-**Current stage:** Phase 25 Plan 25-03 complete: production report controls and independent synthetic pixel/timeline controls passed. Four pinned ROM payloads are admitted but remain unexecuted; the five Mealybug cases remain excluded. PPU-01 and PPU-02 remain pending until Plan 25-05 records actual runs.
-**Next step:** Execute Plan 25-04 in Phase 25.
+**Last session:** 2026-12-04T03:25:07.276Z
+**Stopped at:** Completed 25-04-PLAN.md; Plan 25-05 is next
+**Current stage:** Phase 25 Plan 25-04 complete: source archive/install, offline, and immutable CPU/timer/core boundaries passed. Four pinned ROM payloads are admitted but remain unexecuted; the five Mealybug cases remain excluded. PPU-01 and PPU-02 remain pending until Plan 25-05 records actual runs. Plan 25-05 should also reconcile the stale `fixtures/ppu/SOURCES.md` qualification wording.
+**Next step:** Execute Plan 25-05 in Phase 25.
 **Next command:** `$gsd-execute-phase 25`.
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (in progress), Plan 25-04 next; Phase 26 remains unstarted until Phase 25's actual corpus run and protected handoff.
-**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-04-PLAN.md
+**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (in progress), Plan 25-05 next; Phase 26 remains unstarted until Phase 25's actual corpus run and protected handoff.
+**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-05-PLAN.md
 
 ### Blockers
 
-- No owner action or current scope blocker is pending. Plan 25-04 is next in Phase 25; Plan 25-05 owns external ROM execution. Phase 26 remains unstarted.
+- No owner action or current scope blocker is pending. Plan 25-05 is next in Phase 25 and owns external ROM execution. Update the stale PPU source qualification wording as part of that evidence. Phase 26 remains unstarted.
