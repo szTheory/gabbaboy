@@ -3922,11 +3922,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--runner", type=pathlib.Path)
     parser.add_argument("--ppu-runner", type=pathlib.Path)
+    parser.add_argument("--repo", type=pathlib.Path)
     parser.add_argument("--candidate-root", type=pathlib.Path)
     parser.add_argument("--stage", choices=("source",))
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
     args = parser.parse_args(argv)
+    if args.repo is not None and not args.self_test_fetch_mutants:
+        parser.error("--repo applies only to --self-test-fetch-mutants")
     if args.self_test_evidence or args.self_test_baseline_evidence:
         if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or
@@ -3999,15 +4002,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.self_test_fetch_controls:
         if (args.ppu_runner is None or args.rev is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or
-                args.protocol_scope is not None or args.owned_scope is not None):
+                args.protocol_scope is not None or args.owned_scope is not None or args.repo is not None):
             parser.error("--self-test-fetch-controls requires only --ppu-runner")
         return self_test_fetch_controls(args.ppu_runner)
     if args.self_test_fetch_mutants:
         if (args.rev is None or args.ppu_runner is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or
                 args.protocol_scope is not None or args.owned_scope is not None):
-            parser.error("--self-test-fetch-mutants requires only --rev")
-        return self_test_fetch_mutants(args.rev, pathlib.Path.cwd().resolve(strict=True))
+            parser.error("--self-test-fetch-mutants requires --rev and optional --repo")
+        return self_test_fetch_mutants(args.rev, (args.repo or pathlib.Path.cwd()).resolve(strict=True))
     if args.self_test_owned_controls:
         if (args.ppu_runner is None or args.rev is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or
