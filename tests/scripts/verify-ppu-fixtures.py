@@ -23,6 +23,7 @@ import threading
 import time
 import tarfile
 from collections.abc import Mapping
+from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
@@ -2118,12 +2119,15 @@ def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
     return target, sha256_bytes(raw), len(raw)
 
 
-def owned_runner_identity(metadata: os.stat_result) -> tuple[int, int, int, int, int, int]:
+def owned_runner_identity(metadata: os.stat_result | SimpleNamespace, *,
+                          is_windows: bool | None = None) -> tuple[int, int, int, int, int, int]:
     # Windows path stat and fstat can report different st_ctime_ns values for
     # the same file. Keep only fields that compare across both APIs here.
+    if is_windows is None:
+        is_windows = os.name == "nt"
     mode = stat.S_IFMT(metadata.st_mode)
     change_time = metadata.st_ctime_ns
-    if os.name == "nt":
+    if is_windows:
         # Windows path-based stat adds executable bits from the .exe suffix;
         # fstat has no path to inspect. Check executable access separately.
         change_time = 0
@@ -2131,6 +2135,66 @@ def owned_runner_identity(metadata: os.stat_result) -> tuple[int, int, int, int,
         mode |= stat.S_IMODE(metadata.st_mode)
     return (metadata.st_dev, metadata.st_ino, mode, metadata.st_size,
             metadata.st_mtime_ns, change_time)
+
+
+def owned_runner_read_stable(initial_identity: tuple[int, int, int, int, int, int],
+                             expected_size: int, read_size: int,
+                             after_fd: os.stat_result | SimpleNamespace,
+                             after_path: os.stat_result | SimpleNamespace, *,
+                             is_windows: bool | None = None) -> bool:
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    return (
+        read_size == expected_size
+        and owned_runner_identity(after_fd, is_windows=is_windows) == initial_identity
+        and owned_runner_identity(after_path, is_windows=is_windows) == initial_identity
+    )
+
+
+def self_test_owned_runner_read_guard() -> None:
+    expected_size = 1024
+
+    def sample(**changes: int) -> SimpleNamespace:
+        values = {
+            "st_dev": 7,
+            "st_ino": 11,
+            "st_mode": stat.S_IFREG | 0o755,
+            "st_size": expected_size,
+            "st_mtime_ns": 100,
+            "st_ctime_ns": 200,
+        }
+        values.update(changes)
+        return SimpleNamespace(**values)
+
+    initial = sample()
+    initial_identity = owned_runner_identity(initial, is_windows=True)
+    opened = sample(st_ctime_ns=201)
+    after_fd = sample(st_ctime_ns=202)
+    after_path = sample(st_ctime_ns=203)
+    if owned_runner_identity(opened, is_windows=True) != initial_identity:
+        raise Reject("Windows runner identity included path/descriptor change time")
+    if not owned_runner_read_stable(initial_identity, expected_size, expected_size,
+                                    after_fd, after_path, is_windows=True):
+        raise Reject("Windows runner guard rejected change time updated during its read")
+
+    mutants = (
+        ("descriptor file ID", sample(st_ino=12), after_path, expected_size),
+        ("path file ID", after_fd, sample(st_ino=12), expected_size),
+        ("file type", sample(st_mode=stat.S_IFDIR | 0o755), after_path, expected_size),
+        ("size", sample(st_size=expected_size + 1), after_path, expected_size),
+        ("modification time", sample(st_mtime_ns=101), after_path, expected_size),
+        ("truncated read", after_fd, after_path, expected_size - 1),
+    )
+    for label, mutated_fd, mutated_path, read_size in mutants:
+        if owned_runner_read_stable(initial_identity, expected_size, read_size,
+                                    mutated_fd, mutated_path, is_windows=True):
+            raise Reject(f"Windows runner guard accepted a changed {label}")
+
+    posix_change_time = sample(st_ctime_ns=204)
+    if owned_runner_read_stable(owned_runner_identity(initial), expected_size, expected_size,
+                                posix_change_time, after_path, is_windows=False):
+        raise Reject("non-Windows runner guard stopped checking change time")
+    print(f"PASS: runner stability accepts Windows change-time drift and rejects {len(mutants)} identity/length mutants")
 
 
 def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, int, int, int, int, int], str]:
@@ -2164,9 +2228,8 @@ def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, i
             digest.update(chunk)
         after_fd = os.fstat(descriptor)
         after_path = path.lstat()
-        if (total != metadata.st_size or owned_runner_identity(after_fd) != initial_identity or
-                owned_runner_identity(after_path) != initial_identity or
-                (os.name == "nt" and after_fd.st_ctime_ns != opened.st_ctime_ns)):
+        if not owned_runner_read_stable(initial_identity, metadata.st_size, total,
+                                        after_fd, after_path):
             raise Reject("owned PPU runner changed or was truncated while being read")
     except OSError as error:
         raise Reject(f"owned PPU runner could not be read safely: {error.strerror}") from None
@@ -3442,6 +3505,7 @@ def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]
 
 def self_test_owned_controls(ppu_runner: pathlib.Path, scope: str | None) -> int:
     try:
+        self_test_owned_runner_read_guard()
         runner, _identity, _digest = inspect_owned_runner(ppu_runner)
         scopes = (scope,) if scope is not None else ("pixel", "boundary")
         for selected_scope in scopes:

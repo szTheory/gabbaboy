@@ -1,0 +1,96 @@
+{
+  "status": "captured_before_cancel",
+  "capturedAt": "2026-12-04T13:07:27Z",
+  "headSha": "07445970b4ae78b8fb3c3904eaa37c2687265aaf",
+  "reason": "native-windows-x64 failed on this head, so its dependent preview-package consumers cannot qualify; recovery will run them after the corrected head passes required CI",
+  "upstreamRunId": 47328945375,
+  "upstreamJobs": [
+    {
+      "databaseId": 145027361727,
+      "name": "native-windows-x64",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "databaseId": 145027359921,
+      "name": "native-linux-x64",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "databaseId": 145027359913,
+      "name": "cmake-floor-3.25.3",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "databaseId": 145027359900,
+      "name": "linux-asan-ubsan-tests",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "databaseId": 145027359983,
+      "name": "native-macos-arm64",
+      "status": "queued",
+      "startedAt": "2026-12-04T11:51:37Z",
+      "completedSteps": [],
+      "activeSteps": [],
+      "pendingSteps": ["runner allocation", "native test inventory"]
+    },
+    {
+      "databaseId": 145027411888,
+      "name": "macos-player-package",
+      "status": "queued",
+      "startedAt": "2026-12-04T11:51:43Z",
+      "completedSteps": [],
+      "activeSteps": [],
+      "pendingSteps": ["runner allocation", "player package build"]
+    }
+  ],
+  "consumerRunId": 47328945425,
+  "consumerJobs": [
+    {
+      "databaseId": 145027288587,
+      "name": "installed-package-smoke-linux-x64",
+      "status": "in_progress",
+      "startedAt": "2026-12-04T11:51:30Z",
+      "completedSteps": ["Set up job", "Check out tested source revision"],
+      "activeSteps": ["Verify matching successful required CI run"],
+      "pendingSteps": [
+        "Configure, build, and install",
+        "Smoke extracted archive and external consumers",
+        "Write package evidence sidecar",
+        "Upload run-scoped Linux preview artifact"
+      ]
+    },
+    {
+      "databaseId": 145027288699,
+      "name": "installed-package-smoke-macos-arm64",
+      "status": "in_progress",
+      "startedAt": "2026-12-04T12:42:37Z",
+      "completedSteps": ["Set up job", "Check out tested source revision"],
+      "activeSteps": ["Verify matching successful required CI run"],
+      "pendingSteps": [
+        "Configure, build, and install",
+        "Smoke extracted archive and external consumers",
+        "Write package evidence sidecar",
+        "Upload run-scoped macOS preview artifact"
+      ]
+    },
+    {
+      "databaseId": 145027288263,
+      "name": "player-package-smoke-macos",
+      "status": "in_progress",
+      "startedAt": "2026-12-04T12:33:30Z",
+      "completedSteps": ["Set up job", "Check out exact pull request head"],
+      "activeSteps": ["Find the exact successful player build run"],
+      "pendingSteps": [
+        "Download run-scoped candidate package",
+        "Verify downloaded package bytes and create consumer receipt",
+        "Upload qualified macOS player preview and receipt"
+      ]
+    }
+  ],
+  "productWorkStarted": false
+}
