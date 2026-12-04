@@ -1168,7 +1168,59 @@ static int ppu_fetch_palette(void) {
     return 0;
 }
 
+static int ppu_fetch_window(void) {
+    guest_program p = {0};
+    uint8_t actual[PIXELS], expected[PIXELS];
+    gbb_test_bus_event events[2048];
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u); /* BG tile 0 */
+    emit_solid_tile(&p, 0x8010u, 2u); /* window tile 1 */
+    emit_solid_tile(&p, 0x8020u, 3u); /* window tile 2 */
+    uint8_t window_map[32u * 32u] = {0};
+    for (unsigned row = 0u; row < 32u; ++row) {
+        window_map[row * 32u] = 1u;
+        window_map[row * 32u + 1u] = 2u;
+    }
+    emit_bytes(&p, 0x9C00u, window_map, sizeof(window_map));
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x4Au, 0u);
+    emit_reg(&p, 0x4Bu, 10u); /* window begins at screen x=3 */
+
+    memset(expected, 1, sizeof(expected));
+    for (unsigned y = 0u; y < HEIGHT; ++y) {
+        for (unsigned x = 3u; x < 11u; ++x) expected[y * WIDTH + x] = 2u;
+        for (unsigned x = 11u; x < 19u; ++x) expected[y * WIDTH + x] = 3u;
+    }
+
+    gbb_instance *machine = load_guest(&p, 0xF1u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, sizeof(events) / sizeof(events[0]));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(compare_image("window_wx10_two_tiles", actual, expected) == 0);
+    const size_t count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *window_map_address = NULL;
+    const gbb_test_bus_event *window_map_data = NULL;
+    for (size_t i = 0u; i < count; ++i) {
+        if (events[i].address == 0x9C00u &&
+            events[i].access == GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
+            window_map_address == NULL) {
+            window_map_address = &events[i];
+        }
+        if (events[i].address == 0x9C00u &&
+            events[i].access == GBB_TEST_PPU_FETCH_MAP_DATA &&
+            window_map_data == NULL) {
+            window_map_data = &events[i];
+        }
+    }
+    REQUIRE(window_map_address != NULL && window_map_data != NULL);
+    REQUIRE(window_map_address->time_half_dots < window_map_data->time_half_dots);
+    REQUIRE(window_map_data->value == 1u);
+    gbb_destroy(machine);
+    return 0;
+}
+
 static int frame_composition_window(void) {
+    if (ppu_fetch_window() != 0) return 1;
     guest_program p = {0};
     uint8_t expected[PIXELS];
     start_guest(&p);
