@@ -2022,7 +2022,17 @@ def self_test_offline(root: pathlib.Path) -> int:
     env["GBB_OFFLINE_PYTHON"] = str(python_launcher)
     try:
         for command in (("curl",), ("wla-gb",), ("git", "fetch", "origin")):
-            probe = subprocess.run(command, cwd=root, env=env, stdout=subprocess.PIPE,
+            probe_command = command
+            probe_cwd = root
+            if os.name == "nt":
+                # CreateProcess does not resolve PATH entries to .cmd shims in
+                # the same way a shell does. Invoke the exact offline shim so
+                # the built-in curl.exe cannot escape this negative control.
+                shim = shim_dir / f"{command[0]}.cmd"
+                command_line = "call " + subprocess.list2cmdline([shim.name, *command[1:]])
+                probe_command = [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/c", command_line]
+                probe_cwd = shim_dir
+            probe = subprocess.run(probe_command, cwd=probe_cwd, env=env, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, timeout=5, check=False)
             if probe.returncode != 86 or not attempts.is_file():
                 raise Reject(f"offline command shim did not reject {' '.join(command)}")
@@ -2100,7 +2110,13 @@ def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
 
 
 def owned_runner_identity(metadata: os.stat_result) -> tuple[int, int, int, int, int, int]:
-    return (metadata.st_dev, metadata.st_ino, metadata.st_mode, metadata.st_size,
+    # On Windows, path-based stat adds executable bits based on the .exe
+    # extension; fstat has no path to inspect. Keep file type here and validate
+    # executable access separately in inspect_owned_runner.
+    mode = stat.S_IFMT(metadata.st_mode)
+    if os.name != "nt":
+        mode |= stat.S_IMODE(metadata.st_mode)
+    return (metadata.st_dev, metadata.st_ino, mode, metadata.st_size,
             metadata.st_mtime_ns, metadata.st_ctime_ns)
 
 
@@ -2169,18 +2185,33 @@ def terminate_child(process: subprocess.Popen[bytes]) -> None:
         process.wait()
 
 
+def runner_command(runner: pathlib.Path, *arguments: str) -> list[str]:
+    """Return a platform-appropriate command for native and script controls."""
+    if os.name == "nt":
+        try:
+            with runner.open("rb") as stream:
+                first_line = stream.readline(256).lower()
+        except OSError:
+            first_line = b""
+        if first_line.startswith(b"#!") and b"python" in first_line:
+            # Python control fixtures are source scripts, not Win32 images.
+            # Launch the exact snapshotted bytes through the configured Python.
+            return [sys.executable, "-I", str(runner), *arguments]
+    return [str(runner), *arguments]
+
+
 def bounded_runner_child(runner: pathlib.Path, case_id: str, rom_path: pathlib.Path,
                          wall_seconds: int) -> dict[str, Any]:
     try:
         process = subprocess.Popen(
-            [str(runner), "--case", case_id, "--rom", str(rom_path)],
+            runner_command(runner, "--case", case_id, "--rom", str(rom_path)),
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             start_new_session=(os.name == "posix"), close_fds=True,
         )
     except OSError as error:
         return {"executed": False, "outcome": "invalid", "reason": f"runner launch failed: {error.strerror}"[:MAX_REASON_CHARS],
                 "consumed_half_dots": 0, "registers": None, "output": b"",
-                "output_bytes": 0, "output_sha256": sha256_bytes(b"")}
+                "output_bytes": 0, "output_sha256": sha256_bytes(b""), "child_reaped": False}
 
     output_lock = threading.Lock()
     output = {"stdout": bytearray(), "stderr": bytearray()}
@@ -3234,8 +3265,10 @@ def self_test_protocol_reports(source_root: pathlib.Path, workspace: pathlib.Pat
     parse_result = run_cli(candidate, "--run", "--rev", rev, "--runner", str(malformed_runner),
                            "--report", str(parse_path), timeout=60)
     parse_report = checked_control_report(parse_path, "runner-parse-error")
-    if parse_result.returncode == 0 or [row["outcome"] for row in parse_report["cases"]] != ["invalid"] * 4:
-        raise Reject("runner parser error did not produce a complete four-row invalid ledger")
+    if (parse_result.returncode == 0 or
+            [row["outcome"] for row in parse_report["cases"]] != ["invalid"] * 4 or
+            [row["executed"] for row in parse_report["cases"]] != [True] * 4):
+        raise Reject("runner parser error did not execute the malformed runner for all four rows")
 
     overflow_runner = workspace / "overflow-runner.py"
     overflow_runner.write_text(

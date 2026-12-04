@@ -1,0 +1,45 @@
+{
+  "status": "in_progress",
+  "headSha": "4a1dba1572b27531fe8c58c6ac2bb3938cb85027",
+  "jobs": [
+    {
+      "databaseId": 144934372834,
+      "name": "installed-package-smoke-linux-x64",
+      "status": "in_progress",
+      "startedAt": "2026-12-04T08:54:36Z",
+      "active_steps": [
+        "Verify matching successful required CI run"
+      ],
+      "completed_steps": [
+        "Set up job",
+        "Check out tested source revision"
+      ]
+    },
+    {
+      "databaseId": 144934373134,
+      "name": "player-package-smoke-macos",
+      "status": "in_progress",
+      "startedAt": "2026-12-04T08:54:38Z",
+      "active_steps": [
+        "Find the exact successful player build run"
+      ],
+      "completed_steps": [
+        "Set up job",
+        "Check out exact pull request head"
+      ]
+    },
+    {
+      "databaseId": 144934373159,
+      "name": "installed-package-smoke-macos-arm64",
+      "status": "in_progress",
+      "startedAt": "2026-12-04T08:54:37Z",
+      "active_steps": [
+        "Verify matching successful required CI run"
+      ],
+      "completed_steps": [
+        "Set up job",
+        "Check out tested source revision"
+      ]
+    }
+  ]
+}
