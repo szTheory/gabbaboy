@@ -6,10 +6,10 @@ current_phase: 26
 current_phase_name: Fetch-Latched DMG Pixels
 status: planning
 stopped_at: Phase 25 complete locally; protected PR review/checks/merge pending before Phase 26
-last_updated: "2026-12-04T08:48:28.000Z"
+last_updated: "2026-12-04T09:52:50.303Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 25 verified and transitioned locally; protected PR handoff pending before Phase 26
-state_head: a17740ccb83a23cf67c673ab4e79ff4fa5ac12da
+last_activity_desc: "Phase 25 shipped as PR #160"
+state_head: fc511cd738ece904d4d30254788faba2a1384559
 progress:
   total_phases: 4
   completed_phases: 1
@@ -32,7 +32,7 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 26 — Fetch-Latched DMG Pixels
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-04 — Phase 25 complete, transitioned to Phase 26
+Last activity: 2026-12-04 -- Phase 25 shipped as PR #160
 
 Progress: [███░░░░░░░] 25%
 
