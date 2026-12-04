@@ -201,6 +201,7 @@ tracer_unsupported
 tracer_timeout
 tracer_trace
 frame_composition_tracer
+ppu_fetch_tracer
 joypad_gameplay_tracer
 frame_composition_bg
 frame_composition_window
@@ -1578,6 +1579,7 @@ state_portable_pins
 state_pin_controls
 state_pin_planning
 state_identity
+state_fetch_tracer
 state_codec_matrix
 state_semantic_bounds
 state_override_isolation
