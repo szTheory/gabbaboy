@@ -972,6 +972,12 @@ add_test(NAME ppu_protocol_parser_controls
 add_test(NAME ppu_protocol_report_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-protocol --protocol-scope report)
+add_test(NAME ppu_protocol_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-evidence --candidate-root "${PROJECT_SOURCE_DIR}")
+add_test(NAME ppu_protocol_baseline_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-baseline-evidence)
 add_test(NAME ppu_owned_pixel_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-owned-controls --owned-scope pixel --ppu-runner "$<TARGET_FILE:test_ppu>")
@@ -980,6 +986,7 @@ add_test(NAME ppu_owned_boundary_controls
           --self-test-owned-controls --owned-scope boundary --ppu-runner "$<TARGET_FILE:test_ppu>")
 set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
                      ppu_protocol_parser_controls ppu_protocol_report_controls
+                     ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
                      ppu_owned_pixel_controls ppu_owned_boundary_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 

@@ -101,6 +101,15 @@ MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 PPU_METADATA_FILES = (MANIFEST_PATH, SOURCES_PATH, NOTICES_PATH, LEGACY_MANIFEST_PATH)
 SOURCE_CANDIDATE_FILES = PPU_METADATA_FILES + (FONT_SOURCE_PATH, FONT_NOTICE_PATH)
+PHASE25_EVIDENCE_DIR = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls"
+PHASE25_BASELINE_PATH = f"{PHASE25_EVIDENCE_DIR}/25-BASELINE.json"
+PHASE25_EVIDENCE_PATH = f"{PHASE25_EVIDENCE_DIR}/25-EVIDENCE.md"
+PPU_CORPUS_DOC_PATH = "docs/ppu-corpus.md"
+MAX_EVIDENCE_BYTES = 256 * 1024
+EVIDENCE_CANDIDATE_FILES = frozenset({
+    PHASE25_BASELINE_PATH, PHASE25_EVIDENCE_PATH, PPU_CORPUS_DOC_PATH,
+    "tests/scripts/verify-ppu-fixtures.py",
+})
 PHASE25_BOUNDARY_COMMIT = "8c6a7be351476d9f757ecb99626b2aeba4467e7a"
 PHASE25_BOUNDARY_FILES = (
     "cmake/VerifyMooneye.cmake",
@@ -1109,7 +1118,7 @@ def commit_candidate_snapshot(destination: pathlib.Path, files: dict[str, bytes]
     git_run(destination, "init", "--quiet", env=fixture_env())
     for relative in sorted(files):
         if relative not in (set(SOURCE_CANDIDATE_FILES) | ALL_ADMITTED_CANDIDATE_FILES |
-                            set(EXECUTION_CONTROL_FILES)):
+                            set(EXECUTION_CONTROL_FILES) | set(EVIDENCE_CANDIDATE_FILES)):
             raise Reject(f"candidate snapshot path is outside the fixed allowlist: {relative}")
         data = files[relative]
         target = destination.joinpath(*pathlib.PurePosixPath(relative).parts)
@@ -2503,6 +2512,333 @@ def check_report(root: pathlib.Path, rev: str, report_path: pathlib.Path) -> int
         return 1
 
 
+EVIDENCE_RECORD_KEYS = {
+    "schema_version", "implementation_revision", "raw_run_exit_status", "raw_run_stdout",
+    "raw_run_stderr", "check_report_exit_status", "check_report_stdout", "check_report_stderr",
+    "baseline_size_bytes", "baseline_sha256", "counts", "case_results", "result_claim",
+}
+EVIDENCE_CASE_KEYS = {"id", "outcome", "consumed_half_dots", "reason"}
+
+
+def evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
+    if len(markdown_raw) > MAX_EVIDENCE_BYTES:
+        raise Reject("Phase 25 evidence Markdown exceeds its size bound")
+    try:
+        markdown = markdown_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 25 evidence Markdown is not UTF-8") from None
+    match = re.search(
+        r"(?ms)^## Machine-checkable evidence record\s*\n```json\n(.*?)\n```\s*$", markdown
+    )
+    if match is None:
+        raise Reject("Phase 25 evidence lacks one final machine-checkable JSON record")
+    record = keys(strict_json(match.group(1).encode("utf-8"), "Phase 25 evidence record"),
+                  EVIDENCE_RECORD_KEYS, "Phase 25 evidence record")
+    return record, markdown
+
+
+def markdown_fence_after(markdown: str, heading: str) -> str:
+    position = markdown.find(heading)
+    if position < 0:
+        raise Reject(f"Phase 25 evidence is missing section: {heading}")
+    match = re.search(r"```(?:text)?\n(.*?)\n```", markdown[position + len(heading):], re.DOTALL)
+    if match is None:
+        raise Reject(f"Phase 25 evidence has no captured output after: {heading}")
+    return match.group(1) + "\n"
+
+
+def validate_evidence_payload(root: pathlib.Path, candidate_rev: str, baseline_raw: bytes,
+                              evidence_raw: bytes, docs_raw: bytes, sources_raw: bytes) -> dict[str, Any]:
+    """Validate baseline identities, both actual process results, and their rendered claims."""
+    revision(root, candidate_rev)
+    if len(baseline_raw) > MAX_LEDGER_BYTES:
+        raise Reject("preserved Phase 25 baseline exceeds its size bound")
+    report = strict_json(baseline_raw, "preserved Phase 25 baseline")
+    record, markdown = evidence_record(evidence_raw)
+    if type(record["schema_version"]) is not int or record["schema_version"] != 1:
+        raise Reject("unsupported Phase 25 evidence record schema")
+    source_rev = text(record["implementation_revision"], "implementation revision", limit=40)
+    resolved_source = revision(root, source_rev)
+    if source_rev != resolved_source:
+        raise Reject("Phase 25 evidence implementation revision is not canonical")
+    if record["baseline_size_bytes"] != len(baseline_raw) or record["baseline_sha256"] != sha256_bytes(baseline_raw):
+        raise Reject("Phase 25 evidence baseline byte identity differs from the preserved ledger")
+
+    report = keys(report, REPORT_KEYS, "preserved Phase 25 baseline")
+    rows = report["cases"]
+    if not isinstance(rows, list) or len(rows) != len(EXPECTED_IDS):
+        raise Reject("Phase 25 baseline does not contain the fixed four active cases")
+    if [row.get("id") if isinstance(row, dict) else None for row in rows] != list(EXPECTED_IDS):
+        raise Reject("Phase 25 baseline identities or ordering differ from the fixed set")
+    if any(row.get("eligible") is not True or row.get("executed") is not True for row in rows):
+        raise Reject("Phase 25 baseline does not show all four cases eligible and executed")
+    outcomes = [row.get("outcome") for row in rows]
+    if any(outcome not in ("pass", "fail", "timeout") for outcome in outcomes):
+        raise Reject("Phase 25 baseline contains an incomplete or invalid renderer outcome")
+    derived_counts = {
+        "required": 4, "eligible": 4, "executed": 4,
+        "passed": sum(outcome == "pass" for outcome in outcomes), "excluded": 5,
+    }
+    report_counts = keys(report["counts"], COUNT_KEYS, "Phase 25 baseline counts")
+    if any(type(report_counts[name]) is not int for name in COUNT_KEYS) or report_counts != derived_counts:
+        raise Reject("Phase 25 baseline counts do not describe four complete executions")
+    core = keys(report["core"], CORE_KEYS, "Phase 25 baseline core")
+    if report["project_revision"] != source_rev or core["revision"] != source_rev:
+        raise Reject("Phase 25 baseline source/core revision differs from the recorded implementation")
+
+    case_results = record["case_results"]
+    if not isinstance(case_results, list) or len(case_results) != len(rows):
+        raise Reject("Phase 25 evidence case rows do not match the baseline")
+    expected_case_results = []
+    for index, row in enumerate(rows):
+        expected = {
+            "id": EXPECTED_IDS[index], "outcome": row["outcome"],
+            "consumed_half_dots": row["consumed_half_dots"], "reason": row["reason"],
+        }
+        if keys(case_results[index], EVIDENCE_CASE_KEYS, f"evidence case {EXPECTED_IDS[index]}") != expected:
+            raise Reject(f"Phase 25 evidence case result differs from its raw baseline: {EXPECTED_IDS[index]}")
+        expected_case_results.append(expected)
+    evidence_counts = keys(record["counts"], COUNT_KEYS, "Phase 25 evidence counts")
+    if any(type(evidence_counts[name]) is not int for name in COUNT_KEYS) or evidence_counts != derived_counts:
+        raise Reject("Phase 25 evidence counts differ from the raw baseline")
+    if type(record["baseline_size_bytes"]) is not int:
+        raise Reject("Phase 25 evidence baseline byte count must be an integer")
+
+    passed = derived_counts["passed"]
+    expected_run_status = 0 if passed == 4 else 1
+    expected_check_status = 0 if passed == 4 else 1
+    expected_run_stdout = (
+        f"PPU runner ledger: {passed}/4 passed; 4/4 entered execution; 5 excluded; "
+        "report=build/ppu/ledger.json\n"
+    )
+    expected_check_stdout = f"PPU runner ledger valid: {passed}/4 passed; 4/4 executed; 5 excluded\n"
+    if (type(record["raw_run_exit_status"]) is not int or
+            record["raw_run_exit_status"] != expected_run_status or
+            record["raw_run_stdout"] != expected_run_stdout or
+            type(record["check_report_exit_status"]) is not int or
+            record["check_report_exit_status"] != expected_check_status or
+            record["check_report_stdout"] != expected_check_stdout or
+            record["raw_run_stderr"] != "" or record["check_report_stderr"] != ""):
+        raise Reject("recorded run/report process statuses or diagnostics contradict the raw counts")
+    expected_claim = "complete_all_pass_observation" if passed == 4 else "complete_nonpass_observation"
+    if record["result_claim"] != expected_claim:
+        raise Reject("Phase 25 evidence claim does not match the recorded outcomes")
+
+    if f"**Actual process exit status:** `{expected_run_status}`" not in markdown:
+        raise Reject("human-readable evidence changed the actual corpus exit status")
+    if markdown_fence_after(markdown, "**Captured command output:**") != expected_run_stdout:
+        raise Reject("human-readable evidence output differs from the captured corpus stdout")
+    status_phrase = f"**Actual --check-report process exit status:** `{expected_check_status}`"
+    if status_phrase not in markdown:
+        raise Reject("human-readable evidence changed the actual report-check exit status")
+    if markdown_fence_after(markdown, "**Captured --check-report output:**") != expected_check_stdout:
+        raise Reject("human-readable evidence output differs from the captured report-check stdout")
+    if (f"{len(baseline_raw):,} bytes" not in markdown or
+            sha256_bytes(baseline_raw) not in markdown):
+        raise Reject("human-readable evidence does not bind the preserved baseline bytes")
+    if expected_claim == "complete_nonpass_observation":
+        if ("complete non-pass software observation" not in markdown or
+                "two timeouts and two assertion failures, with zero passes." not in markdown or
+                "Gate outcome" in markdown or
+                re.search(r"\b(?:all four|4/4) cases? (?:passed|pass)\b", markdown.lower())):
+            raise Reject("non-pass baseline is misrepresented or described as a blocked phase gate")
+    for case in expected_case_results:
+        matching = []
+        for line in markdown.splitlines():
+            if f"`{case['id']}`" in line:
+                cells = [cell.strip().strip("`") for cell in line.strip().strip("|").split("|")]
+                if len(cells) >= 4:
+                    matching.append(cells)
+        if (len(matching) != 1 or matching[0][1] != case["outcome"] or
+                matching[0][2].replace(",", "") != str(case["consumed_half_dots"]) or
+                matching[0][3] != case["reason"]):
+            raise Reject(f"human-readable evidence table differs from the baseline row: {case['id']}")
+
+    try:
+        docs = docs_raw.decode("utf-8", errors="strict")
+        sources = sources_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("PPU corpus documentation is not UTF-8") from None
+    required_doc_claims = (
+        "four pinned Mooneye DMG PPU timing ROMs", "five historical Mealybug candidates remain excluded",
+        "two cases timed out before a result marker and two reported their source assertion-failure signature",
+        "none passed", "physical Game Boy measurement", "--compare", "--check-admission", "--check-report",
+    )
+    docs_lower = docs.lower()
+    if any(claim.lower() not in docs_lower for claim in required_doc_claims):
+        raise Reject("PPU corpus documentation omits an evidence class, reproduction command, or limitation")
+    if (sources.count("Payload qualified; bounded run timed out") != 2 or
+            sources.count("Payload qualified; bounded run failed assertions") != 2 or
+            "bounded runner executed each once" not in sources):
+        raise Reject("SOURCES.md does not reconcile admitted payloads with the observed bounded outcomes")
+
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-evidence-report-") as temporary:
+        report_path = pathlib.Path(temporary) / "baseline.json"
+        report_path.write_bytes(baseline_raw)
+        captured_out, captured_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(captured_out), contextlib.redirect_stderr(captured_err):
+            report_status = check_report(root, source_rev, report_path)
+        if (report_status, captured_out.getvalue(), captured_err.getvalue()) != (
+                expected_check_status, expected_check_stdout, ""):
+            raise Reject("independent immutable report validation disagrees with the recorded status")
+    return {"counts": derived_counts, "result_claim": expected_claim,
+            "implementation_revision": source_rev, "case_results": expected_case_results}
+
+
+def check_evidence(root: pathlib.Path, rev: str) -> int:
+    try:
+        resolved = revision(root, rev)
+        baseline = bounded_git_blob(root, resolved, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+        evidence = bounded_git_blob(root, resolved, PHASE25_EVIDENCE_PATH, MAX_EVIDENCE_BYTES)
+        docs = bounded_git_blob(root, resolved, PPU_CORPUS_DOC_PATH, MAX_EVIDENCE_BYTES)
+        sources = bounded_git_blob(root, resolved, SOURCES_PATH, MAX_SOURCES_BYTES)
+        result = validate_evidence_payload(root, resolved, baseline, evidence, docs, sources)
+        counts = result["counts"]
+        print(f"PASS: committed PPU evidence is truthful and source-bound; {counts['eligible']}/4 eligible, "
+              f"{counts['executed']}/4 executed, {counts['passed']}/4 passed; raw outcome remains {result['result_claim']}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU evidence rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
+    source_root = source_root.resolve(strict=True)
+    evidence_path = source_root.joinpath(*pathlib.PurePosixPath(PHASE25_EVIDENCE_PATH).parts)
+    evidence_raw = candidate_file_bytes(source_root, PHASE25_EVIDENCE_PATH, MAX_EVIDENCE_BYTES)
+    record, _markdown = evidence_record(evidence_raw)
+    source_rev = text(record["implementation_revision"], "implementation revision", limit=40)
+    paths = set(SOURCE_CANDIDATE_FILES) | ALL_ADMITTED_CANDIDATE_FILES | set(EXECUTION_CONTROL_FILES)
+    paths |= set(EVIDENCE_CANDIDATE_FILES)
+    limits = {
+        MANIFEST_PATH: MAX_MANIFEST_BYTES, SOURCES_PATH: MAX_SOURCES_BYTES,
+        NOTICES_PATH: MAX_NOTICES_BYTES, LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
+        FONT_SOURCE_PATH: 4096, FONT_NOTICE_PATH: 4096,
+        PHASE25_BASELINE_PATH: MAX_LEDGER_BYTES, PHASE25_EVIDENCE_PATH: MAX_EVIDENCE_BYTES,
+        PPU_CORPUS_DOC_PATH: MAX_EVIDENCE_BYTES, "tests/scripts/verify-ppu-fixtures.py": MAX_CLOSURE_FILE_BYTES,
+    }
+    files: dict[str, bytes] = {}
+    total = 0
+    for relative in sorted(paths):
+        limit = limits.get(relative, MAX_ROM_BYTES if relative in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES)
+        data = candidate_file_bytes(source_root, relative, limit)
+        total += len(data)
+        if total > MAX_CLOSURE_TOTAL_BYTES:
+            raise Reject("evidence candidate snapshot exceeds the total byte bound")
+        files[relative] = data
+    destination.mkdir(parents=True, exist_ok=True)
+    git_run(destination, "init", "--quiet", env=fixture_env())
+    git_run(destination, "fetch", "--quiet", "--no-tags", str(source_root), source_rev, env=fixture_env())
+    for relative, data in files.items():
+        target = destination.joinpath(*pathlib.PurePosixPath(relative).parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    git_run(destination, "add", "--", *sorted(files), env=fixture_env())
+    git_run(destination, "commit", "--quiet", "-m", "candidate PPU evidence", env=fixture_env())
+    return git_run(destination, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
+
+
+def self_test_evidence(candidate_root: pathlib.Path) -> int:
+    try:
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-evidence-candidate-") as temporary:
+            candidate = pathlib.Path(temporary) / "candidate"
+            candidate_rev = snapshot_evidence_candidate(candidate_root, candidate)
+            result = run_cli(candidate, "--check-evidence", "--rev", candidate_rev, timeout=30)
+            if result.returncode != 0:
+                detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+                raise Reject(f"current committed evidence candidate failed its immutable check: {detail}")
+        print("PASS: current allowlisted evidence candidate validates from an isolated commit")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU evidence self-test rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+def self_test_baseline_evidence(candidate_root: pathlib.Path) -> int:
+    try:
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-baseline-controls-") as temporary:
+            candidate = pathlib.Path(temporary) / "candidate"
+            candidate_rev = snapshot_evidence_candidate(candidate_root, candidate)
+            baseline = bounded_git_blob(candidate, candidate_rev, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+            evidence = bounded_git_blob(candidate, candidate_rev, PHASE25_EVIDENCE_PATH, MAX_EVIDENCE_BYTES)
+            docs = bounded_git_blob(candidate, candidate_rev, PPU_CORPUS_DOC_PATH, MAX_EVIDENCE_BYTES)
+            sources = bounded_git_blob(candidate, candidate_rev, SOURCES_PATH, MAX_SOURCES_BYTES)
+            positive = validate_evidence_payload(candidate, candidate_rev, baseline, evidence, docs, sources)
+            if positive["counts"] != {"required": 4, "eligible": 4, "executed": 4,
+                                      "passed": 0, "excluded": 5}:
+                raise Reject("honest non-pass causal control fixture changed")
+
+            baseline_mutations: list[tuple[str, Any]] = []
+            report = strict_json(baseline, "baseline control fixture")
+            changed = copy.deepcopy(report)
+            changed["project_revision"] = "0" * 40
+            baseline_mutations.append(("identity", changed))
+            changed = copy.deepcopy(report)
+            changed["counts"]["executed"] = 3
+            baseline_mutations.append(("count", changed))
+            changed = copy.deepcopy(report)
+            changed["counts"]["executed"] = False
+            baseline_mutations.append(("boolean count", changed))
+            changed = copy.deepcopy(report)
+            changed["cases"][0]["outcome"] = "pass"
+            baseline_mutations.append(("outcome", changed))
+            changed = copy.deepcopy(report)
+            changed["cases"][0]["oracle_class"] = "image_oracle"
+            baseline_mutations.append(("oracle class", changed))
+            changed = copy.deepcopy(report)
+            changed["excluded"][0]["eligible"] = True
+            baseline_mutations.append(("excluded promotion", changed))
+            for label, mutated in baseline_mutations:
+                mutated_raw = (json.dumps(mutated, sort_keys=True, indent=2) + "\n").encode("utf-8")
+                try:
+                    validate_evidence_payload(candidate, candidate_rev, mutated_raw, evidence, docs, sources)
+                except Reject:
+                    continue
+                raise Reject(f"evidence checker accepted causal baseline mutation: {label}")
+
+            record, markdown = evidence_record(evidence)
+            evidence_mutations = []
+            changed_record = copy.deepcopy(record)
+            changed_record["implementation_revision"] = "0" * 40
+            evidence_mutations.append(("evidence identity", changed_record))
+            changed_record = copy.deepcopy(record)
+            changed_record["counts"]["passed"] = 4
+            evidence_mutations.append(("evidence count", changed_record))
+            changed_record = copy.deepcopy(record)
+            changed_record["counts"]["passed"] = False
+            evidence_mutations.append(("boolean evidence count", changed_record))
+            changed_record = copy.deepcopy(record)
+            changed_record["result_claim"] = "complete_all_pass_observation"
+            evidence_mutations.append(("evidence claim", changed_record))
+            changed_record = copy.deepcopy(record)
+            changed_record["raw_run_exit_status"] = 0
+            evidence_mutations.append(("raw process status", changed_record))
+            for label, mutated in evidence_mutations:
+                encoded = (json.dumps(mutated, sort_keys=True, indent=2) + "\n").encode("utf-8")
+                mutated_markdown = re.sub(
+                    r"(?ms)(^## Machine-checkable evidence record\s*\n```json\n).*?(\n```\s*$)",
+                    lambda match: match.group(1) + encoded.decode("utf-8").rstrip() + match.group(2),
+                    markdown,
+                ).encode("utf-8")
+                try:
+                    validate_evidence_payload(candidate, candidate_rev, baseline, mutated_markdown, docs, sources)
+                except Reject:
+                    continue
+                raise Reject(f"evidence checker accepted causal evidence mutation: {label}")
+            mutated_claim = evidence.replace(b"with zero passes.", b"with four passes.", 1)
+            try:
+                validate_evidence_payload(candidate, candidate_rev, baseline, mutated_claim, docs, sources)
+            except Reject:
+                pass
+            else:
+                raise Reject("evidence checker accepted a contradictory human-readable claim")
+        print("PASS: valid non-pass baseline accepted; identity, count, outcome, oracle, exclusion, status, and claim mutations rejected")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU baseline evidence controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def synthetic_runner_rom(signature: list[int]) -> bytes:
     rom = bytearray(32768)
     rom[0x100:0x103] = bytes((0xC3, 0x50, 0x01))
@@ -3030,6 +3366,9 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-admission", action="store_true")
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
+    modes.add_argument("--check-evidence", action="store_true")
+    modes.add_argument("--self-test-evidence", action="store_true")
+    modes.add_argument("--self-test-baseline-evidence", action="store_true")
     modes.add_argument("--self-test-runner-tracer", action="store_true")
     modes.add_argument("--self-test-outcomes", action="store_true")
     modes.add_argument("--self-test-protocol", action="store_true")
@@ -3045,6 +3384,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
     args = parser.parse_args(argv)
+    if args.self_test_evidence or args.self_test_baseline_evidence:
+        if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
+                args.report is not None or args.runner is not None or args.ppu_runner is not None or
+                args.stage is not None or args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("evidence self-tests accept only --candidate-root")
+        candidate_root = args.candidate_root or pathlib.Path(__file__).resolve().parents[2]
+        if args.self_test_evidence and args.candidate_root is None:
+            parser.error("--self-test-evidence requires --candidate-root")
+        if args.self_test_evidence:
+            return self_test_evidence(candidate_root)
+        return self_test_baseline_evidence(candidate_root)
+    if args.check_evidence:
+        if args.rev is None:
+            parser.error("--check-evidence requires --rev")
+        if any((args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--check-evidence accepts only --rev")
+        root = pathlib.Path.cwd().resolve(strict=True)
+        return check_evidence(root, args.rev)
     if args.self_test_packaging:
         if (args.rev is not None or args.install_prefix is not None or args.report is not None or
                 args.runner is not None or args.ppu_runner is not None or args.candidate_root is not None or

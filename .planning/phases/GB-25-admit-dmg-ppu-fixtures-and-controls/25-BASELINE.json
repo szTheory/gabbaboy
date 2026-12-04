@@ -1,0 +1,167 @@
+{
+  "build": {
+    "configuration_sha256": "7295f974c186e8e46d9fe01b023f823b738c77bd56fe597f1575e3442660e642",
+    "language": "C17",
+    "runner_sha256": "441e48242a67d94da4805134369f63f91a58592482a8f7897d4f03cb9c9476cb",
+    "runner_size_bytes": 193920,
+    "target": "test_ppu_corpus"
+  },
+  "cases": [
+    {
+      "budget_half_dots": 1123584,
+      "budget_wall_seconds": 60,
+      "build_configuration_sha256": "7295f974c186e8e46d9fe01b023f823b738c77bd56fe597f1575e3442660e642",
+      "case_id": "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
+      "child_output_bytes": 189,
+      "child_output_sha256": "1d8a0b187e7bf868c09abe5db973f82af8222a03bc2741478910af5d43cb2bc5",
+      "consumed_half_dots": 1123576,
+      "core_revision": "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1",
+      "core_source_sha256": "6fbd6fc031d93a6992d0e5d295e0c77397b8f6219f9860f3403176754f117c05",
+      "eligible": true,
+      "executed": true,
+      "expected_model": "DMG-CPU-B",
+      "family": "mooneye",
+      "id": "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
+      "manifest_sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+      "oracle_class": "author_attested_hardware_expectation",
+      "outcome": "timeout",
+      "reason": "first result marker was absent within the half-dot cap",
+      "registers": null,
+      "rom_sha256": "96316917ff2748d846ff24df9b55e48d6573ea73affb958be1a02718e7203b2f",
+      "runner_sha256": "441e48242a67d94da4805134369f63f91a58592482a8f7897d4f03cb9c9476cb",
+      "runner_size_bytes": 193920,
+      "source_revision": "31510e12eea6286d36eea060a6adde755e1067aa"
+    },
+    {
+      "budget_half_dots": 1123584,
+      "budget_wall_seconds": 60,
+      "build_configuration_sha256": "7295f974c186e8e46d9fe01b023f823b738c77bd56fe597f1575e3442660e642",
+      "case_id": "mooneye:acceptance/ppu/intr_2_mode0_timing.s",
+      "child_output_bytes": 189,
+      "child_output_sha256": "1d8a0b187e7bf868c09abe5db973f82af8222a03bc2741478910af5d43cb2bc5",
+      "consumed_half_dots": 1123576,
+      "core_revision": "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1",
+      "core_source_sha256": "6fbd6fc031d93a6992d0e5d295e0c77397b8f6219f9860f3403176754f117c05",
+      "eligible": true,
+      "executed": true,
+      "expected_model": "DMG-CPU-B",
+      "family": "mooneye",
+      "id": "mooneye:acceptance/ppu/intr_2_mode0_timing.s",
+      "manifest_sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+      "oracle_class": "author_attested_hardware_expectation",
+      "outcome": "timeout",
+      "reason": "first result marker was absent within the half-dot cap",
+      "registers": null,
+      "rom_sha256": "27862dc44bb0c5f1d2b9eef1a767bc809d48ebaf78d14ef36c3ec933ff04436c",
+      "runner_sha256": "441e48242a67d94da4805134369f63f91a58592482a8f7897d4f03cb9c9476cb",
+      "runner_size_bytes": 193920,
+      "source_revision": "31510e12eea6286d36eea060a6adde755e1067aa"
+    },
+    {
+      "budget_half_dots": 11235840,
+      "budget_wall_seconds": 60,
+      "build_configuration_sha256": "7295f974c186e8e46d9fe01b023f823b738c77bd56fe597f1575e3442660e642",
+      "case_id": "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s",
+      "child_output_bytes": 204,
+      "child_output_sha256": "ebb4b63c6caf0602cbd24efd36638a6a7789a877b05abeba9dd4bf700531e88b",
+      "consumed_half_dots": 1731088,
+      "core_revision": "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1",
+      "core_source_sha256": "6fbd6fc031d93a6992d0e5d295e0c77397b8f6219f9860f3403176754f117c05",
+      "eligible": true,
+      "executed": true,
+      "expected_model": "DMG-CPU-B",
+      "family": "mooneye",
+      "id": "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s",
+      "manifest_sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+      "oracle_class": "author_attested_hardware_expectation",
+      "outcome": "fail",
+      "reason": "first LD B,B marker reported the source failure signature",
+      "registers": [
+        66,
+        66,
+        66,
+        66,
+        66,
+        66
+      ],
+      "rom_sha256": "b92ad3524a35cf1e139f8e2b08e1a667c26f3185fccb7f441e3005c8cf3a61c7",
+      "runner_sha256": "441e48242a67d94da4805134369f63f91a58592482a8f7897d4f03cb9c9476cb",
+      "runner_size_bytes": 193920,
+      "source_revision": "31510e12eea6286d36eea060a6adde755e1067aa"
+    },
+    {
+      "budget_half_dots": 56179200,
+      "budget_wall_seconds": 60,
+      "build_configuration_sha256": "7295f974c186e8e46d9fe01b023f823b738c77bd56fe597f1575e3442660e642",
+      "case_id": "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s",
+      "child_output_bytes": 204,
+      "child_output_sha256": "76f5065214ace4e83a7adf804b95dc84c32cf3f17871803441a106ae3123d8e6",
+      "consumed_half_dots": 2892160,
+      "core_revision": "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1",
+      "core_source_sha256": "6fbd6fc031d93a6992d0e5d295e0c77397b8f6219f9860f3403176754f117c05",
+      "eligible": true,
+      "executed": true,
+      "expected_model": "DMG-CPU-B",
+      "family": "mooneye",
+      "id": "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s",
+      "manifest_sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+      "oracle_class": "author_attested_hardware_expectation",
+      "outcome": "fail",
+      "reason": "first LD B,B marker reported the source failure signature",
+      "registers": [
+        66,
+        66,
+        66,
+        66,
+        66,
+        66
+      ],
+      "rom_sha256": "9699a5bf4d54708ce36a97bf07954421ad35ca50f8f3d7b0da52bdfeedc03a26",
+      "runner_sha256": "441e48242a67d94da4805134369f63f91a58592482a8f7897d4f03cb9c9476cb",
+      "runner_size_bytes": 193920,
+      "source_revision": "31510e12eea6286d36eea060a6adde755e1067aa"
+    }
+  ],
+  "core": {
+    "revision": "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1",
+    "source_sha256": "6fbd6fc031d93a6992d0e5d295e0c77397b8f6219f9860f3403176754f117c05"
+  },
+  "counts": {
+    "eligible": 4,
+    "excluded": 5,
+    "executed": 4,
+    "passed": 0,
+    "required": 4
+  },
+  "excluded": [
+    {
+      "eligible": false,
+      "executed": false,
+      "id": "mealybug:m3_bgp_change"
+    },
+    {
+      "eligible": false,
+      "executed": false,
+      "id": "mealybug:m3_scx_low_3_bits"
+    },
+    {
+      "eligible": false,
+      "executed": false,
+      "id": "mealybug:m3_lcdc_tile_sel_change"
+    },
+    {
+      "eligible": false,
+      "executed": false,
+      "id": "mealybug:m3_window_timing_wx_0"
+    },
+    {
+      "eligible": false,
+      "executed": false,
+      "id": "mealybug:m3_lcdc_obj_size_change_scx"
+    }
+  ],
+  "manifest_sha256": "2daca3d2eedbbd3035154056c42ae3c82f2abcb7e6190aa07e077f6ce9d2ccd0",
+  "project_revision": "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1",
+  "schema_version": 1,
+  "source_revision": "31510e12eea6286d36eea060a6adde755e1067aa"
+}
