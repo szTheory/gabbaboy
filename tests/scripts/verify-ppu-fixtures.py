@@ -2093,8 +2093,7 @@ def runner_snapshot(path: pathlib.Path, destination: pathlib.Path,
         raise Reject("runner must be a regular, non-symlink file within the 64 MiB cap")
     descriptor = None
     try:
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
-        descriptor = os.open(path, flags)
+        descriptor = os.open(path, owned_runner_open_flags())
         opened = os.fstat(descriptor)
         if (not stat.S_ISREG(opened.st_mode) or opened.st_dev != metadata.st_dev or
                 opened.st_ino != metadata.st_ino or opened.st_size != metadata.st_size):
@@ -2137,22 +2136,40 @@ def owned_runner_identity(metadata: os.stat_result | SimpleNamespace, *,
             metadata.st_mtime_ns, change_time)
 
 
+def owned_runner_open_flags() -> int:
+    # os.open defaults to text mode on Windows; raw os.read must preserve PE bytes.
+    return (os.O_RDONLY | getattr(os, "O_BINARY", 0) |
+            getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0))
+
+
+def owned_runner_read_checks(initial_identity: tuple[int, int, int, int, int, int],
+                             expected_size: int, read_size: int,
+                             after_fd: os.stat_result | SimpleNamespace,
+                             after_path: os.stat_result | SimpleNamespace, *,
+                             is_windows: bool | None = None) -> tuple[bool, bool, bool]:
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    return (
+        read_size == expected_size,
+        owned_runner_identity(after_fd, is_windows=is_windows) == initial_identity,
+        owned_runner_identity(after_path, is_windows=is_windows) == initial_identity,
+    )
+
+
 def owned_runner_read_stable(initial_identity: tuple[int, int, int, int, int, int],
                              expected_size: int, read_size: int,
                              after_fd: os.stat_result | SimpleNamespace,
                              after_path: os.stat_result | SimpleNamespace, *,
                              is_windows: bool | None = None) -> bool:
-    if is_windows is None:
-        is_windows = os.name == "nt"
-    return (
-        read_size == expected_size
-        and owned_runner_identity(after_fd, is_windows=is_windows) == initial_identity
-        and owned_runner_identity(after_path, is_windows=is_windows) == initial_identity
-    )
+    return all(owned_runner_read_checks(initial_identity, expected_size, read_size,
+                                        after_fd, after_path, is_windows=is_windows))
 
 
 def self_test_owned_runner_read_guard() -> None:
     expected_size = 1024
+    binary_flag = getattr(os, "O_BINARY", 0)
+    if binary_flag and (owned_runner_open_flags() & binary_flag) != binary_flag:
+        raise Reject("Windows owned runner descriptor was not opened in binary mode")
 
     def sample(**changes: int) -> SimpleNamespace:
         values = {
@@ -2210,7 +2227,7 @@ def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, i
 
     descriptor = None
     try:
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        flags = owned_runner_open_flags()
         descriptor = os.open(path, flags)
         opened = os.fstat(descriptor)
         initial_identity = owned_runner_identity(metadata)
@@ -2228,9 +2245,13 @@ def inspect_owned_runner(path: pathlib.Path) -> tuple[pathlib.Path, tuple[int, i
             digest.update(chunk)
         after_fd = os.fstat(descriptor)
         after_path = path.lstat()
-        if not owned_runner_read_stable(initial_identity, metadata.st_size, total,
-                                        after_fd, after_path):
-            raise Reject("owned PPU runner changed or was truncated while being read")
+        length_stable, descriptor_stable, path_stable = owned_runner_read_checks(
+            initial_identity, metadata.st_size, total, after_fd, after_path)
+        if not (length_stable and descriptor_stable and path_stable):
+            raise Reject(
+                "owned PPU runner changed or was truncated while being read "
+                f"(length={length_stable}, descriptor_identity={descriptor_stable}, "
+                f"path_identity={path_stable})")
     except OSError as error:
         raise Reject(f"owned PPU runner could not be read safely: {error.strerror}") from None
     finally:
