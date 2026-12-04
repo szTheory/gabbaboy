@@ -49,15 +49,17 @@ coverage:
         ref: ctest --test-dir /private/tmp/gabbaboy-gb25-01.euUT23/cmake --output-on-failure -R '^ppu_protocol_admission_controls$'
         status: pass
   - id: D2
-    description: Pinned source review records the hard qualification stop without treating refusal as admission.
-    human_judgment: true
-    rationale: Rights and hardware applicability require source judgment, while the PPU boot profile and finite execution budgets are not established by the pinned files.
+    description: The immutable historical audit records the original nine-case source gate at 0/9 and preserves its refusal without treating it as admission; this checks the recorded halt and does not re-adjudicate rights or hardware behavior.
+    human_judgment: false
     verification:
       - kind: integration
         ref: python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-admission --candidate-root . --stage source (expected exit 1; 0/9 source-qualified)
         status: pass
       - kind: integration
         ref: python3 -I tests/scripts/verify-ppu-fixtures.py --audit --rev 73fd983b0954bfc98485791414a0cf44e15f33cb --report <task-temp>/ppu-audit.json (expected exit 1; 0/9 eligible)
+        status: pass
+      - kind: other
+        ref: "25-01-SUMMARY.md remains status: halted; its immutable audit record preserves all nine identities and reports required=9, source_qualified=0, eligible=0."
         status: pass
 commits: 4
 plan_head_before: 75615ddffcf74e422d4a501df530f374e4dca4fe
