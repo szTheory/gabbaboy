@@ -62,4 +62,12 @@ Commit only the Python checker and these D-302 records with native GSD, then run
 
 **Observed D-302 result:** Configure and build passed. The direct self-test passed all pixel observations and 9 causal negatives, then failed the fixed `ly-vblank-wrap` boundary expectation: emitted VBlank record `["vblank",131328,7,227]` ($E3) versus expected `$E1`; LY wrap `["ly-wrap",140448,6,0]` matched. No registered CTest ran. This is outside the D-302 sample-only authorization; preserve the failure and stop without retry or IF/core edits.
 
+## D-303 narrow correction
+
+The owner authorized this narrow correction after D-302. Independent static source analysis establishes the expected VBlank IF value: the guest writes STAT=$20 before LCD enable; entering mode 2 sets IF bit 1 ($E2), the halted guest does not service it, and VBlank adds bit 0, yielding $E3. Change only `OWNED_BOUNDARY_EXPECTATIONS['ly-vblank-wrap']`'s VBlank value from `$E1` to `$E3`. Preserve the D-302 failure and every earlier result. Do not edit core, timestamps, the LY-wrap sample, other expectations, comparator rules, or external corpus. Keep `failure-direction: preserve all earlier failures and stop on any new failure` and `validate-only: true`.
+
+Commit only `tests/scripts/verify-ppu-fixtures.py`, `.planning/context/DECISIONS.md`, and this continuation note through native GSD. Then run configure, build, the direct owned self-test, and the registered pixel and boundary CTests exactly once at the committed head. The owned runner executes directly and creates no temporary directory. Any configure, build, setup, assertion, or CTest failure is preserved and stops with no retry. Do not run external ROMs or start Plan 25-04.
+
+**Observed D-303 result:** Pending the sole authorized verification pass.
+
 Task 1 and Task 2 remain complete in their existing commits. Do not start Plan 25-04 from this continuation.

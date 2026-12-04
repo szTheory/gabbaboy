@@ -2190,7 +2190,7 @@ OWNED_BOUNDARY_EXPECTATIONS = {
     "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 504, 5, 0xE2],
                               ["next-mode2", 1416, 5, 0xE2]],
     "stat-lyc-interrupt": [["lyc-equals-one", 912, 5, 0xE2]],
-    "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE1], ["ly-wrap", 154 * 912, 6, 0]],
+    "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE3], ["ly-wrap", 154 * 912, 6, 0]],
 }
 MAX_OWNED_OBSERVATION_BYTES = 64 * 1024
 
