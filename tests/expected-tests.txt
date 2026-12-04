@@ -202,6 +202,12 @@ tracer_timeout
 tracer_trace
 frame_composition_tracer
 ppu_fetch_tracer
+ppu_fetch_map
+ppu_fetch_planes
+ppu_fetch_registers
+ppu_fetch_palette
+ppu_fetch_controls
+ppu_fetch_mutant_controls
 joypad_gameplay_tracer
 frame_composition_bg
 frame_composition_window

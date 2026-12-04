@@ -929,12 +929,18 @@ add_executable(test_ppu test_ppu.c)
 target_link_libraries(test_ppu PRIVATE GabbaBoy::core)
 target_compile_features(test_ppu PRIVATE c_std_17)
 set_target_properties(test_ppu PROPERTIES C_EXTENSIONS OFF)
-foreach(case ppu_fetch_tracer frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
+foreach(case ppu_fetch_tracer ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
+             frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
              ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
-set_tests_properties(ppu_fetch_tracer PROPERTIES TIMEOUT 60)
+set_tests_properties(ppu_fetch_tracer ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
+                     ppu_fetch_palette PROPERTIES TIMEOUT 60)
+add_test(NAME ppu_fetch_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-controls --ppu-runner "$<TARGET_FILE:test_ppu>")
+set_tests_properties(ppu_fetch_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 add_test(NAME ppu_protocol_admission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
 set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
@@ -1546,6 +1552,10 @@ if(NOT GBB_STATE_REV_RESULT EQUAL 0 OR NOT GBB_STATE_SOURCE_REV_LENGTH EQUAL 40 
   message(STATUS
     "State evidence CTests remain registered with an unresolved revision and will fail closed when invoked")
 endif()
+add_test(NAME ppu_fetch_mutant_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-mutants --rev "${GBB_STATE_SOURCE_REV}")
+set_tests_properties(ppu_fetch_mutant_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 gbb_add_v02_contract(v02_adoption_docs 60
   [=["checks": [1-9][0-9]*, "mode": "check".*"positive_success": true.*"target": "docs"]=]
   verify-v02-adoption.py --check docs)

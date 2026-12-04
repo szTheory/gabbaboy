@@ -40,9 +40,43 @@ static const ppu_fetch_expectation expected_fetch_stages[] = {
 };
 
 static int owned_observation_mode;
+static int fetch_observation_mode;
 static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *events,
                                                   size_t count, uint8_t access,
                                                   size_t occurrence);
+
+static void emit_fetch_observation(const char *name,
+                                   const uint8_t actual[PIXELS],
+                                   const gbb_test_bus_event *events,
+                                   size_t count, unsigned pixel_count) {
+    if (!fetch_observation_mode) return;
+    static const uint8_t stages[] = {
+        GBB_TEST_PPU_FETCH_MAP_ADDRESS, GBB_TEST_PPU_FETCH_MAP_DATA,
+        GBB_TEST_PPU_FETCH_LOW_ADDRESS, GBB_TEST_PPU_FETCH_LOW_DATA,
+        GBB_TEST_PPU_FETCH_HIGH_ADDRESS, GBB_TEST_PPU_FETCH_HIGH_DATA,
+        GBB_TEST_PPU_FETCH_DRAIN, GBB_TEST_PPU_FETCH_PUSH
+    };
+    const gbb_test_bus_event *origin_event = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_MAP_ADDRESS, 0u);
+    if (origin_event == NULL) return;
+    const uint64_t origin = origin_event->time_half_dots;
+    printf("{\"schema_version\":1,\"family\":\"fetch\",\"id\":\"%s\",\"pixels\":[",
+           name);
+    for (unsigned x = 0u; x < pixel_count; ++x) {
+        if (x != 0u) putchar(',');
+        printf("%u", (unsigned)actual[x]);
+    }
+    printf("],\"stages\":[");
+    for (size_t i = 0u; i < sizeof(stages) / sizeof(stages[0]); ++i) {
+        const gbb_test_bus_event *event = fetch_event_nth(events, count, stages[i], 0u);
+        if (event == NULL) return;
+        if (i != 0u) putchar(',');
+        printf("[%u,%u,%u,%llu]", (unsigned)event->access,
+               (unsigned)event->address, (unsigned)event->value,
+               (unsigned long long)(event->time_half_dots - origin));
+    }
+    puts("]}");
+}
 
 static void emit(guest_program *p, uint8_t byte) {
     if (p->size < sizeof(p->bytes)) p->bytes[p->size++] = byte;
@@ -569,6 +603,8 @@ static int ppu_fetch_map(void) {
     REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_MAP_DATA,
                                             0x9800u, 1u));
     REQUIRE(copy_completed_frame(machine, actual) == 0);
+    emit_fetch_observation("map", actual, events,
+                           gbb_test_ppu_observer_count(machine), 16u);
     REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
     REQUIRE(expect_fetch_pixels(actual, 8u, fetch_tile_b));
     size_t count = gbb_test_ppu_observer_count(machine);
@@ -676,6 +712,8 @@ static int ppu_fetch_planes(void) {
     REQUIRE(gbb_test_ppu_inject_after_read(machine, GBB_TEST_PPU_FETCH_LOW_DATA,
                                             0x8000u, 0u));
     REQUIRE(copy_completed_frame(machine, actual) == 0);
+    emit_fetch_observation("planes", actual, events,
+                           gbb_test_ppu_observer_count(machine), 16u);
     REQUIRE(expect_fetch_pixels(actual, 0u, fetch_tile_a));
     REQUIRE(expect_fetch_pixels(actual, 8u, fetch_low_changed));
     size_t count = gbb_test_ppu_observer_count(machine);
@@ -727,6 +765,8 @@ static int ppu_fetch_registers(void) {
     gbb_test_observer_set(machine, bus_events, 4096u);
     gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
     REQUIRE(copy_completed_frame(machine, actual) == 0);
+    emit_fetch_observation("registers", actual, ppu_events,
+                           gbb_test_ppu_observer_count(machine), 8u);
     size_t bus_count = gbb_test_observer_count(machine);
     size_t ppu_count = gbb_test_ppu_observer_count(machine);
     const gbb_test_bus_event *map_write = find_bus_event(
@@ -898,6 +938,8 @@ static int ppu_fetch_palette(void) {
     gbb_test_observer_set(machine, bus_events, 4096u);
     gbb_test_ppu_observer_set(machine, ppu_events, 1024u);
     REQUIRE(copy_completed_frame(machine, actual) == 0);
+    emit_fetch_observation("palette", actual, ppu_events,
+                           gbb_test_ppu_observer_count(machine), 160u);
     size_t bus_count = gbb_test_observer_count(machine);
     size_t ppu_count = gbb_test_ppu_observer_count(machine);
     const gbb_test_bus_event *palette_write = find_bus_event(
@@ -1460,6 +1502,14 @@ static int owned_boundary_controls(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--fetch-observations") == 0) {
+        fetch_observation_mode = 1;
+        if (strcmp(argv[2], "map") == 0) return ppu_fetch_map();
+        if (strcmp(argv[2], "planes") == 0) return ppu_fetch_planes();
+        if (strcmp(argv[2], "registers") == 0) return ppu_fetch_registers();
+        if (strcmp(argv[2], "palette") == 0) return ppu_fetch_palette();
+        return 2;
+    }
     if (argc == 3 && strcmp(argv[1], "--owned-observations") == 0) {
         owned_observation_mode = 1;
         if (strcmp(argv[2], "pixel") == 0) return owned_pixel_controls();

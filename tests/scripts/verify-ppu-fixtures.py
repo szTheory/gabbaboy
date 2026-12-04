@@ -3537,6 +3537,360 @@ def self_test_owned_controls(ppu_runner: pathlib.Path, scope: str | None) -> int
         return 1
 
 
+FETCH_STAGE_EXPECTATION = [
+    [10, 0x9800, 0, 0], [11, 0x9800, 0, 2],
+    [12, 0x8000, 0, 4], [13, 0x8000, 0xA5, 6],
+    [14, 0x8001, 0, 8], [15, 0x8001, 0x3C, 10],
+    [16, 0, 0, 12], [17, 1, 8, 14],
+]
+FETCH_RAW_TILE_A = [1, 0, 3, 2, 2, 3, 0, 1]
+FETCH_PALETTE_CHANGE_X = 29
+FETCH_EXPECTATIONS: dict[str, dict[str, Any]] = {
+    "map": {
+        "pixels": [*FETCH_RAW_TILE_A, 2, 3, 0, 1, 1, 0, 3, 2],
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "planes": {
+        "pixels": [*FETCH_RAW_TILE_A, 0, 0, 2, 2, 2, 2, 0, 0],
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "registers": {
+        "pixels": FETCH_RAW_TILE_A,
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "palette": {
+        # The guest's bounded register-write sequence changes BGP between x=28 and x=29.
+        "pixels": [value if x < FETCH_PALETTE_CHANGE_X else (3, 2, 1, 0)[value]
+                   for x in range(160) for value in (FETCH_RAW_TILE_A[x % 8],)],
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+}
+MAX_FETCH_OBSERVATION_BYTES = 64 * 1024
+MAX_FETCH_CHILD_BYTES = 64 * 1024
+
+
+def parse_fetch_observations(raw: bytes) -> list[dict[str, Any]]:
+    if len(raw) > MAX_FETCH_OBSERVATION_BYTES:
+        raise Reject("fetch observations exceeded the 64 KiB cap")
+    try:
+        lines = raw.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("fetch observations are not UTF-8") from None
+    records = []
+    for index, line in enumerate(lines):
+        try:
+            record = json.loads(line, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+        except (json.JSONDecodeError, ValueError, RecursionError, Reject) as error:
+            raise Reject(f"fetch observation {index} is invalid JSON: {str(error)[:128]}") from None
+        record = keys(record, {"schema_version", "family", "id", "pixels", "stages"},
+                      f"fetch observation {index}")
+        if (type(record["schema_version"]) is not int or record["schema_version"] != 1 or
+                record["family"] != "fetch"):
+            raise Reject(f"fetch observation {index} has an unsupported schema or family")
+        case_id = text(record["id"], f"fetch observation {index}.id", limit=32)
+        if case_id not in FETCH_EXPECTATIONS:
+            raise Reject(f"fetch observation has unknown id {case_id}")
+        pixels = record["pixels"]
+        if (not isinstance(pixels, list) or not pixels or len(pixels) > 160 or
+                any(type(value) is not int or not 0 <= value <= 3 for value in pixels)):
+            raise Reject(f"fetch observation {case_id} has invalid pixel samples")
+        stages = record["stages"]
+        if (not isinstance(stages, list) or len(stages) != 8 or
+                any(not isinstance(sample, list) or len(sample) != 4 or
+                    any(type(value) is not int for value in sample) or
+                    not 0 <= sample[0] <= 255 or not 0 <= sample[1] <= 0xFFFF or
+                    not 0 <= sample[2] <= 255 or not 0 <= sample[3] <= 1_000_000_000
+                    for sample in stages)):
+            raise Reject(f"fetch observation {case_id} has invalid stage samples")
+        records.append(record)
+    if not records:
+        raise Reject("fetch runner emitted no observations")
+    return records
+
+
+def compare_fetch_observations(records: list[dict[str, Any]]) -> None:
+    found: dict[str, dict[str, Any]] = {}
+    for record in records:
+        case_id = record["id"]
+        if case_id in found:
+            raise Reject(f"duplicate fetch observation: {case_id}")
+        found[case_id] = record
+    if set(found) != set(FETCH_EXPECTATIONS):
+        raise Reject("fetch observation IDs differ from the fixed control set")
+    for case_id, expected in FETCH_EXPECTATIONS.items():
+        record = found[case_id]
+        if record["pixels"] != expected["pixels"]:
+            mismatch = next((index for index, pair in enumerate(zip(record["pixels"], expected["pixels"]))
+                             if pair[0] != pair[1]), min(len(record["pixels"]), len(expected["pixels"])))
+            raise Reject(f"fetch pixel expectation mismatch for {case_id} at sample {mismatch}")
+        if record["stages"] != expected["stages"]:
+            mismatch = next((index for index, pair in enumerate(zip(record["stages"], expected["stages"]))
+                             if pair[0] != pair[1]), min(len(record["stages"]), len(expected["stages"])))
+            raise Reject(f"fetch stage expectation mismatch for {case_id} at sample {mismatch}")
+
+
+def reject_fetch_controls(records: list[dict[str, Any]]) -> int:
+    controls = 0
+    for case_id in FETCH_EXPECTATIONS:
+        for label, sample_kind in (("actual output paired with the unchanged trace", "pixels"),
+                                   ("sampled stage time", "stages")):
+            changed = copy.deepcopy(records)
+            record = next(item for item in changed if item["id"] == case_id)
+            if sample_kind == "pixels":
+                record["pixels"][0] = (record["pixels"][0] + 1) % 4
+            else:
+                record["stages"][0][3] += 1
+            try:
+                compare_fetch_observations(changed)
+            except Reject:
+                controls += 1
+            else:
+                raise Reject(f"fetch comparator accepted {label} for {case_id}")
+    if not records:
+        raise Reject("fetch control fixture has no baseline observations")
+    malformed = (
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[],"stages":[]}',
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[1],"pixels":[1],"stages":[]}',
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[true],"stages":[]}',
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[1],"stages":[],"extra":1}',
+    )
+    for raw in malformed:
+        try:
+            parse_fetch_observations(raw)
+        except Reject:
+            controls += 1
+        else:
+            raise Reject("fetch parser accepted a malformed/duplicate observation record")
+    unexpected = {"schema_version": 1, "family": "fetch", "id": "unexpected",
+                  "pixels": [0], "stages": copy.deepcopy(FETCH_STAGE_EXPECTATION)}
+    for label, changed in (("missing", records[:-1]),
+                           ("duplicate", records + [copy.deepcopy(records[0])]),
+                           ("extra", records + [unexpected])):
+        try:
+            compare_fetch_observations(changed)
+        except Reject:
+            controls += 1
+        else:
+            raise Reject(f"fetch comparator accepted {label} observation IDs")
+    return controls
+
+
+def bounded_fetch_process(command: list[str], cwd: pathlib.Path, timeout: float,
+                          output_cap: int = MAX_FETCH_CHILD_BYTES) -> dict[str, Any]:
+    try:
+        process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   start_new_session=(os.name == "posix"), close_fds=True)
+    except OSError as error:
+        return {"returncode": None, "stdout": b"", "stderr": b"", "error": error.strerror,
+                "timed_out": False, "overflow": False}
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    output_lock = threading.Lock()
+    overflow = threading.Event()
+    total = 0
+
+    def drain(name: str, stream) -> None:
+        nonlocal total
+        try:
+            while True:
+                chunk = stream.read(4096)
+                if not chunk:
+                    return
+                with output_lock:
+                    room = max(0, output_cap - total)
+                    if room:
+                        output[name].extend(chunk[:room])
+                    total += len(chunk)
+                    if total > output_cap:
+                        overflow.set()
+                if overflow.is_set():
+                    terminate_child(process)
+                    return
+        except (OSError, ValueError):
+            return
+
+    readers = [threading.Thread(target=drain, args=(name, stream), daemon=True)
+               for name, stream in (("stdout", process.stdout), ("stderr", process.stderr))]
+    for reader in readers:
+        reader.start()
+    timed_out = False
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        terminate_child(process)
+    finally:
+        for reader in readers:
+            reader.join(timeout=3)
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
+        if process.poll() is None:
+            terminate_child(process)
+    return {"returncode": process.returncode, "stdout": bytes(output["stdout"]),
+            "stderr": bytes(output["stderr"]), "error": None,
+            "timed_out": timed_out, "overflow": overflow.is_set()}
+
+
+def self_test_fetch_controls(ppu_runner: pathlib.Path) -> int:
+    try:
+        runner, identity_before, digest_before = inspect_owned_runner(ppu_runner)
+        records = []
+        for case_id in FETCH_EXPECTATIONS:
+            result = bounded_fetch_process([str(runner), "--fetch-observations", case_id],
+                                           pathlib.Path.cwd(), 30)
+            if result["error"] is not None or result["timed_out"] or result["overflow"]:
+                raise Reject(f"fetch {case_id} runner launch, time, or output bound failed")
+            if result["returncode"] != 0:
+                detail = result["stderr"].decode("utf-8", "replace")[:MAX_REASON_CHARS]
+                raise Reject(f"fetch {case_id} semantic control failed: {detail}")
+            case_records = parse_fetch_observations(result["stdout"])
+            if len(case_records) != 1 or case_records[0]["id"] != case_id:
+                raise Reject(f"fetch {case_id} emitted missing, extra, or wrong-ID observations")
+            records.extend(case_records)
+        _runner_after, identity_after, digest_after = inspect_owned_runner(runner)
+        if identity_after != identity_before or digest_after != digest_before:
+            raise Reject("fetch PPU runner identity or digest changed during controls")
+        compare_fetch_observations(records)
+        negative_controls = reject_fetch_controls(records)
+        print(f"PASS: fetch observations match fixed pixels and stage tuples; negative controls={negative_controls}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU fetch controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+def fetch_git_show(repo: pathlib.Path, rev: str, path: str) -> str:
+    if not HEX40.fullmatch(rev):
+        raise Reject("--rev must be a resolved immutable 40-hex commit")
+    result = bounded_fetch_process(["git", "show", f"{rev}:{path}"], repo, 10,
+                                   MAX_SOURCE_ARCHIVE_BYTES)
+    if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+        raise Reject(f"immutable source read failed for {path}")
+    try:
+        return result["stdout"].decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject(f"immutable source {path} is not UTF-8") from None
+
+
+def fetch_replace_once(source: str, original: str, replacement: str, label: str) -> str:
+    count = source.count(original)
+    if count != 1:
+        raise Reject(f"{label} mutation anchor must occur once; found {count}")
+    return source.replace(original, replacement, 1)
+
+
+def materialize_fetch_source(root: pathlib.Path, core: str, test: str,
+                             headers: dict[str, str]) -> None:
+    (root / "src/core").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "include/gabbaboy").mkdir(parents=True)
+    (root / "src/core/gabbaboy.c").write_text(core, encoding="utf-8")
+    (root / "tests/test_ppu.c").write_text(test, encoding="utf-8")
+    for relative, contents in headers.items():
+        (root / relative).write_text(contents, encoding="utf-8")
+
+
+def compile_fetch_source(root: pathlib.Path, compiler: list[str]) -> pathlib.Path:
+    exe = root / "test-ppu-mutant"
+    command = [*compiler, "-std=c17", "-DGBB_STATE_RELEASE_MAJOR=0",
+               "-DGBB_STATE_RELEASE_MINOR=4", "-DGBB_STATE_RELEASE_PATCH=0",
+               "-I", str(root / "include"),
+               "-I", str(root / "src/core"), str(root / "tests/test_ppu.c"),
+               str(root / "src/core/gabbaboy.c"), "-o", str(exe)]
+    result = bounded_fetch_process(command, root, 60)
+    if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+        detail = (result["stdout"] + result["stderr"]).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"fetch source-copy compile failed: {detail}")
+    return exe
+
+
+def check_fetch_mutant(exe: pathlib.Path, label: str, case_id: str, *, trace_must_match: bool = False) -> str:
+    result = bounded_fetch_process([str(exe), "--fetch-observations", case_id], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    if result["returncode"] == 0:
+        raise Reject(f"{label} mutant survived its {case_id} pixel assertion")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if "fetch pixel x=" not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its intended pixel assertion: {diagnostic[:MAX_REASON_CHARS]}")
+    records = parse_fetch_observations(result["stdout"])
+    if len(records) != 1 or records[0]["id"] != case_id:
+        raise Reject(f"{label} mutant did not emit its bounded observation before the pixel assertion")
+    expected = FETCH_EXPECTATIONS[case_id]
+    if trace_must_match and records[0]["stages"] != expected["stages"]:
+        raise Reject(f"{label} mutant changed its fetch trace instead of only the actual output")
+    if records[0]["pixels"] == expected["pixels"]:
+        raise Reject(f"{label} mutant pixel failure is not present in the emitted actual output")
+    return next(line for line in diagnostic.splitlines() if "fetch pixel x=" in line)
+
+
+def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h", "src/core/gbb_accept_input.h")}
+        compiler_text = os.environ.get("CC", "cc")
+        compiler = shlex.split(compiler_text)
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for fetch mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-fetch-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline_records = []
+            for case_id in FETCH_EXPECTATIONS:
+                result = bounded_fetch_process([str(baseline_exe), "--fetch-observations", case_id],
+                                               baseline_root, 30)
+                if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+                    raise Reject(f"clean immutable fetch baseline failed for {case_id}")
+                records = parse_fetch_observations(result["stdout"])
+                if len(records) != 1 or records[0]["id"] != case_id:
+                    raise Reject(f"clean immutable baseline emitted the wrong observation for {case_id}")
+                baseline_records.extend(records)
+            compare_fetch_observations(baseline_records)
+
+            delayed_map = fetch_replace_once(core,
+                "        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];",
+                "        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_FETCH_MAP_DATA, m->ppu_fetch_map_address);\n"
+                "        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];",
+                "delayed-map-sampling")
+            merged_planes = fetch_replace_once(core,
+                "(((m->ppu_fetch_high_data >> bit) & 1u) << 1u)",
+                "(((m->ppu_fetch_low_data >> bit) & 1u) << 1u)", "merged-plane-bytes")
+            late_reread = fetch_replace_once(core,
+                "const uint8_t color = (uint8_t)(((m->ppu_fetch_low_data >> bit) & 1u) |\n"
+                "                (((m->ppu_fetch_high_data >> bit) & 1u) << 1u));",
+                "const uint8_t color = (uint8_t)(((m->vram[0][m->ppu_fetch_low_address - 0x8000u] >> bit) & 1u) |\n"
+                "                (((m->vram[0][m->ppu_fetch_high_address - 0x8000u] >> bit) & 1u) << 1u));",
+                "late-reread-at-push")
+            output_only = fetch_replace_once(core,
+                "            m->ppu_fifo[tail] = color;",
+                "            m->ppu_fifo[tail] = (uint8_t)(color ^ 1u);",
+                "correct-trace-wrong-output")
+            mutants = (
+                ("delayed-map-sampling", delayed_map, "map", False),
+                ("merged-plane-bytes", merged_planes, "planes", False),
+                ("late-reread-at-push", late_reread, "planes", False),
+                ("correct-trace-wrong-output", output_only, "planes", True),
+            )
+            for label, mutant_source, case_id, trace_must_match in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_fetch_mutant(exe, label, case_id, trace_must_match=trace_must_match)
+                print(f"fetch mutant killed name={label} target={case_id} evidence={evidence}")
+        print(f"PASS: immutable fetch source-copy mutants killed by named pixel assertions source={rev} mutants=4")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU fetch mutant controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
@@ -3560,6 +3914,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--self-test-outcomes", action="store_true")
     modes.add_argument("--self-test-protocol", action="store_true")
     modes.add_argument("--self-test-owned-controls", action="store_true")
+    modes.add_argument("--self-test-fetch-controls", action="store_true")
+    modes.add_argument("--self-test-fetch-mutants", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--build-dir", type=pathlib.Path)
     parser.add_argument("--install-prefix", type=pathlib.Path)
@@ -3640,6 +3996,18 @@ def main(argv: list[str] | None = None) -> int:
         return check_boundaries(root, args.rev)
     if args.build_dir is not None or args.install_prefix is not None:
         parser.error("--build-dir/--install-prefix apply only to packaging modes")
+    if args.self_test_fetch_controls:
+        if (args.ppu_runner is None or args.rev is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("--self-test-fetch-controls requires only --ppu-runner")
+        return self_test_fetch_controls(args.ppu_runner)
+    if args.self_test_fetch_mutants:
+        if (args.rev is None or args.ppu_runner is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("--self-test-fetch-mutants requires only --rev")
+        return self_test_fetch_mutants(args.rev, pathlib.Path.cwd().resolve(strict=True))
     if args.self_test_owned_controls:
         if (args.ppu_runner is None or args.rev is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or
