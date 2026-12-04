@@ -1,21 +1,21 @@
-# Phase 25 Continuation — D-297 Route
+# Phase 25 Continuation — D-297 Closeout
 
-## Completed
+## Completed stage
 
-Phase 25 plans 25-02 through 25-04 are complete; 25-01 remains halted at its original 0/9 source gate. Plan 25-05 recorded the exact four admitted and executed cases, with 0/4 passing, two timeouts, and two source-signature failures. The original nonzero result is preserved and must not be rerun. The first complete ordinary suite at `7e6618d0` exposed 26 failures and 21 dependent tests that did not run; the exact causes and chronology are retained in `25-EVIDENCE.md` and `25-VALIDATION.md`.
+Plan 25-06, the sole reserved integration gap plan, passed its targeted checks and the complete ordinary suite. At implementation head `6968b422d550be35e01f32dafcfcc5c5a6903cad`, all 1,958 CTests passed, no tests failed or were skipped, and the immutable evidence/boundary checks passed. The exact compatibility base is `6c3ffafb0976e5832863976b1bc1786c88c33753`. The four-case renderer baseline remains 4/4 eligible and executed, 0/4 passed, with its original bytes unchanged; do not run it again. The five Mealybug cases remain excluded.
 
-The sole reserved gap plan, 25-06, repairs those integration checks. It does not change emulator behavior or execute the PPU ROMs. Its inventory check accounts for the four PPU payloads and five exclusions as metadata only; Phase 28 still owns PPU continuation qualification.
+Plan 25-01 remains the original 0/9 halt. Plans 25-02 through 25-04 remain complete. Plan 25-05 now has complete source, admission, one-shot result, and ordinary-suite evidence; its summary and shared UAT closure still need to be written and checked before Phase 25 verification and the protected PR/review/required-check/merge handoff.
 
-## Next
+## Next action
 
-After the corrected plan passes its independent plan check, execute only the gap plan with `$gsd-execute-phase 25 --gaps-only`. If its targeted controls, state-fork matrix, and one fresh complete ordinary suite pass, the orchestrator can finish Plan 25-05's summary and UAT closure, then perform the separate protected PR/review/required-check handoff. Stop and preserve the exact failed gate if any check remains red; do not spend another gap or review-fix round.
+**Next actor:** The assistant as Phase 25 orchestrator; no owner action is needed for this closeout work.
 
-**In plain terms:** the remaining work is repository validation. You do not need to play a game or inspect the ROMs; rights, source, and historical test evidence are being checked from the pinned files and Git history.
+**Next step:** Write Plan 25-05's factual summary, generate and check `25-UAT-EVIDENCE.md` with `tests/scripts/verify-uat-closure.py`, then run Phase 25 verification and the protected PR handoff. Keep the failed 0/4 renderer result explicit. Do not mark the milestone complete from the full CTest pass alone.
 
-**Who acts next:** The assistant continues with plan validation and then the gap-only execution. No owner action is currently needed.
+**Next command:** `$gsd-verify-work 25` after the Plan 25-05 summary exists.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls — remains active. Phase 26 — Fetch-Latched DMG Pixels — follows only after Phase 25's local evidence and protected handoff complete.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — remains unstarted until the Phase 25 protected handoff is complete. Its route is `$gsd-discuss-phase 26`; this plan does not start it.
 
-**Next command:** `$gsd-execute-phase 25 --gaps-only` (after the corrected plan passes independent review).
+## Preserved boundaries
 
-Keep the four-case one-shot baseline, five exclusions, v0.4 archive bytes and accepted gaps, D-209 dispositions, CGB/hardware limits, phase/plan/review/gap caps, and protected branch conditions unchanged. Automatic phase advance and auto-chain remain false; the owner authorized autonomous continuation across the v0.5 milestone.
+The corrected CTest suite validates repository integration; it does not make the PPU timing ROMs pass. Do not alter the baseline, promote the five exclusions, change renderer behavior, renew budgets or review/gap allowances, update release status, or remove the existing `build/ppu/offline-run-plan25-05` evidence shims. Keep workflow auto-advance and auto-chain disabled. Use only block-style coverage entries with `human_judgment: false`, passing automated verification references, and allowed `kind` values; run the shared UAT closure checker rather than inventing manual gameplay UAT.

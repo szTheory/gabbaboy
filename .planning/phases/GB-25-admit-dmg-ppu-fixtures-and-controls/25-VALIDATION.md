@@ -1,11 +1,11 @@
 ---
 phase: "GB-25"
 slug: "admit-dmg-ppu-fixtures-and-controls"
-status: draft
+status: in_progress
 nyquist_compliant: false
 wave_0_complete: false
 created: "2026-12-02"
-updated: "2026-12-03"
+updated: "2026-12-04"
 ---
 
 # Phase GB-25 — D-297 validation strategy
@@ -32,15 +32,18 @@ Commands assume repository root; modes marked planned do not exist yet. Full com
 | 03/3 owned expectations | PPU-02; T-25-06 | `cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-owned-controls --ppu-runner build/tests/test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_owned_(pixel|boundary)_controls$'` | Hand-authored expected pixels/timestamps must pass and altered shade/priority/timestamp must fail | Planned |
 | 04/1 packaging | PPU-01/02; T-25-08/09 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-packaging && python3 -I tests/scripts/verify-ppu-fixtures.py --check-packaging --rev "$(git rev-parse HEAD)" --build-dir build --install-prefix build/ppu/packaging-install` | Actual archive/install bindings required; notice loss or installed fixture leak blocks | Planned; build precedes it |
 | 04/2 boundaries/offline | PPU-01/02; T-25-08/09 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-boundaries && python3 -I tests/scripts/verify-ppu-fixtures.py --check-boundaries --rev "$(git rev-parse HEAD)" && ctest --preset phase1 --output-on-failure --no-tests=error -R '^ppu_protocol_(packaging|offline|boundary)_controls$'` | Immutable CPU/timer/core/CGB/v0.4 mutation or prohibited tool/network use blocks | Planned |
-| 05/1 raw baseline | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --run --runner build/tests/test_ppu_corpus --rev "$(git rev-parse HEAD)" --report build/ppu/ledger.json` | Actual zero only when four pass; fail/timeout is nonzero retained observation. Missing/invalid/wrong_model, short eligibility/execution or corrupt report blocks phase | Explicit invocation, never CTest; planned |
-| 05/1 evidence | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-evidence --candidate-root . && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-baseline-evidence` | Exact candidate must validate; altered identity/outcome/exit/claims must fail; honest non-pass is not renamed pass | Planned |
-| 05/2 ordinary suite | PPU-01/02; T-25-10 | `cmake --preset phase1 && cmake --build --preset phase1 && ctest --preset phase1 --output-on-failure --no-tests=error && python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev "$(git rev-parse HEAD)"` | Every registered control/regression must pass; no raw corpus exception or inversion | Planned |
+| 05/1 raw baseline | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --run --runner build/tests/test_ppu_corpus --rev "$(git rev-parse HEAD)" --report build/ppu/ledger.json` | Actual zero only when four pass; fail/timeout is nonzero retained observation. Missing/invalid/wrong_model, short eligibility/execution or corrupt report blocks phase | Explicit one-shot invocation completed: 4/4 executed, 0/4 passed; never CTest |
+| 05/1 evidence | PPU-01/02; T-25-10 | `python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-evidence --candidate-root . && python3 -I tests/scripts/verify-ppu-fixtures.py --self-test-baseline-evidence` | Exact candidate must validate; altered identity/outcome/exit/claims must fail; honest non-pass is not renamed pass | Completed; final immutable evidence check passes |
+| 05/2 ordinary suite | PPU-01/02; T-25-10 | `cmake --preset phase1 && cmake --build --preset phase1 && ctest --preset phase1 --output-on-failure --no-tests=error && python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev "$(git rev-parse HEAD)"` | Every registered control/regression must pass; no raw corpus exception or inversion | Pass at `6968b422`; all 1,958 tests passed |
+| 06/1 historical sources and notices | PPU-01/02; T-25-11 | Six focused immutable-source and notice CTests | Exact historical bytes and current notice/checker alternatives pass; altered bytes, anchors and identities refuse | Pass, 6/6 |
+| 06/2 planning labels and metadata inventory | PPU-01/02; T-25-12 | Direct path/label/inventory controls plus `planning_labels`, `planning_labels_controls`, `plan_cap`, `planning_hygiene_controls`, and `state_fork_inventory_controls` | Exact known PPU modes are classified; malformed argv remains conservative; PPU metadata does not enter continuation execution | Pass, 5/5 CTests; inventory self-test reports 4 active, 5 excluded and 153 continuation cases |
+| 06/3 compatibility and full ordinary suite | PPU-01/02; T-25-13 | State-pin/inventory pair, `ctest --preset phase1 --output-on-failure --no-tests=error -R '^state_fork_'`, complete `phase1` CTest, evidence and boundary checks | Exact release base and complete suite pass; raw baseline bytes/results remain unchanged | Pass: 3/3 focused, 38/38 state-fork, 1,958/1,958 full suite |
 
 Historical checks from 25-01 remain historical, including its exact nine-ID refusal controls and source gate. The future four-active/five-excluded checker must not reinterpret their original denominator. Old source-only synthetic payload positives do not prove ROM admission/execution.
 
 ## Finite budgets and negative controls
 
-02/1 fixes source-supported half-dot policies: two interrupt timing cases 1,123,584 each; SCX/HBlank 11,235,840; sprite timing 56,179,200. Parent wall limit is 60 seconds per case. A timeout is truthful timeout, never a request for an automatic larger cap. Raw child output and ledger are each at most 256 KiB; reasons at most 256 characters. All new named CTests use TIMEOUT 60; production full corpus is at most four per-case wall limits plus bounded validation/publication overhead. Reproduction remains explicit and separate from normal testing.
+02/1 fixes source-supported half-dot policies: two interrupt timing cases 1,123,584 each; SCX/HBlank 11,235,840; sprite timing 56,179,200. Parent wall limit is 60 seconds per case. A timeout is truthful timeout, never a request for an automatic larger cap. Raw child output and ledger are each at most 256 KiB; reasons at most 256 characters. Every new named CTest has a finite timeout; the metadata-only inventory control uses 30 seconds. Production full corpus is at most four per-case wall limits plus bounded validation/publication overhead. Reproduction remains explicit and separate from normal testing.
 
 Required negatives cover excluded promotion, missing/duplicate IDs, altered source/tool/notice/output identity, unequal repeat builds, changed signature/shade/priority/timestamp, invalid/wrong-model/missing inputs, emulated and parent timeout, hostile JSON/counts and atomic publication. Expected pixels/timestamps are independently authored from original guest bytes and named current supported rules; no captured actual output becomes its own oracle. Fetch-latched/variable-transfer implementation belongs to Phases 26/27.
 
@@ -67,7 +70,7 @@ No SPEC exists. This validation map was written before implementation. The Plan 
 
 The source-bound four-case report is complete, and the committed evidence check passes at implementation/evidence candidate `7e6618d097286107db16f259db9041ed8104c91b`. It confirms 4/4 eligible and executed, 0/4 passed, and preserves the non-pass result. The one-shot external `--run` was not repeated.
 
-The fresh full ordinary suite was run once with the narrow elevated permission required for the trusted validator's temporary Git worktree. Command: `ctest --preset phase1 --output-on-failure --no-tests=error`. It completed in 2,472.07 seconds with exit 8: 1,910 passed, 26 failed, and 21 were not run because their prerequisites failed. `v02_delivery_controls` passed under the elevated run; its earlier default-sandbox Git worktree denial and successful isolated elevated diagnostic remain separate environment evidence.
+The first completed full ordinary suite was run at `7e6618d097286107db16f259db9041ed8104c91b` with the permission required for the trusted validator's temporary Git worktree. It completed in 2,472.07 seconds with exit 8: 1,910 passed, 26 failed, and 21 were not run because their prerequisites failed. This remains the original gap source; the fresh passing suite after the Plan 25-06 repairs is recorded below. `v02_delivery_controls` passed under the elevated run; its earlier default-sandbox Git worktree denial and successful isolated elevated diagnostic remain separate environment evidence.
 
 The 26 failing tests were:
 
@@ -101,4 +104,14 @@ The narrow file-scope adjustment is recorded in `25-PLAN-EXCEPTION.md`: copy the
 
 The focused adoption docs checker passed all 490 current checks after the notice-table rows were added. The repository fixture-admission check then found a second exact integration contract: the historical Acid2 admission pin only allowed its one reviewed status-line update in `THIRD_PARTY_NOTICES.md`. The Plan 25-05 adjustment extends that existing overlay with only the exact PPU material and digest rows, pins the resulting complete notice bytes, and retains negative checks for altered PPU digests and unrelated notice edits. This preserves the prior D-209 snapshot and rejects any other index change.
 
-Security remains enforced, with fresh plan threat IDs T-25-04 through T-25-10 and recurring T-25-SC; historical T-25-01 through T-25-03 are unchanged. Mark nyquist_compliant and wave_0_complete true only after actual implementation verification, never from this task map alone. No user fixture inspection, hardware activity, author contact or replacement search is needed for this planned route.
+Security remains enforced, with fresh plan threat IDs T-25-04 through T-25-10 and recurring T-25-SC; historical T-25-01 through T-25-03 are unchanged. No user fixture inspection, hardware activity, author contact or replacement search was needed.
+
+## Plan 25-06 execution results
+
+The Phase 25 gap plan completed at implementation head `6968b422d550be35e01f32dafcfcc5c5a6903cad`. Its exact state compatibility disposition matched base `6c3ffafb0976e5832863976b1bc1786c88c33753`, old/new golden SHA-256 values `b5d9b3404b627a776268304551d2c2d86cae69f580752d11e3d22fd5666d3750` and `97a54a14637052d63876cb36737adac57b0d7756d63931f1ab662faeaca34979`, and tokens 0.3.0 → 0.4.0 with format/behavior 1. The ignored cache base was corrected from `f2b05c9fb3ba314cfe46959b64073ce9441724ca`; the release-format snapshot remained `9a25eb92d842fc49d6cc554dabcd19d8a9ae0605`.
+
+Task 1's six CTests passed; Task 2's five focused CTests and seven inventory negative controls passed. The state-pin/inventory selection passed 3/3 and the state-fork matrix/census/mutant chain passed 38/38. Configure and build succeeded.
+
+An initial full-suite attempt in the default sandbox was stopped at 595/1,958 with exit 130 before the trusted-checkout control. It was incomplete and is not counted as a test result. The complete command `ctest --preset phase1 --output-on-failure --no-tests=error` then passed at the same implementation head with exit 0 in 2,498.65 seconds: 1,958 passed, 0 failed, and 0 not run. It used the previously approved permission for the validator's temporary Git worktree.
+
+The final CTest inventory had 1,958 registered tests. All 29 PPU-named and 38 state-fork tests had finite timeouts; none was marked disabled or `WILL_FAIL`, and no CTest command directly launched `test_ppu_corpus`. The post-suite immutable PPU evidence and boundary checks passed. The preserved renderer baseline remains 4/4 eligible and executed, 0/4 passed, with the same 6,828 bytes and SHA-256 `0253e2283a2e677f703cfe0ccba10b1d0b3d94e89bd908739a5ff7fa732b4df3`. No external PPU ROM was run again.

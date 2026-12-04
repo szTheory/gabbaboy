@@ -130,7 +130,7 @@ The run completed at source head `7e6618d097286107db16f259db9041ed8104c91b` with
 | Failed | `state_fork_matrix_shard_0` through `state_fork_matrix_shard_15` | Immutable fixture union is missing `fixtures/ppu/manifest.json`. |
 | Failed | `release_lifecycle_post_tag_recovery_controls` | The pinned producer revision `40a70f3f63c9b18e96a94d61ecbd13dd09d3a01c` lacks `tests/scripts/verify-v02-adoption.py`. |
 
-**Failed test count:** 26. This includes the two support-ledger tests, the individual failures listed above, and all 16 state-fork matrix shards. **Not-run test count:** 21: `state_portable_pins`; `state_fork_matrix`; `state_fork_census`; `state_fork_census_controls`; `state_fork_mutant_controls`; `state_fork_mutants_shard_0` through `_15`; and `state_fork_mutants`. These depend on the failed planning or matrix-shard gates. The machine-readable test log and failure inventory are retained at `build/Testing/Temporary/LastTest.log` and `build/Testing/Temporary/LastTestsFailed.log` in the ignored build tree.
+**Failed test count:** 26. This includes the two support-ledger tests, the individual failures listed above, and all 16 state-fork matrix shards. **Not-run test count:** 21: `state_portable_pins`; `state_fork_matrix`; `state_fork_census`; `state_fork_census_controls`; `state_fork_mutant_controls`; `state_fork_mutants_shard_0` through `_15`; and `state_fork_mutants`. These depend on the failed planning or matrix-shard gates. The later Plan 25-06 CTest run replaced CTest's rolling logs; this exact failed and dependent-not-run inventory remains preserved here and in `25-VALIDATION.md`.
 
 The required committed evidence command passed after the suite:
 
@@ -139,4 +139,20 @@ python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev 7e6618d09
 PASS: committed PPU evidence is truthful and source-bound; 4/4 eligible, 4/4 executed, 0/4 passed; raw outcome remains complete_nonpass_observation
 ```
 
-The suite did not meet the plan's all-tests-pass gate. No failure was inverted, skipped or retried, and no second corpus execution was made. The parent orchestrator owns these cross-phase integration repairs. The directly observed public-doc path was removed; the remaining scanner allowlist finding and the other listed compatibility boundaries remain open for that repair route.
+The first completed suite did not meet the plan's all-tests-pass gate. No failure was inverted, skipped or retried, and no second corpus execution was made at that time. The directly observed public-doc path was removed; the remaining integration findings were addressed by the reserved Plan 25-06 gap round described below.
+
+## Plan 25-06 integration result
+
+The gap plan completed at implementation head `6968b422d550be35e01f32dafcfcc5c5a6903cad`. The two Task 2 commits are `c47d3b80` and `6968b422`; Task 1's historical-source and notice-path changes are in `86b53372`, `a7663bf0`, and `26b72950`. The exact compatibility record names base `6c3ffafb0976e5832863976b1bc1786c88c33753`; the ignored build cache previously held stale base `f2b05c9fb3ba314cfe46959b64073ce9441724ca`. Only `GBB_STATE_PIN_BASE_REV` was corrected. `GBB_SAVE_FORMATS_REV` remained `9a25eb92d842fc49d6cc554dabcd19d8a9ae0605`.
+
+The compatibility record's old and new state-golden digests matched the immutable base and current source, and the release token advances from 0.3.0 to 0.4.0 while format and behavior remain 1. The base is an ancestor of the implementation head. Configure and build both passed.
+
+Task 1's six focused tests passed after one default-sandbox denial of the trusted validator's temporary Git worktree control was rerun with the required elevation. Task 2's direct inventory self-test passed with four active payloads, five exclusions, no scheduled or executed PPU ROMs, and the existing 153 continuation cases unchanged. Its five focused CTests passed. The state-pin pair plus inventory control passed 3/3; the existing state-fork matrix, census and mutant dependency chain passed 38/38.
+
+The CTest inventory contained 1,958 tests. The 29 PPU-named and 38 state-fork tests had finite timeouts; none was marked disabled or `WILL_FAIL`, and no CTest command directly launched `test_ppu_corpus`. The PPU unit tests and checker controls do not replay the external ROM corpus.
+
+An initial full-suite attempt in the default sandbox was stopped at 595/1,958 with exit 130 before the previously diagnosed worktree-writing control. It was an incomplete attempt, not a test result. The complete command `ctest --preset phase1 --output-on-failure --no-tests=error` then ran with the previously approved permission for the trusted validator's disposable Git worktree. It completed from `2026-12-04T01:44:59-05:00` to `2026-12-04T02:26:38-05:00` in 2,498.65 seconds: **1,958 passed, 0 failed, 0 not run; exit 0**. This is the fresh full-suite result at the committed implementation head.
+
+After the suite, `verify-ppu-fixtures.py --check-evidence` passed against the same source head and confirmed 4/4 eligible, 4/4 executed, 0/4 passed with `complete_nonpass_observation`. `--check-boundaries` passed for the existing CPU/timer, core, public API, CGB, and v0.4 boundaries. The original baseline remains 6,828 bytes with SHA-256 `0253e2283a2e677f703cfe0ccba10b1d0b3d94e89bd908739a5ff7fa732b4df3`; no PPU ROM was run again.
+
+The final suite's task-local output and the interrupted attempt log are disposable and will be removed after these results are committed. The only PPU offline-shim directory found, `build/ppu/offline-run-plan25-05`, predates this gap plan and remains untouched. The CTest session exited, and `git worktree list` showed only the project worktree.
