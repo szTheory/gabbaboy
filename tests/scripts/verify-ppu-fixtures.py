@@ -109,6 +109,10 @@ PHASE25_BOUNDARY_FILES = (
     "fixtures/mooneye/tim00_div_trigger.gb",
     "tests/scripts/reproduce-mooneye.sh",
 )
+INSTALL_SOURCE_PATHS = (
+    "CMakeLists.txt", "cmake", "include", "src", "docs/host-contract.json", "LICENSE",
+    "fixtures/tracer", "fixtures/visible-demo", "fixtures/mbc1-continuation",
+)
 
 
 def fixed_payload_paths(expected: tuple[str, str, str, str]) -> tuple[str, str | None]:
@@ -1445,12 +1449,60 @@ def validate_install_tree(prefix: pathlib.Path, manifest_path: pathlib.Path) -> 
         unexpected = sorted(actual - recorded)
         missing = sorted(recorded - actual)
         raise Reject(f"installed tree differs from actual install_manifest.txt: {unexpected[0] if unexpected else missing[0]}")
+    checker = pathlib.Path(__file__).with_name("verify-fixture-admission.py")
+    result = subprocess.run(
+        [sys.executable, "-I", str(checker), "--check-product-tree", str(prefix),
+         "--repo-root", str(pathlib.Path(__file__).resolve().parents[2]), "--layout", "core"],
+        cwd=pathlib.Path(__file__).resolve().parents[2],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"consumer install violates the existing core product allowlist: {detail}")
     return len(recorded)
 
 
-@contextlib.contextmanager
-def installed_candidate(build_dir: pathlib.Path, prefix: pathlib.Path):
+def checked_install_prefix(build_dir: pathlib.Path, prefix: pathlib.Path) -> pathlib.Path:
     build_dir = build_dir.resolve(strict=True)
+    prefix = pathlib.Path(os.path.abspath(prefix))
+    try:
+        relative = prefix.relative_to(build_dir)
+    except ValueError:
+        raise Reject("task install prefix must be under its configured build directory") from None
+    if not relative.parts or relative == pathlib.Path("."):
+        raise Reject("task install prefix must be a child of its configured build directory")
+    current = build_dir
+    for part in relative.parts[:-1]:
+        current = current / part
+        if current.is_symlink() or (current.exists() and not current.is_dir()):
+            raise Reject("task install prefix has a symlinked or non-directory parent")
+    if prefix.is_symlink() or prefix.exists():
+        raise Reject("task install prefix already exists; refusing to overwrite it")
+    return prefix
+
+
+def checkout_matches_install_revision(root: pathlib.Path, rev: str) -> None:
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if head.returncode != 0 or head.stdout.decode("ascii", "replace").strip() != rev:
+        raise Reject("build source checkout HEAD differs from the requested immutable revision")
+    difference = subprocess.run(["git", "diff", "--quiet", rev, "--", *INSTALL_SOURCE_PATHS],
+                               cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if difference.returncode != 0:
+        raise Reject("tracked install inputs differ from the requested immutable revision")
+    status = subprocess.run(["git", "status", "--short", "--untracked-files=all", "--", *INSTALL_SOURCE_PATHS],
+                            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if status.returncode != 0 or status.stdout:
+        raise Reject("untracked or modified install inputs prevent immutable package evidence")
+
+
+@contextlib.contextmanager
+def installed_candidate(build_dir: pathlib.Path, prefix: pathlib.Path, rev: str):
+    build_dir = build_dir.resolve(strict=True)
+    root = pathlib.Path(__file__).resolve().parents[2]
+    checkout_matches_install_revision(root, rev)
     cache_path = build_dir / "CMakeCache.txt"
     if cache_path.is_symlink() or not cache_path.is_file():
         raise Reject("build directory is not a configured CMake tree")
@@ -1458,9 +1510,7 @@ def installed_candidate(build_dir: pathlib.Path, prefix: pathlib.Path):
     source_line = next((line for line in cache.splitlines() if line.startswith("CMAKE_HOME_DIRECTORY:INTERNAL=")), None)
     if source_line is None or pathlib.Path(source_line.split("=", 1)[1]).resolve() != pathlib.Path(__file__).resolve().parents[2]:
         raise Reject("build directory is not configured from this source checkout")
-    prefix = prefix.absolute()
-    if prefix.exists() or prefix.is_symlink():
-        raise Reject("task install prefix already exists; refusing to overwrite it")
+    prefix = checked_install_prefix(build_dir, prefix)
     prefix.parent.mkdir(parents=True, exist_ok=True)
     manifest_path = build_dir / "install_manifest.txt"
     backup: bytes | None = None
@@ -1474,7 +1524,7 @@ def installed_candidate(build_dir: pathlib.Path, prefix: pathlib.Path):
     try:
         result = subprocess.run(
             ["cmake", "--install", str(build_dir), "--prefix", str(prefix)],
-            cwd=pathlib.Path(__file__).resolve().parents[2],
+            cwd=root,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=False,
         )
         if result.returncode != 0:
@@ -1495,16 +1545,19 @@ def installed_candidate(build_dir: pathlib.Path, prefix: pathlib.Path):
 
 def check_packaging(root: pathlib.Path, rev: str, build_dir: pathlib.Path,
                     install_prefix: pathlib.Path) -> int:
-    install_prefix = install_prefix.absolute()
-    if install_prefix.exists() or install_prefix.is_symlink():
-        print("PPU packaging rejected: task install prefix already exists; refusing to overwrite it", file=sys.stderr)
+    try:
+        build_dir = build_dir.resolve(strict=True)
+        install_prefix = checked_install_prefix(build_dir, install_prefix)
+    except (Reject, OSError) as error:
+        print(f"PPU packaging rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
         return 1
     success = False
     try:
         resolved = revision(root, rev)
+        checkout_matches_install_revision(root, resolved)
         archive = source_archive_bytes(root, resolved)
         archive_count = validate_source_archive(archive, root, resolved)
-        with installed_candidate(build_dir, install_prefix) as manifest_path:
+        with installed_candidate(build_dir, install_prefix, resolved) as manifest_path:
             installed_count = validate_install_tree(install_prefix, manifest_path)
         print(f"PASS: PPU packaging revision={resolved} archive_files={archive_count} installed_files={installed_count}; PPU inputs and tools are absent from consumer install")
         success = True
@@ -1526,8 +1579,10 @@ def self_test_packaging(root: pathlib.Path, build_dir: pathlib.Path) -> int:
         raise Reject("cannot resolve HEAD for packaging self-test")
     resolved = resolved_result.stdout.decode("ascii", "strict").strip()
     revision(root, resolved)
+    checkout_matches_install_revision(root, resolved)
     archive = source_archive_bytes(root, resolved)
     validate_source_archive(archive, root, resolved)
+    negative_controls = 0
     try:
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as source:
             output = io.BytesIO()
@@ -1544,33 +1599,51 @@ def self_test_packaging(root: pathlib.Path, build_dir: pathlib.Path) -> int:
                     raise Reject("missing-notice control failed for the wrong reason") from None
             else:
                 raise Reject("missing-notice archive control was accepted")
+        negative_controls += 1
     except (tarfile.TarError, OSError) as error:
         raise Reject(f"cannot build missing-notice archive control: {str(error)[:MAX_REASON_CHARS]}") from None
 
     build_dir = build_dir.resolve(strict=True)
+    try:
+        checked_install_prefix(build_dir, build_dir.parent / "outside-install-prefix")
+    except Reject as error:
+        if "must be under its configured build directory" not in str(error):
+            raise Reject("outside-prefix control failed for the wrong reason") from None
+    else:
+        raise Reject("outside-build install prefix was accepted")
+    negative_controls += 1
+    try:
+        checkout_matches_install_revision(root, PHASE25_BOUNDARY_COMMIT)
+    except Reject as error:
+        if "HEAD differs from the requested immutable revision" not in str(error):
+            raise Reject("revision-binding control failed for the wrong reason") from None
+    else:
+        raise Reject("install from a different checkout revision was accepted")
+    negative_controls += 1
     owned_parent = build_dir / "ppu"
     owned_parent.mkdir(parents=True, exist_ok=True)
     prefix = owned_parent / f"packaging-selftest-{os.getpid()}-{os.urandom(4).hex()}"
     injected: pathlib.Path | None = None
     try:
-        with installed_candidate(build_dir, prefix) as manifest_path:
+        with installed_candidate(build_dir, prefix, resolved) as manifest_path:
             validate_install_tree(prefix, manifest_path)
             original_manifest = manifest_path.read_bytes()
-            injected = prefix / "share/gabbaboy/fixtures/ppu/injected.gb"
+            injected = prefix / "share/gabbaboy/ppu-example.dat"
             injected.parent.mkdir(parents=True, exist_ok=True)
-            injected.write_bytes(b"synthetic negative control; not a ROM\n")
-            manifest_path.write_bytes(original_manifest + str(injected).encode("utf-8") + b"\n")
+            injected.write_bytes(bounded_git_blob(root, resolved, ACTIVE_PAYLOAD_FILES[0], MAX_ROM_BYTES))
+            manifest_path.write_bytes(original_manifest.rstrip(b"\n") + b"\n" +
+                                      str(injected).encode("utf-8") + b"\n")
             try:
                 validate_install_tree(prefix, manifest_path)
             except Reject as error:
-                if "PPU input, builder, or test binary leaked" not in str(error):
-                    raise Reject("installed-fixture control failed for the wrong reason") from None
+                if "consumer install violates the existing core product allowlist" not in str(error):
+                    raise Reject(f"installed-fixture control failed for the wrong reason: {str(error)[:MAX_REASON_CHARS]}") from None
             else:
                 raise Reject("injected installed PPU fixture control was accepted")
+            negative_controls += 1
             manifest_path.write_bytes(original_manifest)
             injected.unlink()
-            shutil.rmtree(injected.parent)
-        print("PASS: PPU packaging controls positive archive/install=1 negative_controls=2")
+        print(f"PASS: PPU packaging controls positive archive/install=1 negative_controls={negative_controls}")
         return 0
     finally:
         if injected is not None and injected.exists():
