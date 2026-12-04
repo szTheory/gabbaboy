@@ -23,6 +23,10 @@ All mappings below are planned coverage, not implementation or test-pass claims.
 
 Plans 26-01 through 26-05 repeatedly modify the sole core and PPU test translation units; all plans share CMake/test inventory or dependent evidence. Parallel execution would create file ownership conflicts or validate stale behavior. Each task modifies at most five files. The first tracer commits expectations before renderer changes and includes serialization/validation immediately; expansion tasks prove additional runnable behavior. No dependency is inferred merely from plan numbering.
 
+## Narrow scope-threshold exception
+
+Accept one exception to the generic 5–8-files-per-plan target for 26-07, which names 10 files across three sequential bounded tasks touching 3, 5, and 2 files. The extra files bind the already-approved 2/2 state disposition, evidence checker registrations, and final phase evidence into the same auditable handoff; they add no behavior, deliverable, operation, resource budget, or plan slot. Keep seven plans and preserve slot eight for the single permitted gap round. This exception addresses only the generic per-plan file target; it does not raise any phase or milestone cap.
+
 ## Multi-Source Coverage Audit
 
 | SOURCE | ID | Feature / constraint | Plan / task | Status |
