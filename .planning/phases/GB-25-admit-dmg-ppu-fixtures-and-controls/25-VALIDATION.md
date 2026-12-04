@@ -61,7 +61,29 @@ Every future summary coverage entry has block fields id, description, human_judg
 
 The full GOAL/REQ/RESEARCH/CONTEXT audit and dependency graph are in 25-PLAN-COVERAGE.md. Five ordinary plans plus the reserved sixth slot remain unchanged, with at most two review-fix rounds and one gap round; no spent allowance is renewed. The narrow seven-file 02/2 recipe/output exception changes only generic task sizing. Preserve fixed budgets, disabled auto flags, all v0.4 accepted gaps/archive bytes, CGB scope and no hardware claims. Each executor stops this phase before another begins; the orchestrator owns the authorized D-297 autonomous boundary.
 
-No SPEC exists. D-297 resolves the active inventory, software launch protocol, and bounded runner policy; exact reproduced ROM bytes, qualification, execution and result evidence remain unproven until the planned checks run. The five Mealybug rights/model gaps remain explicit exclusions, not unresolved active requirements.
+No SPEC exists. This validation map was written before implementation. The Plan 25-05 results below now record exact four-case admission, source-bound reproduction and the complete one-shot software observation; they do not establish physical-hardware results. The five Mealybug rights/model gaps remain explicit exclusions, not unresolved active requirements.
+
+## Plan 25-05 execution results
+
+The source-bound four-case report is complete, and the committed evidence check passes at implementation/evidence candidate `7e6618d097286107db16f259db9041ed8104c91b`. It confirms 4/4 eligible and executed, 0/4 passed, and preserves the non-pass result. The one-shot external `--run` was not repeated.
+
+The fresh full ordinary suite was run once with the narrow elevated permission required for the trusted validator's temporary Git worktree. Command: `ctest --preset phase1 --output-on-failure --no-tests=error`. It completed in 2,472.07 seconds with exit 8: 1,910 passed, 26 failed, and 21 were not run because their prerequisites failed. `v02_delivery_controls` passed under the elevated run; its earlier default-sandbox Git worktree denial and successful isolated elevated diagnostic remain separate environment evidence.
+
+The 26 failing tests were:
+
+- `v02_support_ledger`, `v02_support_ledger_controls`: the active v0.4 ledger producer `852f0c12224f7310d745a5d93713fcc668273001` is not available in the local Git object store.
+- `no_phase_paths`: the public PPU corpus page contained an internal planning path. That link was removed after the suite; the scanner then advanced to a distinct inventory error (`verify-planning-hygiene.py` has two protected-path hits while its allowlist pins one), which remains unresolved here.
+- `phase22_evidence_contract`: exact source-package boundary changed at `THIRD_PARTY_NOTICES.md` after the newly required PPU license rows.
+- `workflow_policy_coverage_controls`: the release recovery fixture checker no longer matches the exact D-209 overlay of its tagged trusted snapshot.
+- `planning_labels`: `ppu_protocol_admission_controls` reads planning inputs but is missing the `planning` label.
+- `plan_cap`: archived GB-20 through GB-24 planning directories do not match active roadmap headings.
+- `state_pin_planning`: changed pins/tokens lack an exact immutable-base compatibility disposition.
+- `state_fork_matrix_shard_0` through `state_fork_matrix_shard_15`: the immutable fixture union does not include the newly admitted `fixtures/ppu/manifest.json`.
+- `release_lifecycle_post_tag_recovery_controls`: its pinned producer revision `40a70f3f63c9b18e96a94d61ecbd13dd09d3a01c` does not contain `tests/scripts/verify-v02-adoption.py`.
+
+The 21 not-run tests were `state_portable_pins`; `state_fork_matrix`, `state_fork_census`, `state_fork_census_controls`, and `state_fork_mutant_controls`; all 16 `state_fork_mutants_shard_*`; and `state_fork_mutants`. They were blocked by the failed `state_pin_planning` or `state_fork_matrix_shard_*` prerequisites. The full output is retained in ignored `build/Testing/Temporary/LastTest.log`; the exact non-pass inventory is in `build/Testing/Temporary/LastTestsFailed.log`.
+
+These cross-phase integration failures are not being treated as passing exceptions. The ordinary-suite completion gate remains open for the parent orchestrator to resolve. `build/ppu/packaging-install`, `build/ppu/offline-controls-*`, and the trusted-validator temporary Git worktree were absent after the run; no running task-owned process remained.
 
 ## Plan 25-05 execution record
 

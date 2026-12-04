@@ -110,4 +110,33 @@ The first configured ordinary CTest run was stopped after approximately nine min
 
 Test 810, `v02_delivery_controls`, failed separately because the trusted validator could not create its temporary Git worktree in the default sandbox. The exact low-level `git worktree add --detach` attempt returned 128 with `fatal: could not create leading directories of '.git/worktrees/tree': Operation not permitted`; the same checkout succeeded under narrowly elevated permission, and its worktree plus temporary parent were removed and verified absent. The final full ordinary suite must use that narrow permission for this trusted-validator worktree operation. This environmental adjustment does not change the ROM baseline or any test behavior.
 
-The missing notice is corrected under the bounded exception in `25-PLAN-EXCEPTION.md`. The full ordinary suite will be attempted once after the focused adoption/docs and PPU packaging checks pass; the one-shot ROM corpus run above will not be repeated.
+The missing notice is corrected under the bounded exception in `25-PLAN-EXCEPTION.md`. The fresh full ordinary suite was then run once after the focused adoption/docs and PPU packaging checks passed; the one-shot ROM corpus run above was not repeated.
+
+## Fresh full ordinary-suite result
+
+**Command:** `ctest --preset phase1 --output-on-failure --no-tests=error`
+
+The run completed at source head `7e6618d097286107db16f259db9041ed8104c91b` with exit status `8` after 2,472.07 seconds. It reported 1,910 passed, 26 failed, and 21 not run due to dependency failures. The run used the previously diagnosed narrow permission needed only for the trusted validator's disposable checkout below `.git/worktrees`. `v02_delivery_controls` passed in this run; the default-sandbox denial and the isolated elevated checkout success are recorded above as distinct environment results.
+
+| Result | Tests | Exact cause |
+|---|---|---|
+| Failed | `v02_support_ledger`, `v02_support_ledger_controls` | The active v0.4 producer revision `852f0c12224f7310d745a5d93713fcc668273001` is absent from the local Git object store. The prior direct object probe used the different v0.2.1 producer and does not establish availability of this producer. |
+| Failed | `no_phase_paths` | `docs/ppu-corpus.md` linked to an internal planning path. The link was removed afterward; a subsequent focused scanner run advanced to a separate `verify-planning-hygiene.py` allowlist overage (two hits with one pinned). |
+| Failed | `phase22_evidence_contract` | The fixture-source boundary checker rejected the required changes to `THIRD_PARTY_NOTICES.md`. |
+| Failed | `workflow_policy_coverage_controls` | The release recovery fixture checker rejected its trusted snapshot mismatch with the exact D-209 overlay. |
+| Failed | `planning_labels` | The newly registered `ppu_protocol_admission_controls` test lacks its required `planning` label. |
+| Failed | `plan_cap` | Archived planning directories for GB-20 through GB-24 have no corresponding active roadmap headings. |
+| Failed | `state_pin_planning` | The checker found changed pins/tokens without one exact immutable-base disposition. |
+| Failed | `state_fork_matrix_shard_0` through `state_fork_matrix_shard_15` | Immutable fixture union is missing `fixtures/ppu/manifest.json`. |
+| Failed | `release_lifecycle_post_tag_recovery_controls` | The pinned producer revision `40a70f3f63c9b18e96a94d61ecbd13dd09d3a01c` lacks `tests/scripts/verify-v02-adoption.py`. |
+
+**Failed test count:** 26. This includes the two support-ledger tests, the individual failures listed above, and all 16 state-fork matrix shards. **Not-run test count:** 21: `state_portable_pins`; `state_fork_matrix`; `state_fork_census`; `state_fork_census_controls`; `state_fork_mutant_controls`; `state_fork_mutants_shard_0` through `_15`; and `state_fork_mutants`. These depend on the failed planning or matrix-shard gates. The machine-readable test log and failure inventory are retained at `build/Testing/Temporary/LastTest.log` and `build/Testing/Temporary/LastTestsFailed.log` in the ignored build tree.
+
+The required committed evidence command passed after the suite:
+
+```text
+python3 -I tests/scripts/verify-ppu-fixtures.py --check-evidence --rev 7e6618d097286107db16f259db9041ed8104c91b
+PASS: committed PPU evidence is truthful and source-bound; 4/4 eligible, 4/4 executed, 0/4 passed; raw outcome remains complete_nonpass_observation
+```
+
+The suite did not meet the plan's all-tests-pass gate. No failure was inverted, skipped or retried, and no second corpus execution was made. The parent orchestrator owns these cross-phase integration repairs. The directly observed public-doc path was removed; the remaining scanner allowlist finding and the other listed compatibility boundaries remain open for that repair route.
