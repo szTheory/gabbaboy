@@ -46,8 +46,8 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PPU-01 | Phase 25 | Pending |
-| PPU-02 | Phase 25 | Pending |
+| PPU-01 | Phase 25 | Complete |
+| PPU-02 | Phase 25 | Complete |
 | PPU-03 | Phase 26 | Pending |
 | PPU-04 | Phase 27 | Pending |
 | PPU-05 | Phase 27 | Pending |

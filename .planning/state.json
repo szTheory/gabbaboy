@@ -6,12 +6,12 @@
     {
       "number": "25",
       "name": "Admit DMG PPU Fixtures and Controls",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "26",
       "name": "Fetch-Latched DMG Pixels",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "27",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 1 of 4 · 0% · executing"
+    "command": "$gsd-discuss-phase 26",
+    "label": "Discuss Phase 26 after the protected Phase 25 merge",
+    "reason": "Phase 25 passed local verification; its protected PR handoff is pending"
   },
-  "updated_at": "2026-12-04T03:25:06.638Z"
+  "updated_at": "2026-12-04T08:48:28.000Z"
 }

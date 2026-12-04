@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
-current_phase: 25
-current_phase_name: Admit DMG PPU Fixtures and Controls
-status: executing
-stopped_at: Completed 25-04-PLAN.md; Plan 25-05 is next
-last_updated: "2026-12-04T03:25:07.307Z"
-last_activity: 2026-12-03
-last_activity_desc: "Plan 25-04 complete: archive/install, offline, and immutable CPU/timer/core controls passed. No external ROM has run; PPU-01/PPU-02 remain pending for Plan 25-05."
-state_head: 54f338671f36ec2a8c7fbbdd31ff042dacfe1bf8
+current_phase: 26
+current_phase_name: Fetch-Latched DMG Pixels
+status: planning
+stopped_at: Phase 25 complete locally; protected PR review/checks/merge pending before Phase 26
+last_updated: "2026-12-04T08:48:28.000Z"
+last_activity: 2026-12-04
+last_activity_desc: Phase 25 verified and transitioned locally; protected PR handoff pending before Phase 26
+state_head: a17740ccb83a23cf67c673ab4e79ff4fa5ac12da
 progress:
   total_phases: 4
-  completed_phases: 0
-  total_plans: 5
-  completed_plans: 4
-  percent: 0
+  completed_phases: 1
+  total_plans: 6
+  completed_plans: 6
+  percent: 25
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase GB-25 — Admit DMG PPU Fixtures and Controls
+**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (planning waits for the protected Phase 25 handoff)
 
 ## Current Position
 
-Phase: GB-25 (Admit DMG PPU Fixtures and Controls) — EXECUTING
-Plan: 5 of 5
-Status: Ready to execute
-Last activity: 2026-12-03 — Plan 25-04 passed exact source archive/install checks, offline controls, and immutable CPU/timer/core boundary checks. The four admitted ROMs remain unexecuted; Plan 25-05 owns those runs and PPU-01/PPU-02 remain pending.
+Phase: 26 — Fetch-Latched DMG Pixels
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-04 — Phase 25 complete, transitioned to Phase 26
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 25%
 
 ## Qualified Release
 
@@ -62,15 +62,15 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 Plans 25-01 through 25-04 are recorded; 25-01 remains halted and Plans 25-02 through 25-04 are complete. Plan 25-04's exact source archive/install checks, offline controls, and immutable CPU/timer/core boundary checks passed. The four exact Mooneye ROMs remain admitted (4/4 eligible) but unexecuted; the five Mealybug cases remain excluded. No renderer result is claimed. The original 25-01 source-gate halt remains historical 0/9 evidence. PPU-01 and PPU-02 stay pending until Plan 25-05 records actual execution.
+**Current stage:** Phase 25 is complete in local planning state: goal verification passed 13/13, automated UAT closure passed 20/20 with zero human checkpoints, Nyquist validation is complete, and security verification reports zero open threats. The native transition marked PPU-01/02 complete. The original 25-01 0/9 halt remains historical under D-297. The four active Mooneye cases remain 4/4 eligible and executed, 0/4 passed; preserve the two timeouts and two failures without claiming a renderer pass. Protected PR review, required checks, and merge are pending.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-05 is next for the four bounded external ROM runs. Phases 26–28 remain required and will execute in order under the owner's explicit autonomous milestone authorization after Phase 25 closes.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — is ready to plan but remains unstarted until the Phase 25 protected PR is reviewed, passes fresh required checks, and merges. Phases 26–28 remain authorized under the owner's explicit autonomous milestone instruction.
 
-**Next route:** Execute Plan 25-05 for the four explicitly bounded external ROM runs; preserve every actual renderer failure and keep those results distinct from the passing project-owned controls. Reconcile the stale “not yet payload-qualified” wording in `fixtures/ppu/SOURCES.md` alongside the reproduction/evidence documentation. No gameplay check or owner action is needed for this source, rights, or model provenance follow-up.
+**Next route:** Complete the Phase 25 protected PR handoff, then start Phase 26 discussion. No gameplay check or owner source/rights research is needed.
 
 **Who acts next:** The assistant continues autonomously; no owner action is needed. Stop only for a real safety, correctness, security, or external protected-branch gate.
 
-**Next command:** `$gsd-execute-phase 25`.
+**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -183,14 +183,14 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-04T03:25:07.276Z
-**Stopped at:** Completed 25-04-PLAN.md; Plan 25-05 is next
-**Current stage:** Phase 25 Plan 25-04 complete: source archive/install, offline, and immutable CPU/timer/core boundaries passed. Four pinned ROM payloads are admitted but remain unexecuted; the five Mealybug cases remain excluded. PPU-01 and PPU-02 remain pending until Plan 25-05 records actual runs. Plan 25-05 should also reconcile the stale `fixtures/ppu/SOURCES.md` qualification wording.
-**Next step:** Execute Plan 25-05 in Phase 25.
-**Next command:** `$gsd-execute-phase 25`.
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (in progress), Plan 25-05 next; Phase 26 remains unstarted until Phase 25's actual corpus run and protected handoff.
-**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-05-PLAN.md
+**Last session:** 2026-12-04T08:48:28.000Z
+**Stopped at:** Phase 25 completed locally; protected PR handoff pending before Phase 26
+**Current stage:** Phase 25 goal verification passed 13/13. The generated UAT closure passed 20/20 automated checks with no human checkpoints, Nyquist validation is complete, and security verification found zero open threats. The native transition marked PPU-01/02 complete. Preserve the historical Plan 25-01 0/9 halt and the active renderer result of 4/4 executed, 0/4 passed.
+**Next step:** Open the Phase 25 PR, obtain independent exact-head review and fresh required checks, and merge through branch protection.
+**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to plan, but unstarted until Phase 25's protected handoff completes.
+**Resume file:** .planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/.continue-here.md
 
 ### Blockers
 
-- No owner action or current scope blocker is pending. Plan 25-05 is next in Phase 25 and owns external ROM execution. Update the stale PPU source qualification wording as part of that evidence. Phase 26 remains unstarted.
+- No owner action or gameplay check is pending. The remaining Phase 25 gate is protected PR review, fresh required checks, and merge. The native transition warning about the superseded Plan 25-01 audit script is recorded in the roadmap and phase continuation note; preserve the halted summary and retained original manifest.

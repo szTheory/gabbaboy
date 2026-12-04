@@ -29,7 +29,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 
 ## Phases
 
-- [ ] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures.
+- [x] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures. (completed 2026-12-04)
 - [ ] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling.
 - [ ] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress.
 - [ ] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy.
@@ -42,19 +42,20 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Nothing
 **Requirements**: PPU-01, PPU-02
 **Plan cap**: 6
-**Plans**: 4/5 plan summaries recorded; 25-01 is halted, 25-02 through 25-04 are complete, and 25-05 remains
+**Plans**: All five active plans (25-02 through 25-06) are complete; 25-01 remains a historical 0/9 halt under the superseded scope.
 - [x] 25-01-PLAN.md
 - [x] 25-02-PLAN.md
 - [x] 25-03-PLAN.md
 - [x] 25-04-PLAN.md
-- [ ] 25-05-PLAN.md
+- [x] 25-05-PLAN.md
+- [x] 25-06-PLAN.md (reserved gap plan)
 **Success Criteria** (what must be TRUE):
   1. All four required Mooneye cases have immutable source/helper, tool/build, ROM, notice, model, software launch/result protocol, and finite-budget identities; exactly four of four are admitted. The five Mealybug cases remain in the excluded inventory with their unresolved rights/model reasons.
   2. The offline PPU runner records all four rows and derived eligible/executed totals with distinct pass, fail, invalid, wrong-model, missing, and timeout outcomes. Missing inputs and deliberately wrong outputs cannot produce a successful run.
   3. Independent project-owned timing/pixel controls accept known outputs and reject changed outputs across fetch, scroll, window, object, palette/priority, and boundary behavior; the existing CPU/timer-only Mooneye admission contract remains intact.
   4. Reports label Mooneye author-attested model expectations, project-owned software controls, and GabbaBoy software execution separately; they disclose excluded Mealybug cases and retain current renderer failures without converting them into passes.
 
-**Current progress**: Plan 25-02 qualified and repeat-built the four approved ROMs, and immutable admission reports 4/4 eligible. Plan 25-03 added production report controls and independent project-owned pixel/timeline controls. Plan 25-04 passed the exact source archive/install checks, offline controls, and immutable CPU/timer/core boundary checks. No external ROM has run; actual execution belongs to Plan 25-05, so PPU-01 and PPU-02 remain pending. Plan 25-05 should also reconcile the stale “not yet payload-qualified” wording in `fixtures/ppu/SOURCES.md`.
+**Current progress**: Plans 25-02 through 25-06 completed the four-case admission and reproduction record, independent pixel/timeline controls, package/offline/boundary gates, one-shot corpus execution and truthful result ledger, and the reserved integration gap fixes. All four pinned Mooneye cases are eligible and executed; zero passed, with two timeouts and two source-signature failures. This is the required honest software result, not a renderer pass. The five Mealybug cases remain excluded with their reasons. PPU-01 and PPU-02 are complete as admission, protocol, and evidence requirements. The original Plan 25-01 0/9 halt remains historical under the superseded scope.
 
 ### Phase 26: Fetch-Latched DMG Pixels
 
@@ -100,17 +101,17 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 4/5 | In Progress | — |
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 5/5 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Phase 25 Plans 25-01 through 25-04 are recorded; 25-01 remains halted, and Plans 25-02 through 25-04 are complete. Plan 25-04's exact source archive/install checks, offline controls, and immutable CPU/timer/core boundary controls passed. All four pinned Mooneye ROMs remain admitted, but none has been executed; all five Mealybug cases remain excluded. PPU-01/PPU-02 stay pending, and the original 25-01 result remains historical 0/9 evidence.
+**Current stage:** Phase 25 is complete in local planning state: all six plan slots have summaries, the automated UAT closure has 20 passing checks and no human checkpoints, Nyquist validation is complete, security verification found no open threats, and goal verification passed 13/13. The original Plan 25-01 0/9 halt remains historical under D-297. The four active Mooneye cases remain 4/4 eligible and executed, 0/4 passed; preserve that renderer non-pass. The native phase transition marked PPU-01 and PPU-02 complete.
 
-**Next phase:** Phase 25 — Admit DMG PPU Fixtures and Controls (still in progress); Plan 25-05 is next and owns the four actual ROM runs. It should reconcile the stale `fixtures/ppu/SOURCES.md` qualification wording with the admitted manifest. Phase 26 follows only after Phase 25's required checks, actual runs, and protected handoff.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — is ready to plan, but remains unstarted until the Phase 25 PR passes independent review and fresh required checks and is merged under branch protection.
 
-**Next command:** `$gsd-execute-phase 25`.
+**Next command:** `$gsd-discuss-phase 26` (after the protected Phase 25 merge).
 
-Phase 25 retains five plan files plus its reserved gap slot. Plan 25-01 halted under the original nine-case scope and is not rewritten as successful. The active D-297 route requires exact 4/4 Mooneye eligibility and execution; the five Mealybug exclusions do not count toward active totals. No gameplay test is needed for source, rights, or model provenance. Plan 25-05 owns external ROM execution; do not infer renderer success from build or owned-runner controls.
+The native phase transition reported one inherited warning: the historical 25-01 summary references an old `--audit` command whose script is no longer present after D-297 superseded the nine-case scope. Preserve that summary and its halted result; the original nine-case manifest is retained under `fixtures/ppu/history/`. No gameplay test is needed for source, rights, or model provenance. Do not infer renderer success from build or owned-runner controls.
