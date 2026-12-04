@@ -2979,9 +2979,9 @@ def _self_test(root: Path, revision: str) -> int:
             reject(f"runtime completion negative {name} was accepted")
     # Preserve the 640 original cases plus both recovery profiles, the receipt
     # runner regression controls, and four real-Git byte controls.
-    # Retain the original 694 refusals, seven publisher identity mutants, and
-    # the D-209 trusted-checker extra-byte refusal.
-    if controls != 702:
+    # Retain the original 694 refusals, seven publisher identity mutants, the
+    # D-209 trusted-checker refusal, and two Phase 25 checker refusals.
+    if controls != 704:
         reject(f"workflow-policy coverage self-test has an unexpected negative-control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the

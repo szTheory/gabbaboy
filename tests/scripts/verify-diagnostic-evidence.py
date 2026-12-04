@@ -103,8 +103,9 @@ BOUNDARY_PATHS = (
     ".planning/REQUIREMENTS.md", ".planning/config.json",
     ".planning/phases/GB-22-composition-and-microtest-evidence/.continue-here.md",
 )
-FORBIDDEN_DIRS = ("fixtures/acid2", "fixtures/gbmicrotest")
+FORBIDDEN_DIRS = ("fixtures/acid2", "fixtures/gbmicrotest", "fixtures/ppu")
 PHASE24_ADMITTED_FIXTURE_DIRS = ("fixtures/acid2", "fixtures/gbmicrotest")
+PHASE25_ADMITTED_FIXTURE_DIRS = ("fixtures/ppu",)
 FORBIDDEN_FILES = (
     "tests/external/diagnostic-package-identities.json",
     "tests/scripts/verify-diagnostic-packages.py",
@@ -685,9 +686,9 @@ def forbidden_fixture_path(path: str, content: bytes = b"") -> bool:
     return False
 
 
-def phase24_admitted_fixture_path(path: str) -> bool:
+def admitted_fixture_path(path: str) -> bool:
     return any(path == directory or path.startswith(directory + "/")
-               for directory in PHASE24_ADMITTED_FIXTURE_DIRS)
+               for directory in (*PHASE24_ADMITTED_FIXTURE_DIRS, *PHASE25_ADMITTED_FIXTURE_DIRS))
 
 
 def is_svg_document(content: bytes) -> bool:
@@ -794,7 +795,7 @@ def added_paths(root: pathlib.Path, revision: str) -> list[dict[str, Any]]:
         oid, size, mode = entry
         if mode == "120000" or size > MAX_OUTPUT:
             raise Reject("added-path-content-unavailable:" + path)
-        if phase24_admitted_fixture_path(path):
+        if admitted_fixture_path(path):
             # Repository fixture admission and package exclusion have separate
             # checks; this historical inventory reader records paths/sizes only.
             continue
@@ -1019,10 +1020,10 @@ def validate_boundaries(snapshot: dict[str, bytes], root: pathlib.Path,
     validate_preserved(snapshot, root)
     added = added_paths(root, revision)
     entries = tree_entries(root, revision)
-    # This is the historical Phase 22 inventory reader. Later Phase 24 fixture
-    # admissions remain outside that result; their own admission and packaging
-    # checks run through the fixture policy, while forbidden_fixture_path keeps
-    # them out of product packages.
+    # This is the historical Phase 22 inventory reader. Later Phase 24 and 25
+    # fixture admissions remain outside that result; their own admission and
+    # packaging checks run through the fixture policy, while forbidden_fixture_path
+    # keeps them out of product packages.
     if "tests/acid2/control.asm" not in entries:
         raise Reject("synthetic-control-source-missing")
     return added
@@ -1395,10 +1396,16 @@ def self_test(snapshot: dict[str, bytes], controls: bool,
     expect_reject(lambda: require_no_diagnostic_payload(
         ["fixtures/acid2/diagnostics.tar"]),
         "diagnostic-payload-added", "fixture-path")
-    if (not phase24_admitted_fixture_path("fixtures/acid2/manifest.json")
-            or not phase24_admitted_fixture_path("fixtures/gbmicrotest/manifest.json")
-            or phase24_admitted_fixture_path("fixtures/unreviewed/manifest.json")):
-        raise Reject("self-test-phase24-fixture-boundary")
+    expect_reject(lambda: require_no_diagnostic_payload(
+        ["fixtures/ppu/payloads/mooneye/intr_2_mode3_timing.gb"]),
+        "diagnostic-payload-added", "phase25-ppu-fixture-path")
+    if (not admitted_fixture_path("fixtures/acid2/manifest.json")
+            or not admitted_fixture_path("fixtures/gbmicrotest/manifest.json")
+            or not admitted_fixture_path("fixtures/ppu/manifest.json")
+            or not admitted_fixture_path("fixtures/ppu/payloads/mooneye/test.gb")
+            or admitted_fixture_path("fixtures/ppu-unreviewed/manifest.json")
+            or admitted_fixture_path("fixtures/unreviewed/manifest.json")):
+        raise Reject("self-test-admitted-fixture-boundary")
     expect_reject(lambda: require_no_diagnostic_payload(
         ["assets/renamed-control.gb"]),
         "diagnostic-payload-added", "renamed-rom-path")
