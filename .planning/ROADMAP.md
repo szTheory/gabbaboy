@@ -63,7 +63,27 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 25
 **Requirements**: PPU-03
 **Plan cap**: 8
-**Plans**: TBD
+**Plans**: 0/7 plans executed
+**Wave 1**
+- [ ] 26-01-PLAN.md
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 26-02-PLAN.md
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 26-03-PLAN.md
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 26-04-PLAN.md
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 26-05-PLAN.md
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 26-06-PLAN.md
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 26-07-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Project-owned boundary cases demonstrate that tile-map and low/high plane-byte writes affect only data whose fetch has not yet occurred; changing VRAM after fetch cannot rewrite queued pixels.
   2. The supported DMG background/window path emits decoded pixel data from a bounded per-instance FIFO, with startup and fine-scroll discard matching independent project-owned expected pixels/timestamps. The four Mooneye ROMs provide timing observations only and are not represented as pixel-image references.
@@ -101,17 +121,19 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 5/5 | Complete    | 2026-12-04 |
-| 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
+| 26. Fetch-Latched DMG Pixels | v0.5 | 0/7 | Planned     | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Phase 25 is complete in local planning state: all six plan slots have summaries, the automated UAT closure has 20 passing checks and no human checkpoints, Nyquist validation is complete, security verification found no open threats, and goal verification passed 13/13. The original Plan 25-01 0/9 halt remains historical under D-297. The four active Mooneye cases remain 4/4 eligible and executed, 0/4 passed; preserve that renderer non-pass. The native phase transition marked PPU-01 and PPU-02 complete.
+**Current stage:** Phase 25 is complete after protected PR #161 merged. Preserve its historical Plan 25-01 0/9 halt and the actual four-case timing result of 4/4 executed, 0/4 passing; this is not renderer success. Phase 26 planning is complete: seven checked plans in seven dependency waves cover PPU-03 and all 11 trackable context decisions. The narrow 26-07 file-count exception is recorded in `26-SOURCE-AUDIT.md`; no implementation or tests have started.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — is ready to plan, but remains unstarted until the Phase 25 PR passes independent review and fresh required checks and is merged under branch protection.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with seven plans ready.
 
-**Next command:** `$gsd-discuss-phase 26` (after the protected Phase 25 merge).
+**Next route:** Execute Phase 26, then continue to Phase 27 — Window and Object Timing — under the existing v0.5 milestone authorization.
 
-The native phase transition reported one inherited warning: the historical 25-01 summary references an old `--audit` command whose script is no longer present after D-297 superseded the nine-case scope. Preserve that summary and its halted result; the original nine-case manifest is retained under `fixtures/ppu/history/`. No gameplay test is needed for source, rights, or model provenance. Do not infer renderer success from build or owned-runner controls.
+**Next command:** `$gsd-execute-phase 26`.
+
+No owner gameplay check is needed for the source, rights, or model provenance. Do not infer renderer success from build or project-owned runner controls.
