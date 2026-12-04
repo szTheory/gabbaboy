@@ -455,6 +455,58 @@ static int test_make_state(gbb_profile profile, uint8_t cgb_flag, uint8_t cartri
     return 1;
 }
 
+static int state_fetch_tracer(void) {
+    static const uint16_t unsupported_pairs[][2] = {{1u, 1u}, {1u, 2u}, {2u, 1u}};
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL;
+    size_t size = 0u;
+    if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
+                         &source, &target, &saved, &size) ||
+        target->cartridge_ram_size == 0u ||
+        gbb_save_state(source, saved, size) != GBB_OK) {
+        if (source != NULL) gbb_destroy(source);
+        if (target != NULL) gbb_destroy(target);
+        free(saved);
+        fprintf(stderr, "FAIL state_fetch_tracer: setup\n");
+        return 1;
+    }
+    target->cartridge_ram[0] = 0x5Au;
+
+    for (size_t i = 0u; i < sizeof(unsupported_pairs) / sizeof(unsupported_pairs[0]); ++i) {
+        uint8_t *mutant = malloc(size);
+        test_target_snapshot before = {0};
+        if (mutant == NULL || !test_snapshot_capture(target, &before)) {
+            free(mutant);
+            test_snapshot_free(&before);
+            gbb_destroy(source); gbb_destroy(target); free(saved);
+            fprintf(stderr, "FAIL state_fetch_tracer: mutation setup\n");
+            return 1;
+        }
+        memcpy(mutant, saved, size);
+        state_put_u16(mutant + 4u, unsupported_pairs[i][0]);
+        state_put_u16(mutant + 14u, unsupported_pairs[i][1]);
+        /* A valid checksum must not let an old token reach hostile body parsing. */
+        const int wrote = test_write_body_field(target, mutant, "cart.ram_enabled", 0u, 2u);
+        if (wrote) test_rechecksum(mutant, size);
+        const gbb_error got = wrote ? gbb_load_state(target, mutant, size)
+                                    : GBB_INVALID_ARGUMENT;
+        const int unchanged = test_snapshot_unchanged(target, &before);
+        test_snapshot_free(&before);
+        free(mutant);
+        if (!wrote || got != GBB_STATE_UNSUPPORTED_VERSION || !unchanged) {
+            fprintf(stderr, "FAIL state_fetch_tracer: header pair %u/%u got=%d unchanged=%d\n",
+                    (unsigned)unsupported_pairs[i][0],
+                    (unsigned)unsupported_pairs[i][1], (int)got, unchanged);
+            gbb_destroy(source); gbb_destroy(target); free(saved);
+            return 1;
+        }
+    }
+
+    gbb_destroy(source); gbb_destroy(target); free(saved);
+    puts("state_fetch_tracer pass old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
+    return 0;
+}
+
 static int test_canonical_queue_count(size_t event_count) {
     gbb_instance *source = NULL, *target = NULL;
     uint8_t *saved = NULL, *resaved = NULL;
@@ -1781,6 +1833,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "state_codec_matrix") == 0) return state_codec_matrix();
     if (strcmp(argv[1], "state_canonical") == 0) return state_canonical();
     if (strcmp(argv[1], "state_semantic_bounds") == 0) return state_semantic_bounds();
+    if (strcmp(argv[1], "state_fetch_tracer") == 0) return state_fetch_tracer();
     if (strcmp(argv[1], "state_override_isolation") == 0) return state_override_isolation();
     fprintf(stderr, "unknown state codec case: %s\n", argv[1]);
     return 2;

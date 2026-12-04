@@ -25,6 +25,23 @@ typedef struct {
     uint8_t value;
 } gbb_test_bus_event;
 
+typedef struct {
+    const char *stage;
+    uint16_t address;
+    uint8_t value;
+} ppu_fetch_expectation;
+
+/* Hand-derived DMG-CPU-B software trace inputs for tile 0, row 0. The stage
+ * labels and byte values are independent of the renderer's fetch implementation. */
+static const ppu_fetch_expectation expected_fetch_stages[] = {
+    {"map-address", 0x9800u, 0u},
+    {"map-data",    0x9800u, 0u},
+    {"low-address", 0x8000u, 0u},
+    {"low-data",    0x8000u, 0xA5u},
+    {"high-address",0x8001u, 0u},
+    {"high-data",   0x8001u, 0x3Cu},
+};
+
 extern void gbb_test_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
 extern size_t gbb_test_observer_count(const gbb_instance *);
 extern void gbb_test_ppu_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
@@ -381,6 +398,27 @@ static int frame_composition_bg(void) {
         }
     }
     REQUIRE(run_image("bg_scx_fine_wrap_tile_planes", &p, 0x91, expected, 0) == 0);
+    return 0;
+}
+
+static int ppu_fetch_tracer(void) {
+    guest_program p = {0};
+    uint8_t tile[16] = {0};
+    uint8_t expected[PIXELS] = {0};
+    tile[0] = expected_fetch_stages[3].value;
+    tile[1] = expected_fetch_stages[5].value;
+    start_guest(&p);
+    emit_bytes(&p, expected_fetch_stages[2].address, tile, sizeof(tile));
+    emit_bytes(&p, expected_fetch_stages[0].address,
+               &expected_fetch_stages[1].value, 1u);
+    emit_reg(&p, 0x47u, 0xE4u); /* BG raw colors 0..3 map to shades 0..3. */
+    for (unsigned x = 0u; x < 8u; ++x) {
+        const unsigned bit = 7u - x;
+        const unsigned color = ((tile[0] >> bit) & 1u) |
+                               (((tile[1] >> bit) & 1u) << 1u);
+        expected[x] = (uint8_t)((0xE4u >> (color * 2u)) & 3u);
+    }
+    REQUIRE(run_image("ppu_fetch_tracer", &p, 0x91u, expected, 1) == 0);
     return 0;
 }
 
@@ -932,6 +970,7 @@ int main(int argc, char **argv) {
     }
     if (argc != 2) return 2;
     if (strcmp(argv[1], "frame_composition_bg") == 0) return frame_composition_bg();
+    if (strcmp(argv[1], "ppu_fetch_tracer") == 0) return ppu_fetch_tracer();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();
