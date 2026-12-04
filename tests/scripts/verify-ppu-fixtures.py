@@ -123,7 +123,8 @@ ACTIVE_PAYLOAD_FILES = tuple(fixed_payload_paths(item)[0] for item in INVENTORY)
 ALL_ADMITTED_CANDIDATE_FILES = set(PPU_METADATA_FILES) | set(ACTIVE_PAYLOAD_FILES)
 SOURCE_ARCHIVE_FILES = frozenset(
     set(PPU_METADATA_FILES) | set(ACTIVE_PAYLOAD_FILES) |
-    {FONT_SOURCE_PATH, FONT_NOTICE_PATH, "fixtures/mooneye/LICENSE.txt", "THIRD_PARTY_NOTICES.md"}
+    {FONT_SOURCE_PATH, FONT_NOTICE_PATH, "fixtures/mooneye/LICENSE.txt", "THIRD_PARTY_NOTICES.md",
+     "tests/scripts/reproduce-ppu-mooneye.sh"}
 )
 
 TOP_KEYS = {"schema_version", "inventory", "excluded"}
