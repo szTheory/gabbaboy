@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 26
 current_phase_name: Fetch-Latched DMG Pixels
 status: executing
-stopped_at: Phase 26 planning complete; ready to execute
-last_updated: "2026-12-04T19:45:35.314Z"
+stopped_at: Completed 26-01-PLAN.md; next 26-02-PLAN.md
+last_updated: "2026-12-04T20:48:23.000Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase 26 planning complete; seven independently reviewed plans ready to execute
-state_head: 44998a73f98f2de2ca9473c55fd393003822291e
+last_activity_desc: Completed Phase GB-26 Plan 26-01; ready for Plan 26-02
+state_head: c7999ac7e4970a425acf5598e6d09727dc3d6feb
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 13
-  completed_plans: 6
+  completed_plans: 7
   percent: 25
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (seven checked plans ready to execute)
+**Current focus:** Phase GB-26 — Fetch-Latched DMG Pixels
 
 ## Current Position
 
-Phase: 26 (Fetch-Latched DMG Pixels) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-04 — Phase 26 planning complete; seven independently reviewed plans ready to execute
+Phase: GB-26 (Fetch-Latched DMG Pixels) — EXECUTING
+Plan: 2 of 7
+Status: Executing Phase GB-26
+Last activity: 2026-12-04 — Phase GB-26 execution started
 
 Progress: [███░░░░░░░] 25%
 
@@ -62,11 +62,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 is complete after protected PR #161 merge. Phase 26 planning is complete: seven checked plans in seven waves, all 11 context decisions covered, and the roadmap lists each plan.
+**Current stage:** Phase 25 is complete after protected PR #161 merge. Phase 26 Plan 26-01 is complete; its focused software checks passed. Six sequential plans remain, so PPU-03 is still pending.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution (seven sequential plans ready).
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, continuing with Plan 26-02 in Wave 2.
 
-**Next route:** Execute the seven approved Phase 26 plans, then continue the authorized v0.5 route to Phase 27 — Window and Object Timing after Phase 26 closes.
+**Next route:** Execute Plans 26-02 through 26-07, close Phase 26 after its required gates, then continue the authorized v0.5 route to Phase 27 — Window and Object Timing.
 
 **Who acts next:** The assistant continues the already-authorized v0.5 milestone route; no owner action is needed.
 
@@ -117,6 +117,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 25 P02 | 76min | 3 tasks | 13 files |
 | Phase 25 P03 | 366 | 3 tasks | 6 files |
 | Phase 25 P04 | 34min | 2 tasks | 4 files |
+| Phase 26 P01 | 57min | 2 tasks | 9 files |
 
 ## Decisions
 
@@ -180,17 +181,19 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 25]: Bind archive and install evidence to a full resolved commit and the exact consumer product allowlist.
 - [Phase 25]: Treat offline evidence as scoped command-shim and recursive Python-socket controls, not universal OS network isolation.
 - [Phase 25]: Keep PPU-01 and PPU-02 pending until Plan 25-05 records actual external ROM execution.
+- [Phase 26]: Keep the fetch-latched pixel path and its claims scoped to the supported DMG profile; do not broaden this slice to CGB.
+- [Phase 26]: Adopt state format/behavior 2/2 and refuse 1/1, 1/2, and 2/1 headers before body application, without migration.
 
 ## Session
 
-**Last session:** 2026-12-04T19:44:24.284Z
-**Stopped at:** Phase 26 planning complete; ready to execute
-**Current stage:** Phase 25 goal verification passed 13/13; preserve its historical Plan 25-01 halt and actual renderer timing result of 4/4 executed, 0/4 passed. Phase 26 planning passed independent review with seven plans and all 11 context decisions covered.
-**Next step:** Execute the seven approved Phase 26 plans, then continue to Phase 27 — Window and Object Timing — under the authorized v0.5 milestone route.
+**Last session:** 2026-12-04T20:48:22.944Z
+**Stopped at:** Completed 26-01-PLAN.md; next 26-02-PLAN.md
+**Current stage:** Phase 25 is complete after protected PR #161 merge. Phase 26 Plan 26-01 is complete with focused software checks passing; PPU-03 remains pending. Preserve Phase 25's historical Plan 25-01 halt and actual renderer timing result of 4/4 executed, 0/4 passed.
+**Next step:** Execute Plan 26-02, then continue the remaining Phase 26 plans and required phase gates before Phase 27 — Window and Object Timing.
 **Next command:** `$gsd-execute-phase 26`.
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with seven plans ready.
-**Resume file:** .planning/phases/GB-26-fetch-latched-dmg-pixels/26-01-PLAN.md
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with Plan 26-02 next.
+**Resume file:** .planning/phases/GB-26-fetch-latched-dmg-pixels/26-02-PLAN.md
 
 ### Blockers
 
-- No owner action or gameplay check is pending. The remaining Phase 25 gate is protected PR review, fresh required checks, and merge. The native transition warning about the superseded Plan 25-01 audit script is recorded in the roadmap and phase continuation note; preserve the halted summary and retained original manifest.
+- No owner action or gameplay check is pending. Phase 25's protected PR #161 is merged. Preserve its historical Plan 25-01 halt, the actual 4/4 executed and 0/4 passed timing result, and the native transition warning documented in the phase continuation record.

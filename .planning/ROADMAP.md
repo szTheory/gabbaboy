@@ -63,11 +63,11 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 25
 **Requirements**: PPU-03
 **Plan cap**: 8
-**Plans**: 0/7 plans executed
+**Plans**: 1/7 plans executed
 **Wave 1**
-- [ ] 26-01-PLAN.md
+- [x] 26-01-PLAN.md
 
-**Wave 2** *(blocked on Wave 1 completion)*
+**Wave 2**
 - [ ] 26-02-PLAN.md
 
 **Wave 3** *(blocked on Wave 2 completion)*
@@ -122,17 +122,17 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
-| 26. Fetch-Latched DMG Pixels | v0.5 | 0/7 | Planned     | — |
+| 26. Fetch-Latched DMG Pixels | v0.5 | 1/7 | In Progress | — |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Phase 25 is complete after protected PR #161 merged. Preserve its historical Plan 25-01 0/9 halt and the actual four-case timing result of 4/4 executed, 0/4 passing; this is not renderer success. Phase 26 planning is complete: seven checked plans in seven dependency waves cover PPU-03 and all 11 trackable context decisions. The narrow 26-07 file-count exception is recorded in `26-SOURCE-AUDIT.md`; no implementation or tests have started.
+**Current stage:** Phase 25 is complete after protected PR #161 merged. Preserve its historical Plan 25-01 0/9 halt and the actual four-case timing result of 4/4 executed, 0/4 passing; this is not renderer success. Phase 26 Plan 26-01 is complete: the supported-DMG fetch tracer, partial state continuation, and 2/2 state contract passed focused software checks. PPU-03 remains pending while the six remaining Phase 26 plans cover the rest of the phase goal. The narrow 26-07 file-count exception is recorded in `26-SOURCE-AUDIT.md`.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with seven plans ready.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — continue with Plan 26-02 in Wave 2.
 
-**Next route:** Execute Phase 26, then continue to Phase 27 — Window and Object Timing — under the existing v0.5 milestone authorization.
+**Next route:** Execute Plans 26-02 through 26-07, then continue to Phase 27 — Window and Object Timing — under the existing v0.5 milestone authorization.
 
 **Next command:** `$gsd-execute-phase 26`.
 
