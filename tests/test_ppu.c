@@ -41,6 +41,7 @@ static const ppu_fetch_expectation expected_fetch_stages[] = {
 
 static int owned_observation_mode;
 static int fetch_observation_mode;
+static int startup_observation_mode;
 static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *events,
                                                   size_t count, uint8_t access,
                                                   size_t occurrence);
@@ -722,13 +723,35 @@ static const gbb_test_bus_event *fetch_output_x0(const gbb_test_bus_event *event
     return NULL;
 }
 
+static void emit_startup_observation(const char *case_id,
+                                     const gbb_test_bus_event *events,
+                                     size_t count,
+                                     const uint8_t pixels[PIXELS]) {
+    if (!startup_observation_mode) return;
+    const gbb_test_bus_event *mode3 = find_ppu_event(events, count, 4u, 3, 0u);
+    const gbb_test_bus_event *output = fetch_output_x0(events, count);
+    const gbb_test_bus_event *push = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_PUSH, 0u);
+    if (mode3 == NULL || output == NULL || push == NULL || push->value > 8u) return;
+    printf("{\"schema_version\":1,\"family\":\"startup\",\"id\":\"%s\","
+           "\"model\":\"dmg-cpu-b-software-whole-dot\","
+           "\"origin\":\"mode3-entry-callback\",\"first_output_half_dots\":%llu,"
+           "\"source_column\":%u,\"push_count\":%u,\"first_raw\":%u,\"first_pixel\":%u}\n",
+           case_id,
+           (unsigned long long)(output->time_half_dots - mode3->time_half_dots),
+           8u - (unsigned)push->value, (unsigned)push->value,
+           (unsigned)output->value, (unsigned)pixels[0]);
+}
+
 static int check_startup_output(gbb_instance *machine, uint8_t expected_fine,
                                 uint8_t expected_raw,
+                                const char *case_id,
                                 gbb_test_bus_event *events, uint8_t pixels[PIXELS]) {
     REQUIRE(copy_completed_frame(machine, pixels) == 0);
     const size_t count = gbb_test_ppu_observer_count(machine);
     const gbb_test_bus_event *mode3 = find_ppu_event(events, count, 4u, 3, 0u);
     const gbb_test_bus_event *output = fetch_output_x0(events, count);
+    emit_startup_observation(case_id, events, count, pixels);
     const uint64_t expected_time = mode3 == NULL ? 0u : mode3->time_half_dots +
         (uint64_t)(8u + expected_fine) * 2u;
     if (mode3 == NULL || output == NULL || output->time_half_dots != expected_time ||
@@ -773,7 +796,10 @@ static int ppu_fetch_startup(void) {
         gbb_test_bus_event events[1024];
         uint8_t pixels[PIXELS];
         gbb_test_ppu_observer_set(machine, events, 1024u);
-        REQUIRE(check_startup_output(machine, fine, first_raw[fine], events, pixels) == 0);
+        char case_id[16];
+        (void)snprintf(case_id, sizeof(case_id), "fine-%u", (unsigned)fine);
+        REQUIRE(check_startup_output(machine, fine, first_raw[fine], case_id,
+                                     events, pixels) == 0);
         const size_t count = gbb_test_ppu_observer_count(machine);
         const gbb_test_bus_event *mode3 = find_ppu_event(events, count, 4u, 3, 0u);
         const gbb_test_bus_event *output = fetch_output_x0(events, count);
@@ -809,7 +835,7 @@ static int ppu_fetch_startup(void) {
     const uint64_t before_write = gbb_test_master_time_half_dots(machine);
     REQUIRE(before_write > map->time_half_dots && before_write < capture6);
     REQUIRE(gbb_test_set_scx(machine, 6u));
-    REQUIRE(check_startup_output(machine, 6u, first_raw[6], events, pixels) == 0);
+    REQUIRE(check_startup_output(machine, 6u, first_raw[6], "before", events, pixels) == 0);
     gbb_destroy(machine);
 
     /* A strictly later write cannot change an already captured value of 2. */
@@ -830,7 +856,7 @@ static int ppu_fetch_startup(void) {
     }
     REQUIRE(gbb_test_master_time_half_dots(machine) > capture2);
     REQUIRE(gbb_test_set_scx(machine, 7u));
-    REQUIRE(check_startup_output(machine, 2u, first_raw[2], events, pixels) == 0);
+    REQUIRE(check_startup_output(machine, 2u, first_raw[2], "after", events, pixels) == 0);
     gbb_destroy(machine);
     return 0;
 }
@@ -1698,6 +1724,10 @@ static int owned_boundary_controls(void) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--startup-observations") == 0) {
+        startup_observation_mode = 1;
+        return ppu_fetch_startup();
+    }
     if (argc == 3 && strcmp(argv[1], "--fetch-observations") == 0) {
         fetch_observation_mode = 1;
         if (strcmp(argv[2], "map") == 0) return ppu_fetch_map();

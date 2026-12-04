@@ -3565,6 +3565,35 @@ FETCH_EXPECTATIONS: dict[str, dict[str, Any]] = {
         "stages": FETCH_STAGE_EXPECTATION,
     },
 }
+STARTUP_MODEL = "dmg-cpu-b-software-whole-dot"
+STARTUP_ORIGIN = "mode3-entry-callback"
+STARTUP_RAW_COLUMNS = [0, 1, 2, 3, 0, 1, 2, 3]
+STARTUP_EXPECTATIONS: dict[str, dict[str, int]] = {
+    **{
+        f"fine-{fine}": {
+            "first_output_half_dots": 16 + 2 * fine,
+            "source_column": fine,
+            "push_count": 8 - fine,
+            "first_raw": STARTUP_RAW_COLUMNS[fine],
+            "first_pixel": STARTUP_RAW_COLUMNS[fine],
+        }
+        for fine in range(8)
+    },
+    "before": {
+        "first_output_half_dots": 28,
+        "source_column": 6,
+        "push_count": 2,
+        "first_raw": 2,
+        "first_pixel": 2,
+    },
+    "after": {
+        "first_output_half_dots": 20,
+        "source_column": 2,
+        "push_count": 6,
+        "first_raw": 2,
+        "first_pixel": 2,
+    },
+}
 MAX_FETCH_OBSERVATION_BYTES = 64 * 1024
 MAX_FETCH_CHILD_BYTES = 64 * 1024
 
@@ -3675,6 +3704,77 @@ def reject_fetch_controls(records: list[dict[str, Any]]) -> int:
     return controls
 
 
+def parse_startup_observations(raw: bytes, *, require_complete: bool = True) -> list[dict[str, Any]]:
+    if len(raw) > MAX_FETCH_OBSERVATION_BYTES:
+        raise Reject("startup observations exceeded the 64 KiB cap")
+    try:
+        lines = raw.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("startup observations are not UTF-8") from None
+    records = []
+    seen: set[str] = set()
+    for index, line in enumerate(lines):
+        try:
+            record = json.loads(line, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+        except (json.JSONDecodeError, ValueError, RecursionError, Reject) as error:
+            raise Reject(f"startup observation {index} is invalid JSON: {str(error)[:128]}") from None
+        record = keys(record, {"schema_version", "family", "id", "model", "origin",
+                               "first_output_half_dots", "source_column", "push_count",
+                               "first_raw", "first_pixel"}, f"startup observation {index}")
+        case_id = text(record["id"], f"startup observation {index}.id", limit=32)
+        if (type(record["schema_version"]) is not int or record["schema_version"] != 1 or
+                record["family"] != "startup" or record["model"] != STARTUP_MODEL or
+                record["origin"] != STARTUP_ORIGIN):
+            raise Reject(f"startup observation {case_id} has unsupported model/origin metadata")
+        if case_id not in STARTUP_EXPECTATIONS or case_id in seen:
+            raise Reject(f"startup observation has unknown or duplicate id {case_id}")
+        bounds = (("first_output_half_dots", 0, 1_000_000), ("source_column", 0, 7),
+                  ("push_count", 1, 8), ("first_raw", 0, 3), ("first_pixel", 0, 3))
+        for field, low, high in bounds:
+            value = record[field]
+            if type(value) is not int or not low <= value <= high:
+                raise Reject(f"startup observation {case_id}.{field} is out of range")
+        seen.add(case_id)
+        records.append(record)
+    if not records:
+        raise Reject("startup runner emitted no observations")
+    if require_complete and seen != set(STARTUP_EXPECTATIONS):
+        raise Reject("startup observation IDs differ from the fixed fine/capture set")
+    return records
+
+
+def compare_startup_observations(records: list[dict[str, Any]], *, require_complete: bool = True) -> None:
+    found = {record["id"]: record for record in records}
+    if require_complete and set(found) != set(STARTUP_EXPECTATIONS):
+        raise Reject("startup observation IDs differ from the fixed fine/capture set")
+    if not found:
+        raise Reject("startup observation set is empty")
+    for case_id, record in found.items():
+        expected = STARTUP_EXPECTATIONS[case_id]
+        for field, wanted in expected.items():
+            if record[field] != wanted:
+                raise Reject(f"startup expectation mismatch for {case_id} {field}: "
+                             f"got {record[field]} expected {wanted}")
+
+
+def reject_startup_controls(records: list[dict[str, Any]]) -> int:
+    controls = 0
+    for record_index, record in enumerate(records):
+        for field, low, high in (("first_output_half_dots", 0, 1_000_000),
+                                 ("source_column", 0, 7), ("push_count", 1, 8),
+                                 ("first_raw", 0, 3), ("first_pixel", 0, 3)):
+            mutated = copy.deepcopy(records)
+            sample = mutated[record_index]
+            sample[field] = low if sample[field] != low else high
+            try:
+                compare_startup_observations(mutated)
+            except Reject:
+                controls += 1
+            else:
+                raise Reject(f"startup comparator accepted changed {field} for {record['id']}")
+    return controls
+
+
 def bounded_fetch_process(command: list[str], cwd: pathlib.Path, timeout: float,
                           output_cap: int = MAX_FETCH_CHILD_BYTES) -> dict[str, Any]:
     try:
@@ -3753,7 +3853,23 @@ def self_test_fetch_controls(ppu_runner: pathlib.Path) -> int:
             raise Reject("fetch PPU runner identity or digest changed during controls")
         compare_fetch_observations(records)
         negative_controls = reject_fetch_controls(records)
-        print(f"PASS: fetch observations match fixed pixels and stage tuples; negative controls={negative_controls}")
+        startup_result = bounded_fetch_process([str(runner), "--startup-observations"],
+                                               pathlib.Path.cwd(), 30)
+        if (startup_result["error"] is not None or startup_result["timed_out"] or
+                startup_result["overflow"]):
+            raise Reject("startup runner launch, time, or output bound failed")
+        if startup_result["returncode"] != 0:
+            detail = startup_result["stderr"].decode("utf-8", "replace")[:MAX_REASON_CHARS]
+            raise Reject(f"startup semantic control failed: {detail}")
+        startup_records = parse_startup_observations(startup_result["stdout"])
+        compare_startup_observations(startup_records)
+        startup_negatives = reject_startup_controls(startup_records)
+        _runner_after, identity_after, digest_after = inspect_owned_runner(runner)
+        if identity_after != identity_before or digest_after != digest_before:
+            raise Reject("startup PPU runner identity or digest changed during observations")
+        print(f"PASS: fetch pixels/stages and {len(startup_records)} startup/capture rows match fixed "
+              f"software expectations; model={STARTUP_MODEL}; "
+              f"negative controls={negative_controls + startup_negatives}")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU fetch controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
@@ -3825,6 +3941,28 @@ def check_fetch_mutant(exe: pathlib.Path, label: str, case_id: str, *, trace_mus
     return next(line for line in diagnostic.splitlines() if "fetch pixel x=" in line)
 
 
+def check_startup_mutant(exe: pathlib.Path, label: str, case_id: str) -> str:
+    result = bounded_fetch_process([str(exe), "--startup-observations"], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or "startup fine=" not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its named startup assertion: "
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    records = parse_startup_observations(result["stdout"], require_complete=False)
+    record = next((item for item in records if item["id"] == case_id), None)
+    if record is None:
+        raise Reject(f"{label} mutant did not emit its target startup row {case_id}")
+    try:
+        compare_startup_observations([record], require_complete=False)
+    except Reject as mismatch:
+        if case_id not in str(mismatch):
+            raise Reject(f"{label} mutant changed a different startup row: {mismatch}") from None
+    else:
+        raise Reject(f"{label} mutant startup row {case_id} still matches fixed expectations")
+    return next(line for line in diagnostic.splitlines() if "startup fine=" in line)
+
+
 def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
     try:
         core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
@@ -3852,6 +3990,13 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                     raise Reject(f"clean immutable baseline emitted the wrong observation for {case_id}")
                 baseline_records.extend(records)
             compare_fetch_observations(baseline_records)
+            startup_result = bounded_fetch_process([str(baseline_exe), "--startup-observations"],
+                                                   baseline_root, 30)
+            if (startup_result["error"] is not None or startup_result["timed_out"] or
+                    startup_result["overflow"] or startup_result["returncode"] != 0):
+                raise Reject("clean immutable startup baseline failed")
+            startup_records = parse_startup_observations(startup_result["stdout"])
+            compare_startup_observations(startup_records)
 
             delayed_map = fetch_replace_once(core,
                 "        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];",
@@ -3871,6 +4016,24 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 "            m->ppu_fifo[tail] = color;",
                 "            m->ppu_fifo[tail] = (uint8_t)(color ^ 1u);",
                 "correct-trace-wrong-output")
+            constant_startup = fetch_replace_once(core,
+                "const uint8_t startup_dots = (uint8_t)(8u + m->ppu_fine_scroll);",
+                "const uint8_t startup_dots = 8u;", "constant-startup-delay")
+            repeated_scroll = fetch_replace_once(core,
+                "if (m->ppu_transfer_age <= m->ppu_fine_scroll)\n"
+                "        m->ppu_fine_scroll = (uint8_t)(m->scx & 7u);",
+                "m->ppu_fine_scroll = (uint8_t)(m->scx & 7u);", "repeated-scroll-sampling")
+            premature_capture = fetch_replace_once(core,
+                "if (m->ppu_transfer_age <= m->ppu_fine_scroll)",
+                "if (m->ppu_transfer_age < m->ppu_fine_scroll)", "premature-scroll-capture")
+            delayed_and_discarded = fetch_replace_once(core,
+                "const unsigned first_column = m->ppu_fetch_source == 0u &&\n"
+                "                                      m->ppu_fetch_source_cursor == 0u\n"
+                "            ? m->ppu_fine_scroll : 0u;",
+                "const unsigned first_column = m->ppu_fetch_source == 0u &&\n"
+                "                                      m->ppu_fetch_source_cursor == 0u\n"
+                "            ? (m->ppu_fine_scroll > 3u ? 7u : 2u * m->ppu_fine_scroll) : 0u;",
+                "delay-plus-second-discard")
             mutants = (
                 ("delayed-map-sampling", delayed_map, "map", False),
                 ("merged-plane-bytes", merged_planes, "planes", False),
@@ -3884,7 +4047,21 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 exe = compile_fetch_source(mutant_root, compiler)
                 evidence = check_fetch_mutant(exe, label, case_id, trace_must_match=trace_must_match)
                 print(f"fetch mutant killed name={label} target={case_id} evidence={evidence}")
-        print(f"PASS: immutable fetch source-copy mutants killed by named pixel assertions source={rev} mutants=4")
+            startup_mutants = (
+                ("constant-startup-delay", constant_startup, "fine-1"),
+                ("delay-plus-second-discard", delayed_and_discarded, "fine-1"),
+                ("repeated-scroll-sampling", repeated_scroll, "after"),
+                ("premature-scroll-capture", premature_capture, "before"),
+            )
+            for label, mutant_source, case_id in startup_mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_startup_mutant(exe, label, case_id)
+                print(f"startup mutant killed name={label} target={case_id} evidence={evidence}")
+        print(f"PASS: immutable fetch/startup source-copy mutants killed by named assertions "
+              f"source={rev} mutants=8")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU fetch mutant controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
