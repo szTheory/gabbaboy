@@ -609,8 +609,56 @@ static int state_fetch_tracer(void) {
         }
     }
 
+    /* Drive the private PPU callback to a reachable pre-capture startup cut,
+     * then prove both that cut and its post-capture populated-FIFO continuation
+     * survive canonical state load/resave. */
+    source->lcdc = 0x91u;
+    source->scx = 7u;
+    source->ly = 0u;
+    source->ppu_dot = 80u;
+    source->ppu_half_phase = 0u;
+    source->ppu_mode = 2u;
+    source->ppu_window_line = 0u;
+    source->ppu_window_line_drawn = 0u;
+    ppu_begin_object_scan(source);
+    ppu_begin_transfer(source);
+    ppu_set_mode(source, 3u);
+    ppu_transfer_dot_dmg(source);
+    const int pre_capture = source->ppu_mode == 3u && source->ppu_transfer_age == 1u &&
+        source->ppu_fine_scroll == 7u && source->ppu_output_x == 0u &&
+        source->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_DATA;
+    if (!pre_capture || gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: reachable pre-capture startup state\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const test_state_edit impossible_early_output = {"ppu_output_x", 0u, 1u};
+    if (!test_load_rejects_mutations(target, saved, size, &impossible_early_output, 1u)) {
+        fprintf(stderr, "FAIL state_fetch_tracer: pre-capture output state was accepted\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    for (unsigned step = 0u; step < 7u; ++step) {
+        ppu_transfer_dot_dmg(source);
+        ppu_transfer_dot_dmg(target);
+    }
+    const int post_capture = source->ppu_transfer_age == 8u &&
+        source->ppu_fine_scroll == 7u && source->ppu_fifo_count == 1u &&
+        source->ppu_fetch_enqueued == 1u;
+    if (!post_capture || gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: reachable post-capture startup state\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
     gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
-    puts("state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal invalid-latches=6 old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
+    puts("state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal startup-cuts=pre+post invalid-relations=output-before-startup old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
     return 0;
 }
 
