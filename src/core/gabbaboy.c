@@ -3755,9 +3755,10 @@ static void ppu_fetcher_step_dmg(gbb_instance *m) {
         break;
     case PPU_FETCH_STAGE_PUSH: {
         if (m->ppu_fifo_count > 8u) return;
-        const unsigned first_column = m->ppu_fetch_source == 0u &&
-                                      m->ppu_fetch_source_cursor == 0u
-            ? m->ppu_fine_scroll : 0u;
+        const unsigned first_column = m->ppu_fetch_source_cursor == 0u
+            ? (m->ppu_fetch_source == 0u ? m->ppu_fine_scroll
+               : (m->wx < 7u ? 7u - m->wx : 0u))
+            : 0u;
         const uint16_t remaining = (uint16_t)(GBB_FRAME_WIDTH - m->ppu_fetch_enqueued);
         const unsigned available = 8u - first_column;
         const uint8_t push_count = (uint8_t)(remaining < available ? remaining : available);
@@ -3900,6 +3901,9 @@ static void ppu_transfer_dot_dmg(gbb_instance *m) {
         m->ppu_window_started = 1u;
         m->ppu_mode3_stall = (uint8_t)(m->wx == 0u && (m->scx & 7u) != 0u ? 5u : 6u);
         --m->ppu_mode3_stall;
+        /* This supported-DMG window transition discards the pending BG fetch
+         * and queued BG pixels; neither may be relabeled as window data. Start
+         * the window map cursor and output quota at this source boundary. */
         m->ppu_fifo_head = 0u;
         m->ppu_fifo_count = 0u;
         m->ppu_fetch_enqueued = 0u;
@@ -4927,6 +4931,7 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t ppu_fetch_high_data = 0u, ppu_fetch_source = 0u;
     uint64_t ppu_fetch_source_cursor = 0u, ppu_fetch_stage = 0u;
     uint64_t ppu_transfer = 0u, ppu_output = 0u, ppu_stall = 0u;
+    uint64_t ppu_window_started = 0u;
     uint64_t div = 0u, divider_counter = 0u;
     uint64_t tac = 0u, timer_signal = 0u, timer_pending = 0u, timer_remaining = 0u;
     uint64_t serial_active = 0u, serial_control = 0u, serial_remaining = 0u, serial_bits = 0u;
@@ -4953,6 +4958,7 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("ppu_fetch_high_data", ppu_fetch_high_data);
     STATE_RELATION_READ("ppu_fetch_source", ppu_fetch_source);
     STATE_RELATION_READ("ppu_fetch_source_cursor", ppu_fetch_source_cursor);
+    STATE_RELATION_READ("ppu_window_started", ppu_window_started);
     STATE_RELATION_READ("div", div);
     STATE_RELATION_READ("divider_counter", divider_counter);
     STATE_RELATION_READ("tac", tac);
@@ -4990,6 +4996,9 @@ static int state_validate_relations(const gbb_instance *instance,
         if (ppu_fetch_stage != PPU_FETCH_STAGE_MAP_ADDRESS) {
             if (ppu_mode != 3u || ppu_fetch_map_address < 0x9800u ||
                 ppu_fetch_map_address > 0x9FFFu || ppu_fetch_source > 1u) return 0;
+            if ((ppu_fetch_source != 0u) != (ppu_window_started != 0u) ||
+                (ppu_fetch_source != 0u &&
+                 ((ppu_fetch_source_cursor == 0u) != (ppu_enqueued == 0u)))) return 0;
             if (ppu_fetch_stage >= PPU_FETCH_STAGE_LOW_DATA &&
                 (ppu_fetch_low_address < 0x8000u || ppu_fetch_low_address > 0x97FEu ||
                  (ppu_fetch_low_address & 1u) != 0u)) return 0;
