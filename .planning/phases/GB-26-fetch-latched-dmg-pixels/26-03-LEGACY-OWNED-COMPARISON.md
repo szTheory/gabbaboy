@@ -30,7 +30,7 @@ ctest --preset phase1 --output-on-failure --no-tests=error \
 
 It exited 8 with both tests failed. The pixel failure is in the `WX=0` window fixture. Phase 26-01 replaced per-screen-coordinate background/window sampling with a fetched window FIFO, but the new window source begins at source column zero without accounting for the seven clipped columns at `WX=0`. That failure is owned by the Phase 26 window path.
 
-The boundary failure is in `ppu_timing_modes`: the Phase 26-01 DMG fetch-driven transfer path does not yield the expected mode-3/mode-0/next-mode-2 event set within that fixture's declared run. The exact missing event is not asserted by the fixture's combined check. Keep this as a known failure and let Plan 26-04's window/timing work diagnose and repair it; do not infer a new expected timestamp here.
+The boundary failure is in `ppu_timing_modes`. D-305's later read-only diagnosis found that the 64-entry PPU-event observer saturates: the fetch-driven implementation emits at least 320 fetch/output records before the mode-0 and next-mode-2 transitions. The combined assertion therefore cannot establish that the PPU failed to reach either mode. After capturing enough events, the fixed no-window/no-object startup8 contract derives mode 0 at enable+496 half-dots; the old +504 assumed startup12. Plan 26-04 updates only that mode-0 expectation (and the matching fixed records), preserves mode3 +160 and next mode2 +912, and adds an explicit no-saturation check. The original pixel expectation remains unchanged.
 
 The startup-specific group passes on the current implementation:
 

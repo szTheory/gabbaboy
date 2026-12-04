@@ -44,6 +44,7 @@ key-decisions:
   - "Treat 8+N whole dots and 16+2N half-dots as a declared DMG-CPU-B software discretization from the mode-3 entry callback, not a measured hardware timestamp."
   - "Keep SCX low bits live through the named count-N callback, freeze them after that callback, and apply source-column N once."
   - "Preserve the two Phase 26-01 owned-control failures and route their repair to Plan 26-04 under D-304."
+  - "D-305: reconcile legacy mode-0 timestamps with the accepted startup contract while preserving pixel outputs, mode-3 time, and next-mode-2 time."
 patterns-established:
   - "A separate startup observation family binds actual first-output time, first source column, push count, raw color and pixel to a fixed table."
   - "Source mutants must fail the named startup assertion and expose the changed observation; setup failures do not count as kills."
@@ -176,7 +177,7 @@ The route and exact-plan command commits are included in the measured ledger cou
 
 ## Known Failures Routed to Plan 26-04
 
-At final head `2a15e8497c07b597398eb7cd1eca21671b353524`, the diagnostic `ppu_owned_pixel_controls` still reports the `WX=0` window pixel `(1,1)` as shade 2 instead of 1. `ppu_owned_boundary_controls` still cannot find the combined expected mode-3/mode-0/next-mode-2 transition set. Both pass at protected Phase 25 head `cd722b8e9b8fccdef1e4e196f0ceef12b020abbd` and fail at Phase 26-01 head `9f65ebd68cb51c4bfe791f779538106360c72a3e` and Plan 26-02 base `d3fe9997c56cb402fe3dd770ff7019d93c390bd5`. D-304 assigns repair and re-pass of both controls to Plan 26-04 with original expected values unchanged.
+At final head `2a15e8497c07b597398eb7cd1eca21671b353524`, the diagnostic `ppu_owned_pixel_controls` still reports the `WX=0` window pixel `(1,1)` as shade 2 instead of 1. `ppu_owned_boundary_controls` still cannot find the combined expected mode-3/mode-0/next-mode-2 transition set. Both pass at protected Phase 25 head `cd722b8e9b8fccdef1e4e196f0ceef12b020abbd` and fail at Phase 26-01 head `9f65ebd68cb51c4bfe791f779538106360c72a3e` and Plan 26-02 base `d3fe9997c56cb402fe3dd770ff7019d93c390bd5`. D-304 assigned both to Plan 26-04; D-305 supersedes its unchanged-expectation rule only for the derived boundary mode-0 values. The window pixel expectation, mode3 +160 and next mode2 +912 stay unchanged; mode0 is derived as +496 for SCX=0. This software-model correction is not hardware evidence.
 
 ## Next Phase Readiness
 

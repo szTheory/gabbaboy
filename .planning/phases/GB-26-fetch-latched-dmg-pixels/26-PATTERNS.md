@@ -146,7 +146,7 @@ OWNED_PIXEL_EXPECTATIONS = {
                                       [8, 0, 0], [9, 0, 1], [10, 0, 2]],
 }
 OWNED_BOUNDARY_EXPECTATIONS = {
-    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 504, 4, 0],
+    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 496, 4, 0],
                          ["next-mode2", 912, 4, 2]],
 }
 ~~~~
