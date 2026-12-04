@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 26",
-    "label": "Discuss Phase 26 after the protected Phase 25 merge",
-    "reason": "Phase 25 passed local verification; its protected PR handoff is pending"
+    "command": "$gsd-progress --next",
+    "label": "Advance to the next step (plan phase 26)",
+    "reason": "Phase 2 of 4 — needs a plan"
   },
-  "updated_at": "2026-12-04T08:48:28.000Z"
+  "updated_at": "2026-12-04T17:44:38.927Z"
 }
