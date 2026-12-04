@@ -34,6 +34,13 @@ ARCHIVE_HARNESS_SHA256 = "5a3083b6a7d32c0692672645564241a81d9be0b0939c9ee198afb9
 # assessment boundary; accept only the notice index from the committed fixture snapshot.
 NOTICE_INDEX_PIN = "3d0587d49e7d88815c6af7dc36f4810579a8dc48"
 NOTICE_INDEX_SHA256 = "3ed10aa3c89249ab7e43364af94e667f14618befbd6168ba60e0211561417b37"
+NOTICE_PHASE25_PPU_PIN = "7e6618d097286107db16f259db9041ed8104c91b"
+NOTICE_PHASE25_PPU_INDEX_SHA256 = "92aa14ca71e3d844fc64af0c315fc234cac2137d19f48ce01b86a8e0828683e9"
+PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
+NOTICE_PPU_MATERIAL_ANCHOR = b"| Mooneye DMG and CGB test ROMs (3 and 9) |"
+NOTICE_PPU_DIGEST_ANCHOR = b"| `mooneye-mbc` |"
+NOTICE_PPU_MATERIAL_ROW_PREFIX = b"| Mooneye DMG PPU timing ROMs (4) |"
+NOTICE_PPU_DIGEST_ROW_PREFIX = b"| `ppu` |"
 NOTICE_ACID2_STATUS_BEFORE = (
     b"bytes are excluded. Runtime comparison has not been performed yet. See\n"
     b"fixtures/acid2/SOURCES.md."
@@ -935,6 +942,37 @@ def reviewed_d209_notice_index(root: pathlib.Path) -> bytes:
     return d209_notice_overlay(reviewed_notice_index(root))
 
 
+def reviewed_phase25_ppu_notice_index(root: pathlib.Path) -> bytes:
+    """Pin the Phase 25 notice snapshot and prove it adds only its two exact PPU rows."""
+    try:
+        raw = git(root, "show", f"{NOTICE_PHASE25_PPU_PIN}:THIRD_PARTY_NOTICES.md", limit=MAX_BYTES)
+    except Reject:
+        raise Reject("source-package-phase25-notice-pin-unavailable") from None
+    if sha256(raw) != NOTICE_PHASE25_PPU_INDEX_SHA256:
+        raise Reject("source-package-phase25-notice-pin-digest-mismatch")
+    lines = raw.splitlines(keepends=True)
+    material_rows = [line for line in lines if line.startswith(NOTICE_PPU_MATERIAL_ROW_PREFIX)]
+    digest_rows = [line for line in lines if line.startswith(NOTICE_PPU_DIGEST_ROW_PREFIX)]
+    if len(material_rows) != 1 or len(digest_rows) != 1 \
+            or not material_rows[0].endswith(b"\n") or not digest_rows[0].endswith(b"\n"):
+        raise Reject("source-package-phase25-notice-rows-invalid")
+
+    def insert_after(source: bytes, anchor: bytes, row: bytes) -> bytes:
+        source_lines = source.splitlines(keepends=True)
+        matches = [i for i, line in enumerate(source_lines) if line.startswith(anchor)]
+        if len(matches) != 1 or not source_lines[matches[0]].endswith(b"\n"):
+            raise Reject("source-package-phase25-notice-overlay-anchor-invalid")
+        source_lines.insert(matches[0] + 1, row)
+        return b"".join(source_lines)
+
+    expected = reviewed_d209_notice_index(root)
+    expected = insert_after(expected, NOTICE_PPU_MATERIAL_ANCHOR, material_rows[0])
+    expected = insert_after(expected, NOTICE_PPU_DIGEST_ANCHOR, digest_rows[0])
+    if expected != raw:
+        raise Reject("source-package-phase25-notice-differs-outside-ppu-rows")
+    return raw
+
+
 def reviewed_d209_fixture_admission(root: pathlib.Path) -> bytes:
     try:
         raw = git(root, "show", f"{D209_FIXTURE_ADMISSION_PIN}:tests/scripts/verify-fixture-admission.py",
@@ -946,17 +984,28 @@ def reviewed_d209_fixture_admission(root: pathlib.Path) -> bytes:
     return raw
 
 
+def reviewed_phase25_fixture_admission(root: pathlib.Path) -> bytes:
+    try:
+        raw = git(root, "show", f"{NOTICE_PHASE25_PPU_PIN}:tests/scripts/verify-fixture-admission.py",
+                  limit=MAX_BYTES)
+    except Reject:
+        raise Reject("source-package-phase25-fixture-admission-pin-unavailable") from None
+    if sha256(raw) != PHASE25_FIXTURE_ADMISSION_SHA256:
+        raise Reject("source-package-phase25-fixture-admission-pin-digest-mismatch")
+    return raw
+
+
 def validate_preserved_path(path: str, raw: bytes | None, root: pathlib.Path) -> None:
     baseline = git(root, "show", f"{BASELINE}:{path}", limit=MAX_BYTES)
     if raw == baseline:
         return
     if path == "THIRD_PARTY_NOTICES.md":
         reviewed = reviewed_notice_index(root)
-        if raw in (reviewed, d209_notice_overlay(reviewed)):
+        if raw in (reviewed, d209_notice_overlay(reviewed), reviewed_phase25_ppu_notice_index(root)):
             return
-    if path == "tests/scripts/verify-fixture-admission.py" \
-            and raw == reviewed_d209_fixture_admission(root):
-        return
+    if path == "tests/scripts/verify-fixture-admission.py":
+        if raw in (reviewed_d209_fixture_admission(root), reviewed_phase25_fixture_admission(root)):
+            return
     if path == ARCHIVE_HARNESS_PATH and raw == reviewed_archive_harness(root):
         return
     if path == ARCHIVE_HARNESS_PATH and raw == reviewed_archive_harness(
@@ -1446,6 +1495,9 @@ def self_test(snapshot: dict[str, bytes], controls: bool,
     notice_index_d209 = dict(notice_path_reviewed)
     notice_index_d209["THIRD_PARTY_NOTICES.md"] = reviewed_d209_notice_index(repo)
     validate_preserved(notice_index_d209, repo)
+    notice_index_phase25 = dict(notice_path_reviewed)
+    notice_index_phase25["THIRD_PARTY_NOTICES.md"] = reviewed_phase25_ppu_notice_index(repo)
+    validate_preserved(notice_index_phase25, repo)
     notice_index_mutated = dict(notice_index_reviewed)
     notice_index_mutated["THIRD_PARTY_NOTICES.md"] += b"\nmutated\n"
     expect_reject(lambda: validate_preserved(notice_index_mutated, repo),
@@ -1462,15 +1514,35 @@ def self_test(snapshot: dict[str, bytes], controls: bool,
     expect_reject(lambda: validate_preserved(notice_index_mutated, repo),
                   "source-package-boundary-changed:THIRD_PARTY_NOTICES.md",
                   "d209-notice-unrelated-edit")
+    notice_index_mutated = dict(notice_index_phase25)
+    notice_index_mutated["THIRD_PARTY_NOTICES.md"] = notice_index_mutated[
+        "THIRD_PARTY_NOTICES.md"].replace(b"2daca3d2", b"0daca3d2", 1)
+    expect_reject(lambda: validate_preserved(notice_index_mutated, repo),
+                  "source-package-boundary-changed:THIRD_PARTY_NOTICES.md",
+                  "phase25-notice-ppu-digest-change")
+    notice_index_mutated = dict(notice_index_phase25)
+    notice_index_mutated["THIRD_PARTY_NOTICES.md"] += b"\nunreviewed\n"
+    expect_reject(lambda: validate_preserved(notice_index_mutated, repo),
+                  "source-package-boundary-changed:THIRD_PARTY_NOTICES.md",
+                  "phase25-notice-unrelated-edit")
     fixture_admission_d209 = dict(notice_path_reviewed)
     fixture_admission_d209["tests/scripts/verify-fixture-admission.py"] = \
         reviewed_d209_fixture_admission(repo)
     validate_preserved(fixture_admission_d209, repo)
+    fixture_admission_phase25 = dict(notice_path_reviewed)
+    fixture_admission_phase25["tests/scripts/verify-fixture-admission.py"] = \
+        reviewed_phase25_fixture_admission(repo)
+    validate_preserved(fixture_admission_phase25, repo)
     fixture_admission_mutated = dict(fixture_admission_d209)
     fixture_admission_mutated["tests/scripts/verify-fixture-admission.py"] += b"\nmutated\n"
     expect_reject(lambda: validate_preserved(fixture_admission_mutated, repo),
                   "source-package-boundary-changed:tests/scripts/verify-fixture-admission.py",
                   "mutated-d209-fixture-admission-checker")
+    fixture_admission_mutated = dict(fixture_admission_phase25)
+    fixture_admission_mutated["tests/scripts/verify-fixture-admission.py"] += b"\nmutated\n"
+    expect_reject(lambda: validate_preserved(fixture_admission_mutated, repo),
+                  "source-package-boundary-changed:tests/scripts/verify-fixture-admission.py",
+                  "mutated-phase25-fixture-admission-checker")
     notice_path_mutated = dict(notice_path_reviewed)
     notice_path_mutated[ARCHIVE_HARNESS_PATH] += b"\nmutated\n"
     expect_reject(lambda: validate_preserved(notice_path_mutated, repo),
