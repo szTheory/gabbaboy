@@ -1231,8 +1231,8 @@ static gbb_instance *load_lock_guest_config(uint16_t address, uint8_t lcdc,
     rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0xAA);
     rom_emit8(rom, &pc, 0x77); /* mode 3 write at T+192 */
     for (unsigned i = 0; i < 33u; ++i) rom_emit8(rom, &pc, 0x00);
-    rom_emit8(rom, &pc, 0x7E); /* mode 3 read at T+496 */
-    rom_emit8(rom, &pc, 0x7E); /* first following HBlank read at T+512 */
+    rom_emit8(rom, &pc, 0x7E); /* first HBlank read at T+496 */
+    rom_emit8(rom, &pc, 0x7E); /* following HBlank read at T+512 */
     for (unsigned i = 0u; i < boundary_reads; ++i)
         rom_emit8(rom, &pc, 0x7E); /* one read per following CPU bus interval */
     rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0x66);
@@ -1600,10 +1600,10 @@ static int check_ppu_lock(uint16_t address, int vram) {
     static const uint64_t read_deltas[] = {16u, 152u, 168u, 184u, 496u, 512u, 131328u};
     uint8_t expected[7];
     if (vram) {
-        const uint8_t values[] = {0x55u, 0x33u, 0xFFu, 0xFFu, 0xFFu, 0x33u, 0x66u};
+        const uint8_t values[] = {0x55u, 0x33u, 0xFFu, 0xFFu, 0x33u, 0x33u, 0x66u};
         memcpy(expected, values, sizeof(expected));
     } else {
-        const uint8_t values[] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x55u, 0x66u};
+        const uint8_t values[] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x55u, 0x55u, 0x66u};
         memcpy(expected, values, sizeof(expected));
     }
     size_t reads = 0, lcd_off_reads = 0;

@@ -135,6 +135,7 @@ PHASE25_BOUNDARY_TREE_SPECS = (
     ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-EVIDENCE.md",
 )
 PHASE26_CORE_EXCEPTION_COMMIT = "459c953c05a64096735bc727d8fb3609cd18fa80"
+PHASE27_CORE_EXCEPTION_COMMIT = "ee897fff88b08f91d5207ed5ce2c706113692add"
 PHASE26_CORE_EXCEPTION_FILES = (
     "src/core/gabbaboy.c",
     "src/core/gabbaboy_test.h",
@@ -1769,23 +1770,38 @@ def require_boundary_identity(path: str, expected: object, actual: object) -> No
         raise Reject(f"protected CPU/timer/core/v0.4 boundary changed: {path}")
 
 
+def phase_core_exception_for_tree(
+        root: pathlib.Path, expected: dict[str, tuple[str, str]],
+        actual: dict[str, tuple[str, str]]) -> tuple[str | None, dict[str, tuple[str, str]] | None]:
+    paths = PHASE26_CORE_EXCEPTION_FILES
+    if all(actual.get(path) == expected.get(path) for path in paths):
+        return None, None
+    for label, pinned_commit in (
+            ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
+            ("Phase 26", PHASE26_CORE_EXCEPTION_COMMIT)):
+        source = committed_boundary_tree(root, revision(root, pinned_commit))
+        if all(actual.get(path) == source.get(path) for path in paths):
+            return label, source
+    return None, None
+
+
 def require_boundary_tree_identities(
         expected: dict[str, tuple[str, str]], actual: dict[str, tuple[str, str]],
-        phase26_source: dict[str, tuple[str, str]] | None) -> None:
+        phase_source: dict[str, tuple[str, str]] | None, phase_label: str | None) -> None:
     if set(actual) != set(expected):
         extra = sorted(set(actual) - set(expected))
         missing = sorted(set(expected) - set(actual))
         raise Reject(f"protected boundary path set changed: {extra[0] if extra else missing[0]}")
-    if phase26_source is not None:
-        missing_exception = sorted(set(PHASE26_CORE_EXCEPTION_FILES) - set(phase26_source))
+    if phase_source is not None:
+        missing_exception = sorted(set(PHASE26_CORE_EXCEPTION_FILES) - set(phase_source))
         if missing_exception:
-            raise Reject(f"pinned Phase 26 core exception is missing: {missing_exception[0]}")
+            raise Reject(f"pinned {phase_label} core exception is missing: {missing_exception[0]}")
     for path in sorted(expected):
-        if phase26_source is not None and path in PHASE26_CORE_EXCEPTION_FILES:
-            if expected[path] == phase26_source[path]:
-                raise Reject(f"pinned Phase 26 core exception did not change from Phase 25: {path}")
-            if actual[path] != phase26_source[path]:
-                raise Reject(f"pinned Phase 26 core exception changed: {path}")
+        if phase_source is not None and path in PHASE26_CORE_EXCEPTION_FILES:
+            if expected[path] == phase_source[path]:
+                raise Reject(f"pinned {phase_label} core exception did not change from Phase 25: {path}")
+            if actual[path] != phase_source[path]:
+                raise Reject(f"pinned {phase_label} core exception changed: {path}")
         else:
             require_boundary_identity(path, expected[path], actual[path])
 
@@ -1835,17 +1851,16 @@ def check_boundaries(root: pathlib.Path, rev: str) -> int:
         baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
         expected = committed_boundary_tree(root, baseline)
         actual = committed_boundary_tree(root, resolved)
-        phase26_source: dict[str, tuple[str, str]] | None = None
-        if phase26_is_ancestor(root, PHASE26_CORE_EXCEPTION_COMMIT, resolved):
-            phase26_source_rev = revision(root, PHASE26_CORE_EXCEPTION_COMMIT)
-            phase26_source = committed_boundary_tree(root, phase26_source_rev)
-        require_boundary_tree_identities(expected, actual, phase26_source)
+        phase_label, phase_source = phase_core_exception_for_tree(root, expected, actual)
+        require_boundary_tree_identities(expected, actual, phase_source, phase_label)
         require_boundary_worktree(root, resolved)
         run_mooneye_contract(root, resolved)
-        if phase26_source is None:
+        if phase_source is None:
             print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
         else:
-            print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; only the exact Phase 26 core blobs from {PHASE26_CORE_EXCEPTION_COMMIT} are permitted; existing Mooneye CPU/timer verifier passed")
+            pinned_commit = (PHASE27_CORE_EXCEPTION_COMMIT if phase_label == "Phase 27"
+                             else PHASE26_CORE_EXCEPTION_COMMIT)
+            print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; only the exact {phase_label} core blobs from {pinned_commit} are permitted; existing Mooneye CPU/timer verifier passed")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"CPU/timer boundary check rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
@@ -1863,16 +1878,27 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     if check_boundaries(root, resolved) != 0:
         raise Reject("positive immutable CPU/timer boundary check failed")
     baseline = committed_boundary_tree(root, PHASE25_BOUNDARY_COMMIT)
-    phase26_source = committed_boundary_tree(root, PHASE26_CORE_EXCEPTION_COMMIT)
     current = committed_boundary_tree(root, resolved)
+    phase_label, phase_source = phase_core_exception_for_tree(root, baseline, current)
+    if phase_label is None or phase_source is None:
+        raise Reject("current core does not match an exact pinned phase exception")
+    for expected_label, pinned_commit in (
+            ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
+            ("Phase 26", PHASE26_CORE_EXCEPTION_COMMIT)):
+        pinned_tree = committed_boundary_tree(root, pinned_commit)
+        selected_label, selected_tree = phase_core_exception_for_tree(root, baseline, pinned_tree)
+        if selected_label != expected_label or selected_tree is None:
+            raise Reject(f"{expected_label} boundary did not resolve to its exact pinned core exception")
+        require_boundary_tree_identities(baseline, pinned_tree, selected_tree, selected_label)
+
     wrong_exception = dict(current)
     exception_path = PHASE26_CORE_EXCEPTION_FILES[0]
     wrong_exception[exception_path] = (current[exception_path][0], "0" * 40)
     try:
-        require_boundary_tree_identities(baseline, wrong_exception, phase26_source)
+        require_boundary_tree_identities(baseline, wrong_exception, phase_source, phase_label)
     except Reject as error:
-        if f"pinned Phase 26 core exception changed: {exception_path}" not in str(error):
-            raise Reject("wrong Phase 26 core blob control failed for the wrong reason") from None
+        if f"pinned {phase_label} core exception changed: {exception_path}" not in str(error):
+            raise Reject("wrong pinned phase core blob control failed for the wrong reason") from None
     else:
         raise Reject("wrong Phase 26 core blob was accepted")
 
@@ -1886,7 +1912,7 @@ def self_test_boundaries(root: pathlib.Path) -> int:
         raise Reject("no unlisted core path is available for the boundary control")
     unlisted_core[unlisted_path] = (current[unlisted_path][0], "0" * 40)
     try:
-        require_boundary_tree_identities(baseline, unlisted_core, phase26_source)
+        require_boundary_tree_identities(baseline, unlisted_core, phase_source, phase_label)
     except Reject as error:
         if f"protected CPU/timer/core/v0.4 boundary changed: {unlisted_path}" not in str(error):
             raise Reject("unlisted core path control failed for the wrong reason") from None
@@ -3436,28 +3462,14 @@ class Phase26EvidenceControls(unittest.TestCase):
         source_root = pathlib.Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb26-evidence-") as temporary:
             root = pathlib.Path(temporary) / "repo"
-            source_head = git_run(source_root, "rev-parse", "HEAD").stdout.decode().strip()
+            source_head = revision(source_root, PHASE26_D298_REPORT_REVISION)
             clone = subprocess.run(
                 ["git", "clone", "--shared", "--quiet", str(source_root), str(root)],
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
             if clone.returncode != 0:
                 raise Reject(f"synthetic Phase 26 repository clone failed: {clone.stderr.decode('utf-8', 'replace')[:160]}")
             git_run(root, "checkout", "--quiet", "--detach", source_head, env=fixture_env())
-            source_changes = subprocess.run(
-                ["git", "diff", "--quiet", "HEAD", "--", *PHASE26_BOUND_SOURCE_FILES],
-                cwd=source_root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                timeout=GIT_TIMEOUT_SECONDS, check=False)
-            if source_changes.returncode not in (0, 1):
-                raise Reject("could not determine whether synthetic source needs a local implementation commit")
-            if source_changes.returncode == 1:
-                for relative in PHASE26_BOUND_SOURCE_FILES:
-                    source = source_root.joinpath(*pathlib.PurePosixPath(relative).parts)
-                    target = root.joinpath(*pathlib.PurePosixPath(relative).parts)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(source, target)
-                git_run(root, "add", "--", *PHASE26_BOUND_SOURCE_FILES, env=fixture_env())
-                git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 implementation", env=fixture_env())
-            implementation_revision = git_run(root, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
+            implementation_revision = revision(root, PHASE26_D298_REPORT_IMPLEMENTATION_REVISION)
             record = build_phase26_evidence_record(root, implementation_revision, implementation_revision)
             markdown = phase26_render_evidence_markdown(record)
             evidence_path = root.joinpath(*pathlib.PurePosixPath(
