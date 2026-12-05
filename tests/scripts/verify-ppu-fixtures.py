@@ -4243,10 +4243,20 @@ def capture_phase27_gate(root: pathlib.Path, requested_revision: str) -> int:
                                 timeout=GIT_TIMEOUT_SECONDS, check=False)
         if changed.returncode != 0 or staged.returncode != 0:
             raise Reject("Phase 27 gate capture requires a clean tracked implementation tree")
-        for relative in (PHASE27_GATE_TRANSCRIPT_PATH, *PHASE27_GATE_OUTPUT_PATHS.values()):
+        for relative, limit in (
+                (PHASE27_GATE_TRANSCRIPT_PATH, MAX_EVIDENCE_BYTES),
+                *((path, PHASE27_GATE_OUTPUT_LIMIT)
+                  for path in PHASE27_GATE_OUTPUT_PATHS.values())):
             destination = root.joinpath(*pathlib.PurePosixPath(relative).parts)
             if destination.exists() or destination.is_symlink():
-                raise Reject("Phase 27 versioned gate transcript already exists")
+                if destination.is_symlink() or not destination.is_file():
+                    raise Reject(f"Phase 27 gate artifact is not a regular file: {relative}")
+                try:
+                    committed_bytes = bounded_git_blob(root, selected, relative, limit)
+                except Reject:
+                    raise Reject(f"Phase 27 gate artifact is not committed at the capture head: {relative}") from None
+                if destination.read_bytes() != committed_bytes:
+                    raise Reject(f"Phase 27 gate artifact has local changes: {relative}")
         scratch = tempfile.TemporaryDirectory(prefix="gabbaboy-phase27-gate-")
         scratch_root = pathlib.Path(scratch.name)
 
