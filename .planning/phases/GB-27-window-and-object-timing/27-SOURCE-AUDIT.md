@@ -100,7 +100,7 @@ Excluded from coverage obligations: context Deferred Ideas (unsupported complex 
 
 ## Execution evidence reconciliation
 
-The complete selected/pass list, exact CTest output digest, source/expectation identities and scope record are in `27-EVIDENCE.md`. The final focused run used implementation commit `2b5dba27dcf1a33cc2803df1e78b91187b0754a0`; all 64 selected tests passed.
+The complete selected/pass list, exact CTest output digest, source/expectation identities and scope record are in `27-EVIDENCE.md`. The final focused run used implementation commit `2b5dba27dcf1a33cc2803df1e78b91187b0754a0`; all 64 selected tests passed. The qualified report at evidence revision `d9463b5c1b268b15f7fc6d3df372f6dd490fca42` passed `--check-object-evidence`, binding 17 source/test blobs and seven prior summaries.
 
 | Original source rows | Executed task/control mapping | Positive and negative result | Evidence location |
 |----------------------|------------------------------|----------------------------|-------------------|

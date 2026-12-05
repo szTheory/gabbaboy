@@ -1,8 +1,8 @@
 ---
 phase: "27"
 slug: "window-and-object-timing"
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-05"
 updated: "2026-12-05"
@@ -55,7 +55,7 @@ python3 -I tests/scripts/verify-ppu-fixtures.py --check-object-evidence --rev "$
 | Configure | 0 | 18.244 | Required Phase 26 baseline pin configured. |
 | Build | 0 | 0.533 | All five requested test targets built. |
 | CTest | 0 | 64.555 | `100% tests passed out of 64`; 64 selected, 64 passed, 0 failed. |
-| Immutable evidence check | Pending | Run after the qualified evidence report commit | 17 bound source/test blobs, seven prior summaries and declared scope/history. |
+| Immutable evidence check | 0 | 13.729 including 13 self-tests | Qualified report accepted with 17 bound source/test blobs, seven prior summaries and declared scope/history. |
 
 CTest output SHA-256: `21663ab732312ab384093b495d7d4027aa5dc60753774836491487b913489bba`. Runtime is recorded as an observation and not treated as a pass signal.
 
@@ -88,7 +88,7 @@ The two affected tests then passed together in 14.60 seconds. The final exact-he
 - [x] Focused positives and negatives pass at the committed implementation head.
 - [x] The integrated final-head suite remains reserved for Phase 28.
 - [x] No watch-mode flags were used.
-- [ ] Qualified evidence report passes the immutable checker at its committed evidence revision.
-- [ ] Nyquist coverage is complete for this phase’s local software scope.
+- [x] Qualified evidence report passes the immutable checker at its committed evidence revision.
+- [x] Nyquist coverage is complete for this phase’s local software scope.
 
-**Approval:** Focused software gate passed; immutable report validation is pending. Protected PR review/check/merge conditions remain downstream.
+**Approval:** The focused software gate and immutable evidence check passed; protected PR review/check/merge conditions remain downstream.
