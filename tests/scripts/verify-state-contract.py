@@ -334,9 +334,9 @@ def parse_census_rows(text: str, *, source: str) -> list[tuple[int, str, int, in
         except ValueError as error:
             raise ContractError(f"unparsed {source} field census row: {line}") from error
         rows.append((order, path, offset, count, width, columns[5]))
-    if len(rows) != 198:
-        raise ContractError(f"{source} field census must have 198 data rows, found {len(rows)}")
-    if [row[0] for row in rows] != list(range(198)):
+    if len(rows) != 207:
+        raise ContractError(f"{source} field census must have 207 data rows, found {len(rows)}")
+    if [row[0] for row in rows] != list(range(207)):
         raise ContractError(f"{source} field census order must be consecutive from zero")
     if len({row[1] for row in rows}) != len(rows):
         raise ContractError(f"{source} field census contains duplicate qualified ids")
@@ -363,17 +363,54 @@ def verify_field_census_document(document: str, executable_output: str) -> None:
         expected = documented[mismatch] if mismatch < len(documented) else "<missing>"
         actual = emitted[mismatch] if mismatch < len(emitted) else "<missing>"
         raise ContractError(f"documented field census differs at row {mismatch}: document={expected}, executable={actual}")
+    verify_fetch_latch_domains(section)
+
+
+def verify_fetch_latch_domains(section: str) -> None:
+    required_rows = {
+        "ppu_fetch_stage": (
+            "DMG stage 0..7", "phase exactly 0", "Legacy CGB stage remains 0..3",
+        ),
+        "ppu_fetch_map_address": (
+            "DMG source is 0 (BG) or 1 (window)", "cursor 0..21",
+            "map address is 0x9800..0x9FFF while active",
+            "low address is even 0x8000..0x97FE",
+            "high address is odd 0x8001..0x97FF",
+            "Stage 4 is the boundary after low-plane data is retained and before the high-plane address is sampled.",
+            "Legacy profiles keep these new fields at zero.",
+        ),
+    }
+    for marker, claims in required_rows.items():
+        matches = [line for line in section.splitlines() if line.startswith(f"| `{marker}`")]
+        if len(matches) != 1:
+            raise ContractError(f"state-format.md fetch latch domain row missing or duplicated: {marker}")
+        missing = next((claim for claim in claims if claim not in matches[0]), None)
+        if missing is not None:
+            raise ContractError(f"state-format.md fetch latch domain mismatch for {marker}: {missing}")
 
 
 def field_census_self_test() -> None:
     rows = [(index, f"field_{index}", index * 4, 1, 4, "serialize")
             for index in range(198)]
+    rows.extend((
+        (198, "ppu_fetch_map_address", 320184, 1, 2, "serialize"),
+        (199, "ppu_fetch_map_row", 320186, 1, 1, "serialize"),
+        (200, "ppu_fetch_tile", 320187, 1, 1, "serialize"),
+        (201, "ppu_fetch_low_address", 320188, 1, 2, "serialize"),
+        (202, "ppu_fetch_low_data", 320190, 1, 1, "serialize"),
+        (203, "ppu_fetch_high_address", 320191, 1, 2, "serialize"),
+        (204, "ppu_fetch_high_data", 320193, 1, 1, "serialize"),
+        (205, "ppu_fetch_source", 320194, 1, 1, "serialize"),
+        (206, "ppu_fetch_source_cursor", 320195, 1, 1, "serialize"),
+    ))
     def render(items: list[tuple[int, str, int, int, int, str]]) -> str:
         return "\n".join(f"| {order} | `{path}` | {offset} | {count} | {width} | {treatment} |"
                          for order, path, offset, count, width, treatment in items)
     document = "## Field census and accepted domains\n\n" \
                "| Order | Qualified id | Offset | Max count | Width | Treatment |\n" \
-               "|---:|---|---:|---:|---:|---|\n" + render(rows)
+               "|---:|---|---:|---:|---:|---|\n" + render(rows) + "\n" \
+               "| `ppu_fetch_stage`, `ppu_fetch_phase`, `ppu_fetch_enqueued` | DMG stage 0..7; phase exactly 0; Legacy CGB stage remains 0..3. |\n" \
+               "| `ppu_fetch_map_address`, `ppu_fetch_map_row`, `ppu_fetch_tile`, `ppu_fetch_low_address`, `ppu_fetch_low_data`, `ppu_fetch_high_address`, `ppu_fetch_high_data`, `ppu_fetch_source`, `ppu_fetch_source_cursor` | DMG source is 0 (BG) or 1 (window); cursor 0..21; map address is 0x9800..0x9FFF while active; low address is even 0x8000..0x97FE; high address is odd 0x8001..0x97FF. Stage 4 is the boundary after low-plane data is retained and before the high-plane address is sampled. Legacy profiles keep these new fields at zero. |"
     verify_field_census_document(document, render(rows))
     bad_width = list(rows)
     bad_width[93] = (*bad_width[93][:4], 8, bad_width[93][5])
@@ -384,14 +421,31 @@ def field_census_self_test() -> None:
             raise ContractError(f"wrong census width-control diagnostic: {error}") from error
     else:
         raise ContractError("field census width negative control survived")
-    omitted = render(rows[:-1])
+    omitted_new_field = render(rows[:198] + rows[199:])
     try:
-        verify_field_census_document(document, omitted)
+        verify_field_census_document(document, omitted_new_field)
     except ContractError as error:
-        if "must have 198 data rows" not in str(error):
+        if "must have 207 data rows" not in str(error):
             raise ContractError(f"wrong census omission-control diagnostic: {error}") from error
     else:
-        raise ContractError("field census omission negative control survived")
+        raise ContractError("new fetch latch omission negative control survived")
+    bad_new_field = list(rows)
+    bad_new_field[198] = (*bad_new_field[198][:4], 1, bad_new_field[198][5])
+    try:
+        verify_field_census_document(document, render(bad_new_field))
+    except ContractError as error:
+        if "differs at row 198" not in str(error):
+            raise ContractError(f"wrong new-field census diagnostic: {error}") from error
+    else:
+        raise ContractError("new fetch latch descriptor mismatch negative control survived")
+    wrong_domain = document.replace("cursor 0..21", "cursor 0..20", 1)
+    try:
+        verify_field_census_document(wrong_domain, render(rows))
+    except ContractError as error:
+        if "fetch latch domain mismatch" not in str(error):
+            raise ContractError(f"wrong fetch-domain diagnostic: {error}") from error
+    else:
+        raise ContractError("new fetch latch domain negative control survived")
 
 
 def run_field_census(args: argparse.Namespace, root: Path, core: str) -> None:
@@ -413,7 +467,7 @@ def run_field_census(args: argparse.Namespace, root: Path, core: str) -> None:
     if emitted.returncode != 0:
         raise ContractError(f"immutable state census executable failed ({emitted.returncode}): {emitted.stdout}{emitted.stderr}")
     verify_field_census_document(document, emitted.stdout)
-    print(f"state field census pass source={args.rev} rows=198 executable_sha256={sha256_file(args.census_exe)}")
+    print(f"state field census pass source={args.rev} rows=207 executable_sha256={sha256_file(args.census_exe)}")
 
 
 def verify_audio_edge_schedule(core: str) -> None:
@@ -990,14 +1044,15 @@ def verify_state_documentation(state_format: str, cartridge_saves: str) -> None:
     cartridge_saves = re.sub(r"\s+", " ", cartridge_saves)
     required_format_claims = (
         "| 0 | 4 | Magic | ASCII `GBBS` |",
-        "| 4 | 2 | Format version | `1` |",
+        "| 4 | 2 | Format version | `2` |",
+        "| 14 | 2 | Behavior version | `2` |",
         "| 6 | 2 | Header size | `64` |",
         "| 20 | 32 | ROM identity | SHA-256 of the complete loaded ROM |",
         "| 60 | 4 | CRC-32 | CRC described below |",
         "The check value for ASCII `123456789` is `0xCBF43926`.",
-        "198 typed descriptors",
-        "maximum admitted descriptor body is 320184 bytes",
-        "maximum emitted state is 320248 bytes",
+        "207 typed descriptors",
+        "maximum admitted descriptor body is 320196 bytes",
+        "maximum emitted state is 320260 bytes",
         "`GBB_STATE_INVALID_CONTENT`",
         "`gbb_state_size` and `gbb_save_state` return `GBB_STATE_INVALID_CONTENT` for a live machine that breaks a state invariant; states produced by this emulator are not expected to.",
         "externally serialized",

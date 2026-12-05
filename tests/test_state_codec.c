@@ -17,6 +17,7 @@
 #define TEST_STATE_HEADER_BYTES 64u
 
 static int same_run_result(gbb_run_result a, gbb_run_result b);
+static int same_frame_info(gbb_frame_info a, gbb_frame_info b);
 
 static void test_header_checksum(uint8_t *rom) {
     uint8_t checksum = 0u;
@@ -152,7 +153,7 @@ static size_t test_field_offset(const gbb_instance *instance, const char *path) 
 static int test_state_field_census(const gbb_instance *instance) {
     const size_t descriptor_count = sizeof(STATE_FIELDS) / sizeof(STATE_FIELDS[0]);
     size_t expected_offset = 0u;
-    if (descriptor_count != 198u) return 0;
+    if (descriptor_count != 207u) return 0;
     for (size_t i = 0u; i < descriptor_count; ++i) {
         state_field_record record = {0};
         if (!state_record_field(instance, i, &record) || record.qualified_id == NULL ||
@@ -453,6 +454,557 @@ static int test_make_state(gbb_profile profile, uint8_t cgb_flag, uint8_t cartri
         return 0;
     }
     return 1;
+}
+
+static int test_fetch_pipeline_empty(const gbb_instance *m) {
+    return m->ppu_fifo_head == 0u && m->ppu_fifo_count == 0u &&
+        m->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_ADDRESS &&
+        m->ppu_fetch_phase == 0u && m->ppu_fetch_enqueued == 0u &&
+        m->ppu_transfer_age == 0u && m->ppu_output_x == 0u &&
+        m->ppu_scroll_discard == 0u && m->ppu_fine_scroll == 0u &&
+        m->ppu_mode3_stall == 0u && m->ppu_window_started == 0u &&
+        m->ppu_transfer_complete == 0u && m->ppu_fetch_source_cursor == 0u &&
+        m->ppu_fetch_map_address == 0u && m->ppu_fetch_map_row == 0u &&
+        m->ppu_fetch_tile == 0u && m->ppu_fetch_low_address == 0u &&
+        m->ppu_fetch_low_data == 0u && m->ppu_fetch_high_address == 0u &&
+        m->ppu_fetch_high_data == 0u && m->ppu_fetch_source == 0u;
+}
+
+static void test_seed_fetch_pipeline(gbb_instance *m) {
+    m->ppu_fifo_head = 14u;
+    m->ppu_fifo_count = 3u;
+    m->ppu_fifo[14] = 1u;
+    m->ppu_fifo[15] = 2u;
+    m->ppu_fifo[0] = 3u;
+    m->ppu_fetch_stage = PPU_FETCH_STAGE_HIGH_DATA;
+    m->ppu_fetch_phase = 0u;
+    m->ppu_fetch_enqueued = 16u;
+    m->ppu_transfer_age = 8u;
+    m->ppu_output_x = 2u;
+    m->ppu_scroll_discard = 0u;
+    m->ppu_fine_scroll = 0u;
+    m->ppu_mode3_stall = 1u;
+    m->ppu_window_started = 1u;
+    m->ppu_transfer_complete = 0u;
+    m->ppu_fetch_map_address = 0x9802u;
+    m->ppu_fetch_map_row = 0u;
+    m->ppu_fetch_tile = 0u;
+    m->ppu_fetch_low_address = 0x8000u;
+    m->ppu_fetch_low_data = 0xA5u;
+    m->ppu_fetch_high_address = 0x8001u;
+    m->ppu_fetch_high_data = 0x3Cu;
+    m->ppu_fetch_source = 1u;
+    m->ppu_fetch_source_cursor = 2u;
+}
+
+static int test_fetch_fifo_wrap_progress(gbb_instance *m) {
+    uint8_t expected_ring[GBB_PPU_FIFO_CAPACITY];
+    m->lcdc = 0x91u;
+    m->bgp = 0xE4u;
+    m->ly = 0u;
+    m->ppu_mode = 3u;
+    m->ppu_dot = 88u;
+    m->ppu_half_phase = 0u;
+    m->scx = 0u;
+    m->scy = 0u;
+    m->wx = 167u;
+    m->wy = 0u;
+    m->ppu_transfer_age = 8u;
+    m->ppu_output_x = 0u;
+    m->ppu_fine_scroll = 0u;
+    m->ppu_mode3_stall = 0u;
+    m->ppu_window_started = 0u;
+    m->ppu_transfer_complete = 0u;
+    m->ppu_selected_object_count = 0u;
+    m->ppu_objects_stalled = 0u;
+    m->ppu_object_tiles_fetched = 0u;
+    m->ppu_fetch_map_address = 0x9802u;
+    m->ppu_fetch_map_row = 0u;
+    m->ppu_fetch_tile = 0u;
+    m->ppu_fetch_low_address = 0x8000u;
+    m->ppu_fetch_low_data = 0xA5u;
+    m->ppu_fetch_high_address = 0x8001u;
+    m->ppu_fetch_high_data = 0x3Cu;
+    m->ppu_fetch_source = 0u;
+    m->ppu_fetch_source_cursor = 2u;
+    m->ppu_fetch_stage = PPU_FETCH_STAGE_PUSH;
+    m->ppu_fetch_phase = 0u;
+    m->ppu_fetch_enqueued = 16u;
+    m->ppu_fifo_head = 14u;
+    m->ppu_fifo_count = GBB_PPU_FIFO_CAPACITY;
+    for (size_t i = 0u; i < GBB_PPU_FIFO_CAPACITY; ++i)
+        m->ppu_fifo[(m->ppu_fifo_head + i) % GBB_PPU_FIFO_CAPACITY] = (uint8_t)(i & 3u);
+
+    uint8_t blocked_bytes[GBB_PPU_FIFO_CAPACITY];
+    memcpy(blocked_bytes, m->ppu_fifo, sizeof(blocked_bytes));
+    ppu_fetcher_step_dmg(m);
+    if (memcmp(blocked_bytes, m->ppu_fifo, sizeof(blocked_bytes)) != 0 ||
+        m->ppu_fifo_head != 14u || m->ppu_fifo_count != GBB_PPU_FIFO_CAPACITY ||
+        m->ppu_fetch_enqueued != 16u || m->ppu_fetch_source_cursor != 2u ||
+        m->ppu_fetch_stage != PPU_FETCH_STAGE_PUSH || m->ppu_fetch_low_data != 0xA5u ||
+        m->ppu_fetch_high_data != 0x3Cu) return 0;
+
+    for (unsigned i = 0u; i < 8u; ++i) ppu_transfer_dot_dmg(m);
+    if (m->ppu_output_x != 8u || m->ppu_fifo_head != 6u || m->ppu_fifo_count != 8u ||
+        m->ppu_fetch_enqueued != 16u || m->ppu_fetch_source_cursor != 2u) return 0;
+    for (unsigned i = 0u; i < 8u; ++i)
+        expected_ring[i] = (uint8_t)(i & 3u);
+    for (unsigned i = 0u; i < 8u; ++i) {
+        const unsigned bit = 7u - i;
+        expected_ring[8u + i] = (uint8_t)(((0xA5u >> bit) & 1u) |
+            (((0x3Cu >> bit) & 1u) << 1u));
+    }
+    ppu_fetcher_step_dmg(m);
+    if (m->ppu_fetch_stage != PPU_FETCH_STAGE_MAP_ADDRESS ||
+        m->ppu_fetch_enqueued != 24u || m->ppu_fetch_source_cursor != 3u ||
+        m->ppu_fifo_head != 6u || m->ppu_fifo_count != GBB_PPU_FIFO_CAPACITY ||
+        m->ppu_fetch_map_address != 0u || m->ppu_fetch_low_data != 0u ||
+        m->ppu_fetch_high_data != 0u) return 0;
+    for (unsigned i = 0u; i < GBB_PPU_FIFO_CAPACITY; ++i) {
+        const uint8_t got = m->ppu_fifo[(m->ppu_fifo_head + i) % GBB_PPU_FIFO_CAPACITY];
+        if (got != expected_ring[i]) {
+            fprintf(stderr, "FIFO wrap logical slot %u: got=%u expected=%u\n",
+                    i, got, expected_ring[i]);
+            return 0;
+        }
+    }
+    for (unsigned i = 0u; i < 8u; ++i)
+        if (m->frame_working[i] != (i & 3u)) return 0;
+    return 1;
+}
+
+static int test_fetch_lifecycle(gbb_instance *m) {
+    m->lcdc = 0x91u;
+    m->ppu_mode = 0u;
+    m->ly = 0u;
+    m->ppu_dot = GBB_DOTS_PER_LINE - 1u;
+    m->ppu_half_phase = 0u;
+    test_seed_fetch_pipeline(m);
+    ppu_advance_dot(m);
+    if (m->ly != 1u || m->ppu_dot != 0u) return 0;
+    for (unsigned dot = 0u; dot < 80u; ++dot) ppu_advance_dot(m);
+    if (m->ly != 1u || m->ppu_dot != 80u || m->ppu_mode != 3u ||
+        !test_fetch_pipeline_empty(m)) {
+        fprintf(stderr, "line clear ly=%u dot=%u mode=%u fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
+                m->ly, m->ppu_dot, m->ppu_mode, m->ppu_fifo_head, m->ppu_fifo_count,
+                m->ppu_fetch_stage, m->ppu_fetch_source_cursor, m->ppu_transfer_age,
+                m->ppu_output_x);
+        return 0;
+    }
+
+    test_seed_fetch_pipeline(m);
+    write8(m, 0xFF40u, 0x11u);
+    if ((m->lcdc & 0x80u) != 0u || !test_fetch_pipeline_empty(m)) {
+        fprintf(stderr, "LCD off clear lcdc=%02x fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
+                m->lcdc, m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
+                m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
+        return 0;
+    }
+    test_seed_fetch_pipeline(m);
+    write8(m, 0xFF40u, 0x91u);
+    if ((m->lcdc & 0x80u) == 0u || !test_fetch_pipeline_empty(m)) {
+        fprintf(stderr, "LCD on clear lcdc=%02x fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
+                m->lcdc, m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
+                m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
+        return 0;
+    }
+    test_seed_fetch_pipeline(m);
+    reset_state(m);
+    if (!test_fetch_pipeline_empty(m)) {
+        fprintf(stderr, "reset clear fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
+                m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
+                m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
+        return 0;
+    }
+    test_seed_fetch_pipeline(m);
+    reset_state(m);
+    if (!test_fetch_pipeline_empty(m))
+        fprintf(stderr, "repeated reset clear fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
+                m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
+                m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
+    return test_fetch_pipeline_empty(m);
+}
+
+static void test_seed_fetch_latch_machine(gbb_instance *m,
+                                          uint8_t low_plane, uint8_t high_plane) {
+    m->lcdc = 0x91u;
+    m->bgp = 0xE4u;
+    m->scx = 0u;
+    m->scy = 0u;
+    m->wx = 167u;
+    m->wy = 0u;
+    m->ly = 0u;
+    m->ppu_dot = 88u;
+    m->ppu_half_phase = 0u;
+    m->ppu_mode = 3u;
+    m->ppu_fifo_head = 0u;
+    m->ppu_fifo_count = 0u;
+    m->ppu_fetch_stage = PPU_FETCH_STAGE_LOW_DATA;
+    m->ppu_fetch_phase = 0u;
+    m->ppu_fetch_enqueued = 0u;
+    m->ppu_transfer_age = 8u;
+    m->ppu_output_x = 0u;
+    m->ppu_scroll_discard = 0u;
+    m->ppu_fine_scroll = 0u;
+    m->ppu_mode3_stall = 0u;
+    m->ppu_window_started = 0u;
+    m->ppu_transfer_complete = 0u;
+    m->ppu_fetch_map_address = 0x9800u;
+    m->ppu_fetch_map_row = 0u;
+    m->ppu_fetch_tile = 0u;
+    m->ppu_fetch_low_address = 0x8000u;
+    m->ppu_fetch_low_data = 0u;
+    m->ppu_fetch_high_address = 0u;
+    m->ppu_fetch_high_data = 0u;
+    m->ppu_fetch_source = 0u;
+    m->ppu_fetch_source_cursor = 0u;
+    m->vram[0][0x0000u] = low_plane;
+    m->vram[0][0x0001u] = high_plane;
+}
+
+static int test_interleaved_fetch_latch_isolation(gbb_instance *a, gbb_instance *b) {
+    /* Seed a valid fetch cut on each independent machine. This deterministic
+     * internal schedule switches machines after A captures both planes and
+     * before A pushes pixels; it is not a hardware timestamp. */
+    test_seed_fetch_latch_machine(a, 0xFFu, 0x00u);
+    test_seed_fetch_latch_machine(b, 0x00u, 0xFFu);
+    for (unsigned stage = 0u; stage < 4u; ++stage)
+        ppu_fetcher_step_dmg(a);
+    if (a->ppu_fetch_stage != PPU_FETCH_STAGE_PUSH ||
+        a->ppu_fetch_low_data != 0xFFu || a->ppu_fetch_high_data != 0x00u) return 0;
+    for (unsigned stage = 0u; stage < 4u; ++stage)
+        ppu_fetcher_step_dmg(b);
+    if (b->ppu_fetch_stage != PPU_FETCH_STAGE_PUSH ||
+        b->ppu_fetch_low_data != 0x00u || b->ppu_fetch_high_data != 0xFFu) return 0;
+
+    ppu_fetcher_step_dmg(a);
+    if (a->ppu_fifo_count != 8u || a->ppu_fetch_enqueued != 8u) return 0;
+    for (unsigned pixel = 0u; pixel < 8u; ++pixel) {
+        if (a->ppu_fifo[pixel] != 1u) {
+            fprintf(stderr,
+                    "FAIL state_fetch_tracer: interleaved fetch latch changed machine A pixel %u to %u\n",
+                    pixel, a->ppu_fifo[pixel]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int state_fetch_tracer(void) {
+    static const uint16_t unsupported_pairs[][2] = {{1u, 1u}, {1u, 2u}, {2u, 1u}};
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
+    size_t size = 0u;
+    if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
+                         &source, &target, &saved, &size) ||
+        target->cartridge_ram_size == 0u ||
+        gbb_save_state(source, saved, size) != GBB_OK) {
+        if (source != NULL) gbb_destroy(source);
+        if (target != NULL) gbb_destroy(target);
+        free(saved);
+        fprintf(stderr, "FAIL state_fetch_tracer: setup\n");
+        return 1;
+    }
+
+    /* The public run itself witnesses stage 4: the low-plane byte is retained,
+     * and the next device step will sample the high-plane address. Save precisely
+     * at that public run boundary; do not manufacture a device-only timestamp. */
+    for (unsigned row = 0u; row < 8u; ++row) {
+        source->vram[0][row * 2u] = (uint8_t)(0xA5u ^ (row * 7u));
+        source->vram[0][row * 2u + 1u] = (uint8_t)(0x3Cu ^ (row * 11u));
+    }
+    source->vram[0][0x1800u] = 0u;
+    source->bgp = 0xE4u;
+    int witnessed_high_address = 0;
+    unsigned mode3_samples = 0u;
+    uint8_t observed_fetch_stages = 0u;
+    for (unsigned attempt = 0u; attempt < 256u; ++attempt) {
+        const gbb_run_result prefix = gbb_run(source, 64u + (attempt % 8u) * 2u,
+                                               NULL, 0u);
+        if (prefix.reason != GBB_STOP_BUDGET || prefix.consumed_half_dots == 0u) {
+            fprintf(stderr, "FAIL state_fetch_tracer: prefix run reason=%d consumed=%llu\n",
+                    (int)prefix.reason, (unsigned long long)prefix.consumed_half_dots);
+            gbb_destroy(source); gbb_destroy(target); free(saved);
+            return 1;
+        }
+        if (source->ppu_mode == 3u) {
+            ++mode3_samples;
+            if (source->ppu_fetch_stage < 8u)
+                observed_fetch_stages |= (uint8_t)(1u << source->ppu_fetch_stage);
+        }
+        if (source->ppu_mode == 3u &&
+            source->ppu_fetch_stage == PPU_FETCH_STAGE_HIGH_ADDRESS) {
+            witnessed_high_address = 1;
+            break;
+        }
+    }
+    resaved = malloc(size);
+    const int partial_fetch = witnessed_high_address && source->ly == 0u &&
+        source->ppu_mode == 3u &&
+        source->ppu_fetch_stage == PPU_FETCH_STAGE_HIGH_ADDRESS &&
+        source->ppu_fetch_map_row == 0u && source->ppu_fetch_tile == 0u &&
+        source->ppu_fetch_low_address == 0x8000u &&
+        source->ppu_fetch_low_data == 0xA5u &&
+        source->ppu_fetch_high_address == 0u && source->ppu_fetch_high_data == 0u;
+    if (!partial_fetch || resaved == NULL ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: partial load stage=%u mode=%u ly=%u dot=%u lcdc=%02x time=%llu enqueued=%u fifo=%u mode3-samples=%u stages=%02x reached=%d\n",
+                (unsigned)source->ppu_fetch_stage, (unsigned)source->ppu_mode,
+                (unsigned)source->ly, (unsigned)source->ppu_dot, source->lcdc,
+                (unsigned long long)source->time_half_dots,
+                (unsigned)source->ppu_fetch_enqueued, (unsigned)source->ppu_fifo_count,
+                mode3_samples, observed_fetch_stages, partial_fetch);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit invalid_fetch_fields[] = {
+        {"ppu_fetch_stage", 0u, 8u},
+        {"ppu_fetch_source_cursor", 0u, 22u},
+        {"ppu_fetch_map_address", 0u, 0xA000u},
+        {"ppu_fetch_low_address", 0u, 0x97FFu},
+        {"ppu_fetch_high_address", 0u, 0x8000u},
+        {"ppu_fetch_high_address", 0u, 0x8001u},
+        {"ppu_fetch_high_data", 0u, 0xA5u},
+        {"ppu_fetch_source", 0u, 2u}
+    };
+    for (size_t i = 0u; i < sizeof(invalid_fetch_fields) / sizeof(invalid_fetch_fields[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size, &invalid_fetch_fields[i], 1u)) {
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            fprintf(stderr, "FAIL state_fetch_tracer: accepted invalid %s=%llu\n",
+                    invalid_fetch_fields[i].path,
+                    (unsigned long long)invalid_fetch_fields[i].value);
+            return 1;
+        }
+    }
+    const gbb_run_result source_future = gbb_run(source, 140448u, NULL, 0u);
+    const gbb_run_result target_future = gbb_run(target, 140448u, NULL, 0u);
+    uint8_t source_pixels[GBB_FRAME_PIXELS], target_pixels[GBB_FRAME_PIXELS];
+    gbb_frame_info source_info = {0}, target_info = {0};
+    if (!same_run_result(source_future, target_future) ||
+        source_future.reason != GBB_STOP_BUDGET ||
+        gbb_copy_frame(source, source_pixels, sizeof(source_pixels), GBB_FRAME_WIDTH,
+                       &source_info) != GBB_OK ||
+        gbb_copy_frame(target, target_pixels, sizeof(target_pixels), GBB_FRAME_WIDTH,
+                       &target_info) != GBB_OK ||
+        !same_frame_info(source_info, target_info) ||
+        memcmp(source_pixels, target_pixels, sizeof(source_pixels)) != 0 ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: continuation stage=%u mode=%u\n",
+                (unsigned)source->ppu_fetch_stage, (unsigned)source->ppu_mode);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    for (unsigned x = 0u; x < 8u; ++x) {
+        const unsigned bit = 7u - x;
+        const uint8_t expected = (uint8_t)(((0xA5u >> bit) & 1u) |
+            (((0x3Cu >> bit) & 1u) << 1u));
+        if (source_pixels[x] != expected) {
+            fprintf(stderr, "FAIL state_fetch_tracer: continued pixel %u got=%u expected=%u\n",
+                    x, (unsigned)source_pixels[x], (unsigned)expected);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+
+    /* Use the target's owned battery buffer as a sentinel for old-token rejection. */
+    target->cartridge_ram[0] = 0x5Au;
+
+    for (size_t i = 0u; i < sizeof(unsupported_pairs) / sizeof(unsupported_pairs[0]); ++i) {
+        uint8_t *mutant = malloc(size);
+        test_target_snapshot before = {0};
+        if (mutant == NULL || !test_snapshot_capture(target, &before)) {
+            free(mutant);
+            test_snapshot_free(&before);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            fprintf(stderr, "FAIL state_fetch_tracer: mutation setup\n");
+            return 1;
+        }
+        memcpy(mutant, saved, size);
+        state_put_u16(mutant + 4u, unsupported_pairs[i][0]);
+        state_put_u16(mutant + 14u, unsupported_pairs[i][1]);
+        /* A valid checksum must not let an old token reach hostile body parsing. */
+        const int wrote = test_write_body_field(target, mutant, "cart.ram_enabled", 0u, 2u);
+        if (wrote) test_rechecksum(mutant, size);
+        const gbb_error got = wrote ? gbb_load_state(target, mutant, size)
+                                    : GBB_INVALID_ARGUMENT;
+        const int unchanged = test_snapshot_unchanged(target, &before);
+        test_snapshot_free(&before);
+        free(mutant);
+        if (!wrote || got != GBB_STATE_UNSUPPORTED_VERSION || !unchanged) {
+            fprintf(stderr, "FAIL state_fetch_tracer: header pair %u/%u got=%d unchanged=%d\n",
+                    (unsigned)unsupported_pairs[i][0],
+                    (unsigned)unsupported_pairs[i][1], (int)got, unchanged);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+
+    /* Drive the private PPU callback to a reachable pre-capture startup cut,
+     * then prove both that cut and its post-capture populated-FIFO continuation
+     * survive canonical state load/resave. */
+    source->lcdc = 0x91u;
+    source->scx = 7u;
+    source->ly = 0u;
+    source->ppu_dot = 80u;
+    source->ppu_half_phase = 0u;
+    source->ppu_mode = 2u;
+    source->ppu_window_line = 0u;
+    source->ppu_window_line_drawn = 0u;
+    ppu_begin_object_scan(source);
+    ppu_begin_transfer(source);
+    ppu_set_mode(source, 3u);
+    ppu_transfer_dot_dmg(source);
+    const int pre_capture = source->ppu_mode == 3u && source->ppu_transfer_age == 1u &&
+        source->ppu_fine_scroll == 7u && source->ppu_output_x == 0u &&
+        source->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_DATA;
+    if (!pre_capture || gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: reachable pre-capture startup state\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const test_state_edit impossible_early_output = {"ppu_output_x", 0u, 1u};
+    if (!test_load_rejects_mutations(target, saved, size, &impossible_early_output, 1u)) {
+        fprintf(stderr, "FAIL state_fetch_tracer: pre-capture output state was accepted\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    for (unsigned step = 0u; step < 7u; ++step) {
+        ppu_transfer_dot_dmg(source);
+        ppu_transfer_dot_dmg(target);
+    }
+    const int post_capture = source->ppu_transfer_age == 8u &&
+        source->ppu_fine_scroll == 7u && source->ppu_fifo_count == 1u &&
+        source->ppu_fetch_enqueued == 1u;
+    if (!post_capture || gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: reachable post-capture startup state\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const uint8_t occupied_raw_colors[] = {0u, 1u, 2u, 3u};
+    for (size_t i = 0u; i < sizeof(occupied_raw_colors) / sizeof(occupied_raw_colors[0]); ++i) {
+        const test_state_edit occupied_color = {"ppu_fifo", 0u, occupied_raw_colors[i]};
+        if (!test_load_accepts_mutations(target, saved, size, &occupied_color, 1u)) {
+            fprintf(stderr, "FAIL state_fetch_tracer: rejected occupied DMG raw FIFO color %u\n",
+                    (unsigned)occupied_raw_colors[i]);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    for (unsigned stage_step = 0u; stage_step < 7u; ++stage_step) {
+        ppu_transfer_dot_dmg(source);
+        ppu_transfer_dot_dmg(target);
+        if (!test_live_roundtrip(source, "reachable DMG fetch stage")) {
+            fprintf(stderr, "FAIL state_fetch_tracer: reachable stage %u round trip\n",
+                    (unsigned)source->ppu_fetch_stage);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    if (!test_fetch_fifo_wrap_progress(source)) {
+        fprintf(stderr, "FAIL state_fetch_tracer: full wrapped FIFO progress\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    /* Enter the real window transition, then save at the first retained window
+     * map byte. The source/cursor pair is reachable through the public PPU dot
+     * callback, not manufactured directly in the serialized body. */
+    source->lcdc = 0xF1u;
+    source->bgp = 0xE4u;
+    source->wx = 0u;
+    source->wy = 0u;
+    source->ly = 0u;
+    source->ppu_dot = 80u;
+    source->ppu_half_phase = 0u;
+    source->ppu_window_line = 0u;
+    source->ppu_window_line_drawn = 0u;
+    source->vram[0][0x1800u] = 0u;
+    source->vram[0][0x1C00u] = 1u;
+    for (unsigned row = 0u; row < 8u; ++row) {
+        source->vram[0][0x0010u + row * 2u] = 0u;
+        source->vram[0][0x0011u + row * 2u] = 0xFFu;
+    }
+    ppu_begin_object_scan(source);
+    ppu_begin_transfer(source);
+    ppu_set_mode(source, 3u);
+    int window_map_reached = 0;
+    for (unsigned step = 0u; step < 32u; ++step) {
+        ppu_transfer_dot_dmg(source);
+        if (source->ppu_window_started != 0u && source->ppu_fetch_source == 1u &&
+            source->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_DATA) {
+            window_map_reached = 1;
+            break;
+        }
+    }
+    const int reachable_window_fetch = window_map_reached && source->ly == 0u &&
+        source->ppu_mode == 3u && source->ppu_fetch_map_address == 0x9C00u &&
+        source->ppu_fetch_source_cursor == 0u && source->ppu_fetch_enqueued == 0u;
+    if (!reachable_window_fetch || gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: reachable window-source map-data state\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit invalid_window_source_relations[] = {
+        {"ppu_window_started", 0u, 0u},
+        {"ppu_fetch_source_cursor", 0u, 1u}
+    };
+    for (size_t i = 0u; i < sizeof(invalid_window_source_relations) /
+                               sizeof(invalid_window_source_relations[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size,
+                                         &invalid_window_source_relations[i], 1u)) {
+            fprintf(stderr, "FAIL state_fetch_tracer: accepted window relation mutation %s\n",
+                    invalid_window_source_relations[i].path);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    const gbb_run_result window_source_future = gbb_run(source, 140448u, NULL, 0u);
+    const gbb_run_result window_target_future = gbb_run(target, 140448u, NULL, 0u);
+    if (!same_run_result(window_source_future, window_target_future) ||
+        window_source_future.reason != GBB_STOP_BUDGET ||
+        gbb_copy_frame(source, source_pixels, sizeof(source_pixels), GBB_FRAME_WIDTH,
+                       &source_info) != GBB_OK ||
+        gbb_copy_frame(target, target_pixels, sizeof(target_pixels), GBB_FRAME_WIDTH,
+                       &target_info) != GBB_OK ||
+        !same_frame_info(source_info, target_info) ||
+        memcmp(source_pixels, target_pixels, sizeof(source_pixels)) != 0 ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_fetch_tracer: window fetch continuation\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    if (!test_fetch_lifecycle(source)) {
+        fprintf(stderr, "FAIL state_fetch_tracer: line/LCD/reset lifecycle did not clear fetch pipeline\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    if (!test_interleaved_fetch_latch_isolation(source, target)) {
+        fprintf(stderr, "FAIL state_fetch_tracer: interleaved fetch latch isolation\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+    puts("state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal startup-cuts=pre+post window-cut=map-data source=window invalid-relations=window-source+cursor old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom");
+    return 0;
 }
 
 static int test_canonical_queue_count(size_t event_count) {
@@ -847,6 +1399,33 @@ static int state_semantic_bounds(void) {
     const test_state_edit last_line[] = {{"ly", 0u, GBB_LINES_PER_FRAME - 1u}};
     REQUIRE_CASE("state_semantic_bounds", test_load_accepts_mutations(target, saved, size,
                                     last_line, 1u));
+    source->lcdc = 0x91u;
+    source->ly = 0u;
+    source->ppu_dot = 88u;
+    source->ppu_mode = 3u;
+    source->ppu_fifo_head = 15u;
+    source->ppu_fifo_count = 0u;
+    source->ppu_fetch_stage = 3u;
+    source->ppu_fetch_phase = 1u;
+    source->ppu_fetch_enqueued = 0u;
+    source->ppu_transfer_age = 12u;
+    source->ppu_output_x = 0u;
+    source->ppu_fine_scroll = 0u;
+    source->ppu_scroll_discard = 0u;
+    source->ppu_mode3_stall = 0u;
+    source->ppu_window_started = 0u;
+    source->ppu_transfer_complete = 0u;
+    ppu_fetcher_step(source);
+    REQUIRE_CASE("state_semantic_bounds", source->ppu_fifo_count == 8u &&
+                                    source->ppu_fetch_enqueued == 8u &&
+                                    source->ppu_fifo[15] == 0u && source->ppu_fifo[0] == 1u);
+    REQUIRE_CASE("state_semantic_bounds", gbb_save_state(source, saved, size) == GBB_OK);
+    const test_state_edit cgb_fifo_domains[] = {
+        {"ppu_fifo", 15u, UINT8_MAX}, {"ppu_fifo", 0u, GBB_FRAME_WIDTH - 1u}
+    };
+    REQUIRE_CASE("state_semantic_bounds", test_load_accepts_mutations(target, saved, size,
+                                    cgb_fifo_domains,
+                                    sizeof(cgb_fifo_domains) / sizeof(cgb_fifo_domains[0])));
     REQUIRE_CASE("state_semantic_bounds", test_load_rejects_header_unchanged(target, saved,
                                     size, 18u, 1u, GBB_STATE_INVALID_CONTENT));
     gbb_destroy(source); gbb_destroy(target); free(saved);
@@ -857,6 +1436,8 @@ static int state_semantic_bounds(void) {
     REQUIRE_CASE("state_semantic_bounds", gbb_save_state(source, saved, size) == GBB_OK);
     REQUIRE_CASE("state_semantic_bounds", test_load_rejects_unchanged(target, saved, size,
                                     "ie", 0u, 0x20u));
+    REQUIRE_CASE("state_semantic_bounds", test_load_rejects_unchanged(target, saved, size,
+                                    "ppu_fifo", 0u, 4u));
     REQUIRE_CASE("state_semantic_bounds", test_load_rejects_unchanged(target, saved, size,
                                     "ly", 0u, 200u));
     gbb_destroy(source); gbb_destroy(target); free(saved);
@@ -1613,7 +2194,7 @@ static int emit_state_field_census(void) {
                record.qualified_id, record.offset, record.count, record.width);
     }
     gbb_destroy(instance);
-    return count == 198u ? 0 : 1;
+    return count == 207u ? 0 : 1;
 }
 
 static void test_print_sha256(const uint8_t digest[32]) {
@@ -1781,6 +2362,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "state_codec_matrix") == 0) return state_codec_matrix();
     if (strcmp(argv[1], "state_canonical") == 0) return state_canonical();
     if (strcmp(argv[1], "state_semantic_bounds") == 0) return state_semantic_bounds();
+    if (strcmp(argv[1], "state_fetch_tracer") == 0) return state_fetch_tracer();
     if (strcmp(argv[1], "state_override_isolation") == 0) return state_override_isolation();
     fprintf(stderr, "unknown state codec case: %s\n", argv[1]);
     return 2;

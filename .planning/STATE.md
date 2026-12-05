@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
-current_phase: 26
-current_phase_name: Fetch-Latched DMG Pixels
+current_phase: 27
+current_phase_name: Window and Object Timing
 status: planning
-stopped_at: "Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26."
-last_updated: "2026-12-04T17:54:44.087Z"
-last_activity: 2026-12-04
-last_activity_desc: "Phase 25 verification refresh opened as PR #161"
-state_head: 86b466c24d8f4de9051606673168ddad5bf28a46
+stopped_at: Phase 26 complete, ready to plan Phase 27
+last_updated: "2026-12-05T06:30:30.306Z"
+last_activity: 2026-12-05
+last_activity_desc: Phase 26 complete, transitioned to Phase 27
+state_head: 097e30e600846871299d2d3ea7366a8e0d1f1108
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
-  percent: 25
+  completed_phases: 2
+  total_plans: 13
+  completed_plans: 13
+  percent: 50
 ---
 
 # Project State
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (discussion starts after the Phase 25 verification-refresh PR merges)
+**Current focus:** Phase GB-26 — Fetch-Latched DMG Pixels
 
 ## Current Position
 
-Phase: 26 — Fetch-Latched DMG Pixels
+Phase: 27 — Window and Object Timing
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-04 -- Phase 25 verification refresh opened as PR #161
+Last activity: 2026-12-05 — Phase 26 complete, transitioned to Phase 27
 
 Progress: [███░░░░░░░] 25%
 
@@ -62,15 +62,15 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 goal verification passed 13/13 against merged PR #160; a verification-refresh PR is now pending protected review/checks/merge. The historical 25-01 0/9 halt and 4/4 executed, 0/4 passed renderer result remain unchanged.
+**Current stage:** Phase 26 is complete locally. Its independent verifier passed 19/19 goal truths, the standard source review was clean, security recorded 20 mitigated threats and zero open, and the focused PPU regression passed 33/33 including the shared-latch negative control. Native phase completion marked PPU-03 complete. Phase 25 remains complete after protected PR #161 merged; retain its historical 4/4 Mooneye execution with 0/4 passes and do not replay the external corpus. The full integrated suite remains deferred to Phase 28 at the exact final head.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to discuss after PR #161 merges.
+**Next phase:** Phase 27 — Window and Object Timing.
 
-**Next route:** Complete the protected PR #161 verification refresh, then start Phase 26 discussion using existing research and D-298.
+**Next route:** Commit the Phase 26 closeout records, obtain independent same-head review and current required checks, merge the protected Phase 26 PR, and verify clean `main`. Then discuss and plan Phase 27 using its existing research before implementation. Continue under the owner's already-authorized v0.5 autonomous route; keep automatic phase-advance and auto-chain disabled.
 
-**Who acts next:** The assistant continues autonomously; no owner action is needed. The current gate is the protected PR #161 review, required checks, and merge.
+**Who acts next:** The assistant continues the authorized route through the protected Phase 26 handoff; no gameplay test or owner action is needed.
 
-**Next command:** $gsd-discuss-phase 26 after the protected Phase 25 verification-refresh PR merges
+**Next command:** `$gsd-discuss-phase 27` after the Phase 26 protected merge and clean-main readback.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -117,6 +117,13 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 25 P02 | 76min | 3 tasks | 13 files |
 | Phase 25 P03 | 366 | 3 tasks | 6 files |
 | Phase 25 P04 | 34min | 2 tasks | 4 files |
+| Phase 26 P01 | 57min | 2 tasks | 9 files |
+| Phase 26 P02 | about 19 min (commit span; start unrecorded) | 2 tasks | 4 files |
+| Phase 26 P03 | not recorded | 2 tasks | 12 files |
+| Phase 26 P04 | 70 min | 2 tasks | 12 files |
+| Phase 26 P05 | 55 min | 2 tasks | 8 files |
+| Phase 26 P06 | 85 min | 2 tasks | 6 files |
+| Phase GB-26 P26-07 | 103min | 3 tasks | 12 files |
 
 ## Decisions
 
@@ -180,17 +187,32 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 25]: Bind archive and install evidence to a full resolved commit and the exact consumer product allowlist.
 - [Phase 25]: Treat offline evidence as scoped command-shim and recursive Python-socket controls, not universal OS network isolation.
 - [Phase 25]: Keep PPU-01 and PPU-02 pending until Plan 25-05 records actual external ROM execution.
+- [Phase 26]: Keep the fetch-latched pixel path and its claims scoped to the supported DMG profile; do not broaden this slice to CGB.
+- [Phase 26]: Adopt state format/behavior 2/2 and refuse 1/1, 1/2, and 2/1 headers before body application, without migration.
+- [Phase 26]: Plan 26-02: No production change was necessary because Plan 26-01 already met the new hand-derived sampling cases; use immutable source mutants as negative controls. — The focused cases passed on the unchanged committed core. Introducing a defect solely to obtain RED evidence would misstate the implementation.
+- [Phase 26]: Plan 26-03 defines first output at 8+N whole dots as a supported-DMG software contract, not a hardware measurement.
+- [Phase 26]: Plan 26-03 captures SCX low bits at the named count-N callback and applies source-column N once.
+- [Phase 26]: D-304 preserves the two existing owned-window failures for Plan 26-04 repair and unchanged-value re-pass.
+- [Phase 26]: Plan 26-04 fixes WX<7 window clipping and verifies fetch-retained window source bytes, reachable save/load continuation, and 12 negative controls. D-305 through D-307 change only derived software boundary observations and bounded capture, not production timing or pixel expectations.
+- [Phase 26]: Plan 26-05 keeps the FIFO bounded on a wrapped blocked push, preserves per-instance fetch latches through interleaving, and validates stage-specific state fields. A seeded internal cross-instance cut is software stress only; all 16 source-copy mutants are rejected.
+- [Phase GB-26]: Keep guest-reached fetch cuts separate from CRC-valid public-load cuts and name their respective boundary origins.
+- [Phase GB-26]: Use a distinct legal receiver value for address and cursor omissions where the accepted state permits it, so canonical-byte differences are not invalid-state false positives.
+- [Phase GB-26]: Keep Phase 26 continuation as software-only evidence; PPU-03 stays pending until Plan 26-07 and the Phase 26 gates, with Phase 28 final qualification separate.
+- [Phase GB-26]: D-298: accept only the exact base-bound native-state 1/1 to 2/2 compatibility disposition; reject older states without migration.
+- [Phase GB-26]: Plan 26-07: permit only the exact gabbaboy.c and gabbaboy_test.h blobs from 26-06 source 459c953c in the current Phase 25 boundary check; preserve every other boundary path.
+- [Phase GB-26]: Plan 26-07: preserve the four historical Mooneye non-pass outcomes and five Mealybug exclusions; make software-only claims and leave PPU-03 pending for phase gates.
+- [Phase GB-26]: Native phase verification passed 19/19 truths and completed PPU-03 on 2026-12-05; source review, security, Nyquist, and the focused 33-test PPU regression passed. Preserve the historical ROM non-pass result, keep hardware equivalence unclaimed, and proceed to Phase 27 after the protected Phase 26 merge.
 
 ## Session
 
-**Last session:** 2026-12-04T17:47:17.069Z
-**Stopped at:** Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26.
-**Current stage:** Phase 25 goal verification passed 13/13. The generated UAT closure passed 20/20 automated checks with no human checkpoints, Nyquist validation is complete, and security verification found zero open threats. The native transition marked PPU-01/02 complete. Preserve the historical Plan 25-01 0/9 halt and the active renderer result of 4/4 executed, 0/4 passed.
-**Next step:** Complete PR #161's protected review, required checks, and merge; then discuss Phase 26 using existing research and D-298.
-**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to plan, but unstarted until Phase 25's protected handoff completes.
+**Last session:** 2026-12-05T06:22:42Z
+**Stopped at:** Phase 26 local verification passed and native phase completion recorded; protected PR handoff remains.
+**Current stage:** Phase 26 is complete locally with PPU-03 marked complete. The verifier passed 19/19 truths; the independent source review is clean; the security audit has zero open threats; the focused current-head PPU suite passed 33/33, including the shared-latch negative control. The Phase 25 historical corpus result remains 4/4 executed and 0/4 passing; no external ROM was rerun. The full integrated suite remains reserved for Phase 28 at the exact final head.
+**Next step:** Commit the Phase 26 closeout records and complete the protected same-head review, current required checks, merge, and clean-main readback. Then begin Phase 27 discussion/planning from its existing research under the authorized autonomous v0.5 route.
+**Next command:** `$gsd-discuss-phase 27` after Phase 26's protected merge and clean-main readback.
+**Next phase:** Phase 27 — Window and Object Timing.
 **Resume file:** None
 
 ### Blockers
 
-- No owner action or gameplay check is pending. The remaining Phase 25 gate is protected PR review, fresh required checks, and merge. The native transition warning about the superseded Plan 25-01 audit script is recorded in the roadmap and phase continuation note; preserve the halted summary and retained original manifest.
+- No owner action or gameplay check is pending. Phase 26's local gates passed; preserve the software-only scope and historical 0/4 Mooneye pass result. The orchestrator completes the protected Phase 26 PR handoff before starting Phase 27.

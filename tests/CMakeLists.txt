@@ -929,11 +929,22 @@ add_executable(test_ppu test_ppu.c)
 target_link_libraries(test_ppu PRIVATE GabbaBoy::core)
 target_compile_features(test_ppu PRIVATE c_std_17)
 set_target_properties(test_ppu PROPERTIES C_EXTENSIONS OFF)
-foreach(case frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
+foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
+             ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
+             ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
+             frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
              ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
+set_tests_properties(ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
+                     ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
+                     ppu_fetch_palette ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
+  PROPERTIES TIMEOUT 60)
+add_test(NAME ppu_fetch_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-controls --ppu-runner "$<TARGET_FILE:test_ppu>")
+set_tests_properties(ppu_fetch_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 add_test(NAME ppu_protocol_admission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
 set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
@@ -1545,6 +1556,14 @@ if(NOT GBB_STATE_REV_RESULT EQUAL 0 OR NOT GBB_STATE_SOURCE_REV_LENGTH EQUAL 40 
   message(STATUS
     "State evidence CTests remain registered with an unresolved revision and will fail closed when invoked")
 endif()
+add_test(NAME ppu_fetch_mutant_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_fetch_mutant_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_fetch_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-evidence)
+set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")
 gbb_add_v02_contract(v02_adoption_docs 60
   [=["checks": [1-9][0-9]*, "mode": "check".*"positive_success": true.*"target": "docs"]=]
   verify-v02-adoption.py --check docs)
@@ -5331,6 +5350,7 @@ target_compile_features(test_state_codec_override PRIVATE c_std_17)
 target_compile_definitions(test_state_codec_override PRIVATE GBB_TEST_CGB_PCM_WRITABLE=1)
 set_target_properties(test_state_codec_override PROPERTIES C_EXTENSIONS OFF)
 add_test(NAME state_identity COMMAND test_state_codec state_identity)
+add_test(NAME state_fetch_tracer COMMAND test_state_codec state_fetch_tracer)
 add_test(NAME state_codec_matrix COMMAND test_state_codec state_codec_matrix)
 add_test(NAME state_canonical COMMAND test_state_codec state_canonical)
 add_test(NAME state_semantic_bounds COMMAND test_state_codec state_semantic_bounds)
@@ -5355,6 +5375,7 @@ add_test(NAME state_codec_mutant_controls
 set_tests_properties(state_identity state_codec_matrix state_canonical state_semantic_bounds
   state_override_isolation state_reachable_saveable_dmg state_reachable_saveable_cgb
   PROPERTIES TIMEOUT 60)
+set_tests_properties(state_fetch_tracer PROPERTIES TIMEOUT 60)
 set_tests_properties(state_field_census state_field_census_controls PROPERTIES TIMEOUT 30)
 set_tests_properties(state_codec_mutant_controls PROPERTIES TIMEOUT 60)
 
@@ -5497,6 +5518,21 @@ add_test(NAME state_fork_inventory_controls
     --self-test-inventory --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(state_fork_inventory_controls PROPERTIES
   TIMEOUT 30 LABELS "ppu;fixture-controls;planning")
+add_test(NAME state_fetch_forks
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
+    --fetch-forks --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --test-exe "$<TARGET_FILE:test_state_fork>"
+    --report "${PROJECT_BINARY_DIR}/state-fetch-forks.json")
+set_tests_properties(state_fetch_forks PROPERTIES
+  TIMEOUT 60 LABELS "ppu;state-fork" FIXTURES_SETUP gbb_state_fetch_forks)
+add_test(NAME state_fetch_omission_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
+    --fetch-omission-controls --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --test-exe "$<TARGET_FILE:test_state_fork_mutant>"
+    --check "${PROJECT_BINARY_DIR}/state-fetch-forks.json"
+    --report "${PROJECT_BINARY_DIR}/state-fetch-omission-controls.json")
+set_tests_properties(state_fetch_omission_controls PROPERTIES
+  TIMEOUT 60 LABELS "ppu;state-fork;mutation" FIXTURES_REQUIRED gbb_state_fetch_forks)
 add_test(NAME state_fork_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I
     "${PROJECT_SOURCE_DIR}/tests/scripts/test-state-fork-mutant-controls.py"

@@ -131,12 +131,12 @@ def main() -> int:
                 "            }",
                 "big-endian-native-write")
 
-            census_anchor = ('    { 197u, "audio_hpf_output", 4u, 2u, offsetof(gbb_instance, audio_hpf_output), sizeof(int32_t), STATE_VALUE_I32, STATE_STORAGE_INSTANCE },\n};')
+            census_anchor = ('    { 206u, "ppu_fetch_source_cursor", 1u, 1u, offsetof(gbb_instance, ppu_fetch_source_cursor), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },\n};')
             census_mutant = replace_once(core, census_anchor,
-                '    { 197u, "audio_hpf_output", 4u, 2u, offsetof(gbb_instance, audio_hpf_output), sizeof(int32_t), STATE_VALUE_I32, STATE_STORAGE_INSTANCE },\n'
+                '    { 206u, "ppu_fetch_source_cursor", 1u, 1u, offsetof(gbb_instance, ppu_fetch_source_cursor), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },\n'
                 '#if GBB_TEST_CGB_PCM_WRITABLE\n'
-                '    { 198u, "apu_pcm_test_override", 1u, 2u, offsetof(gbb_instance, apu_pcm_test_override), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },\n'
-                '    { 199u, "apu_pcm_test_override_valid", 1u, 1u, offsetof(gbb_instance, apu_pcm_test_override_valid), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },\n'
+                '    { 207u, "apu_pcm_test_override", 1u, 2u, offsetof(gbb_instance, apu_pcm_test_override), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },\n'
+                '    { 208u, "apu_pcm_test_override_valid", 1u, 1u, offsetof(gbb_instance, apu_pcm_test_override_valid), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },\n'
                 '#endif\n};', "test-override-wire-leak")
 
             mutants = (

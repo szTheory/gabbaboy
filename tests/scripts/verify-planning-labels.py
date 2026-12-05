@@ -116,6 +116,7 @@ PPU_CHECKER_TESTS = {
     "ppu_protocol_parser_controls", "ppu_protocol_report_controls",
     "ppu_protocol_evidence_controls", "ppu_protocol_baseline_evidence_controls",
     "ppu_owned_pixel_controls", "ppu_owned_boundary_controls",
+    "ppu_fetch_controls", "ppu_fetch_mutant_controls", "ppu_fetch_evidence_controls",
 }
 
 
@@ -141,6 +142,7 @@ def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, b
         "ppu_protocol_report_controls": (["--self-test-protocol", "--protocol-scope", "report"], False),
         "ppu_protocol_evidence_controls": (["--self-test-evidence", "--candidate-root", source_path], True),
         "ppu_protocol_baseline_evidence_controls": (["--self-test-baseline-evidence"], True),
+        "ppu_fetch_evidence_controls": (["--self-test-fetch-evidence"], True),
     }
     if name in static_modes:
         expected, reads_planning = static_modes[name]
@@ -158,7 +160,14 @@ def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, b
                 _norm(tail[2]) == build_path):
             return False
         return True
+    if name == "ppu_fetch_mutant_controls":
+        if (len(tail) == 5 and tail[:2] == ["--self-test-fetch-mutants", "--rev"] and
+                re.fullmatch(r"[0-9a-f]{40}", tail[2]) and tail[3] == "--repo" and
+                _norm(tail[4]) == source_path):
+            return False
+        return True
     target_modes = {
+        "ppu_fetch_controls": ("--self-test-fetch-controls", "--ppu-runner", "test_ppu"),
         "ppu_protocol_runner_controls": ("--self-test-runner-tracer", "--runner", "test_ppu_corpus"),
         "ppu_protocol_outcome_controls": ("--self-test-outcomes", "--runner", "test_ppu_corpus"),
         "ppu_owned_pixel_controls": ("--self-test-owned-controls", "--ppu-runner", "test_ppu"),
@@ -407,6 +416,9 @@ def self_test() -> int:
         ppu_runner = str(build / "test_ppu_corpus")
         ppu_built_command = ppu_command("--self-test-runner-tracer", "--runner", ppu_runner)
         ppu_evidence_command = ppu_command("--self-test-evidence", "--candidate-root", str(source))
+        ppu_fetch_evidence_command = ppu_command("--self-test-fetch-evidence")
+        ppu_fetch_mutants_command = ppu_command(
+            "--self-test-fetch-mutants", "--rev", "a" * 40, "--repo", str(source))
         cases = [
             ("unlabelled test reading .planning/ is rejected", [test("a", [py, str(reader)])], "unlabelled-planning-reader"),
             ("unlabelled test passing a .planning path is rejected", [test("a", [py, str(clean), f"{source}/.planning/STATE.md"])],
@@ -501,6 +513,22 @@ def self_test() -> int:
              [test("ppu_protocol_baseline_evidence_controls",
                    ppu_command("--self-test-baseline-evidence"),
                    ["ppu", "fixture-controls", "planning"])], None),
+            ("the Phase 26 evidence self-test is labelled for its immutable planning inputs",
+             [test("ppu_fetch_evidence_controls", ppu_fetch_evidence_command,
+                   ["ppu", "fixture-controls", "planning"])], None),
+            ("the exact fetch-mutant revision control stays outside the planning lane",
+             [test("ppu_fetch_mutant_controls", ppu_fetch_mutants_command)], None),
+            ("fetch-mutant controls reject a malformed immutable revision",
+             [test("ppu_fetch_mutant_controls",
+                   ppu_command("--self-test-fetch-mutants", "--rev", "stale", "--repo", str(source)))],
+             "unlabelled-planning-reader"),
+            ("an unlabelled Phase 26 evidence self-test remains a planning reader",
+             [test("ppu_fetch_evidence_controls", ppu_fetch_evidence_command)],
+             "unlabelled-planning-reader"),
+            ("an extra Phase 26 checker argument is conservatively classified",
+             [test("ppu_fetch_evidence_controls",
+                   ppu_command("--self-test-fetch-evidence", "--candidate-root", str(source)),
+                   )], "unlabelled-planning-reader"),
             ("an unlabelled PPU boundary control is still a planning reader",
              [test("ppu_protocol_boundary_controls", ppu_command("--self-test-boundaries"))],
              "unlabelled-planning-reader"),

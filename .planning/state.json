@@ -11,12 +11,12 @@
     {
       "number": "26",
       "name": "Fetch-Latched DMG Pixels",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "27",
       "name": "Window and Object Timing",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "28",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Advance to the next step (plan phase 26)",
-    "reason": "Phase 2 of 4 — needs a plan"
+    "command": "$gsd-discuss-phase 27",
+    "label": "Discuss Phase 27 scope",
+    "reason": "Phase 26 passed local verification and is complete; after its protected PR merge and clean-main readback, use the existing Phase 27 research to set implementation context."
   },
-  "updated_at": "2026-12-04T17:44:38.927Z"
+  "updated_at": "2026-12-05T06:30:30.306Z"
 }
