@@ -3,7 +3,7 @@
 state-fork mutant core materialized qualified=true source_sha256=83d71e2cd8db701db7e6eefd2f9bbc97ed7e804074a3eff5a773644cf8b37e2f mutant_sha256=8189e6b9dd6d3aeca229e6c7b6d0372f46d9d748a4a3cd037f7ae78efebf7ceb
 [2/8] Building C object CMakeFiles/gabbaboy_core.dir/src/core/gabbaboy.c.o
 [3/8] Linking C static library libgabbaboy_core.a
-[4/8] Linking C executable tests/test_ppu
-[5/8] Linking C executable tests/test_dma
+[4/8] Linking C executable tests/test_dma
+[5/8] Linking C executable tests/test_ppu
 [6/8] Building C object tests/CMakeFiles/test_state_fork_mutant.dir/test_state_fork.c.o
 [7/8] Linking C executable tests/test_state_fork_mutant

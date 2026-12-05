@@ -1,17 +1,17 @@
-Start testing: Dec 05 14:38 EST
+Start testing: Dec 05 15:03 EST
 ----------------------------------------------------------
 401/1993 Testing: ppu_fetch_fifo
 401/1993 Test: ppu_fetch_fifo
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_fetch_fifo"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_fifo" start time: Dec 05 14:38 EST
+"ppu_fetch_fifo" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_fifo" end time: Dec 05 14:38 EST
+"ppu_fetch_fifo" end time: Dec 05 15:03 EST
 "ppu_fetch_fifo" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -19,14 +19,14 @@ Test Passed.
 407/1993 Test: ppu_fetch_palette
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_fetch_palette"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_palette" start time: Dec 05 14:38 EST
+"ppu_fetch_palette" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_palette" end time: Dec 05 14:38 EST
+"ppu_fetch_palette" end time: Dec 05 15:03 EST
 "ppu_fetch_palette" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -34,14 +34,14 @@ Test Passed.
 408/1993 Test: ppu_fetch_window
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_fetch_window"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_window" start time: Dec 05 14:38 EST
+"ppu_fetch_window" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.06 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_window" end time: Dec 05 14:38 EST
+"ppu_fetch_window" end time: Dec 05 15:03 EST
 "ppu_fetch_window" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -49,14 +49,14 @@ Test Passed.
 409/1993 Test: ppu_fetch_startup
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_fetch_startup"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_startup" start time: Dec 05 14:38 EST
+"ppu_fetch_startup" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.05 sec
+Test time =   0.06 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_startup" end time: Dec 05 14:38 EST
+"ppu_fetch_startup" end time: Dec 05 15:03 EST
 "ppu_fetch_startup" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -64,14 +64,14 @@ Test Passed.
 410/1993 Test: ppu_fetch_partition
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_fetch_partition"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_partition" start time: Dec 05 14:38 EST
+"ppu_fetch_partition" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.09 sec
+Test time =   0.11 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_partition" end time: Dec 05 14:38 EST
+"ppu_fetch_partition" end time: Dec 05 15:03 EST
 "ppu_fetch_partition" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -79,14 +79,14 @@ Test Passed.
 411/1993 Test: ppu_window_restart
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_window_restart"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_window_restart" start time: Dec 05 14:38 EST
+"ppu_window_restart" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.02 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_window_restart" end time: Dec 05 14:38 EST
+"ppu_window_restart" end time: Dec 05 15:03 EST
 "ppu_window_restart" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -94,14 +94,14 @@ Test Passed.
 412/1993 Test: ppu_window_object
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_window_object"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_window_object" start time: Dec 05 14:38 EST
+"ppu_window_object" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_window_object" end time: Dec 05 14:38 EST
+"ppu_window_object" end time: Dec 05 15:03 EST
 "ppu_window_object" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -109,14 +109,14 @@ Test Passed.
 413/1993 Test: ppu_object_tracer
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_tracer"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_tracer" start time: Dec 05 14:38 EST
+"ppu_object_tracer" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_tracer" end time: Dec 05 14:38 EST
+"ppu_object_tracer" end time: Dec 05 15:03 EST
 "ppu_object_tracer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -124,14 +124,14 @@ Test Passed.
 414/1993 Test: ppu_object_progress
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_progress"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_progress" start time: Dec 05 14:38 EST
+"ppu_object_progress" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.10 sec
+Test time =   0.14 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_progress" end time: Dec 05 14:38 EST
+"ppu_object_progress" end time: Dec 05 15:03 EST
 "ppu_object_progress" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -139,14 +139,14 @@ Test Passed.
 415/1993 Test: ppu_output_160
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_output_160"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_output_160" start time: Dec 05 14:38 EST
+"ppu_output_160" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_output_160" end time: Dec 05 14:38 EST
+"ppu_output_160" end time: Dec 05 15:03 EST
 "ppu_output_160" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -154,14 +154,14 @@ Test Passed.
 416/1993 Test: ppu_object_latch_controls
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_latch_controls"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_latch_controls" start time: Dec 05 14:38 EST
+"ppu_object_latch_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.01 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_latch_controls" end time: Dec 05 14:38 EST
+"ppu_object_latch_controls" end time: Dec 05 15:03 EST
 "ppu_object_latch_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -169,14 +169,14 @@ Test Passed.
 417/1993 Test: ppu_object_composition
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_composition"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_composition" start time: Dec 05 14:38 EST
+"ppu_object_composition" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.03 sec
+Test time =   0.04 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_composition" end time: Dec 05 14:38 EST
+"ppu_object_composition" end time: Dec 05 15:03 EST
 "ppu_object_composition" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -184,7 +184,7 @@ Test Passed.
 418/1993 Test: ppu_object_composition_controls
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_composition_controls"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_composition_controls" start time: Dec 05 14:38 EST
+"ppu_object_composition_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 objects_raw_zero_opaque pixel (8,0): got 3 expected 2
@@ -195,7 +195,7 @@ objects_lower_rank_leak pixel (8,0): got 2 expected 0
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_composition_controls" end time: Dec 05 14:38 EST
+"ppu_object_composition_controls" end time: Dec 05 15:03 EST
 "ppu_object_composition_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -203,14 +203,14 @@ Test Passed.
 419/1993 Test: ppu_object_palette
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_palette"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_palette" start time: Dec 05 14:38 EST
+"ppu_object_palette" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_palette" end time: Dec 05 14:38 EST
+"ppu_object_palette" end time: Dec 05 15:03 EST
 "ppu_object_palette" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -218,7 +218,7 @@ Test Passed.
 420/1993 Test: ppu_object_palette_controls
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_object_palette_controls"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_palette_controls" start time: Dec 05 14:38 EST
+"ppu_object_palette_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 palette_at_fetch_capture pixel (12,0): got 2 expected 0
@@ -229,7 +229,7 @@ palette_late_cutoff pixel (14,0): got 1 expected 3
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_palette_controls" end time: Dec 05 14:38 EST
+"ppu_object_palette_controls" end time: Dec 05 15:03 EST
 "ppu_object_palette_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -237,14 +237,14 @@ Test Passed.
 421/1993 Test: frame_composition_bg
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "frame_composition_bg"
 Directory: @PROJECT_ROOT@/build/tests
-"frame_composition_bg" start time: Dec 05 14:38 EST
+"frame_composition_bg" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.02 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"frame_composition_bg" end time: Dec 05 14:38 EST
+"frame_composition_bg" end time: Dec 05 15:03 EST
 "frame_composition_bg" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -252,14 +252,14 @@ Test Passed.
 422/1993 Test: frame_composition_window
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "frame_composition_window"
 Directory: @PROJECT_ROOT@/build/tests
-"frame_composition_window" start time: Dec 05 14:38 EST
+"frame_composition_window" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.06 sec
+Test time =   0.09 sec
 ----------------------------------------------------------
 Test Passed.
-"frame_composition_window" end time: Dec 05 14:38 EST
+"frame_composition_window" end time: Dec 05 15:03 EST
 "frame_composition_window" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -267,14 +267,14 @@ Test Passed.
 423/1993 Test: frame_composition_sprites
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "frame_composition_sprites"
 Directory: @PROJECT_ROOT@/build/tests
-"frame_composition_sprites" start time: Dec 05 14:38 EST
+"frame_composition_sprites" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"frame_composition_sprites" end time: Dec 05 14:38 EST
+"frame_composition_sprites" end time: Dec 05 15:03 EST
 "frame_composition_sprites" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -282,14 +282,14 @@ Test Passed.
 424/1993 Test: frame_composition_priority
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "frame_composition_priority"
 Directory: @PROJECT_ROOT@/build/tests
-"frame_composition_priority" start time: Dec 05 14:38 EST
+"frame_composition_priority" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.01 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"frame_composition_priority" end time: Dec 05 14:38 EST
+"frame_composition_priority" end time: Dec 05 15:03 EST
 "frame_composition_priority" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -297,14 +297,14 @@ Test Passed.
 425/1993 Test: ppu_timing_modes
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_timing_modes"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_timing_modes" start time: Dec 05 14:38 EST
+"ppu_timing_modes" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.00 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_timing_modes" end time: Dec 05 14:38 EST
+"ppu_timing_modes" end time: Dec 05 15:03 EST
 "ppu_timing_modes" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -312,14 +312,14 @@ Test Passed.
 426/1993 Test: ppu_shared_boundary
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_shared_boundary"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_shared_boundary" start time: Dec 05 14:38 EST
+"ppu_shared_boundary" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_shared_boundary" end time: Dec 05 14:38 EST
+"ppu_shared_boundary" end time: Dec 05 15:03 EST
 "ppu_shared_boundary" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -327,14 +327,14 @@ Test Passed.
 427/1993 Test: ppu_stall_cadence
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_stall_cadence"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_stall_cadence" start time: Dec 05 14:38 EST
+"ppu_stall_cadence" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_stall_cadence" end time: Dec 05 14:38 EST
+"ppu_stall_cadence" end time: Dec 05 15:03 EST
 "ppu_stall_cadence" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -342,14 +342,14 @@ Test Passed.
 428/1993 Test: ppu_timing_stat
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_timing_stat"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_timing_stat" start time: Dec 05 14:38 EST
+"ppu_timing_stat" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_timing_stat" end time: Dec 05 14:38 EST
+"ppu_timing_stat" end time: Dec 05 15:03 EST
 "ppu_timing_stat" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -357,14 +357,14 @@ Test Passed.
 429/1993 Test: ppu_timing_lcd
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_timing_lcd"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_timing_lcd" start time: Dec 05 14:38 EST
+"ppu_timing_lcd" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.00 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_timing_lcd" end time: Dec 05 14:38 EST
+"ppu_timing_lcd" end time: Dec 05 15:03 EST
 "ppu_timing_lcd" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -372,14 +372,14 @@ Test Passed.
 430/1993 Test: ppu_timing_fetch
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_timing_fetch"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_timing_fetch" start time: Dec 05 14:38 EST
+"ppu_timing_fetch" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.00 sec
+Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_timing_fetch" end time: Dec 05 14:38 EST
+"ppu_timing_fetch" end time: Dec 05 15:03 EST
 "ppu_timing_fetch" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -387,14 +387,14 @@ Test Passed.
 431/1993 Test: ppu_timing_partition
 Command: "@PROJECT_ROOT@/build/tests/test_ppu" "ppu_timing_partition"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_timing_partition" start time: Dec 05 14:38 EST
+"ppu_timing_partition" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.02 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_timing_partition" end time: Dec 05 14:38 EST
+"ppu_timing_partition" end time: Dec 05 15:03 EST
 "ppu_timing_partition" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -402,15 +402,15 @@ Test Passed.
 434/1993 Test: ppu_fetch_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-fetch-controls" "--ppu-runner" "@PROJECT_ROOT@/build/tests/test_ppu"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_controls" start time: Dec 05 14:38 EST
+"ppu_fetch_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 PASS: fetch pixels/stages and 10 startup/capture rows match fixed software expectations; model=dmg-cpu-b-software-whole-dot; negative controls=69
 <end of output>
-Test time =   0.31 sec
+Test time =   0.38 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_controls" end time: Dec 05 14:38 EST
+"ppu_fetch_controls" end time: Dec 05 15:03 EST
 "ppu_fetch_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -418,16 +418,16 @@ Test Passed.
 447/1993 Test: ppu_owned_pixel_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-owned-controls" "--owned-scope" "pixel" "--ppu-runner" "@PROJECT_ROOT@/build/tests/test_ppu"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_owned_pixel_controls" start time: Dec 05 14:38 EST
+"ppu_owned_pixel_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 PASS: runner stability accepts Windows change-time drift and rejects 6 identity/length mutants
 PASS: owned pixel observations match independent expectations; record-corruption controls=78; palette-cutoff controls=4
 <end of output>
-Test time =   0.28 sec
+Test time =   0.32 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_owned_pixel_controls" end time: Dec 05 14:38 EST
+"ppu_owned_pixel_controls" end time: Dec 05 15:03 EST
 "ppu_owned_pixel_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -435,16 +435,16 @@ Test Passed.
 448/1993 Test: ppu_owned_boundary_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-owned-controls" "--owned-scope" "boundary" "--ppu-runner" "@PROJECT_ROOT@/build/tests/test_ppu"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_owned_boundary_controls" start time: Dec 05 14:38 EST
+"ppu_owned_boundary_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 PASS: runner stability accepts Windows change-time drift and rejects 6 identity/length mutants
 PASS: owned boundary observations match independent expectations; record-corruption controls=97; palette-cutoff controls=0
 <end of output>
-Test time =   0.15 sec
+Test time =   0.16 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_owned_boundary_controls" end time: Dec 05 14:38 EST
+"ppu_owned_boundary_controls" end time: Dec 05 15:03 EST
 "ppu_owned_boundary_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -452,16 +452,16 @@ Test Passed.
 449/1993 Test: ppu_shared_boundary_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-owned-controls" "--owned-scope" "shared-boundary" "--ppu-runner" "@PROJECT_ROOT@/build/tests/test_ppu"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_shared_boundary_controls" start time: Dec 05 14:38 EST
+"ppu_shared_boundary_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 PASS: runner stability accepts Windows change-time drift and rejects 6 identity/length mutants
 PASS: owned shared-boundary observations match independent expectations; record-corruption controls=70; palette-cutoff controls=0
 <end of output>
-Test time =   0.18 sec
+Test time =   0.16 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_shared_boundary_controls" end time: Dec 05 14:38 EST
+"ppu_shared_boundary_controls" end time: Dec 05 15:03 EST
 "ppu_shared_boundary_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -469,16 +469,16 @@ Test Passed.
 450/1993 Test: ppu_stall_cadence_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-owned-controls" "--owned-scope" "cadence" "--ppu-runner" "@PROJECT_ROOT@/build/tests/test_ppu"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_stall_cadence_controls" start time: Dec 05 14:38 EST
+"ppu_stall_cadence_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 PASS: runner stability accepts Windows change-time drift and rejects 6 identity/length mutants
 PASS: owned cadence observations match independent expectations; record-corruption controls=7; palette-cutoff controls=0
 <end of output>
-Test time =   0.17 sec
+Test time =   0.16 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_stall_cadence_controls" end time: Dec 05 14:38 EST
+"ppu_stall_cadence_controls" end time: Dec 05 15:03 EST
 "ppu_stall_cadence_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -486,14 +486,14 @@ Test Passed.
 462/1993 Test: dma_ppu_overlap
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_ppu_overlap"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_ppu_overlap" start time: Dec 05 14:38 EST
+"dma_ppu_overlap" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_ppu_overlap" end time: Dec 05 14:38 EST
+"dma_ppu_overlap" end time: Dec 05 15:03 EST
 "dma_ppu_overlap" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -501,14 +501,14 @@ Test Passed.
 463/1993 Test: dma_oam_entry39
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_oam_entry39"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_oam_entry39" start time: Dec 05 14:38 EST
+"dma_oam_entry39" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_oam_entry39" end time: Dec 05 14:38 EST
+"dma_oam_entry39" end time: Dec 05 15:03 EST
 "dma_oam_entry39" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -516,14 +516,14 @@ Test Passed.
 464/1993 Test: dma_oam_entry39_reset
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_oam_entry39_reset"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_oam_entry39_reset" start time: Dec 05 14:38 EST
+"dma_oam_entry39_reset" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_oam_entry39_reset" end time: Dec 05 14:38 EST
+"dma_oam_entry39_reset" end time: Dec 05 15:03 EST
 "dma_oam_entry39_reset" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -531,14 +531,14 @@ Test Passed.
 465/1993 Test: dma_active_mode_matrix
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_active_mode_matrix"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_active_mode_matrix" start time: Dec 05 14:38 EST
+"dma_active_mode_matrix" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_active_mode_matrix" end time: Dec 05 14:38 EST
+"dma_active_mode_matrix" end time: Dec 05 15:03 EST
 "dma_active_mode_matrix" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -546,14 +546,14 @@ Test Passed.
 466/1993 Test: dma_ppu_cpu_collision
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_ppu_cpu_collision"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_ppu_cpu_collision" start time: Dec 05 14:38 EST
+"dma_ppu_cpu_collision" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_ppu_cpu_collision" end time: Dec 05 14:38 EST
+"dma_ppu_cpu_collision" end time: Dec 05 15:03 EST
 "dma_ppu_cpu_collision" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -561,14 +561,14 @@ Test Passed.
 467/1993 Test: dma_ppu_word_boundaries
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_ppu_word_boundaries"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_ppu_word_boundaries" start time: Dec 05 14:38 EST
+"dma_ppu_word_boundaries" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_ppu_word_boundaries" end time: Dec 05 14:38 EST
+"dma_ppu_word_boundaries" end time: Dec 05 15:03 EST
 "dma_ppu_word_boundaries" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -576,14 +576,14 @@ Test Passed.
 468/1993 Test: dma_ppu_shifted_boundary
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_ppu_shifted_boundary"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_ppu_shifted_boundary" start time: Dec 05 14:38 EST
+"dma_ppu_shifted_boundary" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 <end of output>
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_ppu_shifted_boundary" end time: Dec 05 14:38 EST
+"dma_ppu_shifted_boundary" end time: Dec 05 15:03 EST
 "dma_ppu_shifted_boundary" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -591,7 +591,7 @@ Test Passed.
 469/1993 Test: dma_ppu_shifted_boundary_controls
 Command: "@PROJECT_ROOT@/build/tests/test_dma" "dma_ppu_shifted_boundary_controls"
 Directory: @PROJECT_ROOT@/build/tests
-"dma_ppu_shifted_boundary_controls" start time: Dec 05 14:38 EST
+"dma_ppu_shifted_boundary_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 TAP version 13
@@ -601,15 +601,15 @@ ok 1 - dma_ppu_shifted_boundary_controls
 Test time =   0.01 sec
 ----------------------------------------------------------
 Test Passed.
-"dma_ppu_shifted_boundary_controls" end time: Dec 05 14:38 EST
+"dma_ppu_shifted_boundary_controls" end time: Dec 05 15:03 EST
 "dma_ppu_shifted_boundary_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 620/1993 Testing: ppu_fetch_mutant_controls
 620/1993 Test: ppu_fetch_mutant_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-fetch-mutants" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-fetch-mutants" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_fetch_mutant_controls" start time: Dec 05 14:38 EST
+"ppu_fetch_mutant_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 fetch mutant killed name=delayed-map-sampling target=map evidence=fetch pixel x=0: got shade 2 expected 1
@@ -628,58 +628,58 @@ FIFO mutant killed name=shared-fetch-latches target=state_fetch_tracer evidence=
 FIFO mutant killed name=advance-on-blocked-push target=state_fetch_tracer evidence=FAIL state_fetch_tracer: full wrapped FIFO progress
 FIFO mutant killed name=drop-wrapped-enqueue target=state_fetch_tracer evidence=FAIL state_fetch_tracer: full wrapped FIFO progress
 FIFO mutant killed name=stale-lcd-lifecycle target=state_fetch_tracer evidence=LCD off clear lcdc=11 fifo=0/0 stage=0 source=0 age=0 output=0
-PASS: immutable fetch/startup source-copy mutants killed by named assertions source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 mutants=16
+PASS: immutable fetch/startup source-copy mutants killed by named assertions source=72b066b9781103b166afd2267de5d34d69796671 mutants=16
 <end of output>
-Test time =   7.35 sec
+Test time =   7.19 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_fetch_mutant_controls" end time: Dec 05 14:38 EST
+"ppu_fetch_mutant_controls" end time: Dec 05 15:03 EST
 "ppu_fetch_mutant_controls" time elapsed: 00:00:07
 ----------------------------------------------------------
 
 621/1993 Testing: ppu_window_restart_controls
 621/1993 Test: ppu_window_restart_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-window-restart-mutants" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-window-restart-mutants" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_window_restart_controls" start time: Dec 05 14:38 EST
+"ppu_window_restart_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 window restart mutant killed name=skip-window-bg-flush evidence=FAIL ppu_window_restart WX=7 x=0 got=1 expected=3
-window restart mutant killed name=retain-window-bg-latches evidence=FAIL ppu_window_restart WX=10 restart events outputs=160 map=0x16daec5e0 output=0x16daec660 modes=0x16daec4e0/0x16daed9b0 restart=0x16daec5d0/3/1
+window restart mutant killed name=retain-window-bg-latches evidence=FAIL ppu_window_restart WX=10 restart events outputs=160 map=0x16b0d45e0 output=0x16b0d4660 modes=0x16b0d44e0/0x16b0d59b0 restart=0x16b0d45d0/3/1
 window restart mutant killed name=reset-window-output-x evidence=FAIL ppu_window_restart WX=10 x=0 got=3 expected=1
 window restart mutant killed name=retain-window-bg-cursor evidence=FAIL ppu_window_restart WX=7 x=0 got=1 expected=3
 window restart mutant killed name=recompute-window-y-history evidence=FAIL state_object_tracer: retained window condition after WY change
-PASS: GB-27-04 DMG software-model expectations from 27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; immutable restart mutants killed source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 mutants=5
+PASS: GB-27-04 DMG software-model expectations from 27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; immutable restart mutants killed source=72b066b9781103b166afd2267de5d34d69796671 mutants=5
 <end of output>
-Test time =   1.96 sec
+Test time =   2.10 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_window_restart_controls" end time: Dec 05 14:38 EST
-"ppu_window_restart_controls" time elapsed: 00:00:01
+"ppu_window_restart_controls" end time: Dec 05 15:03 EST
+"ppu_window_restart_controls" time elapsed: 00:00:02
 ----------------------------------------------------------
 
 622/1993 Testing: ppu_window_object_controls
 622/1993 Test: ppu_window_object_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-window-object-mutants" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-window-object-mutants" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_window_object_controls" start time: Dec 05 14:38 EST
+"ppu_window_object_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 window object mutant killed name=drop-window-object-entries evidence=FAIL ppu_window_object WX=10 x=3 got=3 expected=2
-PASS: GB-27-04 DMG software-model expectations from 27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; immutable object-coincidence mutant killed source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 mutants=1
+PASS: GB-27-04 DMG software-model expectations from 27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; immutable object-coincidence mutant killed source=72b066b9781103b166afd2267de5d34d69796671 mutants=1
 <end of output>
-Test time =   0.65 sec
+Test time =   0.55 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_window_object_controls" end time: Dec 05 14:38 EST
+"ppu_window_object_controls" end time: Dec 05 15:03 EST
 "ppu_window_object_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 623/1993 Testing: ppu_object_progress_controls
 623/1993 Test: ppu_object_progress_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-object-progress-mutants" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-object-progress-mutants" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_progress_controls" start time: Dec 05 14:38 EST
+"ppu_object_progress_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 object-progress mutant killed name=fixed-mode3-duration evidence=FAIL ppu_object_progress SCX0-X0: mode0 delta=348 expected=362 objects=1 output=153
@@ -688,39 +688,39 @@ object-progress mutant killed name=summed-fixed-object-penalty evidence=FAIL ppu
 object-progress mutant killed name=background-advances-while-object-owned evidence=FAIL ppu_object_progress SCX0-X0: object work slot=0 start=1672 wait=7
 object-progress mutant killed name=duplicate-same-x-fetch evidence=FAIL ppu_object_progress SCX0-X0: mode0 delta=388 expected=362 objects=2 output=160
 object-progress mutant killed name=negative-left-clipping-count evidence=FAIL ppu_object_progress clipped-edge: mode0 delta=336 expected=362 objects=0 output=160
-PASS: immutable object-progress source-copy mutants killed by named assertions source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 mutants=6
+PASS: immutable object-progress source-copy mutants killed by named assertions source=72b066b9781103b166afd2267de5d34d69796671 mutants=6
 <end of output>
-Test time =   1.81 sec
+Test time =   1.72 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_progress_controls" end time: Dec 05 14:38 EST
+"ppu_object_progress_controls" end time: Dec 05 15:03 EST
 "ppu_object_progress_controls" time elapsed: 00:00:01
 ----------------------------------------------------------
 
 624/1993 Testing: ppu_output_160_controls
 624/1993 Test: ppu_output_160_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-output-160-mutants" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-output-160-mutants" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_output_160_controls" start time: Dec 05 14:38 EST
+"ppu_output_160_controls" start time: Dec 05 15:03 EST
 Output:
 ----------------------------------------------------------
 output-count mutant killed name=duplicate-visible-output evidence=FAIL ppu_output_160 SCX0: x=0 at ordinal=1
 output-count mutant killed name=early-visible-output evidence=FAIL ppu_output_160 SCX0: mode0 delta=334 expected=336
 output-count mutant killed name=one-dot-late-transfer-boundary evidence=FAIL ppu_output_160 SCX0: mode0 delta=338 expected=336
-PASS: immutable 160-output source-copy mutants killed by named assertions source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 mutants=3
+PASS: immutable 160-output source-copy mutants killed by named assertions source=72b066b9781103b166afd2267de5d34d69796671 mutants=3
 <end of output>
-Test time =   1.13 sec
+Test time =   0.98 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_output_160_controls" end time: Dec 05 14:38 EST
-"ppu_output_160_controls" time elapsed: 00:00:01
+"ppu_output_160_controls" end time: Dec 05 15:04 EST
+"ppu_output_160_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 626/1993 Testing: ppu_object_evidence_controls
 626/1993 Test: ppu_object_evidence_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-ppu-fixtures.py" "--self-test-object-evidence"
 Directory: @PROJECT_ROOT@/build/tests
-"ppu_object_evidence_controls" start time: Dec 05 14:38 EST
+"ppu_object_evidence_controls" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 PASS: immutable Phase 27 evidence source/scope baseline
@@ -741,30 +741,30 @@ test_untouched_implementation_record_passes (__main__.Phase27EvidenceControls.te
 test_wrong_expectations_are_rejected (__main__.Phase27EvidenceControls.test_wrong_expectations_are_rejected) ... ok
 
 ----------------------------------------------------------------------
-Ran 15 tests in 13.069s
+Ran 15 tests in 12.214s
 
 OK (skipped=1)
 <end of output>
-Test time =  15.64 sec
+Test time =  14.71 sec
 ----------------------------------------------------------
 Test Passed.
-"ppu_object_evidence_controls" end time: Dec 05 14:38 EST
-"ppu_object_evidence_controls" time elapsed: 00:00:15
+"ppu_object_evidence_controls" end time: Dec 05 15:04 EST
+"ppu_object_evidence_controls" time elapsed: 00:00:14
 ----------------------------------------------------------
 
 1727/1993 Testing: state_format_contract
 1727/1993 Test: state_format_contract
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-contract.py" "--format-contract" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@" "--version-module" "@PROJECT_ROOT@/cmake/StateVersion.cmake" "--api" "@PROJECT_ROOT@/build/tests/test_state_api" "--rom" "@PROJECT_ROOT@/fixtures/tracer/tracer.gb" "--cmake" "/opt/homebrew/bin/cmake"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-contract.py" "--format-contract" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@" "--version-module" "@PROJECT_ROOT@/cmake/StateVersion.cmake" "--api" "@PROJECT_ROOT@/build/tests/test_state_api" "--rom" "@PROJECT_ROOT@/fixtures/tracer/tracer.gb" "--cmake" "/opt/homebrew/bin/cmake"
 Directory: @PROJECT_ROOT@/build/tests
-"state_format_contract" start time: Dec 05 14:38 EST
+"state_format_contract" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
-state format contract pass source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 docs_control=pass version_controls=10 api=state_format_contract pass bytes=189188 audio_frames=572 crc=CBF43926
+state format contract pass source=72b066b9781103b166afd2267de5d34d69796671 docs_control=pass version_controls=10 api=state_format_contract pass bytes=189188 audio_frames=572 crc=CBF43926
 <end of output>
-Test time =   0.61 sec
+Test time =   0.52 sec
 ----------------------------------------------------------
 Test Passed.
-"state_format_contract" end time: Dec 05 14:38 EST
+"state_format_contract" end time: Dec 05 15:04 EST
 "state_format_contract" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -772,14 +772,14 @@ Test Passed.
 1735/1993 Test: state_identity
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_identity"
 Directory: @PROJECT_ROOT@/build/tests
-"state_identity" start time: Dec 05 14:38 EST
+"state_identity" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.05 sec
+Test time =   0.04 sec
 ----------------------------------------------------------
 Test Passed.
-"state_identity" end time: Dec 05 14:38 EST
+"state_identity" end time: Dec 05 15:04 EST
 "state_identity" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -787,15 +787,15 @@ Test Passed.
 1736/1993 Test: state_fetch_tracer
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_fetch_tracer"
 Directory: @PROJECT_ROOT@/build/tests
-"state_fetch_tracer" start time: Dec 05 14:38 EST
+"state_fetch_tracer" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state_fetch_tracer pass stage4=low-byte-latched/high-address-pending public-load+continuation pixels=expected+equal startup-cuts=pre+post window-cut=map-data source=window invalid-relations=window-source+cursor old-token-pairs=3 hostile-body=checksum-correct unchanged=instance+ram+rom
 <end of output>
-Test time =   0.52 sec
+Test time =   0.49 sec
 ----------------------------------------------------------
 Test Passed.
-"state_fetch_tracer" end time: Dec 05 14:38 EST
+"state_fetch_tracer" end time: Dec 05 15:04 EST
 "state_fetch_tracer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -803,14 +803,14 @@ Test Passed.
 1737/1993 Test: state_object_tracer
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_object_tracer"
 Directory: @PROJECT_ROOT@/build/tests
-"state_object_tracer" start time: Dec 05 14:38 EST
+"state_object_tracer" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.29 sec
+Test time =   0.31 sec
 ----------------------------------------------------------
 Test Passed.
-"state_object_tracer" end time: Dec 05 14:38 EST
+"state_object_tracer" end time: Dec 05 15:04 EST
 "state_object_tracer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -818,14 +818,14 @@ Test Passed.
 1738/1993 Test: state_object_bounds
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_object_bounds"
 Directory: @PROJECT_ROOT@/build/tests
-"state_object_bounds" start time: Dec 05 14:38 EST
+"state_object_bounds" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.62 sec
+Test time =   0.57 sec
 ----------------------------------------------------------
 Test Passed.
-"state_object_bounds" end time: Dec 05 14:38 EST
+"state_object_bounds" end time: Dec 05 15:04 EST
 "state_object_bounds" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -833,15 +833,15 @@ Test Passed.
 1740/1993 Test: state_canonical
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_canonical"
 Directory: @PROJECT_ROOT@/build/tests
-"state_canonical" start time: Dec 05 14:38 EST
+"state_canonical" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state_canonical pass queues=0,1,64 widths=1,2,4,8 MBC2=512 audio=continued
 <end of output>
-Test time =   0.17 sec
+Test time =   0.15 sec
 ----------------------------------------------------------
 Test Passed.
-"state_canonical" end time: Dec 05 14:38 EST
+"state_canonical" end time: Dec 05 15:04 EST
 "state_canonical" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -849,15 +849,15 @@ Test Passed.
 1741/1993 Test: state_semantic_bounds
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_semantic_bounds"
 Directory: @PROJECT_ROOT@/build/tests
-"state_semantic_bounds" start time: Dec 05 14:38 EST
+"state_semantic_bounds" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state_semantic_bounds pass checksum=valid refusal=non-mutating oracle=struct+ram+rom
 <end of output>
-Test time =   0.71 sec
+Test time =   0.67 sec
 ----------------------------------------------------------
 Test Passed.
-"state_semantic_bounds" end time: Dec 05 14:38 EST
+"state_semantic_bounds" end time: Dec 05 15:04 EST
 "state_semantic_bounds" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -865,7 +865,7 @@ Test Passed.
 1743/1993 Test: state_reachable_saveable_dmg
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_reachable_saveable" "dmg" "@PROJECT_ROOT@/fixtures"
 Directory: @PROJECT_ROOT@/build/tests
-"state_reachable_saveable_dmg" start time: Dec 05 14:38 EST
+"state_reachable_saveable_dmg" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
   libbet/libbet.gb profile=1 mode=1 samples=128 object_samples=18
@@ -875,10 +875,10 @@ Output:
   tracer/tracer.gb profile=1 mode=1 samples=48 object_samples=0
 state_reachable_saveable profile=dmg samples=429 roundtrips=56 failures=0 setup=ok
 <end of output>
-Test time =   2.17 sec
+Test time =   2.13 sec
 ----------------------------------------------------------
 Test Passed.
-"state_reachable_saveable_dmg" end time: Dec 05 14:38 EST
+"state_reachable_saveable_dmg" end time: Dec 05 15:04 EST
 "state_reachable_saveable_dmg" time elapsed: 00:00:02
 ----------------------------------------------------------
 
@@ -886,7 +886,7 @@ Test Passed.
 1744/1993 Test: state_reachable_saveable_cgb
 Command: "@PROJECT_ROOT@/build/tests/test_state_codec" "state_reachable_saveable" "cgb" "@PROJECT_ROOT@/fixtures"
 Directory: @PROJECT_ROOT@/build/tests
-"state_reachable_saveable_cgb" start time: Dec 05 14:38 EST
+"state_reachable_saveable_cgb" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
   libbet/libbet.gb profile=2 mode=2 samples=128 object_samples=27
@@ -899,26 +899,26 @@ Output:
   tracer/tracer.gb profile=2 mode=3 samples=32 object_samples=0
 state_reachable_saveable profile=cgb samples=538 roundtrips=72 failures=0 setup=ok
 <end of output>
-Test time =   2.69 sec
+Test time =   2.49 sec
 ----------------------------------------------------------
 Test Passed.
-"state_reachable_saveable_cgb" end time: Dec 05 14:38 EST
+"state_reachable_saveable_cgb" end time: Dec 05 15:04 EST
 "state_reachable_saveable_cgb" time elapsed: 00:00:02
 ----------------------------------------------------------
 
 1745/1993 Testing: state_field_census
 1745/1993 Test: state_field_census
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-contract.py" "--field-census" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@" "--census-exe" "@PROJECT_ROOT@/build/tests/test_state_codec"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-contract.py" "--field-census" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@" "--census-exe" "@PROJECT_ROOT@/build/tests/test_state_codec"
 Directory: @PROJECT_ROOT@/build/tests
-"state_field_census" start time: Dec 05 14:38 EST
+"state_field_census" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
-state field census pass source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 rows=222 executable_sha256=426cbc0466c7308cba5966ce20c11016184df641df2d5859be5a2c9585cc0fdd
+state field census pass source=72b066b9781103b166afd2267de5d34d69796671 rows=222 executable_sha256=426cbc0466c7308cba5966ce20c11016184df641df2d5859be5a2c9585cc0fdd
 <end of output>
-Test time =   0.10 sec
+Test time =   0.09 sec
 ----------------------------------------------------------
 Test Passed.
-"state_field_census" end time: Dec 05 14:38 EST
+"state_field_census" end time: Dec 05 15:04 EST
 "state_field_census" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -926,23 +926,23 @@ Test Passed.
 1746/1993 Test: state_field_census_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-contract.py" "--self-test" "--control" "field-census"
 Directory: @PROJECT_ROOT@/build/tests
-"state_field_census_controls" start time: Dec 05 14:38 EST
+"state_field_census_controls" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state contract controls pass control=field-census
 <end of output>
-Test time =   0.07 sec
+Test time =   0.05 sec
 ----------------------------------------------------------
 Test Passed.
-"state_field_census_controls" end time: Dec 05 14:38 EST
+"state_field_census_controls" end time: Dec 05 15:04 EST
 "state_field_census_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 1747/1993 Testing: state_codec_mutant_controls
 1747/1993 Test: state_codec_mutant_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-mutants.py" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@" "--cc" "/usr/bin/cc"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-mutants.py" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@" "--cc" "/usr/bin/cc"
 Directory: @PROJECT_ROOT@/build/tests
-"state_codec_mutant_controls" start time: Dec 05 14:38 EST
+"state_codec_mutant_controls" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state mutant killed name=normalize-on-load target=state_canonical evidence=normalization guard: accepted apu_pulse[].envelope bytes must resave unchanged
@@ -950,44 +950,44 @@ state mutant killed name=skipped-cross-field-check target=state_semantic_bounds 
 state mutant killed name=range-check-removed target=state_semantic_bounds evidence=FAIL state_semantic_bounds:2234: test_load_rejects_unchanged(target, saved, size, "ime", 0u, 2u)
 state mutant killed name=native-endian-encoding target=state_canonical evidence=wire endian guard: ppu_dot must encode 0x0123 as 23 01
 state mutant killed name=test-override-leakage target=state_override_isolation evidence=FAIL state_override_isolation:2057: test_state_field_census(source)
-state mutation controls pass source=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 controls=5 baseline=3
+state mutation controls pass source=72b066b9781103b166afd2267de5d34d69796671 controls=5 baseline=3
 <end of output>
-Test time =   3.09 sec
+Test time =   3.01 sec
 ----------------------------------------------------------
 Test Passed.
-"state_codec_mutant_controls" end time: Dec 05 14:38 EST
+"state_codec_mutant_controls" end time: Dec 05 15:04 EST
 "state_codec_mutant_controls" time elapsed: 00:00:03
 ----------------------------------------------------------
 
 1750/1993 Testing: state_pin_planning
 1750/1993 Test: state_pin_planning
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-pins.py" "--planning-check" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--base" "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-pins.py" "--planning-check" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--base" "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"state_pin_planning" start time: Dec 05 14:38 EST
+"state_pin_planning" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
-state-pin-planning pass revision=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 base=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd evidence=immutable-phase-references-and-summary-pass
+state-pin-planning pass revision=72b066b9781103b166afd2267de5d34d69796671 base=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd evidence=immutable-phase-references-and-summary-pass
 <end of output>
-Test time =   0.81 sec
+Test time =   0.59 sec
 ----------------------------------------------------------
 Test Passed.
-"state_pin_planning" end time: Dec 05 14:38 EST
+"state_pin_planning" end time: Dec 05 15:04 EST
 "state_pin_planning" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 1748/1993 Testing: state_portable_pins
 1748/1993 Test: state_portable_pins
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-pins.py" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--base" "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd" "--check" "@PROJECT_ROOT@/build/tests/test_state_codec" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-pins.py" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--base" "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd" "--check" "@PROJECT_ROOT@/build/tests/test_state_codec" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"state_portable_pins" start time: Dec 05 14:38 EST
+"state_portable_pins" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
-state-pins pass revision=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 base=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd fixtures=3 golden_sha256=75a3deb228df54e7b7ba136a035f5c9a1a3fb327b30b915dc6e9de94546eb39e source_input_sha256=48a115f0bf826415f5b87ff68a59dcc927d9a5b493fa605f6ab68ca581859c09 executable_sha256=426cbc0466c7308cba5966ce20c11016184df641df2d5859be5a2c9585cc0fdd
+state-pins pass revision=72b066b9781103b166afd2267de5d34d69796671 base=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd fixtures=3 golden_sha256=75a3deb228df54e7b7ba136a035f5c9a1a3fb327b30b915dc6e9de94546eb39e source_input_sha256=48a115f0bf826415f5b87ff68a59dcc927d9a5b493fa605f6ab68ca581859c09 executable_sha256=426cbc0466c7308cba5966ce20c11016184df641df2d5859be5a2c9585cc0fdd
 <end of output>
-Test time =   0.30 sec
+Test time =   0.29 sec
 ----------------------------------------------------------
 Test Passed.
-"state_portable_pins" end time: Dec 05 14:38 EST
+"state_portable_pins" end time: Dec 05 15:04 EST
 "state_portable_pins" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -995,22 +995,22 @@ Test Passed.
 1749/1993 Test: state_pin_controls
 Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-pins.py" "--self-test"
 Directory: @PROJECT_ROOT@/build/tests
-"state_pin_controls" start time: Dec 05 14:38 EST
+"state_pin_controls" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 test_exact_base_and_current_phase_evidence_controls (__main__.Phase26StateTokenTests.test_exact_base_and_current_phase_evidence_controls) ... ok
 test_format_change_requires_both_state_tokens_to_advance (__main__.Phase26StateTokenTests.test_format_change_requires_both_state_tokens_to_advance) ... ok
 
 ----------------------------------------------------------------------
-Ran 2 tests in 3.542s
+Ran 2 tests in 3.654s
 
 OK
 state-pin-controls pass controls=28
 <end of output>
-Test time =   5.70 sec
+Test time =   5.85 sec
 ----------------------------------------------------------
 Test Passed.
-"state_pin_controls" end time: Dec 05 14:38 EST
+"state_pin_controls" end time: Dec 05 15:04 EST
 "state_pin_controls" time elapsed: 00:00:05
 ----------------------------------------------------------
 
@@ -1018,7 +1018,7 @@ Test Passed.
 1758/1993 Test: state_slice_invariance
 Command: "@PROJECT_ROOT@/build/tests/test_state_fork" "state_slice_invariance"
 Directory: @PROJECT_ROOT@/build/tests
-"state_slice_invariance" start time: Dec 05 14:38 EST
+"state_slice_invariance" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state-slice-invariance pass property=loop-object-window slice=small-odd interleaved=distinct-instances
@@ -1026,74 +1026,74 @@ state-slice-invariance pass property=loop-object-window slice=small-odd interlea
 Test time =   0.06 sec
 ----------------------------------------------------------
 Test Passed.
-"state_slice_invariance" end time: Dec 05 14:38 EST
+"state_slice_invariance" end time: Dec 05 15:04 EST
 "state_slice_invariance" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 1778/1993 Testing: state_fork_inventory_controls
 1778/1993 Test: state_fork_inventory_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-forks.py" "--self-test-inventory" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-forks.py" "--self-test-inventory" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@"
 Directory: @PROJECT_ROOT@/build/tests
-"state_fork_inventory_controls" start time: Dec 05 14:38 EST
+"state_fork_inventory_controls" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 state-fork PPU inventory pass active=4 excluded=5 metadata-only scheduled=0 executed=0 continuation=153 controls=7 fetch-controls=5
 <end of output>
-Test time =   0.69 sec
+Test time =   0.66 sec
 ----------------------------------------------------------
 Test Passed.
-"state_fork_inventory_controls" end time: Dec 05 14:38 EST
+"state_fork_inventory_controls" end time: Dec 05 15:04 EST
 "state_fork_inventory_controls" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 1779/1993 Testing: state_fetch_forks
 1779/1993 Test: state_fetch_forks
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-forks.py" "--fetch-forks" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@" "--test-exe" "@PROJECT_ROOT@/build/tests/test_state_fork" "--report" "@PROJECT_ROOT@/build/state-fetch-forks.json"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-forks.py" "--fetch-forks" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@" "--test-exe" "@PROJECT_ROOT@/build/tests/test_state_fork" "--report" "@PROJECT_ROOT@/build/state-fetch-forks.json"
 Directory: @PROJECT_ROOT@/build/tests
-"state_fetch_forks" start time: Dec 05 14:38 EST
+"state_fetch_forks" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
-state-fetch-forks pass rev=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 cuts=17
+state-fetch-forks pass rev=72b066b9781103b166afd2267de5d34d69796671 cuts=17
 <end of output>
-Test time =   1.26 sec
+Test time =   1.18 sec
 ----------------------------------------------------------
 Test Passed.
-"state_fetch_forks" end time: Dec 05 14:38 EST
+"state_fetch_forks" end time: Dec 05 15:04 EST
 "state_fetch_forks" time elapsed: 00:00:01
 ----------------------------------------------------------
 
 1780/1993 Testing: state_fetch_omission_controls
 1780/1993 Test: state_fetch_omission_controls
-Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-forks.py" "--fetch-omission-controls" "--rev" "dde38907043cc3daf5b1d7aceb9e61487ea8adc2" "--repo" "@PROJECT_ROOT@" "--test-exe" "@PROJECT_ROOT@/build/tests/test_state_fork_mutant" "--check" "@PROJECT_ROOT@/build/state-fetch-forks.json" "--report" "@PROJECT_ROOT@/build/state-fetch-omission-controls.json"
+Command: "/opt/homebrew/Cellar/python@3.14/3.14.4/Frameworks/Python.framework/Versions/3.14/bin/python3.14" "-I" "@PROJECT_ROOT@/tests/scripts/verify-state-forks.py" "--fetch-omission-controls" "--rev" "72b066b9781103b166afd2267de5d34d69796671" "--repo" "@PROJECT_ROOT@" "--test-exe" "@PROJECT_ROOT@/build/tests/test_state_fork_mutant" "--check" "@PROJECT_ROOT@/build/state-fetch-forks.json" "--report" "@PROJECT_ROOT@/build/state-fetch-omission-controls.json"
 Directory: @PROJECT_ROOT@/build/tests
-"state_fetch_omission_controls" start time: Dec 05 14:38 EST
+"state_fetch_omission_controls" start time: Dec 05 15:04 EST
 Output:
 ----------------------------------------------------------
 .
 ----------------------------------------------------------------------
-Ran 1 test in 0.061s
+Ran 1 test in 0.066s
 
 OK
-state-fetch omission controls pass rev=dde38907043cc3daf5b1d7aceb9e61487ea8adc2 fields=24 positives=24 negatives=24 controls=missing,duplicate,unknown-field,false-kill,wrong-revision
+state-fetch omission controls pass rev=72b066b9781103b166afd2267de5d34d69796671 fields=24 positives=24 negatives=24 controls=missing,duplicate,unknown-field,false-kill,wrong-revision
 <end of output>
-Test time =   3.11 sec
+Test time =   3.22 sec
 ----------------------------------------------------------
 Test Passed.
-"state_fetch_omission_controls" end time: Dec 05 14:39 EST
+"state_fetch_omission_controls" end time: Dec 05 15:04 EST
 "state_fetch_omission_controls" time elapsed: 00:00:03
 ----------------------------------------------------------
 
-End testing: Dec 05 14:39 EST
+End testing: Dec 05 15:04 EST
 
-fixture-controls =  27.71 sec*proc
+fixture-controls =  26.44 sec*proc
 
-mutation =   5.75 sec*proc
+mutation =   5.93 sec*proc
 
-planning =  17.13 sec*proc
+planning =  15.97 sec*proc
 
-ppu =  34.72 sec*proc
+ppu =  33.55 sec*proc
 
-state-fork =   4.37 sec*proc
+state-fork =   4.40 sec*proc
 
-window =   2.64 sec*proc
+window =   2.71 sec*proc
 
