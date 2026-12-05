@@ -394,3 +394,54 @@ aligned one-object pair moves mode 0 by 14 half-dots according to the authored
 wait table. State continuation, per-field invalid-relation refusal, lifecycle,
 and inactive CGB-state controls passed. Evidence is ordinary software-model
 behavior; no hardware dot-accuracy or historical ROM result is claimed.
+
+## Plan 27-04 ordinary-window restart expectations (authored before renderer changes)
+
+These rows define the supported ordinary DMG software schedule on the shared
+fetch timeline. The fixed-size BG FIFO is emptied at the window source boundary;
+the first window tile then traverses map address/data, low address/data, high
+address/data, drain, and push before its first pixel can be emitted. That one
+tile refill adds eight dots (16 half-dots) to the no-window transfer boundary.
+The cited FIFO guidance establishes why stale queued pixels cannot become
+window pixels; the values below define GabbaBoy's deterministic model only and
+do not claim measured hardware timing. The starting boundary reference is the
+Plan 27-03 no-object, zero-fine-scroll result of mode 0 at `mode3 + 336`
+half-dots.
+
+| WX | First visible window X | BG outputs before restart | First window output X | Window source cursor at first output | Mode 0 from mode-3 origin |
+|---:|---:|---:|---:|---:|---:|
+| 7 | 0 | 0 | 0 | 0 | 352 half-dots |
+| 10 | 3 | 3 | 3 | 0 | 352 half-dots |
+| 166 | 159 | 159 | 159 | 0 | 352 half-dots |
+
+At each row, the restart preserves the visible `output_x`, retires only the BG
+FIFO and pending BG map/plane latches, resets the window fetch cursor to map
+column 0, and preserves selected-object rank and any already merged object
+pixels. Exactly 160 output records must still appear in increasing screen-X
+order. A row-0 BG tail uses color 1; the window's first tile uses color 3 and its
+second tile uses color 1, so an old BG tail, wrong window cursor, or reset output
+position changes an independently authored pixel.
+
+The object-coincidence row uses WX=10 (window start X=3) and one object with
+stored OAM X=11, so both the window and object first become visible at X=3. The
+window map's first tile is raw color 3, the object tile is raw color 2, and the
+next window tile is raw color 1. The object must cover only X=3..10 while the
+window source continues at map column 1 for X=11; dropping object metadata or
+restarting the window source cursor changes those pixels. After the first window
+tile push the BG cursor is at MAP_ADDRESS; the object owns one selection
+callback, waits seven BG steps to PUSH, then performs five bounded fetch steps.
+Thus this model row expects mode 0 at `mode3 + 16 + 2*(1 + 7 + 5) = 378`
+half-dots. The first map-address event is at `mode3 + 24` half-dots and the
+first emitted window-background value at X=3 follows object selection, seven
+wait steps and five fetch steps at `mode3 + 64` half-dots (40 after that map
+address). These stage counts are internal software-model expectations, not
+dot-level hardware evidence.
+
+For retained history, line 0 first satisfies `LY >= WY` with WY=0 and emits a
+window pixel. On the following ordinary line, the row counter is 1 and the
+condition remains latched even if WY is later changed to 100. The line-1 window
+fetch uses source row 1 (a distinct raw-color-3 tile row), and a public save/load
+cut before the next entry must reproduce the same first output and HBlank event
+after that register change. Complex mid-line WX/LCDC toggles, WX<7 behavior, and
+unsettled restart ordering remain unsupported and are not inferred from these
+rows.

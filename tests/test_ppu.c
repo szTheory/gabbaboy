@@ -1820,6 +1820,130 @@ static int frame_composition_window(void) {
     return 0;
 }
 
+static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
+    guest_program p = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event events[2048];
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u); /* BG raw color 1 */
+    emit_solid_tile(&p, 0x8010u, 2u); /* OBJ raw color 2 */
+    emit_solid_tile(&p, 0x8020u, 3u); /* first window tile, raw color 3 */
+    uint8_t bg_map[20] = {0};
+    uint8_t window_map[20] = {2u, 0u};
+    emit_bytes(&p, 0x9800u, bg_map, sizeof(bg_map));
+    emit_bytes(&p, 0x9C00u, window_map, sizeof(window_map));
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x48u, 0xE4u);
+    emit_reg(&p, 0x4Au, 0u);
+    emit_reg(&p, 0x4Bu, wx);
+    if (object_at_entry) {
+        const uint8_t object[] = {16u, 11u, 1u, 0u};
+        emit_bytes(&p, 0xFE00u, object, sizeof(object));
+    }
+
+    const uint8_t lcdc = object_at_entry ? 0xF3u : 0xF1u;
+    gbb_instance *machine = load_guest(&p, lcdc);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events,
+                              sizeof(events) / sizeof(events[0]));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+
+    const unsigned start_x = (unsigned)wx - 7u;
+    for (unsigned x = 0u; x < WIDTH; ++x) {
+        uint8_t expected = x < start_x ? 1u :
+            (x < start_x + 8u ? 3u : 1u);
+        if (object_at_entry && x >= start_x && x < start_x + 8u)
+            expected = 2u;
+        if (actual[x] != expected) {
+            fprintf(stderr,
+                    "FAIL ppu_window_%s WX=%u x=%u got=%u expected=%u\n",
+                    object_at_entry ? "object" : "restart", wx, x,
+                    (unsigned)actual[x], (unsigned)expected);
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+
+    const size_t event_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(event_count < sizeof(events) / sizeof(events[0]));
+    size_t output_count = 0u;
+    const gbb_test_bus_event *first_window_map = NULL;
+    const gbb_test_bus_event *first_window_output = NULL;
+    const gbb_test_bus_event *next_window_map = NULL;
+    const gbb_test_bus_event *mode3 = NULL;
+    const gbb_test_bus_event *mode0 = NULL;
+    for (size_t i = 0u; i < event_count; ++i) {
+        const gbb_test_bus_event *event = &events[i];
+        if (event->access == GBB_TEST_PPU_FETCH_OUTPUT) {
+            if (output_count < WIDTH && event->address != output_count) {
+                fprintf(stderr,
+                        "FAIL ppu_window_%s WX=%u output[%zu]=%u\n",
+                        object_at_entry ? "object" : "restart", wx,
+                        output_count, (unsigned)event->address);
+                gbb_destroy(machine);
+                return 1;
+            }
+            if (output_count < WIDTH) {
+                if (event->address == start_x) first_window_output = event;
+                ++output_count;
+            }
+        } else if (event->access == GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
+                   event->address >= 0x9C00u) {
+            if (first_window_map == NULL) first_window_map = event;
+            else if (next_window_map == NULL) next_window_map = event;
+        } else if (event->access == 4u && event->value == 3u && mode3 == NULL) {
+            mode3 = event;
+        }
+    }
+    if (mode3 != NULL)
+        mode0 = find_ppu_event(events, event_count, 4u, 0,
+                               mode3->time_half_dots);
+    const uint64_t expected_map_to_output = object_at_entry ? 40u : 14u;
+    if (output_count != WIDTH || first_window_map == NULL ||
+        first_window_output == NULL || mode3 == NULL || mode0 == NULL ||
+        first_window_map->address != 0x9C00u ||
+        first_window_output->value != 3u ||
+        first_window_output->time_half_dots - first_window_map->time_half_dots !=
+            expected_map_to_output) {
+        fprintf(stderr,
+                "FAIL ppu_window_%s WX=%u restart events outputs=%zu map=%p output=%p modes=%p/%p\n",
+                object_at_entry ? "object" : "restart", wx, output_count,
+                (const void *)first_window_map, (const void *)first_window_output,
+                (const void *)mode3, (const void *)mode0);
+        gbb_destroy(machine);
+        return 1;
+    }
+    if (!object_at_entry && wx == 10u &&
+        (next_window_map == NULL || next_window_map->address != 0x9C01u)) {
+        fprintf(stderr, "FAIL ppu_window_restart: cursor did not advance to column 1\n");
+        gbb_destroy(machine);
+        return 1;
+    }
+    const uint64_t expected_boundary = object_at_entry ? 378u : 352u;
+    if (mode0->time_half_dots - mode3->time_half_dots != expected_boundary) {
+        fprintf(stderr,
+                "FAIL ppu_window_%s WX=%u mode0 delta=%llu expected=%llu\n",
+                object_at_entry ? "object" : "restart", wx,
+                (unsigned long long)(mode0->time_half_dots - mode3->time_half_dots),
+                (unsigned long long)expected_boundary);
+        gbb_destroy(machine);
+        return 1;
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_window_restart(void) {
+    if (ppu_window_restart_case(7u, 0) != 0 ||
+        ppu_window_restart_case(10u, 0) != 0 ||
+        ppu_window_restart_case(166u, 0) != 0) return 1;
+    return 0;
+}
+
+static int ppu_window_object(void) {
+    return ppu_window_restart_case(10u, 1);
+}
+
 static int frame_composition_sprites(void) {
     guest_program p = {0};
     uint8_t expected[PIXELS];
@@ -3342,6 +3466,8 @@ int main(int argc, char **argv) {
         return ppu_object_palette();
     if (strcmp(argv[1], "ppu_object_palette_controls") == 0)
         return ppu_object_palette_controls();
+    if (strcmp(argv[1], "ppu_window_restart") == 0) return ppu_window_restart();
+    if (strcmp(argv[1], "ppu_window_object") == 0) return ppu_window_object();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();

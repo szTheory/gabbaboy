@@ -567,6 +567,53 @@ static void test_seed_object_state(gbb_instance *m, uint8_t stage) {
     }
 }
 
+/* Explicit seeded public-load witness for a prior WY condition and window row.
+ * The cut begins the next ordinary line before its WX=7 entry, with old BG
+ * pixels queued. Later register writes must not reconstruct that history. */
+static void test_seed_window_history(gbb_instance *m) {
+    m->lcdc = 0xF1u;
+    m->bgp = 0xE4u;
+    m->wy = 0u;
+    m->wx = 7u;
+    m->ly = 1u;
+    m->ppu_dot = 88u;
+    m->ppu_half_phase = 0u;
+    m->ppu_window_line = 1u;
+    m->ppu_window_line_drawn = 0u;
+    m->ppu_window_started = 0u;
+    m->ppu_mode3_stall = 0u;
+    m->ppu_transfer_complete = 0u;
+    m->ppu_transfer_age = 8u;
+    m->ppu_output_x = 0u;
+    m->ppu_fine_scroll = 0u;
+    m->ppu_scroll_discard = 0u;
+    m->ppu_fifo_head = 0u;
+    m->ppu_fifo_count = 8u;
+    memset(m->ppu_fifo, 0u, sizeof(m->ppu_fifo));
+    m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;
+    m->ppu_fetch_phase = 0u;
+    m->ppu_fetch_enqueued = 8u;
+    m->ppu_fetch_source_cursor = 0u;
+    ppu_fetch_latches_clear(m);
+    m->ppu_selected_object_count = 0u;
+    m->ppu_scan_index = 0u;
+    m->ppu_objects_stalled = 0u;
+    m->ppu_object_tiles_fetched = 0u;
+    memset(m->ppu_selected_objects, 0u, sizeof(m->ppu_selected_objects));
+    memset(m->ppu_selected_y, 0u, sizeof(m->ppu_selected_y));
+    memset(m->ppu_selected_x, 0u, sizeof(m->ppu_selected_x));
+    memset(m->ppu_selected_tile, 0u, sizeof(m->ppu_selected_tile));
+    memset(m->ppu_selected_attributes, 0u, sizeof(m->ppu_selected_attributes));
+    ppu_object_pipeline_clear(m);
+    memset(m->vram[0], 0u, sizeof(m->vram[0]));
+    m->vram[0][0x1C00u] = 1u; /* window map selects tile 1 */
+    m->vram[0][0x0012u] = 0xFFu; /* row 1: raw color 3 */
+    m->vram[0][0x0013u] = 0xFFu;
+    memset(m->frame_working, 0u, sizeof(m->frame_working));
+    m->ppu_mode = 0u;
+    ppu_set_mode(m, 3u);
+}
+
 static int test_object_state_loads_identically(gbb_instance *source,
                                                 gbb_instance *target,
                                                 uint8_t *saved, uint8_t *resaved,
@@ -618,7 +665,59 @@ static size_t test_mode_edge_count(const gbb_test_bus_event *events, size_t coun
     return found;
 }
 
+static int test_window_history_continuation(void) {
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
+    size_t size = 0u;
+    if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
+                         &source, &target, &saved, &size)) return 1;
+    resaved = malloc(size);
+    if (resaved == NULL) {
+        gbb_destroy(source); gbb_destroy(target); free(saved);
+        return 1;
+    }
+    test_seed_window_history(source);
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "window row/history cut")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    /* WY changes after the public load. The latched prior condition and row 1
+     * still select the authored tile row, even though live LY < WY now. */
+    source->wy = 100u;
+    target->wy = 100u;
+    gbb_test_bus_event source_events[128], target_events[128];
+    gbb_test_ppu_observer_set(source, source_events, 128u);
+    gbb_test_ppu_observer_set(target, target_events, 128u);
+    const gbb_run_result source_run = gbb_run(source, 400u, NULL, 0u);
+    const gbb_run_result target_run = gbb_run(target, 400u, NULL, 0u);
+    const size_t source_count = gbb_test_ppu_observer_count(source);
+    const size_t target_count = gbb_test_ppu_observer_count(target);
+    const gbb_test_bus_event *source_hblank = NULL, *target_hblank = NULL;
+    if (!same_run_result(source_run, target_run) ||
+        test_mode_edge_count(source_events, source_count, 0u, &source_hblank) != 1u ||
+        test_mode_edge_count(target_events, target_count, 0u, &target_hblank) != 1u ||
+        source_hblank == NULL || target_hblank == NULL ||
+        source_hblank->time_half_dots != target_hblank->time_half_dots ||
+        source->ppu_mode != 0u || target->ppu_mode != 0u ||
+        source->ppu_window_line != 1u || source->ppu_window_line_drawn != 1u ||
+        source->frame_working[GBB_FRAME_WIDTH] != 3u ||
+        target->frame_working[GBB_FRAME_WIDTH] != 3u ||
+        memcmp(source->frame_working, target->frame_working,
+               sizeof(source->frame_working)) != 0 ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_object_tracer: retained window condition after WY change\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+    return 0;
+}
+
 static int state_object_tracer(void) {
+    if (test_window_history_continuation() != 0) return 1;
     static const uint8_t expected_row[8] = {1u, 2u, 3u, 1u, 2u, 2u, 1u, 0u};
     static const uint8_t low_omitted_row[8] = {0u, 2u, 2u, 0u, 2u, 2u, 0u, 0u};
     gbb_instance *source = NULL, *target = NULL;
