@@ -1,18 +1,18 @@
-# Phase 26 Continuation — Plan 26-04 Closeout
+# Phase 26 Continuation — Plan 26-05 Closeout
 
 ## Completed stage
 
-Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-04 are complete. Plan 26-04 fixes WX<7 window clipping, routes map/tile/plane bytes through retained fetch data, verifies reachable window-source save/load continuation, and passes the owned pixel and boundary controls plus 12 fetch/startup mutants. D-305 through D-307 adjust only derived software timing expectations and bounded event capture; production timing and expected pixels are unchanged. No external ROMs or hardware tests were run. PPU-03 remains pending.
+Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-05 are complete. Plan 26-05 verifies wrapped FIFO backpressure, two-machine isolation, lifecycle cleanup, and stage-aware state domains. Its exact committed-source checks pass, and all 16 fetch/window/startup/FIFO/lifecycle mutants are rejected. Production changes are limited to state validation and LCD lifecycle flags. The plan's seeded interleave cut is software stress, not hardware timing or same-instance concurrency evidence. No external ROMs or hardware tests were run. PPU-03 remains pending.
 
 ## Next action
 
 **Next actor:** The assistant continues the already-authorized v0.5 milestone route; no owner action is needed.
 
-**Next step:** Execute Plan 26-05, then Plans 26-06 and 26-07 and the required Phase 26 gates. Stop at the Phase 26 boundary before beginning Phase 27.
+**Next step:** Execute Plan 26-06, then Plan 26-07 and the required Phase 26 gates. Continue the already-authorized v0.5 route to Phase 27 after Phase 26 closes.
 
-**Next command:** `$gsd-execute-phase 26 --wave 5`.
+**Next command:** `$gsd-execute-phase 26 --wave 6`.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with Plan 26-05 next.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with Plan 26-06 next.
 
 ## Preserved boundaries
 

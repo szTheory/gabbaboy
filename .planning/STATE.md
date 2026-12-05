@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 26
 current_phase_name: Fetch-Latched DMG Pixels
 status: executing
-stopped_at: Completed 26-04-PLAN.md; next 26-05-PLAN.md
-last_updated: "2026-12-05T01:49:21.313Z"
+stopped_at: Completed 26-05-PLAN.md; next 26-06-PLAN.md
+last_updated: "2026-12-05T02:01:28.474Z"
 last_activity: 2026-12-04
-last_activity_desc: Completed Phase GB-26 Plan 26-04; ready for Plan 26-05
-state_head: 400277e6c53a42a19da21aca4551fbc0ce7cf2b3
+last_activity_desc: Completed Phase GB-26 Plan 26-05; ready for Plan 26-06
+state_head: 5ad20b2934ec2ec4d2979fc7e409f64376f74bac
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 13
-  completed_plans: 10
+  completed_plans: 11
   percent: 25
 ---
 
@@ -30,9 +30,9 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: GB-26 (Fetch-Latched DMG Pixels) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: Executing Phase GB-26
-Last activity: 2026-12-04 — Completed Phase GB-26 Plan 26-04; Plan 26-05 is next
+Last activity: 2026-12-04 — Completed Phase GB-26 Plan 26-05; Plan 26-06 is next
 
 Progress: [███░░░░░░░] 25%
 
@@ -62,15 +62,15 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-04 are complete. Plan 26-04 fixes WX<7 window clipping, retains fetched window map/tile/plane bytes, verifies reachable window save/load, and passes the owned pixel/boundary controls plus 12 fetch/startup mutants. D-305 through D-307 adjust only derived software timing expectations and bounded event capture; production timing and pixel expectations are unchanged. PPU-03 remains pending, with three plans left before the Phase 26 gates.
+**Current stage:** Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-05 are complete. Plan 26-05 verifies wrapped FIFO backpressure, two-machine isolation, lifecycle clearing, and stage-aware state domains; its exact committed-source checks pass and all 16 fetch/window/startup/FIFO/lifecycle mutants are killed. Its production changes are limited to state validation and LCD lifecycle flags. D-305 through D-307 remain test-only timing expectation and capture adjustments; PPU-03 is pending with two plans left before the Phase 26 gates.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, continuing with Plan 26-05 in Wave 5.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, continuing with Plan 26-06 in Wave 6.
 
-**Next route:** Execute Plans 26-05 through 26-07, close Phase 26 after its required gates, then continue the authorized v0.5 route to Phase 27 — Window and Object Timing.
+**Next route:** Execute Plans 26-06 and 26-07, close Phase 26 after its required gates, then continue the authorized v0.5 route to Phase 27 — Window and Object Timing.
 
 **Who acts next:** The assistant continues the already-authorized v0.5 milestone route; no owner action is needed.
 
-**Next command:** $gsd-execute-phase 26 --wave 5
+**Next command:** $gsd-execute-phase 26 --wave 6
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -121,6 +121,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 26 P02 | about 19 min (commit span; start unrecorded) | 2 tasks | 4 files |
 | Phase 26 P03 | not recorded | 2 tasks | 12 files |
 | Phase 26 P04 | 70 min | 2 tasks | 12 files |
+| Phase 26 P05 | 55 min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -191,16 +192,17 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 26]: Plan 26-03 captures SCX low bits at the named count-N callback and applies source-column N once.
 - [Phase 26]: D-304 preserves the two existing owned-window failures for Plan 26-04 repair and unchanged-value re-pass.
 - [Phase 26]: Plan 26-04 fixes WX<7 window clipping and verifies fetch-retained window source bytes, reachable save/load continuation, and 12 negative controls. D-305 through D-307 change only derived software boundary observations and bounded capture, not production timing or pixel expectations.
+- [Phase 26]: Plan 26-05 keeps the FIFO bounded on a wrapped blocked push, preserves per-instance fetch latches through interleaving, and validates stage-specific state fields. A seeded internal cross-instance cut is software stress only; all 16 source-copy mutants are rejected.
 
 ## Session
 
-**Last session:** 2026-12-05T00:53:03Z
-**Stopped at:** Completed 26-04-PLAN.md; next 26-05-PLAN.md
-**Current stage:** Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-04 are complete. Plan 26-04's window pixel, boundary, state continuation, and 12 mutant controls pass. D-305 through D-307 affect only derived software timing expectations and bounded observation capacity. PPU-03 remains pending. Preserve Phase 25's historical Plan 25-01 halt and actual renderer timing result of 4/4 executed, 0/4 passed.
-**Next step:** Execute Plan 26-05, then continue Plans 26-06 and 26-07 and the required Phase 26 gates before Phase 27 — Window and Object Timing.
-**Next command:** `$gsd-execute-phase 26 --wave 5`.
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with Plan 26-05 next.
-**Resume file:** .planning/phases/GB-26-fetch-latched-dmg-pixels/26-05-PLAN.md
+**Last session:** 2026-12-05T02:01:28Z
+**Stopped at:** Completed 26-05-PLAN.md; next 26-06-PLAN.md
+**Current stage:** Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-05 are complete. Plan 26-05 verifies FIFO progress, interleaved machine isolation, lifecycle reset, and state domains; all 16 source-copy mutants are rejected at the committed source. PPU-03 remains pending. Preserve Phase 25's historical Plan 25-01 halt and actual renderer timing result of 4/4 executed, 0/4 passed.
+**Next step:** Execute Plan 26-06, then Plan 26-07 and the required Phase 26 gates before continuing to Phase 27 — Window and Object Timing.
+**Next command:** `$gsd-execute-phase 26 --wave 6`.
+**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with Plan 26-06 next.
+**Resume file:** .planning/phases/GB-26-fetch-latched-dmg-pixels/26-06-PLAN.md
 
 ### Blockers
 
