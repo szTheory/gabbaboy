@@ -15,6 +15,7 @@
 
 #define TEST_ROM_BYTES 0x8000u
 #define TEST_STATE_HEADER_BYTES 64u
+#define TEST_STATE_DESCRIPTOR_COUNT 222u
 
 static int same_run_result(gbb_run_result a, gbb_run_result b);
 static int same_frame_info(gbb_frame_info a, gbb_frame_info b);
@@ -153,7 +154,7 @@ static size_t test_field_offset(const gbb_instance *instance, const char *path) 
 static int test_state_field_census(const gbb_instance *instance) {
     const size_t descriptor_count = sizeof(STATE_FIELDS) / sizeof(STATE_FIELDS[0]);
     size_t expected_offset = 0u;
-    if (descriptor_count != 207u) return 0;
+    if (descriptor_count != TEST_STATE_DESCRIPTOR_COUNT) return 0;
     for (size_t i = 0u; i < descriptor_count; ++i) {
         state_field_record record = {0};
         if (!state_record_field(instance, i, &record) || record.qualified_id == NULL ||
@@ -993,6 +994,7 @@ static int test_object_pipeline_empty(const gbb_instance *m) {
             m->ppu_object_pending_attributes[i] != 0u ||
             m->ppu_object_pending_index[i] != 0u) return 0;
     return m->ppu_window_y_triggered == 0u &&
+        m->ppu_selected_object_count == 0u && m->ppu_objects_stalled == 0u &&
         m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
         m->ppu_dmg_fetch_owner == PPU_DMG_OWNER_BACKGROUND &&
         m->ppu_dmg_object_wait == 0u && m->ppu_dmg_object_progress == 0u &&
@@ -1000,6 +1002,18 @@ static int test_object_pipeline_empty(const gbb_instance *m) {
         m->ppu_object_fetch_tile == 0u && m->ppu_object_fetch_low_address == 0u &&
         m->ppu_object_fetch_low_data == 0u && m->ppu_object_fetch_high_address == 0u &&
         m->ppu_object_fetch_high_data == 0u;
+}
+
+static int test_object_pipeline_empty_roundtrip(gbb_instance *source,
+                                                 gbb_instance *target,
+                                                 uint8_t *saved,
+                                                 uint8_t *resaved,
+                                                 size_t size) {
+    return test_object_pipeline_empty(source) &&
+        gbb_save_state(source, saved, size) == GBB_OK &&
+        gbb_load_state(target, saved, size) == GBB_OK &&
+        gbb_save_state(target, resaved, size) == GBB_OK &&
+        memcmp(saved, resaved, size) == 0 && test_object_pipeline_empty(target);
 }
 
 static int state_object_bounds(void) {
@@ -1193,19 +1207,25 @@ static int state_object_bounds(void) {
         return 1;
     }
 
-    /* Lifecycle controls ensure neither LCD writes nor reset leave object bytes
-     * available for a later line or state save. */
+    /* Lifecycle controls ensure LCD-off, LCD-on and reset do not leave object
+     * bytes or processed-slot bits available for a later line or state save. */
     test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_ADDRESS);
     write8(source, 0xFF40u, 0x13u);
-    if (!test_object_pipeline_empty(source)) {
-        fprintf(stderr, "FAIL state_object_bounds: LCD-off did not clear object pipeline\n");
+    if (!test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size)) {
+        fprintf(stderr, "FAIL state_object_bounds: LCD-off did not clear/save object pipeline\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    write8(source, 0xFF40u, 0x93u);
+    if (!test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size)) {
+        fprintf(stderr, "FAIL state_object_bounds: LCD-on did not start with an empty/saveable object pipeline\n");
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
     }
     test_seed_object_state(source, PPU_OBJECT_STAGE_MERGE);
     if (ppu_object_fetch_dot_dmg(source) == 0 || gbb_reset(source) != GBB_OK ||
-        !test_object_pipeline_empty(source)) {
-        fprintf(stderr, "FAIL state_object_bounds: reset did not clear object pipeline\n");
+        !test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size)) {
+        fprintf(stderr, "FAIL state_object_bounds: reset did not clear/save object pipeline\n");
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
     }
@@ -3002,7 +3022,7 @@ static int emit_state_field_census(void) {
                record.qualified_id, record.offset, record.count, record.width);
     }
     gbb_destroy(instance);
-    return count == 207u ? 0 : 1;
+    return count == TEST_STATE_DESCRIPTOR_COUNT ? 0 : 1;
 }
 
 static void test_print_sha256(const uint8_t digest[32]) {
