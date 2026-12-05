@@ -1217,7 +1217,7 @@
     "cart.rumble_on",
     "bus_unsupported"
   ],
-  "mutant_policy": "Every serialized descriptor path with a recorded non-default witness has one exact field/case/observation entry in field_mutants. Each mutation skips only that assignment while consuming its wire bytes, proves the target retained poison immediately after successful public load, and runs an unmutated control. Compare run result, every PCM sample, frames and metadata, battery and RTC projection, rumble line, observer deltas, post-load canonical save, and final canonical bytes; require every declared discrepancy. A path whose guest-visible effect is refreshed before the next sample, such as div from divider_counter, uses the explicit immediate public load/save canonical-byte discrepancy and still runs the later output comparison. Only the three explicitly reasoned input_events component mutants may stop at a rejected post-load canonical save; all other successful target saves must reach both future slices. Timeout, crash, setup, load, and generic failures are not semantic kills.",
+  "mutant_policy": "Every serialized descriptor path with a recorded non-default witness has one exact field/case/observation entry in field_mutants. Each mutation skips only that assignment while consuming its wire bytes, proves the target retained poison immediately after successful public load, and runs an unmutated control. Compare run result, every PCM sample, frames and metadata, battery and RTC projection, rumble line, observer deltas, post-load canonical save, and final canonical bytes; require every declared discrepancy. A path whose guest-visible effect is refreshed before the next sample, such as div from divider_counter, uses the explicit immediate public load/save canonical-byte discrepancy and still runs the later output comparison. Only the three explicitly reasoned input_events component mutants and the exact ppu_fetch_source/window_started relation mutant may stop at a rejected post-load canonical save; all other successful target saves must reach both future slices. Timeout, crash, setup, load, and generic failures are not semantic kills.",
   "field_mutants": [
     {
       "case": "generated:accepted_dma_phase:dmg",
@@ -2410,6 +2410,48 @@
       "field": "ppu_fetch_enqueued"
     },
     {
+      "case": "generated:dmg_fetch_latched_window:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_high_address"
+    },
+    {
+      "case": "generated:dmg_fetch_drain:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_high_data"
+    },
+    {
+      "case": "generated:dmg_fetch_low_data:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_low_address"
+    },
+    {
+      "case": "generated:dmg_fetch_high_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_low_data"
+    },
+    {
+      "case": "generated:dmg_fetch_map_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_map_address"
+    },
+    {
+      "case": "generated:dmg_fetch_map_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_map_row"
+    },
+    {
       "case": "generated:native_pipeline_fetch:cgb",
       "expected_observations": [
         "post-load-canonical-state-bytes-or-save-status"
@@ -2417,11 +2459,33 @@
       "field": "ppu_fetch_phase"
     },
     {
+      "case": "generated:dmg_fetch_map_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-save-rejected"
+      ],
+      "malformed_target_reason": "At the DMG map-address cut, the active fetch source is the window and ppu_window_started is set; the accepted-state invariant requires ppu_fetch_source and ppu_window_started to agree, so omitting the source latch rejects the target at canonical save.",
+      "field": "ppu_fetch_source"
+    },
+    {
+      "case": "generated:dmg_fetch_wrapped_ring:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_source_cursor"
+    },
+    {
       "case": "generated:dmg_ppu_pipeline:dmg",
       "expected_observations": [
         "post-load-canonical-state-bytes-or-save-status"
       ],
       "field": "ppu_fetch_stage"
+    },
+    {
+      "case": "generated:dmg_fetch_low_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_tile"
     },
     {
       "case": "generated:accepted_dma_phase:dmg",

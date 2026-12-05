@@ -1011,6 +1011,32 @@ static int poison_serialized_storage(gbb_instance *target, gbb_instance *probe,
     return 1;
 }
 
+#ifdef GBB_STATE_FORK_MUTANT
+static int set_legal_fetch_mutant_poison(gbb_instance *target,
+                                         const gbb_instance *source,
+                                         const state_field_descriptor *field) {
+    if (field == NULL || state_field_count_for_instance(source, field) != 1u) return 1;
+    uint64_t value = 0u;
+    if (!state_host_value(source, field, 0u, &value)) return 0;
+    uint64_t candidate = value;
+    if (strcmp(field->path, "ppu_fetch_map_address") == 0) {
+        candidate = value < 0x9FFFu ? value + 1u : value - 1u;
+    } else if (strcmp(field->path, "ppu_fetch_low_address") == 0) {
+        candidate = value <= 0x97FCu ? value + 2u : value - 2u;
+    } else if (strcmp(field->path, "ppu_fetch_high_address") == 0) {
+        candidate = value <= 0x97FDu ? value + 2u : value - 2u;
+    } else if (strcmp(field->path, "ppu_fetch_source_cursor") == 0) {
+        candidate = value < 21u ? value + 1u : value - 1u;
+    } else {
+        return 1;
+    }
+    if (candidate == value || !state_field_value_valid(source, field, 0u,
+            candidate, source->audio_event_head, source->apu_sample_phase, NULL))
+        return 0;
+    return state_store_host_value(target, field, 0u, candidate);
+}
+#endif
+
 static int emit_field_witnesses(const char *case_id, const gbb_instance *source,
                                 const gbb_instance *baseline) {
     const size_t fields = sizeof(STATE_FIELDS) / sizeof(STATE_FIELDS[0]);
@@ -1215,6 +1241,14 @@ static int state_fork_case(const char *case_id, const char *rom_path,
 #ifdef GBB_STATE_FORK_MUTANT
     const state_field_descriptor *mutated_field = state_fork_mutant_field == NULL
         ? NULL : state_field_by_path(state_fork_mutant_field);
+    if (state_fork_mutant_field != NULL &&
+        !set_legal_fetch_mutant_poison(target, source, mutated_field)) {
+        fprintf(stderr, "state-fork setup failure: legal fetch poison unavailable: %s\n",
+            state_fork_mutant_field);
+        free(target_final); free(source_final); free(saved);
+        gbb_destroy(target); gbb_destroy(source); gbb_destroy(baseline);
+        return 2;
+    }
     const size_t mutant_field_count = mutated_field == NULL ? 0u
         : state_field_count_for_instance(source, mutated_field);
     uint64_t *mutant_poison_values = NULL;
