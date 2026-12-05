@@ -6,10 +6,10 @@ current_phase: 27
 current_phase_name: Window and Object Timing
 status: executing
 stopped_at: Completed GB-27-04-PLAN.md
-last_updated: "2026-12-05T13:18:41.771Z"
+last_updated: "2026-12-05T13:23:24.666Z"
 last_activity: 2026-12-05
 last_activity_desc: Completed Phase 27 Plan 27-04
-state_head: 19bb19549c2a3093b989bf0589e5c6033072724e
+state_head: d8c85433bcb30a4708902288208b2608c44afa72
 progress:
   total_phases: 4
   completed_phases: 2
@@ -62,17 +62,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 Plan 27-03 (Wave 3 of 8) is complete. DMG object/background arbitration follows the authored progress table, public state relations are checked, and the focused output and mutant controls pass.
+**Current stage:** Phase 27 Plan 27-04 (Wave 4 of 8) is complete. Ordinary window restart, retained WY history, object coexistence, corrected palette cutoff evidence, and focused causal controls pass.
 
-**Next plan:** Phase 27 Plan 27-04 (Wave 4) — Ordinary window restart, object interaction and retained row history.
+**Next plan:** Phase 27 Plan 27-05 (Wave 5) — One shifted HBlank boundary for STAT, LY and CPU access.
 
-**Next route:** Continue Phase 27 sequentially on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Execute only Wave 4 next. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. PPU-04, PPU-05, and PPU-06 remain incomplete because native requirement readiness returned no IDs.
+**Next route:** Continue Phase 27 sequentially on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Execute only Wave 5 next. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. PPU-04, PPU-05, and PPU-06 remain incomplete; native requirement readiness returned 0/3.
 
 **Next phase after Phase 27:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Who acts next:** The orchestrator continues with Plan 27-04. No owner gameplay or hardware check is needed.
+**Who acts next:** The orchestrator continues with Plan 27-05. No owner gameplay or hardware check is needed.
 
-**Next command:** `$gsd-execute-phase 27 --wave 4` to select Plan 27-04 from its current Wave 4 metadata.
+**Next command:** `$gsd-execute-phase 27 --wave 5` to select Plan 27-05 from its current Wave 5 metadata.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -129,7 +129,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 27 P01 | 58min | 2 tasks | 8 files |
 | Phase 27 P02 | 32m | 2 tasks | 6 files |
 | Phase GB-27 P03 | 62min | 2 tasks | 8 files |
-| Phase 27 P04 | 70 min | 2 tasks | 10 files |
+| Phase 27 P04 | 77 min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -218,7 +218,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-05T13:18:41.673Z
+**Last session:** 2026-12-05T13:23:24.563Z
 **Stopped at:** Completed GB-27-04-PLAN.md
 **Current stage:** Phase 27 Plan 27-04 is complete (4 of 8). Ordinary window restart, retained WY history, object coexistence, corrected live-palette cutoff evidence, and focused causal controls passed. The work remains a software-only DMG contract; Phase 28 retains the integrated suite.
 **Next step:** Execute Plan 27-05, which checks the shifted HBlank boundary for STAT, LY, and CPU access.

@@ -77,7 +77,7 @@ coverage:
       - kind: integration
         ref: "ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_owned_pixel_controls|ppu_owned_boundary_controls)$' at source 19bb19549c2a3093b989bf0589e5c6033072724e"
         status: pass
-duration: 70min
+duration: 77min
 completed: 2026-12-05
 status: complete
 ---
@@ -88,9 +88,9 @@ status: complete
 
 ## Performance
 
-- **Duration:** About 70 minutes
+- **Duration:** About 77 minutes
 - **Started:** Approximately 2026-12-05T12:06:00Z
-- **Completed:** 2026-12-05T13:16:26Z
+- **Completed:** 2026-12-05T13:22:48Z
 - **Tasks:** 2
 - **Files modified:** 10
 
