@@ -116,7 +116,13 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: TBD
+**Plans**: 6 plans; one gap slot reserved within the cap of 8
+- [ ] 28-01-PLAN.md — Public window-restart continuation and causal state controls
+- [ ] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
+- [ ] 28-03-PLAN.md — Fixed PPU workload with independent output and timing
+- [ ] 28-04-PLAN.md — Bounded Linux legacy and supplemental cost receipts
+- [ ] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
+- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
   2. Focused CGB regression controls pass at the final milestone head and show the DMG implementation did not alter the existing CGB rendering/timing path.
@@ -132,7 +138,7 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/6 | Not started | — |
 
 ## Next
 
