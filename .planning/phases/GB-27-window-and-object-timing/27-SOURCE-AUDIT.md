@@ -1,6 +1,6 @@
-# Phase 27 source coverage and spec-less probe record
+# Phase 27 source coverage and execution evidence
 
-Planning coverage only. The rows below assign work; they do not claim implementation, passing tests or hardware qualification. No product build, test or ROM was run during planning. Plans are eight sequential slices with 16 tasks. Plan cap 10 is preserved; one gap-round slot remains available within the cap, not automatically authorized extra scope. Two review-fix rounds and one gap round remain hard limits.
+The matrix below preserves the original source-to-plan/task mapping. Its “COVERED” status means the requirement was assigned to concrete implementation work; execution results are reconciled after the matrix. Planning ran no product build, test or ROM. Phase 27 has eight sequential slices and 16 tasks; Plan cap 10 remains preserved. The review-fix and gap-round caps remain unchanged.
 
 ## Discovery and grounding
 
@@ -36,15 +36,15 @@ The independent checker scope warnings are addressed by consolidating the four r
 
 Research's three technical questions are now explicitly RESOLVED at the supported-software-contract level: independent object handoff tables, necessary continuation facts and ordinary-window restart tables. These implementation obligations remain in Plans 27-01/03, 27-06/07 and 27-04 respectively. They do not resolve the four separate spec-less edge probes below, which remain explicitly unresolved/unclassified.
 
-## Observed validate-only command checks
+## Plan-authoring validate-only command checks (historical)
 
 The orchestrator parsed all 20 original automated bodies with sanctioned `bash -n`; every parser exited 0 and no body was executed. After consolidation, this planner independently parsed all 16 retained exact bodies through `bash -n` on stdin: all exited 0. Each retained command now has one observed VALIDATED record inside its verify block, immediately after its unchanged failure-direction statement. The existing `tests/scripts/verify-ppu-fixtures.py` target also parsed through the sanctioned isolated Python AST form with exit 0; both Plan 27-08 records distinguish that current-target parse from future edits.
 
-These results establish syntax only. No CLI flags, CMake configure, build, CTest selection, project checker mode, ROM, or product test was executed. Future dispatch/flags remain execution deliverables. The deterministic command-path and failure-direction probe records were inspected: neither reported blockers or warnings; their original total was 20. No new runtime, package, network operation or temporary resource was needed for this revision.
+These plan-authoring results establish syntax only. At that time no CLI flags, CMake configure, build, CTest selection, project checker mode, ROM or product test was executed. The planning-only command-path and failure-direction probes reported no blockers or warnings. This section is historical; final implementation and test outcomes are recorded below.
 
 ## Multi-source coverage audit
 
-D27-01–D27-16 are phase-local parser IDs for the 16 unchanged context bullets, replacing the former C01–C16 trace labels in the same order. They support decision-coverage parsing only: they are not new decisions or entries in global DECISIONS.md. Existing D-297/D-298 citations identify adopted global authorities.
+D27-01–D27-16 are phase-local parser IDs for the 16 unchanged context bullets, replacing the former C01–C16 trace labels in the same order. They support decision-coverage parsing only: they are not new decisions or entries in global DECISIONS.md. Existing D-297/D-298 citations identify adopted global authorities. The status column below records planned task coverage; executed controls for these row groups are listed next.
 
 | Source | ID | Required outcome/constraint | Plan/task coverage | Status |
 |--------|----|-----------------------------|--------------------|--------|
@@ -98,6 +98,23 @@ D27-01–D27-16 are phase-local parser IDs for the 16 unchanged context bullets,
 
 Excluded from coverage obligations: context Deferred Ideas (unsupported complex WX/toggles, physical hardware qualification, new external searches, Mealybug screenshots and CGB timing). PPU-07–10 final continuation/model/performance/public support qualification belongs to Phase 28; new-state validity in this phase remains fully covered.
 
+## Execution evidence reconciliation
+
+The complete selected/pass list, exact CTest output digest, source/expectation identities and scope record are in `27-EVIDENCE.md`. The final focused run used implementation commit `2b5dba27dcf1a33cc2803df1e78b91187b0754a0`; all 64 selected tests passed.
+
+| Original source rows | Executed task/control mapping | Positive and negative result | Evidence location |
+|----------------------|------------------------------|----------------------------|-------------------|
+| G1, SC1, REQ PPU-04, RESEARCH R02–R04, CONTEXT D27-07–D27-08 | Plans 27-01 through 27-03; pixel family including object tracer/composition/palette and owned-pixel controls | Authored raw pixels and rank/priority controls passed; wrong-rank, palette and source-reread mutations remain rejecting controls. | `27-EVIDENCE.md`, pixel family and 64-test result |
+| SC2, REQ PPU-05, RESEARCH R05–R09/R13, CONTEXT D27-04–D27-10 | Plans 27-03/04; progress, 160-output and ordinary-window restart/object controls | Progress and exactly-160-output controls passed; fixed-duration, duplicate-output, stale-FIFO/cursor and repeat-trigger mutations are rejected. | `27-EVIDENCE.md`, progress/control families |
+| SC3, REQ PPU-06, RESEARCH R10–R12, CONTEXT D27-09–D27-10 | Plan 27-05; shared/shifted boundary, cadence, mode/STAT/LY and DMA-neighbor controls | All selected boundary and collision tests passed; early/late/duplicate completion and cadence mutations fail their controls. | `27-EVIDENCE.md`, boundary family |
+| SC4, REQ PPU-04/05/06, RESEARCH R14–R18/R22, CONTEXT D27-06/D27-11–D27-13 | Plans 27-01/04/06/07; object/fetch state tracer, fork/omission, descriptor, pin and wire controls | Public continuation, field census, exact pins and transactional refusal tests passed; omitted/invalid state, stale pin and test-only-wire mutations remain rejecting. | `27-EVIDENCE.md`, new-state family and historical record |
+| RESEARCH R19/R20/R23, CONTEXT D27-01–D27-03/D27-14–D27-16 | Plan 27-08 Task 1: 13 self-tests in `ppu_object_evidence_controls`; immutable `--check-object-evidence` | Eleven evidence corruptions reject with exact diagnostics; implementation and qualified-record positive controls pass. Phase 25/26 bytes and scope claims stay distinct. | `27-EVIDENCE.md`, evidence-corruption table and exact history |
+| RESEARCH R21, CONTEXT D27-15 | Plan 27-08 Task 2: CTest registration and exact expected-test inventory | The planned selector found exactly 64 registered tests; the final run passed 64/64 with no omitted selected test. | `27-EVIDENCE.md`, focused gate result and selected names |
+
+The first scoped run exposed stale mutation-seed anchors in `ppu_fetch_mutant_controls` and `state_codec_mutant_controls`: the window branch and state census had changed in earlier Phase 27 plans. The test-only anchors were retargeted without product changes; both affected tests passed on a focused retest, and the final implementation-head gate passed 64/64. The evidence checker was also corrected to match CTest's actual success-summary format; its synthetic qualified-record control passes.
+
+The four flagged edge probes below remain unresolved. The three transparency prohibitions retain their planned exact-head judgment dispositions, explicitly not a mechanical pass, owner decision or manual UAT. Phase 28 integrated qualification has not run.
+
 ## Edge probes — retained flagged assumptions
 
 The orchestrator supplied these exact unresolved records after the spec-less edge probe. They remain unresolved, even where software controls narrow a contract. No implicit owner decision is inferred.
@@ -135,7 +152,6 @@ The full flat projection is in 27-08-PLAN.md `must_haves.prohibitions`, with req
 
 Prohibition coverage: applicable 3; resolved 3; unresolved 0; byVerification.test 0; byVerification.judgment 3. These are existing owner intent constraints, not new owner decisions. The four separate edge-probe records above remain unresolved.
 
-## Planning checks and execution boundary
+## Planning checks (historical)
 
-Revision validation completed: OpenGSD frontmatter and plan-structure checks passed on all eight revised files. A separate structural pass confirmed 16 tasks, one observed validate-only record per runnable command after automated/fails_when, at most five files per task and eight per plan, exact declared/task file ownership, all three required IDs, sequential waves/dependencies, unique ordinary threat IDs, artifact sections and complete closing output tags. All 20 original failure-direction statements remain present; the four consolidated schema-task signals now accompany Plan 27-07's final gate. No continuation sentinel remains. Final Plan 27-07 pin gates consume already-committed per-field continuation proof and completed Plan 27-06 fork evidence rather than a future summary/evidence file. This is static planning validation only. The orchestrator independently reviews and commits the plan set; this planner did not commit, update roadmap structure, run product checks or start execution. No task-owned process remains; parse-only validation used stdin and created no disposable artifacts.
-
+Revision validation completed: OpenGSD frontmatter and plan-structure checks passed on all eight revised files. A separate structural pass confirmed 16 tasks, one observed validate-only record per runnable command after automated/fails_when, at most five files per task and eight per plan, exact declared/task file ownership, all three required IDs, sequential waves/dependencies, unique ordinary threat IDs, artifact sections and complete closing output tags. All 20 original failure-direction statements remain present; the four consolidated schema-task signals now accompany Plan 27-07's final gate. No continuation sentinel remains. Final Plan 27-07 pin gates consume already-committed per-field continuation proof and completed Plan 27-06 fork evidence rather than a future summary/evidence file. These statements describe planning-time structural checks only; they do not replace the executed evidence above. Plan 27-08 was subsequently executed by the phase executor.

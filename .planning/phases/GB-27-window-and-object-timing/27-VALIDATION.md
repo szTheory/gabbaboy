@@ -3,15 +3,14 @@ phase: "27"
 slug: "window-and-object-timing"
 status: draft
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-05"
+updated: "2026-12-05"
 ---
 
 # Phase 27 — Validation Strategy
 
-> Focused automated checks for supported DMG window/object timing. The integrated cross-platform suite remains reserved for Phase 28 at the exact final head.
-
----
+> Focused automated evidence for supported DMG window/object timing. The integrated cross-platform suite remains reserved for Phase 28 at its exact final head.
 
 ## Test Infrastructure
 
@@ -19,63 +18,77 @@ created: "2026-12-05"
 |----------|-------|
 | **Framework** | Existing C17 test executables, CTest and Python standard library |
 | **Config file** | `tests/CMakeLists.txt`, inventory `tests/expected-tests.txt`, preset `CMakePresets.json` |
-| **Quick run command** | `ctest --preset phase1 -R '^(ppu_fetch_(window|palette|startup|fifo|partition)|frame_composition_(sprites|priority)|ppu_timing_(fetch|modes|stat)|state_fetch_tracer|state_semantic_bounds)$' --output-on-failure --no-tests=error` |
-| **Phase gate command** | The scoped CTest command above plus all newly added Phase 27 positive/negative cases, focused state-fork/omission checks, and affected DMA/model checks. Do not run the integrated cross-platform suite here. |
-| **Estimated runtime** | Not measured; research found per-test timeout values but no aggregate timing evidence. Measure during execution without treating runtime as a correctness claim. |
+| **Quick run command** | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_(tracer|composition|palette|progress|evidence_controls)|ppu_window_(restart|object)|ppu_shared_boundary|state_object_(tracer|bounds))$'` |
+| **Phase gate command** | Run the exact configure, build and CTest commands below at the implementation revision. After the qualified evidence report is committed, run `python3 -I tests/scripts/verify-ppu-fixtures.py --check-object-evidence --rev "$(git rev-parse HEAD)"`. |
+| **Observed CTest runtime** | 64.555 seconds on the final Phase 27 implementation revision; timing is operational context, not correctness evidence. |
 
----
+## Per-Plan Verification Map
 
-## Sampling Rate
+The threat IDs below are the unique mitigations listed in each owning plan. Positive and causal-negative controls ran at implementation head `2b5dba27dcf1a33cc2803df1e78b91187b0754a0` as part of the 64-test selection.
 
-- **After each task commit:** Run that task's positive case and causal negative control, plus the directly touched fetch/composition and state-bound checks.
-- **After each plan wave:** Run the affected focused PPU/state/DMA/model groups, including the new Phase 27 cases. Keep the command scoped; the integrated suite is Phase 28's exact-final-head gate.
-- **Before `$gsd-verify-work`:** Run the Phase 27 scoped gate and its negative controls. Record the exact command and result in phase evidence.
-- **Feedback latency:** No aggregate runtime is established yet; gather it from the first focused execution and keep checks bounded by existing per-test limits.
+| Plan/task, wave | Requirement | Threat ref | Positive controls | Causal-negative signal | Result |
+|-----------------|-------------|-------------|-------------------|------------------------|--------|
+| 27-01 Tasks 1–2, Wave 1 | PPU-04 | T-27-01, T-27-02, T-27-03 | `ppu_object_tracer`, `ppu_object_latch_controls`, `state_object_tracer`, `state_object_bounds` | Distinct latch/ownership observations and hostile object-state bounds must reject or differ as declared. | PASS |
+| 27-02 Tasks 1–2, Wave 2 | PPU-04 | T-27-04, T-27-05 | `ppu_object_composition`, `ppu_object_composition_controls`, `ppu_object_palette`, `ppu_object_palette_controls`, `ppu_owned_pixel_controls` | Wrong rank, transparency, palette and lower-ranked-object mutations must be detected. | PASS |
+| 27-03 Tasks 1–2, Wave 3 | PPU-04, PPU-05 | T-27-06, T-27-07, T-27-08 | `ppu_object_progress`, `ppu_object_progress_controls`, `ppu_output_160`, `ppu_output_160_controls`, `ppu_owned_pixel_controls` | Duplicate/no-progress, fixed-duration, early completion and incorrect clipping mutations must fail. | PASS |
+| 27-04 Tasks 1–2, Wave 4 | PPU-05 | T-27-09, T-27-10, T-27-11 | `ppu_window_restart`, `ppu_window_restart_controls`, `ppu_window_object`, `ppu_window_object_controls` | Stale FIFO/cursor, X reset, repeat trigger and lost-history mutations must fail. | PASS |
+| 27-05 Tasks 1–2, Wave 5 | PPU-06 | T-27-12, T-27-13 | `ppu_shared_boundary`, `ppu_shared_boundary_controls`, `dma_ppu_shifted_boundary`, `dma_ppu_shifted_boundary_controls`, `ppu_stall_cadence_controls`, mode/STAT/LY and DMA collision tests | Early/late/duplicate boundary, altered cadence and DMA-neighbor mutations must fail. | PASS |
+| 27-06 Tasks 1–2, Wave 6 | PPU-04, PPU-05, PPU-06 | T-27-14, T-27-15, T-27-16 | `state_fetch_forks`, `state_fetch_omission_controls`, `state_fork_inventory_controls`, `state_identity`, `state_semantic_bounds`, `state_object_tracer` | Omitted or malformed continuation fields and receiver-state divergence must reject before apply. | PASS |
+| 27-07 Tasks 1–2, Wave 7 | PPU-04, PPU-05, PPU-06 | T-27-17, T-27-18 | `state_field_census`, `state_field_census_controls`, `state_codec_mutant_controls`, `state_pin_planning`, `state_portable_pins`, `state_pin_controls`, `state_format_contract`, `state_canonical` | Wrong descriptor order/width, leaked test-only fields, stale/mixed pins and invalid wire bytes must fail. | PASS |
+| 27-08 Tasks 1–2, Wave 8 | PPU-04, PPU-05, PPU-06 | T-27-19, T-27-20 | `ppu_object_evidence_controls`, all four required families, immutable `--check-object-evidence` | Wrong source/expectation, missing or ineffective negative, broadened/hardware/image claim, changed historical identity, missing new-state control and stale CTest selection must reject with the declared diagnostics. | PASS |
 
----
+All 64 selected CTests passed. The exact selected and passing name lists, report digest and command observations are in `27-EVIDENCE.md`. The evidence self-test exercises 12 targeted corruption controls plus a qualified-record positive round trip (13 tests total).
 
-## Per-Requirement Verification Map
+## Exact Focused Gate
 
-The planner assigns concrete plan/task IDs. Every row below must be represented by an executable task check before that task changes renderer behavior; a listed control is a requirement, not evidence that it already exists or passes.
+The implementation and test-registration commit is `2b5dba27dcf1a33cc2803df1e78b91187b0754a0`. Configuration was run after that commit so immutable CTest helpers captured the exact implementation revision.
 
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| Planner assigns | TBD | TBD | PPU-04 | T-27-01 | Bounded object fetch slots; raw transparency and rank/priority validated | unit | `build/tests/test_ppu <new-object-latch-case>` and its stale-plane reread negative | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-04 | T-27-01 | Reject malformed object metadata and preserve per-instance ownership | unit | `ctest --preset phase1 -R '^(<new-object-control>|state_semantic_bounds)$' --output-on-failure --no-tests=error` | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-04 | — | Use raw BG/OBJ indices for transparency and priority; choose rank before the winner's behind-BG flag | unit | `build/tests/test_ppu <new-object-composition-case>` and palette-shade/rank negative controls | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-05 | T-27-02 | Window restart drops stale BG FIFO data while preserving output X and object metadata | unit | `build/tests/test_ppu <new-window-restart-case>` and stale-FIFO/reset-X negatives | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-05 | T-27-02 | Object/window fetch progress changes transfer length through witnessed work, not a fixed deadline or summed penalty | unit | `build/tests/test_ppu <new-fetch-progress-case>` and fixed-duration/constant-stall negatives | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-05 | T-27-02 | Exactly 160 distinct visible outputs complete transfer once | unit | `build/tests/test_ppu <new-160-output-boundary-case>` and early/duplicate-output negatives | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-06 | T-27-03 | Single transfer-completion transition owns HBlank, STAT, LY and CPU access observations | integration | `build/tests/test_ppu <new-shifted-boundary-case>` plus affected timing/bus CTest cases | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-06 | T-27-03 | Transfer stalls preserve scanline cadence and LYC coincidence behavior | integration | `build/tests/test_ppu <new-stall-cadence-case>` plus mode/STAT partition checks | ❌ Wave 0 | ⬜ pending |
-| Planner assigns | TBD | TBD | PPU-04, PPU-05 | T-27-04 | Save/load resumes pending object/window progress identically; invalid or omitted new fields reject before mutation | integration | `ctest --preset phase1 -R '^(<new-fetch-fork-case>|<new-omission-control>|state_semantic_bounds)$' --output-on-failure --no-tests=error` | ❌ Wave 0 | ⬜ pending |
+```sh
+cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd
+cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant
+ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_.*|ppu_window_(restart|restart_controls|object|object_controls)|ppu_output_160(_controls)?|ppu_shared_boundary(_controls)?|ppu_stall_cadence(_controls)?|dma_ppu_shifted_boundary(_controls)?|ppu_fetch_(window|palette|startup|fifo|partition|controls|mutant_controls)|ppu_owned_(pixel|boundary)_controls|frame_composition_(bg|window|sprites|priority)|ppu_timing_(fetch|modes|stat|lcd|partition)|dma_(ppu_overlap|oam_entry39|oam_entry39_reset|active_mode_matrix|ppu_cpu_collision|ppu_word_boundaries)|state_object_(tracer|bounds)|state_fetch_.*|state_identity|state_semantic_bounds|state_canonical|state_format_contract|state_field_census|state_field_census_controls|state_codec_mutant_controls|state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$'
+python3 -I tests/scripts/verify-ppu-fixtures.py --check-object-evidence --rev "$(git rev-parse HEAD)"
+```
 
-Existing focused analogs to include when relevant are `ppu_fetch_window`, `ppu_fetch_palette`, `ppu_fetch_startup`, `ppu_fetch_fifo`, `ppu_fetch_partition`, `frame_composition_sprites`, `frame_composition_priority`, `ppu_timing_fetch`, `ppu_timing_modes`, `ppu_timing_stat`, `state_fetch_tracer`, and `state_semantic_bounds`. Existing cases are not fresh pass evidence.
+| Command | Exit | Observed seconds | Result |
+|---------|------|------------------|--------|
+| Configure | 0 | 18.244 | Required Phase 26 baseline pin configured. |
+| Build | 0 | 0.533 | All five requested test targets built. |
+| CTest | 0 | 64.555 | `100% tests passed out of 64`; 64 selected, 64 passed, 0 failed. |
+| Immutable evidence check | Pending | Run after the qualified evidence report commit | 17 bound source/test blobs, seven prior summaries and declared scope/history. |
 
----
+CTest output SHA-256: `21663ab732312ab384093b495d7d4027aa5dc60753774836491487b913489bba`. Runtime is recorded as an observation and not treated as a pass signal.
+
+## Failure Diagnosis and Bounded Retest
+
+The first prescribed CTest run selected 64 tests and exposed two stale mutation-seed anchors: `ppu_fetch_mutant_controls` still targeted the pre-window-restart source block, and `state_codec_mutant_controls` still targeted the old 206-field census. The intended cursor-reset and test-only-wire-leak negatives were unchanged. The seeds were retargeted to the current committed window branch and the final 221-field descriptor, and `verify-state-mutants.py` was added to the immutable source identity set.
+
+The two affected tests then passed together in 14.60 seconds. The final exact-head run passed all 64 tests. A separate evidence-format issue found while validating the result was also corrected: the evidence checker now expects CTest’s actual success line, and its synthetic qualified-record test proves the same format is accepted.
 
 ## Wave 0 Requirements
 
-- [ ] Derive independent object, ordinary-window-restart, and shifted-boundary event/pixel tables before changing renderer behavior. Include event origin, raw values, coordinates, fetch progress and relevant guest access.
-- [ ] Register new focused positive/negative cases in `tests/CMakeLists.txt` and `tests/expected-tests.txt`; use the existing C17/CTest infrastructure without adding dependencies.
-- [ ] Extend the private PPU observer only where an independent control cannot observe the required bounded fetch progress through existing seams.
-- [ ] Define public save-state cuts and omission/hostile-state controls for each new continuation fact before treating it as serialized behavior.
+- [x] Independent object/window/boundary tables and negative controls were authored in their owning plans before implementation; their final local test families are listed above.
+- [x] New focused controls were registered in `tests/CMakeLists.txt` and `tests/expected-tests.txt` without adding dependencies.
+- [x] Existing private PPU observer seams and per-instance production state were reused; this plan added no observer or product behavior.
+- [x] Public save-state cuts and omission/refusal controls are included in the selected state families.
 
----
+## Scope and Evidence Limits
 
-## Manual-Only Verifications
-
-All Phase 27 behaviors are software-observable through original project-owned guests, independent expected pixel/event tables, bus observations, and public save/load tests. No owner gameplay, screenshot reading, or physical-hardware test is required. Do not replay the historical Mooneye corpus or use excluded Mealybug images.
-
----
+- The test run covers original project-owned software controls and serialized-state behavior at the stated implementation revision.
+- Phase 25 remains 4/4 executed and 0/4 passing; all five historical Mealybug candidates remain excluded. Neither corpus was replayed.
+- The model is the DMG-CPU-B software timing model. No physical-hardware measurement or equivalence is claimed.
+- PPU-04 concurrency, PPU-05 unclassified behavior, and PPU-06 boundary/precision remain unresolved probes.
+- PPU-04/05/06 remain incomplete; Phase 28 owns integrated exact-final-head qualification.
+- No gameplay, manual owner UAT, historical ROM, Mealybug image or hardware check ran.
 
 ## Validation Sign-Off
 
-- [ ] Every plan task has a focused automated verify command and a failure-direction/negative control.
-- [ ] Sampling continuity is preserved; no three consecutive implementation tasks lack automated verification.
-- [ ] Wave 0 completes before renderer behavior changes.
-- [ ] No watch-mode flags are used.
-- [ ] Phase 27 remains scoped; the integrated final-head suite runs only in Phase 28.
-- [ ] `nyquist_compliant: true` is set only after the plan's verification coverage is confirmed.
+- [x] Every plan maps to an owning task, named tests, threat references and a causal-negative signal.
+- [x] Wave 0 obligations are represented by independently authored controls and registered test inventory.
+- [x] Focused positives and negatives pass at the committed implementation head.
+- [x] The integrated final-head suite remains reserved for Phase 28.
+- [x] No watch-mode flags were used.
+- [ ] Qualified evidence report passes the immutable checker at its committed evidence revision.
+- [ ] Nyquist coverage is complete for this phase’s local software scope.
 
-**Approval:** pending execution of the documented controls
+**Approval:** Focused software gate passed; immutable report validation is pending. Protected PR review/check/merge conditions remain downstream.
