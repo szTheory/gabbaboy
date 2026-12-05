@@ -932,7 +932,7 @@ set_target_properties(test_ppu PROPERTIES C_EXTENSIONS OFF)
 foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
              ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
              ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
-             ppu_object_tracer ppu_object_latch_controls
+             ppu_object_tracer ppu_object_progress ppu_output_160 ppu_object_latch_controls
              ppu_object_composition ppu_object_composition_controls
              ppu_object_palette ppu_object_palette_controls
              frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
@@ -943,7 +943,7 @@ endforeach()
 set_tests_properties(ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
                      ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
                      ppu_fetch_palette ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
-                     ppu_object_tracer ppu_object_latch_controls
+                     ppu_object_tracer ppu_object_progress ppu_output_160 ppu_object_latch_controls
                      ppu_object_composition ppu_object_composition_controls
                      ppu_object_palette ppu_object_palette_controls
   PROPERTIES TIMEOUT 60)
@@ -1566,6 +1566,14 @@ add_test(NAME ppu_fetch_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-fetch-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(ppu_fetch_mutant_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_object_progress_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-object-progress-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME ppu_output_160_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-output-160-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_object_progress_controls ppu_output_160_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 add_test(NAME ppu_fetch_evidence_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-fetch-evidence)

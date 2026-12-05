@@ -4695,6 +4695,181 @@ def check_state_fetch_mutant(exe: pathlib.Path, label: str, marker: str) -> str:
     return next(line for line in diagnostic.splitlines() if marker in line)
 
 
+def check_named_ppu_case_mutant(exe: pathlib.Path, label: str, case_id: str,
+                                marker: str, failure_fragment: str) -> str:
+    result = bounded_fetch_process([str(exe), case_id], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or marker not in diagnostic or failure_fragment not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its named {case_id} assertion: "
+                     f"exit={result['returncode']} stdout="
+                     f"{result['stdout'].decode('utf-8', 'replace')[:MAX_REASON_CHARS]} stderr="
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    return next(line for line in diagnostic.splitlines()
+                if marker in line and failure_fragment in line)
+
+
+def self_test_object_progress_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for object-progress mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-object-progress-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline = bounded_fetch_process([str(baseline_exe), "ppu_object_progress"],
+                                             baseline_root, 30)
+            if (baseline["error"] is not None or baseline["timed_out"] or baseline["overflow"] or
+                    baseline["returncode"] != 0):
+                raise Reject("clean immutable ppu_object_progress baseline failed")
+
+            fixed_duration = fetch_replace_once(core,
+                "static void ppu_transfer_dot_dmg(gbb_instance *m) {\n"
+                "    if (m->ppu_transfer_complete) {",
+                "static uint16_t gbb_mutant_mode3_dots;\n"
+                "static void ppu_transfer_dot_dmg(gbb_instance *m) {\n"
+                "    if (m->ppu_mode == 3u && m->ppu_transfer_age == 0u &&\n"
+                "        m->ppu_output_x == 0u) gbb_mutant_mode3_dots = 0u;\n"
+                "    if (m->ppu_mode == 3u && gbb_mutant_mode3_dots < 174u)\n"
+                "        ++gbb_mutant_mode3_dots;\n"
+                "    if (m->ppu_mode == 3u && gbb_mutant_mode3_dots >= 174u)\n"
+                "        m->ppu_transfer_complete = 1u;\n"
+                "    if (m->ppu_transfer_complete) {",
+                "fixed-mode3-duration")
+            no_wait = fetch_replace_once(core,
+                "m->ppu_dmg_object_wait = m->ppu_fetch_enqueued >= GBB_FRAME_WIDTH\n"
+                "                ? 0u : (uint8_t)(\n"
+                "                    (PPU_FETCH_STAGE_PUSH + 8u - m->ppu_fetch_stage) & 7u);",
+                "m->ppu_dmg_object_wait = 0u;", "fixed-object-work")
+            summed_penalty = fetch_replace_once(core,
+                "m->ppu_dmg_object_wait = m->ppu_fetch_enqueued >= GBB_FRAME_WIDTH\n"
+                "                ? 0u : (uint8_t)(\n"
+                "                    (PPU_FETCH_STAGE_PUSH + 8u - m->ppu_fetch_stage) & 7u);",
+                "m->ppu_dmg_object_wait = 7u;", "summed-fixed-object-penalty")
+            advances_owned_bg = fetch_replace_once(core,
+                "    if (bg_owns_dot) ppu_fetcher_step_dmg(m);",
+                "    if (bg_owns_dot ||\n"
+                "        (object_stage >= PPU_OBJECT_STAGE_LOW_ADDRESS &&\n"
+                "         object_stage <= PPU_OBJECT_STAGE_MERGE))\n"
+                "        ppu_fetcher_step_dmg(m);", "background-advances-while-object-owned")
+            duplicate_same_x = fetch_replace_once(core,
+                "        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_MERGE,\n"
+                "                           (uint16_t)(left < 0 ? 0 : left), first_raw);\n"
+                "        ppu_object_fetch_clear(m);",
+                "        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_MERGE,\n"
+                "                           (uint16_t)(left < 0 ? 0 : left), first_raw);\n"
+                "        m->ppu_objects_stalled &= (uint16_t)~(1u << slot);\n"
+                "        ppu_object_fetch_clear(m);", "duplicate-same-x-fetch")
+            wrong_clipping = fetch_replace_once(core,
+                "            if (left <= -8 || left >= (int)GBB_FRAME_WIDTH ||\n"
+                "                visible_left != (int)m->ppu_output_x) continue;",
+                "            if (left < 0 || left >= (int)GBB_FRAME_WIDTH ||\n"
+                "                visible_left != (int)m->ppu_output_x) continue;",
+                "negative-left-clipping-count")
+            mutants = (
+                ("fixed-mode3-duration", fixed_duration, "mode0 delta="),
+                ("fixed-object-work", no_wait, "mode0 delta="),
+                ("summed-fixed-object-penalty", summed_penalty, "mode0 delta="),
+                ("background-advances-while-object-owned", advances_owned_bg,
+                 "object work slot="),
+                ("duplicate-same-x-fetch", duplicate_same_x, "object fetch count"),
+                ("negative-left-clipping-count", wrong_clipping, "mode0 delta="),
+            )
+            for label, mutant_source, failure_fragment in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_named_ppu_case_mutant(
+                    exe, label, "ppu_object_progress", "FAIL ppu_object_progress", failure_fragment)
+                print(f"object-progress mutant killed name={label} evidence={evidence}")
+        print(f"PASS: immutable object-progress source-copy mutants killed by named assertions "
+              f"source={rev} mutants=6")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU object-progress mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
+def self_test_output_160_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for output-count mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-output-160-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline = bounded_fetch_process([str(baseline_exe), "ppu_output_160"],
+                                             baseline_root, 30)
+            if (baseline["error"] is not None or baseline["timed_out"] or baseline["overflow"] or
+                    baseline["returncode"] != 0):
+                raise Reject("clean immutable ppu_output_160 baseline failed")
+
+            duplicate_output = fetch_replace_once(core,
+                "    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);",
+                "    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);\n"
+                "    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);",
+                "duplicate-visible-output")
+            early_output = fetch_replace_once(core,
+                "if (++m->ppu_output_x == GBB_FRAME_WIDTH) m->ppu_transfer_complete = 1u;",
+                "if (++m->ppu_output_x == GBB_FRAME_WIDTH - 1u) m->ppu_transfer_complete = 1u;",
+                "early-visible-output")
+            late_boundary = fetch_replace_once(core,
+                "    if (m->ppu_transfer_complete) {\n"
+                "        ppu_object_pipeline_clear(m);\n"
+                "        ppu_set_mode(m, 0u);\n"
+                "        return;\n"
+                "    }",
+                "    if (m->ppu_transfer_complete) {\n"
+                "        if (m->ppu_mode3_stall == 0u) {\n"
+                "            m->ppu_mode3_stall = 1u;\n"
+                "            return;\n"
+                "        }\n"
+                "        m->ppu_mode3_stall = 0u;\n"
+                "        ppu_object_pipeline_clear(m);\n"
+                "        ppu_set_mode(m, 0u);\n"
+                "        return;\n"
+                "    }", "one-dot-late-transfer-boundary")
+            mutants = (
+                ("duplicate-visible-output", duplicate_output, "x="),
+                ("early-visible-output", early_output, "mode0 delta="),
+                ("one-dot-late-transfer-boundary", late_boundary, "mode0 delta="),
+            )
+            for label, mutant_source, failure_fragment in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_named_ppu_case_mutant(
+                    exe, label, "ppu_output_160", "FAIL ppu_output_160", failure_fragment)
+                print(f"output-count mutant killed name={label} evidence={evidence}")
+        print(f"PASS: immutable 160-output source-copy mutants killed by named assertions "
+              f"source={rev} mutants=3")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU output-count mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
 def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
     try:
         core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
@@ -4951,6 +5126,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--self-test-owned-controls", action="store_true")
     modes.add_argument("--self-test-fetch-controls", action="store_true")
     modes.add_argument("--self-test-fetch-mutants", action="store_true")
+    modes.add_argument("--self-test-object-progress-mutants", action="store_true")
+    modes.add_argument("--self-test-output-160-mutants", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--build-dir", type=pathlib.Path)
     parser.add_argument("--install-prefix", type=pathlib.Path)
@@ -4963,8 +5140,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
     args = parser.parse_args(argv)
-    if args.repo is not None and not args.self_test_fetch_mutants:
-        parser.error("--repo applies only to --self-test-fetch-mutants")
+    mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_object_progress_mutants or
+                         args.self_test_output_160_mutants)
+    if args.repo is not None and not mutant_repo_modes:
+        parser.error("--repo applies only to immutable source-copy mutant self-tests")
     if args.self_test_fetch_evidence:
         if any((args.rev, args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
                 args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
@@ -5059,6 +5238,15 @@ def main(argv: list[str] | None = None) -> int:
                 args.protocol_scope is not None or args.owned_scope is not None):
             parser.error("--self-test-fetch-mutants requires --rev and optional --repo")
         return self_test_fetch_mutants(args.rev, (args.repo or pathlib.Path.cwd()).resolve(strict=True))
+    if args.self_test_object_progress_mutants or args.self_test_output_160_mutants:
+        if (args.rev is None or args.ppu_runner is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("object/output mutant self-tests require --rev and optional --repo")
+        repo = (args.repo or pathlib.Path.cwd()).resolve(strict=True)
+        if args.self_test_object_progress_mutants:
+            return self_test_object_progress_mutants(args.rev, repo)
+        return self_test_output_160_mutants(args.rev, repo)
     if args.self_test_owned_controls:
         if (args.ppu_runner is None or args.rev is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or

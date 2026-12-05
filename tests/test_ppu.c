@@ -2638,8 +2638,8 @@ static int run_object_progress_sequence(const char *label, uint8_t scx,
         fprintf(stderr, "FAIL ppu_object_progress %s: guest load\n", label);
         return 1;
     }
-    gbb_test_bus_event events[2048], bus_events[4096];
-    gbb_test_ppu_observer_set(machine, events, 2048u);
+    gbb_test_bus_event events[16384], bus_events[4096];
+    gbb_test_ppu_observer_set(machine, events, 16384u);
     gbb_test_observer_set(machine, bus_events, 4096u);
     if (!run_until_lcdc_write(machine, bus_events, lcdc)) {
         fprintf(stderr, "FAIL ppu_object_progress %s: LCDC write\n", label);
@@ -2990,6 +2990,89 @@ static int ppu_object_progress(void) {
     return 0;
 }
 
+static int ppu_output_160(void) {
+    for (uint8_t scx = 0u; scx < 8u; ++scx) {
+        guest_program p = {0};
+        const uint8_t map_tile = 0u;
+        start_guest(&p);
+        emit_bytes(&p, 0x9800u, &map_tile, 1u);
+        emit_reg(&p, 0x43u, scx);
+        gbb_instance *machine = load_guest(&p, 0x91u);
+        if (machine == NULL) {
+            fprintf(stderr, "FAIL ppu_output_160 SCX%u: guest load\n", (unsigned)scx);
+            return 1;
+        }
+        gbb_test_bus_event events[2048], bus_events[4096];
+        gbb_test_ppu_observer_set(machine, events,
+                                  sizeof(events) / sizeof(events[0]));
+        gbb_test_observer_set(machine, bus_events,
+                              sizeof(bus_events) / sizeof(bus_events[0]));
+        if (!run_until_lcdc_write(machine, bus_events, 0x91u)) {
+            fprintf(stderr, "FAIL ppu_output_160 SCX%u: LCDC write\n", (unsigned)scx);
+            gbb_destroy(machine);
+            return 1;
+        }
+        const gbb_run_result run = gbb_run(machine, 4000u, NULL, 0u);
+        const size_t event_count = gbb_test_ppu_observer_count(machine);
+        if (run.reason != GBB_STOP_BUDGET ||
+            event_count >= sizeof(events) / sizeof(events[0])) {
+            fprintf(stderr, "FAIL ppu_output_160 SCX%u: run/buffer\n", (unsigned)scx);
+            gbb_destroy(machine);
+            return 1;
+        }
+        const gbb_test_bus_event *mode3 = find_ppu_event(events, event_count,
+                                                         4u, 3, 0u);
+        const gbb_test_bus_event *mode0 = mode3 == NULL ? NULL : find_ppu_event(
+            events, event_count, 4u, 0, mode3->time_half_dots);
+        const uint64_t first_delta = 16u + 2u * scx;
+        const uint64_t last_delta = 334u + 2u * scx;
+        const uint64_t mode0_delta = 336u + 2u * scx;
+        if (mode3 == NULL || mode0 == NULL ||
+            mode0->time_half_dots != mode3->time_half_dots + mode0_delta) {
+            fprintf(stderr,
+                    "FAIL ppu_output_160 SCX%u: mode0 delta=%llu expected=%llu\n",
+                    (unsigned)scx,
+                    mode3 == NULL || mode0 == NULL ? UINT64_MAX :
+                        (unsigned long long)(mode0->time_half_dots - mode3->time_half_dots),
+                    (unsigned long long)mode0_delta);
+            gbb_destroy(machine);
+            return 1;
+        }
+        size_t output_count = 0u;
+        const gbb_test_bus_event *first = NULL, *last = NULL;
+        for (size_t i = 0u; i < event_count; ++i) {
+            if (events[i].access != GBB_TEST_PPU_FETCH_OUTPUT) continue;
+            if (events[i].address != output_count || output_count >= WIDTH) {
+                fprintf(stderr,
+                        "FAIL ppu_output_160 SCX%u: x=%u at ordinal=%zu\n",
+                        (unsigned)scx, (unsigned)events[i].address, output_count);
+                gbb_destroy(machine);
+                return 1;
+            }
+            if (output_count == 0u) first = &events[i];
+            last = &events[i];
+            ++output_count;
+        }
+        if (output_count != WIDTH) {
+            fprintf(stderr,
+                    "FAIL ppu_output_160 SCX%u: output count=%zu expected=%u\n",
+                    (unsigned)scx, output_count, WIDTH);
+            gbb_destroy(machine);
+            return 1;
+        }
+        if (first == NULL || last == NULL ||
+            first->time_half_dots != mode3->time_half_dots + first_delta ||
+            last->time_half_dots != mode3->time_half_dots + last_delta) {
+            fprintf(stderr, "FAIL ppu_output_160 SCX%u: output boundary timestamp\n",
+                    (unsigned)scx);
+            gbb_destroy(machine);
+            return 1;
+        }
+        gbb_destroy(machine);
+    }
+    return 0;
+}
+
 static void emit_object_guest(guest_program *p, uint8_t object_count) {
     uint8_t background_tile[16] = {0};
     uint8_t object_tile[16] = {0};
@@ -3248,6 +3331,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "ppu_fetch_partition") == 0) return ppu_fetch_partition();
     if (strcmp(argv[1], "ppu_object_tracer") == 0) return ppu_object_tracer();
     if (strcmp(argv[1], "ppu_object_progress") == 0) return ppu_object_progress();
+    if (strcmp(argv[1], "ppu_output_160") == 0) return ppu_output_160();
     if (strcmp(argv[1], "ppu_object_latch_controls") == 0)
         return ppu_object_latch_controls();
     if (strcmp(argv[1], "ppu_object_composition") == 0)

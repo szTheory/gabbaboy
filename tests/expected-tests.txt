@@ -213,6 +213,10 @@ ppu_fetch_window
 ppu_fetch_startup
 ppu_fetch_partition
 ppu_object_tracer
+ppu_object_progress
+ppu_object_progress_controls
+ppu_output_160
+ppu_output_160_controls
 ppu_object_latch_controls
 ppu_object_composition
 ppu_object_composition_controls
