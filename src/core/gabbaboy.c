@@ -2957,6 +2957,8 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_window_line = 0;
             m->ppu_window_line_drawn = 0;
             m->ppu_transfer_complete = 0;
+            m->ppu_mode3_stall = 0u;
+            m->ppu_window_started = 0u;
             m->ppu_fifo_count = 0;
             m->ppu_fifo_head = 0u;
             m->ppu_fetch_stage = 0u;
@@ -2997,6 +2999,8 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_selected_object_count = 0;
             m->ppu_window_line = 0;
             m->ppu_window_line_drawn = 0;
+            m->ppu_mode3_stall = 0u;
+            m->ppu_window_started = 0u;
             ppu_begin_object_scan(m);
         }
     }
@@ -4993,6 +4997,17 @@ static int state_validate_relations(const gbb_instance *instance,
               ppu_fetch_tile != 0u || ppu_fetch_low_address != 0u ||
               ppu_fetch_low_data != 0u || ppu_fetch_high_address != 0u ||
               ppu_fetch_high_data != 0u || ppu_fetch_source != 0u))) return 0;
+        /* Every stage is the precise boundary before its named latch is written.
+         * Refuse future-stage bytes so a state cannot resume with stale data that
+         * the live fetcher would not yet have sampled. */
+        if ((ppu_fetch_stage < PPU_FETCH_STAGE_MAP_DATA &&
+             (ppu_fetch_map_address != 0u || ppu_fetch_map_row != 0u ||
+              ppu_fetch_source != 0u)) ||
+            (ppu_fetch_stage < PPU_FETCH_STAGE_LOW_ADDRESS && ppu_fetch_tile != 0u) ||
+            (ppu_fetch_stage < PPU_FETCH_STAGE_LOW_DATA && ppu_fetch_low_address != 0u) ||
+            (ppu_fetch_stage < PPU_FETCH_STAGE_HIGH_ADDRESS && ppu_fetch_low_data != 0u) ||
+            (ppu_fetch_stage < PPU_FETCH_STAGE_HIGH_DATA && ppu_fetch_high_address != 0u) ||
+            (ppu_fetch_stage < PPU_FETCH_STAGE_DRAIN && ppu_fetch_high_data != 0u)) return 0;
         if (ppu_fetch_stage != PPU_FETCH_STAGE_MAP_ADDRESS) {
             if (ppu_mode != 3u || ppu_fetch_map_address < 0x9800u ||
                 ppu_fetch_map_address > 0x9FFFu || ppu_fetch_source > 1u) return 0;

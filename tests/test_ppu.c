@@ -847,6 +847,192 @@ static int ppu_fetch_startup(void) {
     return 0;
 }
 
+static int ppu_fetch_fifo(void) {
+    const uint8_t fine = 3u;
+    gbb_instance *machine = load_startup_machine(fine);
+    REQUIRE(machine != NULL);
+    gbb_test_bus_event events[4096];
+    gbb_test_ppu_observer_set(machine, events,
+                              sizeof(events) / sizeof(events[0]));
+    uint8_t pixels[PIXELS];
+    REQUIRE(copy_completed_frame(machine, pixels) == 0);
+
+    const size_t count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(count < sizeof(events) / sizeof(events[0]));
+    const gbb_test_bus_event *mode3 = find_ppu_event(events, count, 4u, 3, 0u);
+    const gbb_test_bus_event *first_push = fetch_event_nth(
+        events, count, GBB_TEST_PPU_FETCH_PUSH, 0u);
+    REQUIRE(mode3 != NULL && first_push != NULL && first_push->value == 5u);
+    size_t output_count = 0u;
+    uint64_t first_output_time = 0u;
+    for (size_t i = 0u; i < count; ++i) {
+        const gbb_test_bus_event *event = &events[i];
+        if (event->access != GBB_TEST_PPU_FETCH_OUTPUT) continue;
+        const unsigned x = (unsigned)(output_count % WIDTH);
+        const unsigned expected = (x + fine) & 3u;
+        if (event->address != x || event->value != expected) {
+            fprintf(stderr,
+                    "FIFO output %zu: got x=%u raw=%u expected x=%u raw=%u\n",
+                    output_count, event->address, event->value, x, expected);
+            gbb_destroy(machine);
+            return 1;
+        }
+        if (output_count == 0u) first_output_time = event->time_half_dots;
+        ++output_count;
+    }
+    REQUIRE(output_count >= WIDTH);
+    REQUIRE(first_output_time == mode3->time_half_dots + (8u + fine) * 2u);
+    for (unsigned x = 0u; x < WIDTH; ++x)
+        REQUIRE(pixels[x] == ((x + fine) & 3u));
+    gbb_destroy(machine);
+    return 0;
+}
+
+static gbb_instance *load_isolation_machine(unsigned variant) {
+    guest_program p = {0};
+    start_guest(&p);
+    if (variant == 0u) {
+        emit_solid_tile(&p, 0x8000u, 1u);
+        emit_solid_tile(&p, 0x8010u, 2u);
+        emit_solid_tile(&p, 0x8020u, 3u);
+    } else {
+        emit_solid_tile(&p, 0x8000u, 3u);
+        emit_solid_tile(&p, 0x8010u, 1u);
+        emit_solid_tile(&p, 0x8020u, 2u);
+    }
+    uint8_t map[32];
+    for (unsigned column = 0u; column < 32u; ++column)
+        map[column] = (uint8_t)((column + (variant == 0u ? 0u : 2u)) % 3u);
+    emit_bytes(&p, 0x9800u, map, sizeof(map));
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x43u, variant == 0u ? 3u : 6u);
+    emit_reg(&p, 0x42u, variant == 0u ? 2u : 5u);
+    return load_guest(&p, 0x91u);
+}
+
+static int run_partition_calls(gbb_instance *machine, unsigned variant) {
+    static const uint16_t slices[2][7] = {
+        {1u, 3u, 13u, 37u, 101u, 257u, 89u},
+        {2u, 5u, 17u, 53u, 127u, 191u, 71u}
+    };
+    for (unsigned i = 0u; i < 112u; ++i) {
+        const uint64_t budget = slices[variant][i % 7u];
+        const gbb_run_result run = gbb_run(machine, budget, NULL, 0u);
+        if ((run.reason != GBB_STOP_BUDGET && run.reason != GBB_STOP_NO_PROGRESS) ||
+            run.consumed_half_dots > budget) return 0;
+    }
+    return 1;
+}
+
+static int compare_isolated_machine(const char *name, gbb_instance *interleaved,
+                                    gbb_instance *isolated) {
+    uint8_t actual[PIXELS], expected[PIXELS];
+    gbb_frame_info actual_info = {0}, expected_info = {0};
+    if (gbb_test_master_time_half_dots(interleaved) !=
+            gbb_test_master_time_half_dots(isolated) ||
+        copy_completed_frame(interleaved, actual) != 0 ||
+        copy_completed_frame(isolated, expected) != 0 ||
+        gbb_copy_frame(interleaved, actual, sizeof(actual), WIDTH, &actual_info) != GBB_OK ||
+        gbb_copy_frame(isolated, expected, sizeof(expected), WIDTH, &expected_info) != GBB_OK ||
+        memcmp(actual, expected, sizeof(actual)) != 0 ||
+        memcmp(&actual_info, &expected_info, sizeof(actual_info)) != 0) {
+        fprintf(stderr, "%s output/frame differs from isolated execution\n", name);
+        return 0;
+    }
+    size_t actual_size = 0u, expected_size = 0u;
+    if (gbb_state_size(interleaved, &actual_size) != GBB_OK ||
+        gbb_state_size(isolated, &expected_size) != GBB_OK ||
+        actual_size != expected_size) return 0;
+    uint8_t *actual_state = malloc(actual_size);
+    uint8_t *expected_state = malloc(expected_size);
+    if (actual_state == NULL || expected_state == NULL) {
+        free(actual_state); free(expected_state);
+        return 0;
+    }
+    const int same_state = gbb_save_state(interleaved, actual_state, actual_size) == GBB_OK &&
+        gbb_save_state(isolated, expected_state, expected_size) == GBB_OK &&
+        memcmp(actual_state, expected_state, actual_size) == 0;
+    free(actual_state); free(expected_state);
+    if (!same_state) fprintf(stderr, "%s canonical state differs from isolated execution\n", name);
+    return same_state;
+}
+
+static int ppu_fetch_isolation(void) {
+    gbb_instance *interleaved_a = load_isolation_machine(0u);
+    gbb_instance *interleaved_b = load_isolation_machine(1u);
+    gbb_instance *isolated_a = load_isolation_machine(0u);
+    gbb_instance *isolated_b = load_isolation_machine(1u);
+    REQUIRE(interleaved_a != NULL && interleaved_b != NULL &&
+            isolated_a != NULL && isolated_b != NULL);
+    for (unsigned i = 0u; i < 112u; ++i) {
+        const uint16_t a_slices[] = {1u, 3u, 13u, 37u, 101u, 257u, 89u};
+        const uint16_t b_slices[] = {2u, 5u, 17u, 53u, 127u, 191u, 71u};
+        const gbb_run_result run_a = gbb_run(interleaved_a, a_slices[i % 7u], NULL, 0u);
+        const gbb_run_result run_b = gbb_run(interleaved_b, b_slices[i % 7u], NULL, 0u);
+        REQUIRE((run_a.reason == GBB_STOP_BUDGET || run_a.reason == GBB_STOP_NO_PROGRESS) &&
+                run_a.consumed_half_dots <= a_slices[i % 7u]);
+        REQUIRE((run_b.reason == GBB_STOP_BUDGET || run_b.reason == GBB_STOP_NO_PROGRESS) &&
+                run_b.consumed_half_dots <= b_slices[i % 7u]);
+    }
+    REQUIRE(run_partition_calls(isolated_a, 0u));
+    REQUIRE(run_partition_calls(isolated_b, 1u));
+    REQUIRE(compare_isolated_machine("machine A", interleaved_a, isolated_a));
+    REQUIRE(compare_isolated_machine("machine B", interleaved_b, isolated_b));
+    uint8_t pixels_a[PIXELS], pixels_b[PIXELS];
+    gbb_frame_info info_a = {0}, info_b = {0};
+    REQUIRE(gbb_copy_frame(interleaved_a, pixels_a, sizeof(pixels_a), WIDTH, &info_a) == GBB_OK);
+    REQUIRE(gbb_copy_frame(interleaved_b, pixels_b, sizeof(pixels_b), WIDTH, &info_b) == GBB_OK);
+    REQUIRE(memcmp(pixels_a, pixels_b, sizeof(pixels_a)) != 0);
+    gbb_destroy(interleaved_a); gbb_destroy(interleaved_b);
+    gbb_destroy(isolated_a); gbb_destroy(isolated_b);
+    return 0;
+}
+
+static int ppu_fetch_lifecycle(void) {
+    guest_program p = {0}, tail = {0};
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u);
+    emit_reg(&p, 0x47u, 0xE4u);
+    for (unsigned i = 0u; i < 30u; ++i) emit(&tail, 0x00u);
+    emit_reg(&tail, 0x40u, 0x00u);
+    uint8_t replacement[16];
+    for (unsigned row = 0u; row < 8u; ++row) {
+        replacement[row * 2u] = 0u;
+        replacement[row * 2u + 1u] = 0xFFu;
+    }
+    emit_bytes(&tail, 0x8000u, replacement, sizeof(replacement));
+    emit_reg(&tail, 0x40u, 0x91u);
+    gbb_instance *machine = load_guest_with_tail(&p, 0x91u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_bus_event ppu_events[4096], bus_events[4096];
+    gbb_test_ppu_observer_set(machine, ppu_events,
+                              sizeof(ppu_events) / sizeof(ppu_events[0]));
+    gbb_test_observer_set(machine, bus_events,
+                          sizeof(bus_events) / sizeof(bus_events[0]));
+    uint8_t actual[PIXELS], expected[PIXELS];
+    memset(expected, 2, sizeof(expected));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(compare_image("LCD restart fetch source", actual, expected) == 0);
+    size_t bus_count = gbb_test_observer_count(machine);
+    const gbb_test_bus_event *last_enable = NULL;
+    for (size_t i = 0u; i < bus_count; ++i)
+        if (bus_events[i].address == 0xFF40u && bus_events[i].access == 2u &&
+            bus_events[i].value == 0x91u) last_enable = &bus_events[i];
+    REQUIRE(last_enable != NULL);
+    const size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    int refetched_after_enable = 0;
+    for (size_t i = 0u; i < ppu_count; ++i)
+        if (ppu_events[i].access == GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
+            ppu_events[i].time_half_dots > last_enable->time_half_dots)
+            refetched_after_enable = 1;
+    REQUIRE(refetched_after_enable);
+    REQUIRE(gbb_reset(machine) == GBB_OK);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    REQUIRE(compare_image("repeated reset fetch source", actual, expected) == 0);
+    gbb_destroy(machine);
+    return 0;
+}
+
 static int run_startup_partitions(gbb_instance *machine, uint64_t total) {
     static const uint8_t parts[] = {1u, 2u, 3u, 5u, 8u, 13u, 21u, 34u};
     size_t index = 0u;
@@ -2125,6 +2311,9 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "ppu_fetch_registers") == 0) return ppu_fetch_registers();
     if (strcmp(argv[1], "ppu_fetch_palette") == 0) return ppu_fetch_palette();
     if (strcmp(argv[1], "ppu_fetch_startup") == 0) return ppu_fetch_startup();
+    if (strcmp(argv[1], "ppu_fetch_fifo") == 0) return ppu_fetch_fifo();
+    if (strcmp(argv[1], "ppu_fetch_isolation") == 0) return ppu_fetch_isolation();
+    if (strcmp(argv[1], "ppu_fetch_lifecycle") == 0) return ppu_fetch_lifecycle();
     if (strcmp(argv[1], "ppu_fetch_partition") == 0) return ppu_fetch_partition();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
