@@ -2,9 +2,9 @@
 
 This report records the committed software controls and preserves the prior corpus outcomes.
 
-**Implementation revision:** `3edf769a09aee4bd8a3a7bb4a71e7529f0661946`
+**Implementation revision:** `9af3a8527d6c8f7ad8b357208a44bf744ef889d2`
 
-**Source SHA-256:** `91aaca2f0363c28b0f99e4ea194be2187c4f6877c135c28ed6fa0c82dbdfb90a`
+**Source SHA-256:** `e66af695a18ca833cbd10e2333a4198f8bab845d7f0010d6f07590b61682e240`
 
 ## Completed plan source revisions
 
@@ -21,13 +21,14 @@ This report records the committed software controls and preserves the prior corp
 
 | Bound implementation file | SHA-256 |
 |---|---|
+| `docs/state-format.md` | `db7b23786c667dd9ad9da07f1683ca5d677393f0957ab84e05dee3c6458b372e` |
 | `src/core/gabbaboy.c` | `5fe2a380b786f433ce3bb43c09944e651b403aaf1afb4791ad8a0a5f92dcd397` |
 | `tests/CMakeLists.txt` | `ea93eede99ec9f121b1a31e7845205a77cd56ba096a5bbee82ea0c9c3e93abca` |
 | `tests/baseline/state-goldens-v1.json` | `d98198db6abce2c029fc518149392e03d7c0295e8139fdf109299219a2d756ed` |
 | `tests/data/state-compatibility.json` | `50df823abae678c3ed384ac3c7f33a82dead2293cb299de6469aaff14c7f8e19` |
 | `tests/data/state-forks.json` | `007fded6e55a7cf82ec3aa43f422313727b2d22e7246b9060f35967cb288ffee` |
 | `tests/expected-tests.txt` | `5056445c9331f455f4836f30067a901be2b45b6f2e67978c74dec78af37a676f` |
-| `tests/scripts/verify-ppu-fixtures.py` | `b2cafad695759b0dfd4585313c78a384bc44a2c72a94160541475232f11f627e` |
+| `tests/scripts/verify-ppu-fixtures.py` | `94925839abcd4667b2b4e8bb2afc0af5c5a3faf03d1b3941b3d7047b25ffe45a` |
 | `tests/scripts/verify-state-forks.py` | `80765f5c3cfa3cbf5140a4cc03777cf8b8bf288f4a87af3d6711b4df25c99a69` |
 | `tests/scripts/verify-state-pins.py` | `78bacba87e02d7f73ca07df87925b97ae4205821a181ff3a1357da29a498a490` |
 | `tests/test_ppu.c` | `7a34692cbc1dac975d22ff1c5fcf86ca4495a223ff7fee74825cb85073bff9f0` |
@@ -822,7 +823,7 @@ This is software-contract evidence only. No external Mooneye ROM was rerun for t
       ]
     }
   },
-  "implementation_revision": "3edf769a09aee4bd8a3a7bb4a71e7529f0661946",
+  "implementation_revision": "9af3a8527d6c8f7ad8b357208a44bf744ef889d2",
   "model_label": "DMG-CPU-B software profile; public DMG-CPU-B netlist guidance; not measured hardware.",
   "mooneye_outcomes": [
     {
@@ -1057,19 +1058,20 @@ This is software-contract evidence only. No external Mooneye ROM was rerun for t
   },
   "schema_version": 1,
   "source_files": {
+    "docs/state-format.md": "db7b23786c667dd9ad9da07f1683ca5d677393f0957ab84e05dee3c6458b372e",
     "src/core/gabbaboy.c": "5fe2a380b786f433ce3bb43c09944e651b403aaf1afb4791ad8a0a5f92dcd397",
     "tests/CMakeLists.txt": "ea93eede99ec9f121b1a31e7845205a77cd56ba096a5bbee82ea0c9c3e93abca",
     "tests/baseline/state-goldens-v1.json": "d98198db6abce2c029fc518149392e03d7c0295e8139fdf109299219a2d756ed",
     "tests/data/state-compatibility.json": "50df823abae678c3ed384ac3c7f33a82dead2293cb299de6469aaff14c7f8e19",
     "tests/data/state-forks.json": "007fded6e55a7cf82ec3aa43f422313727b2d22e7246b9060f35967cb288ffee",
     "tests/expected-tests.txt": "5056445c9331f455f4836f30067a901be2b45b6f2e67978c74dec78af37a676f",
-    "tests/scripts/verify-ppu-fixtures.py": "b2cafad695759b0dfd4585313c78a384bc44a2c72a94160541475232f11f627e",
+    "tests/scripts/verify-ppu-fixtures.py": "94925839abcd4667b2b4e8bb2afc0af5c5a3faf03d1b3941b3d7047b25ffe45a",
     "tests/scripts/verify-state-forks.py": "80765f5c3cfa3cbf5140a4cc03777cf8b8bf288f4a87af3d6711b4df25c99a69",
     "tests/scripts/verify-state-pins.py": "78bacba87e02d7f73ca07df87925b97ae4205821a181ff3a1357da29a498a490",
     "tests/test_ppu.c": "7a34692cbc1dac975d22ff1c5fcf86ca4495a223ff7fee74825cb85073bff9f0",
     "tests/test_state_fork.c": "44bcbc924773998a673ef08d31b120ca57c7fd42e2d470c87a35d04a59ee56b7"
   },
-  "source_sha256": "91aaca2f0363c28b0f99e4ea194be2187c4f6877c135c28ed6fa0c82dbdfb90a",
+  "source_sha256": "e66af695a18ca833cbd10e2333a4198f8bab845d7f0010d6f07590b61682e240",
   "startup_samples": {
     "after": {
       "first_output_half_dots": 20,
