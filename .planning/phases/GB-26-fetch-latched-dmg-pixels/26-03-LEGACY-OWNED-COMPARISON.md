@@ -32,6 +32,8 @@ It exited 8 with both tests failed. The pixel failure is in the `WX=0` window fi
 
 The boundary failure is in `ppu_timing_modes`. D-305's later read-only diagnosis found that the 64-entry PPU-event observer saturates: the fetch-driven implementation emits at least 320 fetch/output records before the mode-0 and next-mode-2 transitions. The combined assertion therefore cannot establish that the PPU failed to reach either mode. After capturing enough events, the fixed no-window/no-object startup8 contract derives mode 0 at enable+496 half-dots; the old +504 assumed startup12. Plan 26-04 updates only the mode-0 event expectations to +496, the SCX=0 status read at +496 to mode0, and the SCX=3 status read at +504 to mode0; it preserves mode3 +160 and next mode2 +912 and adds an explicit no-saturation check. The original pixel expectation remains unchanged.
 
+**D-306 follow-up:** The first boundary rerun after D-305 exposed a separate repeated STAT-request expectation at enable+1416. Under the accepted startup8 software contract, the next mode2 remains +912 and the next mode0 is +912+496 = +1408; the combined mode0/mode2 STAT line reasserts at that next mode0. Plan 26-04 updates only that fixed interrupt observation to +1408 and labels it `next-mode0`. This is a derived software expectation, not a hardware measurement; the historical comparison above is unchanged.
+
 The startup-specific group passes on the current implementation:
 
 ```sh

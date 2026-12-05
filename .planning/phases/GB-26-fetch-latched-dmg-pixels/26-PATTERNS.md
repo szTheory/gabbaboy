@@ -148,6 +148,8 @@ OWNED_PIXEL_EXPECTATIONS = {
 OWNED_BOUNDARY_EXPECTATIONS = {
     "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 496, 4, 0],
                          ["next-mode2", 912, 4, 2]],
+    "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 496, 5, 0xE2],
+                              ["next-mode0", 1408, 5, 0xE2]],
 }
 ~~~~
 
