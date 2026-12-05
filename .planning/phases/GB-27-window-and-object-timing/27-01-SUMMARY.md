@@ -195,3 +195,8 @@ This plan contributes object behavior and timing evidence toward PPU-04, PPU-05,
 *Phase: GB-27-window-and-object-timing*  
 *Plan: 01*  
 *Completed: 2026-12-05*
+
+## Self-Check: PASSED
+
+- Summary and deferred-items files exist.
+- All four task commits and the summary commit are ancestors of the current HEAD.

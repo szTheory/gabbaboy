@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 27
 current_phase_name: Window and Object Timing
 status: executing
-stopped_at: Phase 27 planned; ready to execute 27-01
-last_updated: "2026-12-05T08:31:05.932Z"
+stopped_at: Completed GB-27-01-PLAN.md
+last_updated: "2026-12-05T09:39:19.722Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 26 complete, transitioned to Phase 27
-state_head: 67858d534e3b27ce75baf70243e63856901bb3f5
+last_activity_desc: Completed Phase 27 Plan 27-01
+state_head: 48ec2f8277dbd078cb1eb085b2f58f54fca76d7b
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 21
-  completed_plans: 13
+  completed_plans: 14
   percent: 50
 ---
 
@@ -25,14 +25,14 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase GB-27 — Window and Object Timing
+**Current focus:** Phase 27 — Window and Object Timing
 
 ## Current Position
 
-Phase: GB-27 (Window and Object Timing) — READY TO EXECUTE
-Plan: Not started
+Phase: 27 (Window and Object Timing) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-12-05 — Phase 26 complete, transitioned to Phase 27
+Last activity: 2026-12-05 — Completed Phase 27 Plan 27-01
 
 Progress: [█████░░░░░] 50%
 
@@ -62,13 +62,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 planning is complete: all eight plans (16 tasks) passed the independent plan review and phase coverage checks. Implementation has not started. Phase 26 remains complete, with the integrated cross-platform suite reserved for Phase 28 at the exact final head.
+**Current stage:** Phase 27 Plan 27-01 (Wave 1 of 8) is complete. The fetched object row, public restore cuts, and six focused positive/causal-negative controls passed on the current source revision.
 
-**Next phase:** Phase 27 — Window and Object Timing (execution)
+**Next phase:** Phase 27 — Window and Object Timing (Plan 27-02, Wave 2)
 
-**Next route:** Continue with $gsd-execute-phase 27 under the owner's authorized v0.5 autonomous route. Keep this work on the existing Phase 26 branch because the Phase 27 branch does not exist and recreating it from origin/main would omit required Phase 26 commits. Run the plans' focused checks, then the Phase 27 verifier, review, security and native completion gates. Preserve the integrated suite for Phase 28 at the exact final head.
+**Next route:** Continue the authorized Phase 27 route with Plan 27-02 on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Run its exact focused checks and commit, then proceed through the remaining Phase 27 plans and phase gates. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head.
 
-**Who acts next:** The assistant continues the authorized Phase 27 route; no gameplay or hardware check is needed from the owner.
+**Who acts next:** The orchestrator continues the authorized execution with Plan 27-02. No owner gameplay or hardware check is needed.
 
 **Next command:** $gsd-execute-phase 27
 
@@ -124,6 +124,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 26 P05 | 55 min | 2 tasks | 8 files |
 | Phase 26 P06 | 85 min | 2 tasks | 6 files |
 | Phase GB-26 P26-07 | 103min | 3 tasks | 12 files |
+| Phase 27 P01 | 58min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -202,17 +203,19 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase GB-26]: Plan 26-07: permit only the exact gabbaboy.c and gabbaboy_test.h blobs from 26-06 source 459c953c in the current Phase 25 boundary check; preserve every other boundary path.
 - [Phase GB-26]: Plan 26-07: preserve the four historical Mooneye non-pass outcomes and five Mealybug exclusions; make software-only claims and leave PPU-03 pending for phase gates.
 - [Phase GB-26]: Native phase verification passed 19/19 truths and completed PPU-03 on 2026-12-05; source review, security, Nyquist, and the focused 33-test PPU regression passed. Preserve the historical ROM non-pass result, keep hardware equivalence unclaimed, and proceed to Phase 27 after the protected Phase 26 merge.
+- [Phase 27]: Keep object fetch as a bounded DMG-only software timing model; make no hardware-equivalence claim.
+- [Phase 27]: Capture raw object plane bytes at fetch reads and apply live palette and priority during later composition.
 
 ## Session
 
-**Last session:** 2026-12-05T08:31:05.862Z
-**Stopped at:** Phase 27 planned; ready to execute 27-01
-**Current stage:** Phase 26 is complete locally with PPU-03 marked complete. The verifier passed 19/19 truths; the independent source review is clean; the security audit has zero open threats; the focused current-head PPU suite passed 33/33, including the shared-latch negative control. The Phase 25 historical corpus result remains 4/4 executed and 0/4 passing; no external ROM was rerun. The full integrated suite remains reserved for Phase 28 at the exact final head.
-**Next step:** Commit the Phase 26 closeout records and complete the protected same-head review, current required checks, merge, and clean-main readback. Then begin Phase 27 discussion/planning from its existing research under the authorized autonomous v0.5 route.
-**Next command:** `$gsd-discuss-phase 27` after Phase 26's protected merge and clean-main readback.
-**Next phase:** Phase 27 — Window and Object Timing.
-**Resume file:** None
+**Last session:** 2026-12-05T09:39:19.629Z
+**Stopped at:** Completed GB-27-01-PLAN.md
+**Current stage:** Phase 27 Plan 27-01 is complete (1 of 8). The focused object tracer, latch controls, public save/restore checks, state bounds checks, and independent causal negatives passed. The work remains a software-only DMG contract; Phase 28 retains the integrated suite.
+**Next step:** Continue with Plan 27-02, which covers object composition, transparency, priority, and palette sampling.
+**Next command:** `$gsd-execute-phase 27` to select the next incomplete plan from the current artifacts.
+**Next phase:** Phase 27 — Window and Object Timing (Plan 27-02, Wave 2).
+**Resume file:** .planning/phases/GB-27-window-and-object-timing/27-02-PLAN.md
 
 ### Blockers
 
-- No owner action or gameplay check is pending. Phase 26's local gates passed; preserve the software-only scope and historical 0/4 Mooneye pass result. The orchestrator completes the protected Phase 26 PR handoff before starting Phase 27.
+- No owner action or gameplay check is pending. Continue the already authorized Phase 27 route; preserve the software-only claims and keep the integrated suite for Phase 28.
