@@ -1179,6 +1179,90 @@ static void fill_window_expected(uint8_t expected[PIXELS], uint8_t third_tile) {
     }
 }
 
+static const gbb_test_bus_event *window_fetch_stage(
+        const gbb_test_bus_event *events, size_t count, uint8_t access,
+        uint64_t at_or_after) {
+    for (size_t i = 0u; i < count; ++i) {
+        if (events[i].access == access && events[i].time_half_dots >= at_or_after)
+            return &events[i];
+    }
+    return NULL;
+}
+
+/* These first-row observations cover source/map/plane retention under the
+ * current window transition policy; they do not claim restart/stall timing. */
+static int ppu_fetch_window_observation(const char *case_id, uint8_t inject_access) {
+    guest_program p = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event events[2048], bus_events[4096];
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u);
+    emit_solid_tile(&p, 0x8010u, 2u);
+    emit_solid_tile(&p, 0x8020u, 3u);
+    uint8_t window_map[32u * 32u] = {0};
+    for (unsigned row = 0u; row < 32u; ++row) {
+        window_map[row * 32u] = 1u;
+        window_map[row * 32u + 1u] = 2u;
+        window_map[row * 32u + 2u] = 1u;
+    }
+    emit_bytes(&p, 0x9C00u, window_map, sizeof(window_map));
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x4Au, 0u);
+    emit_reg(&p, 0x4Bu, 10u);
+    gbb_instance *machine = load_guest(&p, 0xF1u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, sizeof(events) / sizeof(events[0]));
+    gbb_test_observer_set(machine, bus_events, sizeof(bus_events) / sizeof(bus_events[0]));
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0xF1u));
+    if (inject_access == GBB_TEST_PPU_FETCH_MAP_DATA) {
+        REQUIRE(gbb_test_ppu_inject_after_read(machine, inject_access, 0x9C00u, 2u));
+    } else {
+        REQUIRE(inject_access == GBB_TEST_PPU_FETCH_HIGH_DATA);
+        REQUIRE(gbb_test_ppu_inject_after_read(machine, inject_access, 0x8011u, 0u));
+    }
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+
+    const size_t count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *window_map = NULL;
+    for (size_t i = 0u; i < count; ++i) {
+        if (events[i].access == GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
+            events[i].address >= 0x9C00u) {
+            window_map = &events[i];
+            break;
+        }
+    }
+    REQUIRE(window_map != NULL);
+    const uint8_t stage_accesses[] = {
+        GBB_TEST_PPU_FETCH_MAP_ADDRESS, GBB_TEST_PPU_FETCH_MAP_DATA,
+        GBB_TEST_PPU_FETCH_LOW_ADDRESS, GBB_TEST_PPU_FETCH_LOW_DATA,
+        GBB_TEST_PPU_FETCH_HIGH_ADDRESS, GBB_TEST_PPU_FETCH_HIGH_DATA,
+        GBB_TEST_PPU_FETCH_DRAIN, GBB_TEST_PPU_FETCH_PUSH
+    };
+    gbb_test_bus_event window_stages[sizeof(stage_accesses) / sizeof(stage_accesses[0])];
+    for (size_t i = 0u; i < sizeof(stage_accesses) / sizeof(stage_accesses[0]); ++i) {
+        const gbb_test_bus_event *event = i == 0u ? window_map : window_fetch_stage(
+            events, count, stage_accesses[i], window_map->time_half_dots);
+        REQUIRE(event != NULL);
+        window_stages[i] = *event;
+    }
+    emit_fetch_observation(case_id, actual, window_stages,
+                           sizeof(window_stages) / sizeof(window_stages[0]), 16u);
+    static const uint8_t expected[16] = {
+        1u, 1u, 1u, 2u, 2u, 2u, 2u, 2u,
+        2u, 2u, 2u, 3u, 3u, 3u, 3u, 3u
+    };
+    for (unsigned x = 0u; x < sizeof(expected) / sizeof(expected[0]); ++x) {
+        if (actual[x] != expected[x]) {
+            fprintf(stderr, "fetch pixel x=%u: got shade %u expected %u\n",
+                    x, (unsigned)actual[x], (unsigned)expected[x]);
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
 static int ppu_fetch_window_registers(void) {
     guest_program p = {0}, tail = {0};
     uint8_t actual[PIXELS], expected[PIXELS];
@@ -1270,6 +1354,9 @@ static int ppu_fetch_window_registers(void) {
 }
 
 static int ppu_fetch_window(void) {
+    if (ppu_fetch_window_observation("window-map", GBB_TEST_PPU_FETCH_MAP_DATA) != 0 ||
+        ppu_fetch_window_observation("window-planes", GBB_TEST_PPU_FETCH_HIGH_DATA) != 0)
+        return 1;
     guest_program p = {0};
     uint8_t actual[PIXELS], expected[PIXELS];
     gbb_test_bus_event events[2048];
@@ -2017,6 +2104,10 @@ int main(int argc, char **argv) {
         if (strcmp(argv[2], "planes") == 0) return ppu_fetch_planes();
         if (strcmp(argv[2], "registers") == 0) return ppu_fetch_registers();
         if (strcmp(argv[2], "palette") == 0) return ppu_fetch_palette();
+        if (strcmp(argv[2], "window-map") == 0)
+            return ppu_fetch_window_observation("window-map", GBB_TEST_PPU_FETCH_MAP_DATA);
+        if (strcmp(argv[2], "window-planes") == 0)
+            return ppu_fetch_window_observation("window-planes", GBB_TEST_PPU_FETCH_HIGH_DATA);
         return 2;
     }
     if (argc == 3 && strcmp(argv[1], "--owned-observations") == 0) {

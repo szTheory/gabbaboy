@@ -206,6 +206,7 @@ ppu_fetch_map
 ppu_fetch_planes
 ppu_fetch_registers
 ppu_fetch_palette
+ppu_fetch_window
 ppu_fetch_startup
 ppu_fetch_partition
 ppu_fetch_controls

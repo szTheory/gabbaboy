@@ -3411,10 +3411,10 @@ OWNED_PIXEL_EXPECTATIONS = {
     "priority_ten_objects_per_line": [[0, 0, 1], [79, 0, 1], [80, 0, 0]],
 }
 OWNED_BOUNDARY_EXPECTATIONS = {
-    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 504, 4, 0],
+    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 496, 4, 0],
                          ["next-mode2", 912, 4, 2]],
-    "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 504, 5, 0xE2],
-                              ["next-mode2", 1416, 5, 0xE2]],
+    "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 496, 5, 0xE2],
+                              ["next-mode0", 1408, 5, 0xE2]],
     "stat-lyc-interrupt": [["lyc-equals-one", 912, 5, 0xE2]],
     "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE3], ["ly-wrap", 154 * 912, 6, 0]],
 }
@@ -3563,6 +3563,21 @@ FETCH_EXPECTATIONS: dict[str, dict[str, Any]] = {
         "pixels": [value if x < FETCH_PALETTE_CHANGE_X else (3, 2, 1, 0)[value]
                    for x in range(160) for value in (FETCH_RAW_TILE_A[x % 8],)],
         "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "window-map": {
+        # Current source retention only; window restart/stall timing is not claimed.
+        "pixels": [1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3],
+        "stages": [[10, 0x9C00, 0, 0], [11, 0x9C00, 1, 2],
+                   [12, 0x8010, 0, 4], [13, 0x8010, 0, 6],
+                   [14, 0x8011, 0, 8], [15, 0x8011, 0xFF, 10],
+                   [16, 0, 0, 12], [17, 1, 8, 14]],
+    },
+    "window-planes": {
+        "pixels": [1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3],
+        "stages": [[10, 0x9C00, 0, 0], [11, 0x9C00, 1, 2],
+                   [12, 0x8010, 0, 4], [13, 0x8010, 0, 6],
+                   [14, 0x8011, 0, 8], [15, 0x8011, 0xFF, 10],
+                   [16, 0, 0, 12], [17, 1, 8, 14]],
     },
 }
 STARTUP_MODEL = "dmg-cpu-b-software-whole-dot"
@@ -4034,6 +4049,26 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 "                                      m->ppu_fetch_source_cursor == 0u\n"
                 "            ? (m->ppu_fine_scroll > 3u ? 7u : 2u * m->ppu_fine_scroll) : 0u;",
                 "delay-plus-second-discard")
+            window_output_substitution = fetch_replace_once(core,
+                "        m->ppu_fifo_head = 0u;\n"
+                "        m->ppu_fifo_count = 0u;\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "        m->ppu_fifo_head = 0u;\n"
+                "        /* mutant retains BG pixels for window output */\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "output-time-source-switch")
+            stale_window_cursor = fetch_replace_once(core,
+                "        m->ppu_fetch_source_cursor = 0u;\n"
+                "        ppu_fetch_latches_clear(m);\n"
+                "        return;\n"
+                "    }\n"
+                "    uint8_t object_stall = 0u;",
+                "        /* mutant reuses the pending BG source cursor */\n"
+                "        ppu_fetch_latches_clear(m);\n"
+                "        return;\n"
+                "    }\n"
+                "    uint8_t object_stall = 0u;",
+                "stale-window-cursor")
             mutants = (
                 ("delayed-map-sampling", delayed_map, "map", False),
                 ("merged-plane-bytes", merged_planes, "planes", False),
@@ -4047,6 +4082,19 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 exe = compile_fetch_source(mutant_root, compiler)
                 evidence = check_fetch_mutant(exe, label, case_id, trace_must_match=trace_must_match)
                 print(f"fetch mutant killed name={label} target={case_id} evidence={evidence}")
+            window_mutants = (
+                ("window-delayed-map-sampling", delayed_map, "window-map"),
+                ("window-late-reread-at-push", late_reread, "window-planes"),
+                ("output-time-source-switch", window_output_substitution, "window-map"),
+                ("stale-window-cursor", stale_window_cursor, "window-map"),
+            )
+            for label, mutant_source, case_id in window_mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_fetch_mutant(exe, label, case_id)
+                print(f"window mutant killed name={label} target={case_id} evidence={evidence}")
             startup_mutants = (
                 ("constant-startup-delay", constant_startup, "fine-1"),
                 ("delay-plus-second-discard", delayed_and_discarded, "fine-1"),
@@ -4061,7 +4109,7 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 evidence = check_startup_mutant(exe, label, case_id)
                 print(f"startup mutant killed name={label} target={case_id} evidence={evidence}")
         print(f"PASS: immutable fetch/startup source-copy mutants killed by named assertions "
-              f"source={rev} mutants=8")
+              f"source={rev} mutants=12")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU fetch mutant controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
