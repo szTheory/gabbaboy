@@ -2889,8 +2889,16 @@ PHASE26_EVIDENCE_REF = f"phase:{PHASE26_SLUG}/26-EVIDENCE.md"
 PHASE26_SUMMARY_REFS = tuple(f"phase:{PHASE26_SLUG}/26-{number:02d}-SUMMARY.md"
                              for number in range(1, 7))
 PHASE26_CONTINUATION_SOURCE_REVISION = "459c953c05a64096735bc727d8fb3609cd18fa80"
+PHASE26_D298_BASE_REVISION = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
+PHASE26_D298_EVIDENCE_REVISION = "2824491d470426bffee3ed2c78cdc6c9425d6711"
+PHASE26_D298_OLD_GOLDEN_SHA256 = "97a54a14637052d63876cb36737adac57b0d7756d63931f1ab662faeaca34979"
+PHASE26_D298_NEW_GOLDEN_SHA256 = "0b6f1c84efd51ab4fb6f830b67c28bab5af9390b9a26a89071879877ab945f54"
+PHASE26_GOLDEN_FIXTURE_IDS = (
+    "dmg-rom-only", "cgb-compat-mbc3-rtc-audio", "cgb-native-mbc5-hdma-audio",
+)
 PHASE26_RECORD_KEYS = {
-    "schema_version", "implementation_revision", "source_sha256", "continuation_source_revision",
+    "schema_version", "implementation_revision", "source_sha256", "source_files",
+    "compatibility", "continuation_source_revision",
     "summary_revisions", "families", "model_label", "pixel_samples", "boundary_samples",
     "fetch_samples", "startup_samples", "mooneye_outcomes", "excluded_images", "claim_scope",
 }
@@ -2995,6 +3003,76 @@ def phase26_source_identity(root: pathlib.Path, rev: str) -> tuple[str, dict[str
     return sha256_bytes(canonical), digests
 
 
+def phase26_compatibility_facts(root: pathlib.Path, rev: str) -> dict[str, Any]:
+    compatibility = keys(
+        strict_json(bounded_git_blob(root, rev, "tests/data/state-compatibility.json", MAX_CLOSURE_FILE_BYTES),
+                    "Phase 26 state compatibility"),
+        {"schema", "dispositions"}, "Phase 26 state compatibility")
+    if compatibility["schema"] != "state-compatibility-v1" or not isinstance(compatibility["dispositions"], list):
+        raise Reject("Phase 26 state compatibility document has an unsupported schema")
+    rows = [row for row in compatibility["dispositions"]
+            if isinstance(row, dict) and row.get("id") == "dmg-fetch-latches-format-break"]
+    if len(rows) != 1:
+        raise Reject("Phase 26 evidence requires exactly one D-298 fetch-latch disposition")
+    row = rows[0]
+    before = {
+        "format_version": 1, "behavior_version": 1,
+        "release": {"major": 0, "minor": 4, "patch": 0},
+    }
+    after = {
+        "format_version": 2, "behavior_version": 2,
+        "release": {"major": 0, "minor": 4, "patch": 0},
+    }
+    evidence = row.get("evidence")
+    required_effect = "version-1 native states are rejected before applying their serialized body"
+    if (row.get("accepted") is not True or row.get("approved_by") != "phase-owner" or
+            row.get("kind") != "format-change" or row.get("base_revision") != PHASE26_D298_BASE_REVISION or
+            row.get("decision") != "D-298 advances both state compatibility tokens from 1/1 to 2/2 before fetched PPU state is serialized." or
+            row.get("old_golden_sha256") != PHASE26_D298_OLD_GOLDEN_SHA256 or
+            row.get("new_golden_sha256") != PHASE26_D298_NEW_GOLDEN_SHA256 or
+            row.get("tokens_before") != before or row.get("tokens_after") != after or
+            not isinstance(evidence, dict) or
+            evidence.get("revision") != PHASE26_D298_EVIDENCE_REVISION or
+            evidence.get("summary_path") != PHASE26_SUMMARY_REFS[-1] or
+            required_effect not in row.get("affected_semantics", []) or
+            "battery persistence remains unchanged" not in row.get("rationale", "")):
+        raise Reject("Phase 26 D-298 base, coupled token pair, pins, or continuation claim changed")
+    golden_raw = bounded_git_blob(root, rev, "tests/baseline/state-goldens-v1.json", MAX_CLOSURE_FILE_BYTES)
+    golden = keys(strict_json(golden_raw, "Phase 26 current state goldens"),
+                  {"schema", "release", "format_version", "behavior_version", "fixtures"},
+                  "Phase 26 current state goldens")
+    fixture_ids = [fixture.get("id") if isinstance(fixture, dict) else None for fixture in golden["fixtures"]]
+    if (golden["schema"] != "state-goldens-v1" or golden["format_version"] != 2 or
+            golden["behavior_version"] != 2 or golden["release"] != after["release"] or
+            fixture_ids != list(PHASE26_GOLDEN_FIXTURE_IDS)):
+        raise Reject("Phase 26 current golden pins do not retain the exact 2/2 three-fixture identity")
+    _summary_path, summary_raw = resolve_phase26_reference(root, rev, evidence["summary_path"], MAX_EVIDENCE_BYTES)
+    try:
+        summary = summary_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("D-298 continuation summary is not UTF-8") from None
+    source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+    if (not source_match or source_match.group(1) != PHASE26_CONTINUATION_SOURCE_REVISION or
+            "nine positive baselines, nine named omissions" not in summary or
+            "207 descriptors" not in summary):
+        raise Reject("D-298 evidence does not resolve to the exact nine-latch continuation result")
+    return {
+        "decision": "D-298",
+        "base_revision": PHASE26_D298_BASE_REVISION,
+        "tokens_before": before,
+        "tokens_after": after,
+        "old_golden_sha256": PHASE26_D298_OLD_GOLDEN_SHA256,
+        "new_golden_sha256": PHASE26_D298_NEW_GOLDEN_SHA256,
+        "current_golden_document_sha256": sha256_bytes(golden_raw),
+        "golden_fixture_ids": fixture_ids,
+        "continuation_source_revision": PHASE26_CONTINUATION_SOURCE_REVISION,
+        "continuation_evidence_revision": PHASE26_D298_EVIDENCE_REVISION,
+        "continuation_summary_ref": evidence["summary_path"],
+        "prior_native_states_rejected_before_apply": True,
+        "battery_persistence_unchanged": True,
+    }
+
+
 def phase26_summary_text(root: pathlib.Path, rev: str, reference: str) -> tuple[str, bytes]:
     path, raw = resolve_phase26_reference(root, rev, reference, MAX_EVIDENCE_BYTES)
     try:
@@ -3009,6 +3087,32 @@ def phase26_render_source_table(summary_revisions: list[dict[str, str]]) -> str:
     for item in summary_revisions:
         lines.append(f"| `{item['ref']}` | `{item['revision']}` | `{item['sha256']}` |")
     return "\n".join(lines)
+
+
+def phase26_render_source_files_table(source_files: dict[str, str]) -> str:
+    tick = chr(96)
+    lines = ["| Bound implementation file | SHA-256 |", "|---|---|"]
+    lines.extend(f"| {tick}{path}{tick} | {tick}{source_files[path]}{tick} |" for path in sorted(source_files))
+    return "\n".join(lines)
+
+
+def phase26_render_compatibility(compatibility: dict[str, Any]) -> str:
+    tick = chr(96)
+    before = compatibility["tokens_before"]
+    after = compatibility["tokens_after"]
+    return (
+        f"The D-298 disposition uses exact base {tick}{compatibility['base_revision']}{tick} and changes both "
+        f"native-state tokens together from format/behavior {before['format_version']}/{before['behavior_version']} "
+        f"to {after['format_version']}/{after['behavior_version']}. The old and new canonical pin digests are "
+        f"{tick}{compatibility['old_golden_sha256']}{tick} and {tick}{compatibility['new_golden_sha256']}{tick}. "
+        f"The current three-fixture golden document SHA-256 is "
+        f"{tick}{compatibility['current_golden_document_sha256']}{tick}. Version-1 native states are rejected "
+        f"before applying their body; battery persistence is unchanged. Continuation summary "
+        f"{tick}{compatibility['continuation_summary_ref']}{tick} resolves through evidence revision "
+        f"{tick}{compatibility['continuation_evidence_revision']}{tick} to implementation revision "
+        f"{tick}{compatibility['continuation_source_revision']}{tick}; Plan 26-06 records 207 descriptors, "
+        "nine clean public continuations, and nine target-only omission controls."
+    )
 
 
 def phase26_render_family_table(families: dict[str, list[str]]) -> str:
@@ -3056,8 +3160,12 @@ def phase26_render_evidence_markdown(record: dict[str, Any]) -> str:
         "This report records the committed software controls and preserves the prior corpus outcomes.\n\n"
         f"**Implementation revision:** `{record['implementation_revision']}`\n\n"
         f"**Source SHA-256:** `{record['source_sha256']}`\n\n"
-        "## Source and plan revisions\n\n"
+        "## Completed plan source revisions\n\n"
         + phase26_render_source_table(summaries) + "\n\n"
+        "## Bound implementation source files\n\n"
+        + phase26_render_source_files_table(record["source_files"]) + "\n\n"
+        "## Native-state compatibility and pins\n\n"
+        + phase26_render_compatibility(record["compatibility"]) + "\n\n"
         "## Focused evidence families\n\n"
         + phase26_render_family_table(record["families"]) + "\n\n"
         "## Sampling, startup, pixels, and timing\n\n"
@@ -3126,7 +3234,8 @@ def build_phase26_evidence_record(root: pathlib.Path, implementation_revision: s
                                   selected_revision: str) -> dict[str, Any]:
     implementation_revision = revision(root, implementation_revision)
     selected_revision = revision(root, selected_revision)
-    source_sha, _digests = phase26_source_identity(root, implementation_revision)
+    source_sha, source_files = phase26_source_identity(root, implementation_revision)
+    compatibility = phase26_compatibility_facts(root, implementation_revision)
     summary_revisions = []
     for reference in PHASE26_SUMMARY_REFS:
         _path, raw = resolve_phase26_reference(root, selected_revision, reference, MAX_EVIDENCE_BYTES)
@@ -3145,6 +3254,8 @@ def build_phase26_evidence_record(root: pathlib.Path, implementation_revision: s
         "schema_version": 1,
         "implementation_revision": implementation_revision,
         "source_sha256": source_sha,
+        "source_files": source_files,
+        "compatibility": compatibility,
         "continuation_source_revision": PHASE26_CONTINUATION_SOURCE_REVISION,
         "summary_revisions": summary_revisions,
         "families": copy.deepcopy(PHASE26_REQUIRED_FAMILIES),
@@ -3173,8 +3284,11 @@ def validate_phase26_evidence_payload(root: pathlib.Path, candidate_rev: str,
 
     source_sha, implementation_digests = phase26_source_identity(root, implementation_revision)
     selected_sha, selected_digests = phase26_source_identity(root, selected_revision)
-    if source_sha != record["source_sha256"] or selected_sha != source_sha or selected_digests != implementation_digests:
+    if (source_sha != record["source_sha256"] or record["source_files"] != implementation_digests or
+            selected_sha != source_sha or selected_digests != implementation_digests):
         raise Reject("Phase 26 source bytes differ from the exact implementation revision")
+    if record["compatibility"] != phase26_compatibility_facts(root, selected_revision):
+        raise Reject("Phase 26 evidence changed the exact-base native-state compatibility or continuation pins")
 
     summaries = record["summary_revisions"]
     if not isinstance(summaries, list) or len(summaries) != len(PHASE26_SUMMARY_REFS):
@@ -3301,6 +3415,12 @@ class Phase26EvidenceControls(unittest.TestCase):
             changed_sample = copy.deepcopy(record)
             changed_sample["startup_samples"]["fine-0"]["first_output_half_dots"] += 1
             mutants.append(("changed startup timestamp", changed_sample))
+            changed_source_digest = copy.deepcopy(record)
+            changed_source_digest["source_files"]["src/core/gabbaboy.c"] = "0" * 64
+            mutants.append(("changed bound source digest", changed_source_digest))
+            changed_compatibility = copy.deepcopy(record)
+            changed_compatibility["compatibility"]["tokens_after"]["behavior_version"] = 1
+            mutants.append(("changed D-298 token pair", changed_compatibility))
             relabeled_model = copy.deepcopy(record)
             relabeled_model["model_label"] = "DMG-CPU-B hardware measurement."
             mutants.append(("relabeled model", relabeled_model))
