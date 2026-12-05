@@ -643,6 +643,44 @@ static int test_ppu_event_arrays_equal(const gbb_test_bus_event *a, size_t a_cou
     return 1;
 }
 
+/* A CRC-valid refusal preserves the entire advanced receiver, then keeps its
+ * bounded public continuation equal to an untouched peer. */
+static int test_load_rejects_mutations_then_continues(gbb_instance *source,
+                                                       gbb_instance *target,
+                                                       const uint8_t *saved,
+                                                       size_t size,
+                                                       const test_state_edit *edits,
+                                                       size_t edit_count) {
+    if (!test_load_rejects_mutations(target, saved, size, edits, edit_count)) return 0;
+    const gbb_run_result source_run = gbb_run(source, 8192u, NULL, 0u);
+    const gbb_run_result target_run = gbb_run(target, 8192u, NULL, 0u);
+    uint8_t source_pixels[GBB_FRAME_PIXELS], target_pixels[GBB_FRAME_PIXELS];
+    uint8_t *source_state = malloc(size), *target_state = malloc(size);
+    gbb_frame_info source_info = {0}, target_info = {0};
+    const gbb_error source_frame = gbb_copy_frame(source, source_pixels,
+        sizeof(source_pixels), GBB_FRAME_WIDTH, &source_info);
+    const gbb_error target_frame = gbb_copy_frame(target, target_pixels,
+        sizeof(target_pixels), GBB_FRAME_WIDTH, &target_info);
+    const int frames_equal = source_frame == target_frame &&
+        (source_frame != GBB_OK ||
+         (same_frame_info(source_info, target_info) &&
+          memcmp(source_pixels, target_pixels, sizeof(source_pixels)) == 0));
+    const int states_equal = source_state != NULL && target_state != NULL &&
+        gbb_save_state(source, source_state, size) == GBB_OK &&
+        gbb_save_state(target, target_state, size) == GBB_OK &&
+        memcmp(source_state, target_state, size) == 0;
+    const int equal = same_run_result(source_run, target_run) && frames_equal &&
+        memcmp(source->frame_working, target->frame_working,
+               sizeof(source->frame_working)) == 0 && states_equal;
+    if (!equal)
+        fprintf(stderr, "FAIL semantic refusal continuation run=%d frames=%d pixels=%d state=%d\n",
+                same_run_result(source_run, target_run), frames_equal,
+                memcmp(source->frame_working, target->frame_working,
+                       sizeof(source->frame_working)) == 0, states_equal);
+    free(source_state); free(target_state);
+    return equal;
+}
+
 static int test_object_row_matches(const gbb_instance *m,
                                    const uint8_t expected[8]) {
     for (unsigned x = 0u; x < 8u; ++x) {
@@ -985,10 +1023,15 @@ static int state_object_bounds(void) {
         {"ppu_object_fetch_stage", 0u, 6u},
         {"ppu_window_y_triggered", 0u, 2u},
         {"ppu_dmg_fetch_owner", 0u, PPU_DMG_OWNER_BACKGROUND},
+        {"ppu_dmg_fetch_owner", 0u, 2u},
         {"ppu_dmg_object_wait", 0u, 1u},
+        {"ppu_dmg_object_wait", 0u, 9u},
         {"ppu_dmg_object_progress", 0u, 0u},
+        {"ppu_dmg_object_progress", 0u, 7u},
         {"ppu_object_fetch_slot", 0u, 0u},
+        {"ppu_object_fetch_slot", 0u, 2u},
         {"ppu_object_fetch_row", 0u, 0u},
+        {"ppu_object_fetch_row", 0u, 8u},
         {"ppu_object_fetch_tile", 0u, 0u},
         {"ppu_object_fetch_low_address", 0u, 0x7FFFu},
         {"ppu_object_fetch_low_address", 0u, 0x8014u},
@@ -1134,6 +1177,18 @@ static int state_object_bounds(void) {
         source->frame_working[GBB_FRAME_WIDTH + 8u] != 1u ||
         target->frame_working[GBB_FRAME_WIDTH + 8u] != 2u) {
         fprintf(stderr, "FAIL state_object_bounds: pending raw omission did not change output\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const test_state_edit maximum_raw = {"ppu_object_pending_raw", 8u, 3u};
+    if (!test_load_accepts_mutations(target, saved, size, &maximum_raw, 1u) ||
+        gbb_load_state(source, saved, size) != GBB_OK) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const test_state_edit invalid_slot_relation = {"ppu_object_fetch_slot", 0u, 2u};
+    if (!test_load_rejects_mutations_then_continues(source, target, saved, size,
+                                                    &invalid_slot_relation, 1u)) {
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
     }
@@ -2016,6 +2071,20 @@ static int state_semantic_bounds(void) {
         {"dma_phase", 0u, GBB_T_PER_M},
         {"ppu_selected_objects", 0u, 40u},
         {"ppu_window_y_triggered", 0u, 1u},
+        {"ppu_object_fetch_stage", 0u, PPU_OBJECT_STAGE_WAIT},
+        {"ppu_object_fetch_slot", 0u, 1u},
+        {"ppu_object_fetch_row", 0u, 1u},
+        {"ppu_object_fetch_tile", 0u, 1u},
+        {"ppu_object_fetch_low_address", 0u, 0x8010u},
+        {"ppu_object_fetch_low_data", 0u, 1u},
+        {"ppu_object_fetch_high_address", 0u, 0x8011u},
+        {"ppu_object_fetch_high_data", 0u, 1u},
+        {"ppu_object_pending_raw", 0u, 1u},
+        {"ppu_object_pending_attributes", 0u, 1u},
+        {"ppu_object_pending_index", 0u, 1u},
+        {"ppu_dmg_fetch_owner", 0u, PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u, 1u},
+        {"ppu_dmg_object_progress", 0u, 1u},
         {"timer_reload_remaining", 0u, 5u},
         {"serial_edge_remaining", 0u, 513u},
         {"joypad_select", 0u, 0x80u},
@@ -2036,6 +2105,12 @@ static int state_semantic_bounds(void) {
     for (size_t i = 0u; i < sizeof(cgb_invalid) / sizeof(cgb_invalid[0]); ++i)
         REQUIRE_CASE("state_semantic_bounds", test_load_rejects_unchanged(target, saved, size,
             cgb_invalid[i].path, cgb_invalid[i].index, cgb_invalid[i].value));
+    const test_state_edit inactive_object_fact = {
+        "ppu_object_fetch_stage", 0u, PPU_OBJECT_STAGE_WAIT
+    };
+    REQUIRE_CASE("state_semantic_bounds",
+        test_load_rejects_mutations_then_continues(source, target, saved, size,
+                                                    &inactive_object_fact, 1u));
     for (size_t i = 0u; i < 12u; ++i)
         REQUIRE_CASE("state_semantic_bounds", test_load_rejects_unchanged(target, saved, size,
                                     "compat_rgb555", i, 0x8000u));

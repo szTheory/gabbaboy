@@ -3192,6 +3192,81 @@
         "post-load-canonical-state-bytes-or-save-status"
       ],
       "field": "wy"
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_stage"
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_slot"
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_row"
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_tile"
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_low_address"
+    },
+    {
+      "case": "generated:dmg_object_high_address:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_low_data"
+    },
+    {
+      "case": "generated:dmg_object_high_data:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_high_address"
+    },
+    {
+      "case": "generated:dmg_object_merge:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_high_data"
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_pending_raw"
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_pending_attributes"
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_pending_index"
+    },
+    {
+      "case": "generated:dmg_object_low_address:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_dmg_fetch_owner"
+    },
+    {
+      "case": "generated:dmg_object_wait:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_dmg_object_wait"
+    },
+    {
+      "case": "generated:dmg_object_wait:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_dmg_object_progress"
+    },
+    {
+      "case": "generated:dmg_window_history:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_window_y_triggered"
     }
   ]
 }
