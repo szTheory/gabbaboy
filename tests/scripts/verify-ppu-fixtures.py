@@ -3963,7 +3963,7 @@ def phase27_render_evidence_markdown(record: dict[str, Any]) -> str:
         f"{tick}{item['sha256']}{tick} | {item['coverage_count']} |" for item in record["summaries"])
     families = "| Family | Focused controls |\n|---|---|\n" + "\n".join(
         f"| `{name}` | {', '.join(f'`{case}`' for case in cases)} |"
-        for name, cases in record["control_families"].items())
+        for name, cases in sorted(record["control_families"].items()))
     negatives = "| Mutation | Expected result | Exact diagnostic |\n|---|---|---|\n" + "\n".join(
         f"| `{item['id']}` | {item['outcome']} | `{item['diagnostic']}` |"
         for item in record["causal_negatives"])
@@ -4240,8 +4240,10 @@ class Phase27EvidenceControls(unittest.TestCase):
             record, "Phase 27 exact Phase 25/26 historical identities changed")
 
     def test_untouched_implementation_record_passes(self):
+        markdown = phase27_render_evidence_markdown(self.record)
+        record, markdown = phase27_evidence_record(markdown.encode("utf-8"))
         result = validate_phase27_evidence_payload(
-            self.root, self.revision, self.record, self.markdown)
+            self.root, self.revision, record, markdown)
         self.assertEqual(result["stage"], "implementation")
 
 
