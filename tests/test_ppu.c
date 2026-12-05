@@ -2279,6 +2279,98 @@ static int owned_boundary_controls(void) {
     return ppu_timing_partition();
 }
 
+static int ppu_object_tracer(void) {
+    static const uint8_t expected_row[8] = {1u, 2u, 3u, 1u, 2u, 2u, 1u, 0u};
+    static const struct {
+        uint8_t access;
+        uint16_t address;
+        uint8_t value;
+        uint64_t delta_half_dots;
+    } expected_events[] = {
+        {GBB_TEST_PPU_OBJECT_WAIT, 0xFE00u, 0u, 32u},
+        {GBB_TEST_PPU_OBJECT_LOW_ADDRESS, 0x8010u, 0u, 34u},
+        {GBB_TEST_PPU_OBJECT_LOW_DATA, 0x8010u, 0xB2u, 36u},
+        {GBB_TEST_PPU_OBJECT_HIGH_ADDRESS, 0x8011u, 0u, 38u},
+        {GBB_TEST_PPU_OBJECT_HIGH_DATA, 0x8011u, 0x6Cu, 40u},
+        {GBB_TEST_PPU_OBJECT_MERGE, 8u, 1u, 42u}
+    };
+    guest_program p = {0};
+    uint8_t background_tile[16] = {0};
+    uint8_t object_tile[16] = {0};
+    const uint8_t map_tile = 0u;
+    const uint8_t object_oam[4] = {0x10u, 0x10u, 0x01u, 0x00u};
+    object_tile[0] = 0xB2u;
+    object_tile[1] = 0x6Cu;
+    start_guest(&p);
+    emit_bytes(&p, 0x8000u, background_tile, sizeof(background_tile));
+    emit_bytes(&p, 0x8010u, object_tile, sizeof(object_tile));
+    emit_bytes(&p, 0x9800u, &map_tile, 1u);
+    emit_bytes(&p, 0xFE00u, object_oam, sizeof(object_oam));
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x48u, 0xE4u);
+    emit_reg(&p, 0x43u, 0u);
+    emit_reg(&p, 0x42u, 0u);
+
+    gbb_instance *machine = load_guest(&p, 0x93u);
+    REQUIRE(machine != NULL);
+    gbb_test_bus_event events[2048], bus_events[4096];
+    gbb_test_ppu_observer_set(machine, events, 2048u);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0x93u));
+    uint8_t actual[PIXELS];
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    const size_t event_count = gbb_test_ppu_observer_count(machine);
+    const gbb_test_bus_event *mode3 = find_ppu_event(events, event_count, 4u, 3, 0u);
+    REQUIRE(mode3 != NULL);
+    for (unsigned x = 0u; x < WIDTH; ++x) {
+        const uint8_t expected = x >= 8u && x < 16u ? expected_row[x - 8u] : 0u;
+        if (actual[x] != expected) {
+            fprintf(stderr, "ppu_object_tracer pixel x=%u got=%u expected=%u\n",
+                    x, (unsigned)actual[x], (unsigned)expected);
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+    for (size_t i = 0u; i < sizeof(expected_events) / sizeof(expected_events[0]); ++i) {
+        const gbb_test_bus_event *event = fetch_event_nth(
+            events, event_count, expected_events[i].access, 0u);
+        if (event == NULL) {
+            fprintf(stderr, "ppu_object_tracer missing named object event access=%u\n",
+                    (unsigned)expected_events[i].access);
+            gbb_destroy(machine);
+            return 1;
+        }
+        if (event->address != expected_events[i].address ||
+            event->value != expected_events[i].value ||
+            event->time_half_dots != mode3->time_half_dots +
+                expected_events[i].delta_half_dots) {
+            fprintf(stderr,
+                    "ppu_object_tracer event=%u address=%04x value=%u delta=%llu\n",
+                    (unsigned)event->access, event->address, (unsigned)event->value,
+                    (unsigned long long)(event->time_half_dots - mode3->time_half_dots));
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+    const gbb_test_bus_event *output_first = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 0u);
+    const gbb_test_bus_event *output_eight = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 8u);
+    const gbb_test_bus_event *output_last = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 159u);
+    const gbb_test_bus_event *mode0 = find_ppu_event(
+        events, event_count, 4u, 0, mode3->time_half_dots);
+    REQUIRE(output_first != NULL && output_first->address == 0u &&
+            output_first->time_half_dots == mode3->time_half_dots + 16u);
+    REQUIRE(output_eight != NULL && output_eight->address == 8u &&
+            output_eight->time_half_dots == mode3->time_half_dots + 44u);
+    REQUIRE(output_last != NULL && output_last->address == 159u &&
+            output_last->time_half_dots == mode3->time_half_dots + 346u);
+    REQUIRE(mode0 != NULL && mode0->time_half_dots == mode3->time_half_dots + 348u);
+    gbb_destroy(machine);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--startup-observations") == 0) {
         startup_observation_mode = 1;
@@ -2315,6 +2407,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "ppu_fetch_isolation") == 0) return ppu_fetch_isolation();
     if (strcmp(argv[1], "ppu_fetch_lifecycle") == 0) return ppu_fetch_lifecycle();
     if (strcmp(argv[1], "ppu_fetch_partition") == 0) return ppu_fetch_partition();
+    if (strcmp(argv[1], "ppu_object_tracer") == 0) return ppu_object_tracer();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();
