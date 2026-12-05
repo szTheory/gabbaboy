@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 27
 current_phase_name: Window and Object Timing
 status: executing
-stopped_at: Completed GB-27-05-PLAN.md
-last_updated: "2026-12-05T14:34:46.421Z"
+stopped_at: Completed GB-27-06-PLAN.md
+last_updated: "2026-12-05T16:00:12.922Z"
 last_activity: 2026-12-05
-last_activity_desc: Completed Phase 27 Plan 27-05
-state_head: 0ff396dab8caa36d29eed7165e5f504ee30060cc
+last_activity_desc: Completed Phase 27 Plan 27-06
+state_head: f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 21
-  completed_plans: 18
+  completed_plans: 19
   percent: 50
 ---
 
@@ -30,9 +30,9 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: 27 (Window and Object Timing) — EXECUTING
-Plan: 6 of 8
+Plan: 7 of 8
 Status: Ready to execute
-Last activity: 2026-12-05 — Completed Phase 27 Plan 27-05
+Last activity: 2026-12-05 — Completed Phase 27 Plan 27-06
 
 Progress: [█████░░░░░] 50%
 
@@ -62,17 +62,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 Plan 27-05 (Wave 5 of 8) is complete. Shifted HBlank mode, STAT, CPU bus, LY/LYC, cadence, and DMA ordering agree at the tested software boundaries; the focused causal selector passes.
+**Current stage:** Phase 27 Plan 27-06 (Wave 6 of 8) is complete. Public object/window continuation cuts and causal omission/malformed-state controls pass at the focused software-model boundaries.
 
-**Next plan:** Phase 27 Plan 27-06 (Wave 6) — Public continuation forks and causal omissions for all new progress.
+**Next plan:** Phase 27 Plan 27-07 (Wave 7) — Final combined 2/2 schema pins and exact-base compatibility.
 
-**Next route:** Continue Phase 27 sequentially on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Execute only Wave 6 next. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. PPU-04, PPU-05, and PPU-06 remain incomplete; native requirement readiness returned 0/3.
+**Next route:** Continue Phase 27 sequentially on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Execute only Wave 7 next. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. PPU-04, PPU-05, and PPU-06 remain incomplete; native requirement readiness returned 0/3.
 
 **Next phase after Phase 27:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Who acts next:** The orchestrator continues with Plan 27-06. No owner gameplay or hardware check is needed.
+**Who acts next:** The orchestrator continues with Plan 27-07. No owner gameplay or hardware check is needed.
 
-**Next command:** `$gsd-execute-phase 27 --wave 6` to select Plan 27-06 from its current Wave 6 metadata.
+**Next command:** `$gsd-execute-phase 27 --wave 7` to select Plan 27-07 from its current Wave 7 metadata.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -131,6 +131,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase GB-27 P03 | 62min | 2 tasks | 8 files |
 | Phase 27 P04 | 77 min | 2 tasks | 10 files |
 | Phase GB-27 P05 | 67min | 2 tasks | 7 files |
+| Phase 27 P06 | 78 min | 2 tasks | 4 files |
 
 ## Decisions
 
@@ -218,16 +219,19 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 27]: Preserve the combined local state schema at format/behavior 2/2 until Plan 27-07.
 - [Phase GB-27]: Keep mode-0 ownership on the existing shared callback after final output completion; consumers read the same mode state.
 - [Phase GB-27]: Keep event offsets and tie observations scoped to the bounded DMG software model.
+- [Phase 27]: Plan 27-06 preserves historical continuation rows and appends distinct current witnesses for changed object/window facts.
+- [Phase 27]: Plan 27-06 establishes ordinary software-model continuation evidence only; final integrated qualification remains Phase 28.
+- [Phase 27]: PPU-04, PPU-05, and PPU-06 remain incomplete because GSD requirement readiness returned 0/3.
 
 ## Session
 
-**Last session:** 2026-12-05T14:34:46.299Z
-**Stopped at:** Completed GB-27-05-PLAN.md
-**Current stage:** Phase 27 Plan 27-05 is complete (5 of 8). Shifted HBlank mode, STAT, CPU bus, LY/LYC, cadence, and DMA ordering agree at the tested boundaries. Evidence remains a software-only DMG contract; Phase 28 retains the integrated suite.
-**Next step:** Execute Plan 27-06, which adds public continuation forks and causal omission controls for all new progress.
-**Next command:** `$gsd-execute-phase 27 --wave 6` to select the Wave 6 Plan 27-06 from the current artifacts.
+**Last session:** 2026-12-05T16:00:12.812Z
+**Stopped at:** Completed GB-27-06-PLAN.md
+**Current stage:** Phase 27 Plan 27-06 is complete (6 of 8). Public object/window continuation cuts and causal omission/malformed-state controls pass at focused software-model boundaries. Phase 28 retains integrated qualification.
+**Next step:** Execute Plan 27-07, which pins the combined 2/2 schema and exact-base compatibility contract.
+**Next command:** `$gsd-execute-phase 27 --wave 7` to select the Wave 7 Plan 27-07 from the current artifacts.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (after the remaining Phase 27 plans and phase gates).
-**Who acts next:** The orchestrator proceeds with Plan 27-06. No owner action or gameplay/hardware check is needed.
+**Who acts next:** The orchestrator proceeds with Plan 27-07. No owner action or gameplay/hardware check is needed.
 **Resume file:** None
 
 ### Blockers
