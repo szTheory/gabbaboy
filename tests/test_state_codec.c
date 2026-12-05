@@ -988,13 +988,12 @@ static int state_object_tracer(void) {
     return 0;
 }
 
-static int test_object_pipeline_empty(const gbb_instance *m) {
+static int test_object_pipeline_clear(const gbb_instance *m) {
     for (size_t i = 0u; i < GBB_FRAME_WIDTH; ++i)
         if (m->ppu_object_pending_raw[i] != 0u ||
             m->ppu_object_pending_attributes[i] != 0u ||
             m->ppu_object_pending_index[i] != 0u) return 0;
-    return m->ppu_window_y_triggered == 0u &&
-        m->ppu_selected_object_count == 0u && m->ppu_objects_stalled == 0u &&
+    return m->ppu_selected_object_count == 0u && m->ppu_objects_stalled == 0u &&
         m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
         m->ppu_dmg_fetch_owner == PPU_DMG_OWNER_BACKGROUND &&
         m->ppu_dmg_object_wait == 0u && m->ppu_dmg_object_progress == 0u &&
@@ -1004,16 +1003,23 @@ static int test_object_pipeline_empty(const gbb_instance *m) {
         m->ppu_object_fetch_high_data == 0u;
 }
 
+static int test_object_pipeline_empty(const gbb_instance *m) {
+    return test_object_pipeline_clear(m) && m->ppu_window_y_triggered == 0u;
+}
+
 static int test_object_pipeline_empty_roundtrip(gbb_instance *source,
                                                  gbb_instance *target,
                                                  uint8_t *saved,
                                                  uint8_t *resaved,
-                                                 size_t size) {
-    return test_object_pipeline_empty(source) &&
+                                                 size_t size,
+                                                 uint8_t expected_window_trigger) {
+    return test_object_pipeline_clear(source) &&
+        source->ppu_window_y_triggered == expected_window_trigger &&
         gbb_save_state(source, saved, size) == GBB_OK &&
         gbb_load_state(target, saved, size) == GBB_OK &&
         gbb_save_state(target, resaved, size) == GBB_OK &&
-        memcmp(saved, resaved, size) == 0 && test_object_pipeline_empty(target);
+        memcmp(saved, resaved, size) == 0 && test_object_pipeline_clear(target) &&
+        target->ppu_window_y_triggered == expected_window_trigger;
 }
 
 static int state_object_bounds(void) {
@@ -1211,20 +1217,20 @@ static int state_object_bounds(void) {
      * bytes or processed-slot bits available for a later line or state save. */
     test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_ADDRESS);
     write8(source, 0xFF40u, 0x13u);
-    if (!test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size)) {
+    if (!test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size, 0u)) {
         fprintf(stderr, "FAIL state_object_bounds: LCD-off did not clear/save object pipeline\n");
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
     }
     write8(source, 0xFF40u, 0x93u);
-    if (!test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size)) {
+    if (!test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size, 1u)) {
         fprintf(stderr, "FAIL state_object_bounds: LCD-on did not start with an empty/saveable object pipeline\n");
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
     }
     test_seed_object_state(source, PPU_OBJECT_STAGE_MERGE);
     if (ppu_object_fetch_dot_dmg(source) == 0 || gbb_reset(source) != GBB_OK ||
-        !test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size)) {
+        !test_object_pipeline_empty_roundtrip(source, target, saved, resaved, size, 0u)) {
         fprintf(stderr, "FAIL state_object_bounds: reset did not clear/save object pipeline\n");
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
