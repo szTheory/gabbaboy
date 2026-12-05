@@ -4042,12 +4042,15 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 "if (m->ppu_transfer_age <= m->ppu_fine_scroll)",
                 "if (m->ppu_transfer_age < m->ppu_fine_scroll)", "premature-scroll-capture")
             delayed_and_discarded = fetch_replace_once(core,
-                "const unsigned first_column = m->ppu_fetch_source == 0u &&\n"
-                "                                      m->ppu_fetch_source_cursor == 0u\n"
-                "            ? m->ppu_fine_scroll : 0u;",
-                "const unsigned first_column = m->ppu_fetch_source == 0u &&\n"
-                "                                      m->ppu_fetch_source_cursor == 0u\n"
-                "            ? (m->ppu_fine_scroll > 3u ? 7u : 2u * m->ppu_fine_scroll) : 0u;",
+                "const unsigned first_column = m->ppu_fetch_source_cursor == 0u\n"
+                "            ? (m->ppu_fetch_source == 0u ? m->ppu_fine_scroll\n"
+                "               : (m->wx < 7u ? 7u - m->wx : 0u))\n"
+                "            : 0u;",
+                "const unsigned first_column = m->ppu_fetch_source_cursor == 0u\n"
+                "            ? (m->ppu_fetch_source == 0u\n"
+                "                   ? (m->ppu_fine_scroll > 3u ? 7u : 2u * m->ppu_fine_scroll)\n"
+                "                   : (m->wx < 7u ? 7u - m->wx : 0u))\n"
+                "            : 0u;",
                 "delay-plus-second-discard")
             window_output_substitution = fetch_replace_once(core,
                 "        m->ppu_fifo_head = 0u;\n"
