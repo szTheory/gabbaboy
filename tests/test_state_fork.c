@@ -281,6 +281,41 @@ static void build_generated_dmg_pipeline_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]
                          0x00u, 0x00u, program, length);
 }
 
+static void build_generated_dmg_fetch_cut_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
+    uint8_t program[256];
+    size_t length = 0u;
+    length = emit_ldh_write(program, length, 0x40u, 0x00u); /* Initialize PPU memory while LCD is off. */
+    length = emit_absolute_write(program, length, 0xFE00u, 16u);
+    length = emit_absolute_write(program, length, 0xFE01u, 16u);
+    length = emit_absolute_write(program, length, 0xFE02u, 1u);
+    length = emit_absolute_write(program, length, 0xFE03u, 0u);
+    for (uint8_t column = 0u; column < 21u; ++column) {
+        const uint8_t tile = (column & 1u) == 0u ? 1u : 2u;
+        length = emit_absolute_write(program, length,
+            (uint16_t)(0x9800u + column), tile);
+    }
+    length = emit_absolute_write(program, length, 0x8012u, 0xAAu); /* Tile 1, row 1 planes. */
+    length = emit_absolute_write(program, length, 0x8013u, 0x55u);
+    length = emit_absolute_write(program, length, 0x8022u, 0xF0u); /* Tile 2, row 1 planes. */
+    length = emit_absolute_write(program, length, 0x8023u, 0x0Fu);
+    length = emit_absolute_write(program, length, 0x8014u, 0x33u); /* Background row 2. */
+    length = emit_absolute_write(program, length, 0x8015u, 0xCCu);
+    length = emit_absolute_write(program, length, 0x8024u, 0x69u);
+    length = emit_absolute_write(program, length, 0x8025u, 0x96u);
+    length = emit_ldh_write(program, length, 0x42u, 1u); /* SCY selects background row 2. */
+    length = emit_ldh_write(program, length, 0x43u, 3u); /* Preserve partial fine-scroll startup. */
+    length = emit_ldh_write(program, length, 0x4Au, 0u); /* Window first line advances the source row. */
+    length = emit_ldh_write(program, length, 0x4Bu, 7u);
+    length = emit_ldh_write(program, length, 0x40u, 0xB3u); /* LCD, window, and OBJ enabled. */
+    program[length++] = 0x00u;
+    program[length++] = 0x00u;
+    program[length++] = 0x00u;
+    program[length++] = 0x18u;
+    program[length++] = 0xFBu; /* JR back over three NOPs to expose distinct public cut phases. */
+    finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x00u, 0x00u,
+                         0x00u, 0x00u, program, length);
+}
+
 static void build_generated_div_read_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
     static const uint8_t program[] = {
         0x21u, 0x00u, 0xC0u, /* HL = work RAM destination. */
@@ -314,7 +349,9 @@ static int generated_rom(const char *id, uint8_t **out, size_t *size) {
              strcmp(id, "native_pipeline_scroll") == 0 ||
              strcmp(id, "native_pipeline_stall") == 0 ||
              strcmp(id, "native_pipeline_fetch") == 0 ||
-             strcmp(id, "dmg_ppu_pipeline") == 0) *size = GENERATED_BUS_ROM_SIZE;
+             strcmp(id, "dmg_ppu_pipeline") == 0 ||
+             strncmp(id, "dmg_fetch_", sizeof("dmg_fetch_") - 1u) == 0)
+        *size = GENERATED_BUS_ROM_SIZE;
     else if (strcmp(id, "div_read") == 0) *size = GENERATED_BUS_ROM_SIZE;
     else return 0;
     uint8_t *rom = (uint8_t *)malloc(*size);
@@ -334,6 +371,8 @@ static int generated_rom(const char *id, uint8_t **out, size_t *size) {
     else if (strcmp(id, "accepted_flags") == 0) build_generated_loop_rom(rom, 0xC0u);
     else if (strcmp(id, "joypad_applied") == 0) build_generated_loop_rom(rom, 0x80u);
     else if (strcmp(id, "dmg_ppu_pipeline") == 0) build_generated_dmg_pipeline_rom(rom);
+    else if (strncmp(id, "dmg_fetch_", sizeof("dmg_fetch_") - 1u) == 0)
+        build_generated_dmg_fetch_cut_rom(rom);
     else if (strcmp(id, "div_read") == 0) build_generated_div_read_rom(rom);
     else if (strcmp(id, "irq_dma_pending") == 0) build_generated_irq_dma_pending_rom(rom);
     else build_generated_native_pipeline_rom(rom);
@@ -409,6 +448,19 @@ static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
     static const fork_state_seed accepted_dma[] = {{"dma_phase", 1u}};
     static const fork_state_seed accepted_hdma_pending[] = {{"hdma.pending_hblank", 1u}};
     static const fork_state_seed div_read[] = {{"div", 0xACu}, {"divider_counter", 0xAC00u}};
+    static const fork_state_seed dmg_fetch_low_address[] = {
+        {"ppu_fetch_stage", 2u}, {"ppu_fetch_tile", 2u}
+    };
+    static const fork_state_seed dmg_fetch_low_data[] = {
+        {"ppu_fetch_stage", 3u}, {"ppu_fetch_tile", 2u},
+        {"ppu_fetch_low_address", 0x8022u}
+    };
+    static const fork_state_seed dmg_fetch_drain[] = {
+        {"ppu_fetch_stage", 6u}, {"ppu_fetch_high_data", 0x0Fu}
+    };
+    static const fork_state_seed dmg_fetch_seeded_push[] = {
+        {"ppu_fetch_stage", 7u}, {"ppu_fetch_high_data", 0x0Fu}
+    };
     const fork_state_seed *seeds = NULL;
     size_t seed_count = 0u;
     if (GENERATED_IS("accepted_flags")) {
@@ -426,6 +478,18 @@ static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
     } else if (GENERATED_IS("div_read")) {
         seeds = div_read;
         seed_count = sizeof(div_read) / sizeof(div_read[0]);
+    } else if (GENERATED_IS("dmg_fetch_seeded_push")) {
+        seeds = dmg_fetch_seeded_push;
+        seed_count = sizeof(dmg_fetch_seeded_push) / sizeof(dmg_fetch_seeded_push[0]);
+    } else if (GENERATED_IS("dmg_fetch_low_address")) {
+        seeds = dmg_fetch_low_address;
+        seed_count = sizeof(dmg_fetch_low_address) / sizeof(dmg_fetch_low_address[0]);
+    } else if (GENERATED_IS("dmg_fetch_low_data")) {
+        seeds = dmg_fetch_low_data;
+        seed_count = sizeof(dmg_fetch_low_data) / sizeof(dmg_fetch_low_data[0]);
+    } else if (GENERATED_IS("dmg_fetch_drain")) {
+        seeds = dmg_fetch_drain;
+        seed_count = sizeof(dmg_fetch_drain) / sizeof(dmg_fetch_drain[0]);
     }
     if (seed_count == 0u) return 1;
     if (!load_seeded_public_state(source, seeds, seed_count)) {
@@ -443,7 +507,170 @@ static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
 static int verify_generated_boundary_predicates(const char *case_id,
                                                 const gbb_instance *source,
                                                 gbb_run_result prefix) {
-    if (strncmp(case_id, "generated:div_read:",
+    if (strncmp(case_id, "generated:dmg_fetch_",
+                sizeof("generated:dmg_fetch_") - 1u) == 0) {
+        const int startup = strcmp(case_id, "generated:dmg_fetch_startup:dmg") == 0;
+        const int map_address = strcmp(case_id, "generated:dmg_fetch_map_address:dmg") == 0;
+        const int low_address = strcmp(case_id, "generated:dmg_fetch_low_address:dmg") == 0;
+        const int low_data = strcmp(case_id, "generated:dmg_fetch_low_data:dmg") == 0;
+        const int high_address = strcmp(case_id, "generated:dmg_fetch_high_address:dmg") == 0;
+        const int latched_window = strcmp(case_id, "generated:dmg_fetch_latched_window:dmg") == 0;
+        const int wrapped_ring = strcmp(case_id, "generated:dmg_fetch_wrapped_ring:dmg") == 0;
+        const int drain = strcmp(case_id, "generated:dmg_fetch_drain:dmg") == 0;
+        const int seeded_push = strcmp(case_id, "generated:dmg_fetch_seeded_push:dmg") == 0;
+        int passed = source->ppu_mode == 3u;
+        if (startup) {
+            passed = passed && source->ppu_fetch_stage == 0u &&
+                source->ppu_output_x == 0u && source->ppu_fine_scroll == 3u &&
+                source->ppu_window_started == 0u;
+        } else if (map_address) {
+            passed = passed && source->ppu_fetch_stage == 1u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_count == 6u &&
+                source->ppu_output_x == 2u && source->ppu_window_started == 1u;
+        } else if (low_address) {
+            passed = passed && source->ppu_fetch_stage == 2u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0u && source->ppu_fetch_low_data == 0u &&
+                source->ppu_fetch_source == 1u && source->ppu_fetch_source_cursor == 1u &&
+                source->ppu_fifo_head == 2u && source->ppu_fifo_count == 6u &&
+                source->ppu_output_x == 2u && source->ppu_window_started == 1u;
+        } else if (low_data) {
+            passed = passed && source->ppu_fetch_stage == 3u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0u && source->ppu_fetch_high_address == 0u &&
+                source->ppu_fetch_source == 1u && source->ppu_fetch_source_cursor == 1u &&
+                source->ppu_fifo_head == 2u && source->ppu_fifo_count == 6u &&
+                source->ppu_output_x == 2u && source->ppu_window_started == 1u;
+        } else if (high_address) {
+            passed = passed && source->ppu_fetch_stage == 4u &&
+                source->ppu_fetch_map_address == 0x9800u &&
+                source->ppu_fetch_map_row == 2u && source->ppu_fetch_tile == 1u &&
+                source->ppu_fetch_low_address == 0x8014u &&
+                source->ppu_fetch_low_data == 0x33u && source->ppu_output_x == 0u &&
+                source->ppu_window_started == 0u;
+        } else if (latched_window) {
+            passed = passed && source->ppu_fetch_stage == 5u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == 0u && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_head == 6u &&
+                source->ppu_fifo_count == 2u && source->ppu_output_x == 6u &&
+                source->ppu_window_started == 1u;
+        } else if (drain) {
+            passed = passed && source->ppu_fetch_stage == 6u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == 0x0Fu && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_head == 6u &&
+                source->ppu_fifo_count == 2u && source->ppu_output_x == 6u &&
+                source->ppu_window_started == 1u;
+        } else if (wrapped_ring || seeded_push) {
+            passed = passed && source->ppu_fetch_stage == (seeded_push ? 7u : 5u) &&
+                source->ppu_fetch_map_address == 0x9805u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == (seeded_push ? 0x0Fu : 0u) &&
+                source->ppu_fetch_source == 1u && source->ppu_fetch_source_cursor == 5u &&
+                source->ppu_fifo_head == 14u && source->ppu_fifo_count == 10u &&
+                source->ppu_output_x == 30u && source->ppu_window_started == 1u;
+        } else {
+            passed = 0;
+        }
+        if (!passed) {
+            fprintf(stderr, "state-fork boundary predicate failed: %s mode=%u dot=%u stage=%u fine=%u map=%04x row=%u tile=%u low=%04x/%02x high=%04x/%02x source=%u cursor=%u fifo=%u+%u out=%u window=%u reason=%d consumed=%llu\n",
+                case_id, (unsigned)source->ppu_mode, (unsigned)source->ppu_dot,
+                (unsigned)source->ppu_fetch_stage, (unsigned)source->ppu_fine_scroll,
+                (unsigned)source->ppu_fetch_map_address,
+                (unsigned)source->ppu_fetch_map_row, (unsigned)source->ppu_fetch_tile,
+                (unsigned)source->ppu_fetch_low_address,
+                (unsigned)source->ppu_fetch_low_data,
+                (unsigned)source->ppu_fetch_high_address,
+                (unsigned)source->ppu_fetch_high_data,
+                (unsigned)source->ppu_fetch_source,
+                (unsigned)source->ppu_fetch_source_cursor,
+                (unsigned)source->ppu_fifo_head, (unsigned)source->ppu_fifo_count,
+                (unsigned)source->ppu_output_x, (unsigned)source->ppu_window_started,
+                (int)prefix.reason, (unsigned long long)prefix.consumed_half_dots);
+            return 0;
+        }
+#define FETCH_PREDICATE(ID, VALUE, CONTEXT) \
+        printf("boundary-predicate case=%s id=%s value=%u context=%s\n", \
+               case_id, ID, (unsigned)(VALUE), CONTEXT)
+        FETCH_PREDICATE("ppu_mode", source->ppu_mode, "visible-mode3-guest-fetch-cut");
+        FETCH_PREDICATE("ppu_fetch_stage", source->ppu_fetch_stage,
+            (low_address || low_data || drain || seeded_push)
+                ? "crc-valid-public-load-seeded-fetcher-stage"
+                : "guest-driven-fetcher-stage");
+        if (startup) {
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "startup-before-first-pixel");
+            FETCH_PREDICATE("ppu_fine_scroll", source->ppu_fine_scroll, "partial-scroll-startup");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-not-started");
+        } else if (map_address) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "partial-window-fifo");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        } else if (low_address) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "window-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "partial-window-fifo");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        } else if (low_data) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "window-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address, "window-low-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data, "low-plane-not-yet-read");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "partial-window-fifo");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        } else if (high_address) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "background-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "scy-selected-background-row");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "background-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address, "background-low-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data, "background-low-plane-byte-latched");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "pre-output-fetch-stage");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "background-source-active");
+        } else {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "window-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address, "window-low-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data, "window-low-plane-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_high_address", source->ppu_fetch_high_address, "window-high-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_high_data", source->ppu_fetch_high_data, "window-high-plane-byte-latched-or-publicly-seeded");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_head", source->ppu_fifo_head, "ring-buffer-head-after-wrap");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "ring-buffer-populated-across-wrap");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        }
+#undef FETCH_PREDICATE
+    } else if (strncmp(case_id, "generated:div_read:",
                 sizeof("generated:div_read:") - 1u) == 0) {
         const uint16_t hl_value = (uint16_t)(((uint16_t)source->h << 8) | source->l);
         const int passed = source->pc == 0x0204u && hl_value == 0xC000u &&

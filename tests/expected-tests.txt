@@ -1599,6 +1599,7 @@ state_reachable_saveable_dmg
 state_reachable_saveable_cgb
 state_slice_invariance
 state_fetch_forks
+state_fetch_omission_controls
 state_codec_mutant_controls
 state_precodec_gate
 state_revision_controls

@@ -39,10 +39,18 @@ FETCH_CUT_FIXTURE_IDS = (
     "dmg_fetch_startup",
     "dmg_fetch_map_address",
     "dmg_fetch_low_address",
+    "dmg_fetch_low_data",
+    "dmg_fetch_high_address",
     "dmg_fetch_latched_window",
     "dmg_fetch_wrapped_ring",
     "dmg_fetch_seeded_push",
+    "dmg_fetch_drain",
 )
+FETCH_CUT_SERIALIZED_FIELDS = {
+    "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile",
+    "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address",
+    "ppu_fetch_high_data", "ppu_fetch_source", "ppu_fetch_source_cursor",
+}
 
 
 class ForkError(Exception):
@@ -173,6 +181,7 @@ def run_fetch_forks(args: argparse.Namespace) -> None:
         raise ForkError("--fetch-forks needs --test-exe and --report")
     source = git_blob(rev, "src/core/gabbaboy.c", args.repo).decode("utf-8")
     results = []
+    witnessed_new_fields: set[str] = set()
     for fixture in fixtures:
         profile = "dmg"
         budget = fixture.get("prefix_budgets", {}).get(profile)
@@ -203,22 +212,52 @@ def run_fetch_forks(args: argparse.Namespace) -> None:
         observed_fields = {item.get("id") for item in fields}
         if required_fields - observed_fields:
             raise ForkError(f"fetch cut lacks its exact field witnesses: {fixture['id']} missing={sorted(required_fields-observed_fields)}")
+        witnessed_new_fields.update(observed_fields & FETCH_CUT_SERIALIZED_FIELDS)
+        expected_values = fixture.get("required_boundary_values", {})
+        actual_values: dict[str, int] = {}
+        for row in boundary_predicates:
+            if row.get("case") != f"generated:{fixture['id']}:{profile}":
+                raise ForkError(f"fetch cut boundary predicate is attributed to another case: {fixture['id']}")
+            try:
+                actual_values[row["id"]] = int(row["value"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ForkError(f"fetch cut has a malformed boundary predicate: {fixture['id']}") from exc
+        if actual_values != expected_values:
+            raise ForkError(f"fetch cut exact boundary values differ from inventory: {fixture['id']} expected={expected_values} actual={actual_values}")
+        required_categories = set(fixture.get("required_categories", []))
+        observed_categories = {row.get("id") for row in categories}
+        if required_categories - observed_categories:
+            raise ForkError(f"fetch cut lacks required in-flight categories: {fixture['id']} missing={sorted(required_categories-observed_categories)}")
+        expected_seeded = fixture.get("seeded_wire_fields", [])
+        if expected_seeded:
+            if (len(public_seeds) != 1 or public_seeds[0].get("case") != f"generated:{fixture['id']}:{profile}" or
+                    public_seeds[0].get("origin") != "crc-valid-public-load" or
+                    public_seeds[0].get("fields", "").split(",") != expected_seeded):
+                raise ForkError(f"fetch cut public-load seed differs from its exact inventory: {fixture['id']}")
+        elif public_seeds:
+            raise ForkError(f"unlisted public-load seed in fetch cut: {fixture['id']}")
         if f"state-fork pass case=generated:{fixture['id']}:{profile}" not in proc.stdout:
             raise ForkError(f"fetch cut omitted positive public save/load continuation: {fixture['id']}")
         results.append({
             "id": f"generated:{fixture['id']}:{profile}",
             "fixture_id": fixture["id"], "profile": profile,
+            "source": fixture["source"],
             "prefix_budget": budget, "sha256": fixture["sha256"],
             "size_bytes": fixture["size_bytes"], "field_witnesses": fields,
             "category_witnesses": categories, "constant_witnesses": constants,
             "seed_boundaries": seeds, "public_state_seeds": public_seeds,
             "boundary_predicates": boundary_predicates,
+            "boundary_origin": fixture.get("boundary_origin"),
+            "boundary_predicate": fixture.get("boundary_predicate"),
             "stdout_sha256": digest(proc.stdout.encode()),
         })
+    if witnessed_new_fields != FETCH_CUT_SERIALIZED_FIELDS:
+        raise ForkError(f"fetch cuts do not witness every newly serialized field: missing={sorted(FETCH_CUT_SERIALIZED_FIELDS-witnessed_new_fields)} extra={sorted(witnessed_new_fields-FETCH_CUT_SERIALIZED_FIELDS)}")
     args.report.parent.mkdir(parents=True, exist_ok=True)
     report = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": rev,
               "spec_sha256": digest(spec_raw), "runner_sha256": digest(args.test_exe.read_bytes()),
-              "source_sha256": digest(source.encode()), "cases": results}
+              "source_sha256": digest(source.encode()),
+              "new_field_coverage": sorted(witnessed_new_fields), "cases": results}
     args.report.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
     print(f"state-fetch-forks pass rev={rev} cuts={len(results)}")
 
