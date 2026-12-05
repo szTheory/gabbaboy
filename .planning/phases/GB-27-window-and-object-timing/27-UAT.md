@@ -2,19 +2,19 @@
 status: complete
 phase: GB-27-window-and-object-timing
 source: 27-01-SUMMARY.md, 27-02-SUMMARY.md, 27-03-SUMMARY.md, 27-04-SUMMARY.md, 27-05-SUMMARY.md, 27-06-SUMMARY.md, 27-07-SUMMARY.md, 27-08-SUMMARY.md
-started: 2026-12-05T19:41:52.363856+00:00
-updated: 2026-12-05T19:41:52.363856+00:00
+started: 2026-12-05T20:11:28.767848+00:00
+updated: 2026-12-05T20:11:28.767848+00:00
 ---
 
 ## Automated Evidence
 
 Phase 27 automated closure evidence:
 
-- All eight plan summaries retain passing automated coverage and their exact verification references.
-- The final review-fix configure/build/focused CTest gate passed at implementation revision `dde38907043cc3daf5b1d7aceb9e61487ea8adc2`; all 64 selected tests passed.
-- The state-boundary regression rejects a CRC-valid x=160/transfer-incomplete save without changing the receiver and accepts the valid terminal continuation (`state_semantic_bounds` passed 1/1).
-- At evidence commit `98b54f92`, the immutable object-evidence check passed, the registered `ppu_object_evidence_controls` test passed 1/1, and all 15 checker controls passed, including exact bookkeeping allowlist positives, unrelated/source-path negatives, a genuine transcript positive, and forged-result negatives.
-- No owner gameplay, ROM, or physical-hardware observation is claimed. PPU-04/05/06 remain unchecked and incomplete; integrated qualification remains for Phase 28.
+- The exact checker revision `72b066b9781103b166afd2267de5d34d69796671` passed the fresh configure, build, and focused CTest gate: 64/64 tests passed.
+- At evidence commit `4a693cce791955548ceeab32ca623f68341f82e4`, the immutable object-evidence check passed with 17 bound source blobs, seven prior summaries, and all 64 focused tests recorded.
+- The registered `ppu_object_evidence_controls` test passed 1/1; its 15 checker controls passed with no skips, including exact bookkeeping allowlist positives and unrelated/source/plan path negatives.
+- The CRC-valid x=160/transfer-incomplete save is rejected without changing the receiving machine; the valid terminal continuation is accepted (`state_semantic_bounds` passed 1/1).
+- No owner gameplay, external ROM, Mealybug image, or physical-hardware observation is claimed. PPU-04/05/06 remain incomplete, and integrated qualification remains for Phase 28.
 
 ## Current Test
 
