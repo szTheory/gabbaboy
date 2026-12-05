@@ -2,13 +2,13 @@
 status: complete
 phase: GB-27-window-and-object-timing
 source: 27-01-SUMMARY.md, 27-02-SUMMARY.md, 27-03-SUMMARY.md, 27-04-SUMMARY.md, 27-05-SUMMARY.md, 27-06-SUMMARY.md, 27-07-SUMMARY.md, 27-08-SUMMARY.md
-started: 2026-12-05T20:40:24.035074+00:00
-updated: 2026-12-05T20:40:24.035074+00:00
+started: 2026-12-05T20:43:43.144896+00:00
+updated: 2026-12-05T20:43:43.144896+00:00
 ---
 
 ## Automated Evidence
 
-The configured 1,993-test preset run stopped early after the installed C consumer check exposed a stale unsupported-version mutation; the C and C++ consumer checks now use unsupported version 3. The immutable evidence checker now allows the exact Phase 27 security report while retaining unrelated-path negatives. The bounded regression selector passed all 66 tests, including both installed consumers and the Phase 27 evidence controls. The broad preset was not completed and is not claimed as passing.
+The exact Phase 27 gate passed configure, build, and 64 focused CTests at implementation revision ee897fff88b08f91d5207ed5ce2c706113692add. Its transcript SHA-256 is 96d4661325e5c39004af4ad3d5458f4e2db40481afd941d0fba8391e347c280c. A bounded regression selection also passed 66/66, including the installed C and C++ consumer checks and the immutable evidence controls. The configured 1,993-test preset run was stopped early after the stale consumer expectation surfaced; it is incomplete and is not claimed as passing. No gameplay, external ROM, historical image, or physical hardware observation is claimed. PPU-04/05/06 remain incomplete; integrated qualification remains for Phase 28.
 
 ## Current Test
 

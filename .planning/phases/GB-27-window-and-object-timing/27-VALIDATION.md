@@ -117,6 +117,20 @@ The configured `phase1` CTest suite contains 1,993 tests. Its broad run stopped 
 
 The first bounded 66-test retest also found that the immutable Phase 27 evidence checker did not allow the exact `27-SECURITY.md` report added after its original implementation capture. The checker now permits that one phase report and retains rejection checks for unrelated paperwork, plans, and source paths. The fixed C and C++ consumer controls and all 64 Phase 27 focused controls then passed together: 66/66 CTests, including the evidence-control test. A fresh exact Phase 27 gate capture is recorded below at the implementation revision containing these corrections.
 
+## Refreshed Exact Gate Capture
+
+The final correction revision is `ee897fff88b08f91d5207ed5ce2c706113692add`. The capture reran the required preset configure, five-target build, and exact 64-test Phase 27 selection at that committed revision.
+
+| Command | Exit | Observed seconds | Result |
+|---------|------|------------------|--------|
+| Configure | 0 | 14.219 | Required Phase 26 baseline pin configured. |
+| Build | 0 | 0.284 | All five requested test targets built. |
+| CTest | 0 | 47.604 | `100% tests passed out of 64`; 64 selected, 64 passed, 0 failed. |
+
+Transcript SHA-256: `96d4661325e5c39004af4ad3d5458f4e2db40481afd941d0fba8391e347c280c`. The CTest `LastTest.log` artifact is 55,119 bytes; its SHA-256 is `ad020da61c302665c1f45c549d48f9491495e22a68b753d8916928fa02daafb9`.
+
+The separate bounded regression selection also passed 66/66, including both installed C/C++ consumers. The 1,993-test preset remains an incomplete run and is not treated as passing.
+
 ## Wave 0 Requirements
 
 - [x] Independent object/window/boundary tables and negative controls were authored in their owning plans before implementation; their final local test families are listed above.

@@ -4,7 +4,7 @@ This record binds Phase 27's project-owned software controls to immutable implem
 
 **Evidence stage:** `qualified`
 
-**Implementation revision:** `72b066b9781103b166afd2267de5d34d69796671`
+**Implementation revision:** `ee897fff88b08f91d5207ed5ce2c706113692add`
 
 **Independent expectations:** `phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md` SHA-256 `b122235034befc9f5ca48d7ca080499e131e7c0842a313fc0dbb77d16bd77585`
 
@@ -20,7 +20,7 @@ This record binds Phase 27's project-owned software controls to immutable implem
 | `tests/data/state-compatibility.json` | `f52670079918f8108e71d07a71bfffe3c01e77656aa0dec1269205a5b6c6483a` |
 | `tests/data/state-forks.json` | `dc79c14e8a10c90a4408308386465eb26f12ae22544ed4c64d2fbd519029dc72` |
 | `tests/expected-tests.txt` | `5b170cb03ac7d89a0a02daf14d2a4b0fa58970c81f0a943aafc75a1abb8b79dd` |
-| `tests/scripts/verify-ppu-fixtures.py` | `3db67f6d91e14013308a75c2d126b9a1d6b18dc866adb48a4ab937494d65440c` |
+| `tests/scripts/verify-ppu-fixtures.py` | `d0e3b36bd53ed38db99dec56e6f5bc4b5123a436e50713408930b7d64a80f70e` |
 | `tests/scripts/verify-state-contract.py` | `bb23a7d00cc5cda75e6e56fc6afce86bb5fdc48b771751f6c284057d74fd6f68` |
 | `tests/scripts/verify-state-forks.py` | `11a6602c6b4c10232787f1572e6d413f4911e72017523997d2a500a5e9eb6ea7` |
 | `tests/scripts/verify-state-mutants.py` | `2e6070eccfd0fa518565179d50600027b618e4dffbb669f763a203162874924a` |
@@ -75,15 +75,15 @@ Phase 26 D-298 report tree `12a4a295b4ff4aedb96d2a88a07259949cca1e50` has SHA-25
 
 ## Focused local verification
 
-Tested implementation head: `72b066b9781103b166afd2267de5d34d69796671`.
+Tested implementation head: `ee897fff88b08f91d5207ed5ce2c706113692add`.
 
-Configure: `cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd` — exit 0 (15.405 seconds).
+Configure: `cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd` — exit 0 (14.219 seconds).
 
-Build: `cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant` — exit 0 (0.363 seconds).
+Build: `cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant` — exit 0 (0.284 seconds).
 
-CTest: `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_.*|ppu_window_(restart|restart_controls|object|object_controls)|ppu_output_160(_controls)?|ppu_shared_boundary(_controls)?|ppu_stall_cadence(_controls)?|dma_ppu_shifted_boundary(_controls)?|ppu_fetch_(window|palette|startup|fifo|partition|controls|mutant_controls)|ppu_owned_(pixel|boundary)_controls|frame_composition_(bg|window|sprites|priority)|ppu_timing_(fetch|modes|stat|lcd|partition)|dma_(ppu_overlap|oam_entry39|oam_entry39_reset|active_mode_matrix|ppu_cpu_collision|ppu_word_boundaries)|state_object_(tracer|bounds)|state_fetch_.*|state_identity|state_semantic_bounds|state_canonical|state_format_contract|state_field_census|state_field_census_controls|state_codec_mutant_controls|state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$'` — exit 0 (51.774 seconds).
+CTest: `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_.*|ppu_window_(restart|restart_controls|object|object_controls)|ppu_output_160(_controls)?|ppu_shared_boundary(_controls)?|ppu_stall_cadence(_controls)?|dma_ppu_shifted_boundary(_controls)?|ppu_fetch_(window|palette|startup|fifo|partition|controls|mutant_controls)|ppu_owned_(pixel|boundary)_controls|frame_composition_(bg|window|sprites|priority)|ppu_timing_(fetch|modes|stat|lcd|partition)|dma_(ppu_overlap|oam_entry39|oam_entry39_reset|active_mode_matrix|ppu_cpu_collision|ppu_word_boundaries)|state_object_(tracer|bounds)|state_fetch_.*|state_identity|state_semantic_bounds|state_canonical|state_format_contract|state_field_census|state_field_census_controls|state_codec_mutant_controls|state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$'` — exit 0 (47.604 seconds).
 
-Observed CTest summary: `100% tests passed out of 64`. The exact selected and passing test list is parsed from the committed CTest `LastTest.log` artifact at `.planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/ctest.last-test-log.txt` (SHA-256 `4b0d8e22b755d78302c15f4066861b093ba84a1fcc4f7b5215f73d8d37432524`), bound by the versioned transcript at `.planning/phases/GB-27-window-and-object-timing/27-GATE-TRANSCRIPT-v1.json` (SHA-256 `26c807efbc39024c1c9405e89a15ea7a95019b359cecb86b02b722d646e3741a`). CTest stdout artifact SHA-256 is `73f5ace6f6ab670ec56701870687fc43967edb629452a04740ae19a0d6381f36`.
+Observed CTest summary: `100% tests passed out of 64`. The exact selected and passing test list is parsed from the committed CTest `LastTest.log` artifact at `.planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/ctest.last-test-log.txt` (SHA-256 `ad020da61c302665c1f45c549d48f9491495e22a68b753d8916928fa02daafb9`), bound by the versioned transcript at `.planning/phases/GB-27-window-and-object-timing/27-GATE-TRANSCRIPT-v1.json` (SHA-256 `96d4661325e5c39004af4ad3d5458f4e2db40481afd941d0fba8391e347c280c`). CTest stdout artifact SHA-256 is `daeb225afe6729024bb072a800102838721376fea4960bc283751e28ab99e86d`.
 
 - `dma_active_mode_matrix` — passed
 - `dma_oam_entry39` — passed
@@ -296,7 +296,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
   "focused_gate": {
     "build": {
       "command": "cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant",
-      "elapsed_seconds": 0.363,
+      "elapsed_seconds": 0.284,
       "exit_code": 0,
       "stderr": {
         "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/build.stderr.txt",
@@ -311,7 +311,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
     },
     "configure": {
       "command": "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd",
-      "elapsed_seconds": 15.405,
+      "elapsed_seconds": 14.219,
       "exit_code": 0,
       "stderr": {
         "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/configure.stderr.txt",
@@ -320,18 +320,18 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
       },
       "stdout": {
         "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/configure.stdout.txt",
-        "sha256": "e8dacd57db8fefdf8adb12b4534952a21af311da2e869e74a6e7b6f5f4e4b1d3",
+        "sha256": "039238cdaa98db4e4ba9081aa48b31e8aca9224c0285fa164b73fbebb383358b",
         "size_bytes": 550
       }
     },
     "ctest": {
       "command": "ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_.*|ppu_window_(restart|restart_controls|object|object_controls)|ppu_output_160(_controls)?|ppu_shared_boundary(_controls)?|ppu_stall_cadence(_controls)?|dma_ppu_shifted_boundary(_controls)?|ppu_fetch_(window|palette|startup|fifo|partition|controls|mutant_controls)|ppu_owned_(pixel|boundary)_controls|frame_composition_(bg|window|sprites|priority)|ppu_timing_(fetch|modes|stat|lcd|partition)|dma_(ppu_overlap|oam_entry39|oam_entry39_reset|active_mode_matrix|ppu_cpu_collision|ppu_word_boundaries)|state_object_(tracer|bounds)|state_fetch_.*|state_identity|state_semantic_bounds|state_canonical|state_format_contract|state_field_census|state_field_census_controls|state_codec_mutant_controls|state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$'",
-      "elapsed_seconds": 51.774,
+      "elapsed_seconds": 47.604,
       "exit_code": 0,
       "failed_tests": [],
       "last_test_log": {
         "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/ctest.last-test-log.txt",
-        "sha256": "4b0d8e22b755d78302c15f4066861b093ba84a1fcc4f7b5215f73d8d37432524",
+        "sha256": "ad020da61c302665c1f45c549d48f9491495e22a68b753d8916928fa02daafb9",
         "size_bytes": 55119
       },
       "passed_tests": [
@@ -473,7 +473,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
       },
       "stdout": {
         "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/ctest.stdout.txt",
-        "sha256": "73f5ace6f6ab670ec56701870687fc43967edb629452a04740ae19a0d6381f36",
+        "sha256": "daeb225afe6729024bb072a800102838721376fea4960bc283751e28ab99e86d",
         "size_bytes": 7919
       },
       "summary": "100% tests passed out of 64"
@@ -483,9 +483,9 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
       "token": "@PROJECT_ROOT@"
     },
     "schema_version": 1,
-    "tested_revision": "72b066b9781103b166afd2267de5d34d69796671",
+    "tested_revision": "ee897fff88b08f91d5207ed5ce2c706113692add",
     "transcript_path": ".planning/phases/GB-27-window-and-object-timing/27-GATE-TRANSCRIPT-v1.json",
-    "transcript_sha256": "26c807efbc39024c1c9405e89a15ea7a95019b359cecb86b02b722d646e3741a"
+    "transcript_sha256": "96d4661325e5c39004af4ad3d5458f4e2db40481afd941d0fba8391e347c280c"
   },
   "history": {
     "historical_roms_replayed": false,
@@ -609,7 +609,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
       ]
     }
   },
-  "implementation_revision": "72b066b9781103b166afd2267de5d34d69796671",
+  "implementation_revision": "ee897fff88b08f91d5207ed5ce2c706113692add",
   "schema_version": 1,
   "scope": {
     "evidence_classes": {
@@ -693,7 +693,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
     "tests/data/state-compatibility.json": "f52670079918f8108e71d07a71bfffe3c01e77656aa0dec1269205a5b6c6483a",
     "tests/data/state-forks.json": "dc79c14e8a10c90a4408308386465eb26f12ae22544ed4c64d2fbd519029dc72",
     "tests/expected-tests.txt": "5b170cb03ac7d89a0a02daf14d2a4b0fa58970c81f0a943aafc75a1abb8b79dd",
-    "tests/scripts/verify-ppu-fixtures.py": "3db67f6d91e14013308a75c2d126b9a1d6b18dc866adb48a4ab937494d65440c",
+    "tests/scripts/verify-ppu-fixtures.py": "d0e3b36bd53ed38db99dec56e6f5bc4b5123a436e50713408930b7d64a80f70e",
     "tests/scripts/verify-state-contract.py": "bb23a7d00cc5cda75e6e56fc6afce86bb5fdc48b771751f6c284057d74fd6f68",
     "tests/scripts/verify-state-forks.py": "11a6602c6b4c10232787f1572e6d413f4911e72017523997d2a500a5e9eb6ea7",
     "tests/scripts/verify-state-mutants.py": "2e6070eccfd0fa518565179d50600027b618e4dffbb669f763a203162874924a",
