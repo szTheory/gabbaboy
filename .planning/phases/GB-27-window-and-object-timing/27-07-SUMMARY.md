@@ -105,7 +105,7 @@ cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=cd722b8e9b8fccdef1e4e196f0ceef12b
 
 ## TDD Evidence
 
-- **RED:** `state_identity` ran and failed at `test_state_field_census(source)` because the helper still required 207 descriptors while the committed implementation exposed 222. The JUnit record under `.gsd/tdd-evidence/GB-27-07/red.json` passed `gsd check tdd-red-evidence` as `RED_EVIDENCE_OK`; the target executed and the failure was the intended stale-census assertion, not setup or discovery.
+- **RED:** `state_identity` ran and failed at `test_state_field_census(source)` because the helper still required 207 descriptors while the committed implementation exposed 222. The JUnit-backed evidence returned `RED_EVIDENCE_OK` with `target_test_failed` and an assertion failure; the target executed and the failure was the intended stale-census assertion, not setup or discovery. The temporary machine-readable record was removed after preserving this result here.
 - **GREEN:** The helper and census emitter now share `TEST_STATE_DESCRIPTOR_COUNT == 222`; the focused identity and field-census tests pass. The lifecycle assertions also round-trip the empty object pipeline through LCD off/on and reset, including the expected WY history on enable.
 - **REFACTOR:** No production-core change was required; the already implemented pipeline was exercised by the expanded tests.
 
