@@ -30,7 +30,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 ## Phases
 
 - [x] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures. (completed 2026-12-04)
-- [ ] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling.
+- [x] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling. (completed 2026-12-05)
 - [ ] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress.
 - [ ] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy.
 
@@ -63,7 +63,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 25
 **Requirements**: PPU-03
 **Plan cap**: 8
-**Plans**: 7/7 plans executed
+**Plans**: 7/7 plans complete
 **Wave 1**
 - [x] 26-01-PLAN.md
 
@@ -82,7 +82,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Wave 6**
 - [x] 26-06-PLAN.md
 
-**Wave 7** *(current)*
+**Wave 7**
 - [x] 26-07-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Project-owned boundary cases demonstrate that tile-map and low/high plane-byte writes affect only data whose fetch has not yet occurred; changing VRAM after fetch cannot rewrite queued pixels.
@@ -122,18 +122,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
-| 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | In Progress | — |
+| 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Phase 25 is complete after protected PR #161 merged. Preserve its historical Plan 25-01 0/9 halt and actual four-case timing result of 4/4 executed, 0/4 passing; this is not renderer success. Phase 26 Plans 26-01 through 26-07 are complete. Plans 26-01 through 26-03 established and checked the supported-DMG fetch/state path and startup contract. Plan 26-04 fixed WX<7 window clipping and verified retained window bytes and continuation. Plan 26-05 verifies wrapped FIFO backpressure, per-instance isolation, lifecycle cleanup, and state domains; all 16 source-copy mutants were rejected at committed source `400277e6`. Plan 26-06 adds guest-reached and seeded public save/load continuation cuts for the nine new fetch latches; all focused positives, omissions, and inventory controls pass at committed source `459c953c`. Plan 26-07 binds the exact-base 1/1-to-2/2 state compatibility decision and software evidence; its current boundary check allows only the exact `gabbaboy.c` and `gabbaboy_test.h` blobs from `459c953c`, with negative controls for a wrong blob and any other core path. The separate historical Phase 25 snapshot still passes its original strict check. PPU-03 remains pending until the Phase 26 gates complete.
+**Current stage:** Phase 26 is complete locally: its verifier passed all 19 goal truths, source review was clean, security found zero open threats, and the focused PPU suite passed 33/33 including the shared-latch negative control. Native phase completion marked PPU-03 Complete. The software-only claim boundary remains explicit; the historical Phase 25 Mooneye result is 4/4 executed and 0/4 passing, and no external ROM was replayed. The full integrated suite remains reserved for Phase 28 at the exact final head.
 
-**Next phase:** Phase 27 — Window and Object Timing — after Phase 26 gates pass.
+**Next phase:** Phase 27 — Window and Object Timing.
 
-**Next route:** The Phase 26 orchestrator completes the required verification and review gates. If they pass, continue to Phase 27 under the existing v0.5 milestone authorization; keep PPU-03 pending until then.
+**Next route:** Finish Phase 26's protected PR handoff with independent same-head review, current required checks, merge, and clean-main readback. Then discuss and plan Phase 27 using its existing research, followed by its implementation under the authorized autonomous v0.5 route.
 
-**Next command:** `$gsd-verify-work 26`.
+**Next command:** `$gsd-discuss-phase 27` after Phase 26's protected merge and clean-main readback.
 
-No owner gameplay check is needed for the source, rights, or model provenance. Do not infer renderer success from build or project-owned runner controls.
+No owner gameplay test is needed. Phase 26 established the supported-DMG software contract; it does not establish hardware equivalence. Do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.

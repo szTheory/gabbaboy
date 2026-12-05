@@ -1,21 +1,21 @@
-# Phase 26 Continuation — Plan 26-07 Closeout
+# Phase 26 Continuation — Verified Closeout and Protected Handoff
 
 ## Completed stage
 
-Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-07 are complete. Plan 26-06 adds nine named DMG fetch-latch witnesses, guest-reached and seeded public save/load cuts, and target-only omission controls. Plan 26-07 binds the exact D-298 1/1-to-2/2 state disposition, those continuation controls, and current source-bound evidence. Its focused regression passed 37/37 CTests. The current boundary check permits only the exact `src/core/gabbaboy.c` and `src/core/gabbaboy_test.h` blobs from `459c953c`; all other Phase 25 boundary paths remain unchanged. This is software evidence, not hardware timing evidence. No external ROMs were run, and PPU-03 remains pending until Phase 26 gates complete.
+Phase 25 is complete after protected PR #161 merged. Phase 26 is now locally complete after native phase verification: all seven plans are summarized; the goal verifier passed 19/19 truths; code review is clean; the security audit recorded 20 mitigated threats and zero open; Nyquist coverage is validated; and the focused PPU regression passed 33/33, including `ppu_fetch_mutant_controls`. Native phase completion marked PPU-03 Complete. This is supported-DMG software evidence, not hardware qualification. The historical Mooneye result remains 4/4 executed and 0/4 passing; no ROM was rerun. The full integrated suite remains reserved for Phase 28 at the exact final head.
 
-The Plan 26-06 executor reported a state-lock ownership warning during plan-pointer advancement. The pointer persisted at Plan 26-07, and native state and roadmap validation passed. The orchestrator-owned milestone lock was preserved.
+The Plan 26-06 executor reported a state-lock ownership warning during plan-pointer advancement. The pointer persisted at Plan 26-07, and native state and roadmap validation passed. The orchestrator-owned milestone lock was preserved. The earlier Plan 26-04 handoff mentioned an unverified shared-latch mutant; the committed Plan 26-05 deterministic control and the fresh 33-test current-head run resolve that concern.
 
 ## Next action
 
-**Next actor:** The orchestrator runs the remaining Phase 26 gates; no owner action is needed.
+**Next actor:** The orchestrator completes the protected Phase 26 PR handoff; no owner action is needed.
 
-**Next step:** Complete Phase 26 verification, review, required CI and protected-merge gates. Continue to Phase 27 only after Phase 26 closes.
+**Next step:** Commit the closeout records, obtain independent same-head review and current required checks, merge under branch protection, and verify clean `main`. Then discuss and plan Phase 27 using `.planning/phases/GB-27-window-and-object-timing/27-RESEARCH.md` before implementation.
 
-**Next command:** `$gsd-verify-work 26`.
+**Next command:** `$gsd-discuss-phase 27` after the Phase 26 protected merge and clean-main readback.
 
-**Next phase:** Phase 27 — Window and Object Timing, after Phase 26 gates.
+**Next phase:** Phase 27 — Window and Object Timing.
 
 ## Preserved boundaries
 
-Keep PPU-03 pending until all Phase 26 gates pass. The fetch-latched path and its claims remain scoped to supported DMG. Do not infer hardware equivalence from software expectations, change CGB scope, rerun the external timing corpus, or enable automatic phase advance or auto-chain.
+Keep the fetch-latched path and its claims scoped to supported DMG. Do not infer hardware equivalence from software expectations, change CGB scope, rerun the external timing corpus, or enable automatic phase advance or auto-chain. Phase 27 begins only after the protected Phase 26 handoff is merged and read back from clean `main`.
