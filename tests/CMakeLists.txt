@@ -5525,9 +5525,10 @@ add_test(NAME state_fetch_omission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
     --fetch-omission-controls --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
     --test-exe "$<TARGET_FILE:test_state_fork_mutant>"
+    --check "${PROJECT_BINARY_DIR}/state-fetch-forks.json"
     --report "${PROJECT_BINARY_DIR}/state-fetch-omission-controls.json")
 set_tests_properties(state_fetch_omission_controls PROPERTIES
-  TIMEOUT 60 LABELS "ppu;state-fork;mutation")
+  TIMEOUT 60 LABELS "ppu;state-fork;mutation" FIXTURES_REQUIRED gbb_state_fetch_forks)
 add_test(NAME state_fork_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I
     "${PROJECT_SOURCE_DIR}/tests/scripts/test-state-fork-mutant-controls.py"

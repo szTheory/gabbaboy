@@ -262,6 +262,68 @@ def run_fetch_forks(args: argparse.Namespace) -> None:
     print(f"state-fetch-forks pass rev={rev} cuts={len(results)}")
 
 
+def validate_fetch_omission_manifest(spec: dict, report: dict) -> list[dict]:
+    report_cases = {row.get("id"): row for row in report.get("cases", [])
+                    if isinstance(row, dict)}
+    manifest = [item for item in spec.get("field_mutants", [])
+                if isinstance(item, dict) and item.get("field") in FETCH_CUT_SERIALIZED_FIELDS]
+    by_field: dict[str, dict] = {}
+    for item in manifest:
+        path = item["field"]
+        if path in by_field:
+            raise ForkError(f"DMG fetch omission inventory has duplicate field: {path}")
+        by_field[path] = item
+    missing = FETCH_CUT_SERIALIZED_FIELDS - set(by_field)
+    extra = set(by_field) - FETCH_CUT_SERIALIZED_FIELDS
+    if missing or extra:
+        raise ForkError(
+            "DMG fetch omission inventory mismatch: "
+            f"missing={sorted(missing)} extra={sorted(extra)}"
+        )
+    for path, item in by_field.items():
+        case = report_cases.get(item.get("case"))
+        if case is None:
+            raise ForkError(f"DMG fetch omission references a cut outside the focused report: {path}")
+        witnessed = {row.get("id") for row in case.get("field_witnesses", [])}
+        if path not in witnessed:
+            raise ForkError(f"DMG fetch omission cut lacks a non-default field witness: {path}")
+        observations = item.get("expected_observations")
+        if (not isinstance(observations, list) or not observations or
+                not set(observations).issubset(MUTANT_OBSERVATIONS)):
+            raise ForkError(f"DMG fetch omission lacks a named semantic discrepancy: {path}")
+    return [by_field[path] for path in sorted(FETCH_CUT_SERIALIZED_FIELDS)]
+
+
+def run_fetch_omission_controls(args: argparse.Namespace) -> None:
+    rev = checked_rev(args.rev, args.repo)
+    spec, spec_raw = load_spec(rev, args.repo)
+    source = git_blob(rev, "src/core/gabbaboy.c", args.repo).decode("utf-8")
+    if not args.check or not args.test_exe or not args.report:
+        raise ForkError("--fetch-omission-controls needs --check, --test-exe and --report")
+    try:
+        report = json.loads(args.check.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ForkError(f"cannot read focused fetch-fork report {args.check}: {exc}") from exc
+    if (report.get("schema") != "gabbaboy-state-fetch-forks-v1" or
+            report.get("rev") != rev or report.get("spec_sha256") != digest(spec_raw) or
+            report.get("source_sha256") != digest(source.encode()) or
+            report.get("new_field_coverage") != sorted(FETCH_CUT_SERIALIZED_FIELDS)):
+        raise ForkError("focused fetch-fork report is stale or misbound to source/spec identity")
+    actual_cut_ids = [row.get("fixture_id") for row in report.get("cases", [])]
+    if actual_cut_ids != list(FETCH_CUT_FIXTURE_IDS):
+        raise ForkError("focused fetch-fork report cut inventory differs from the immutable contract")
+    manifest = validate_fetch_omission_manifest(spec, report)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps({
+        "schema": "gabbaboy-state-fetch-omissions-v1", "rev": rev,
+        "spec_sha256": digest(spec_raw), "cut_report_sha256": digest(args.check.read_bytes()),
+        "omissions": [{"field": row["field"], "case": row["case"],
+                       "expected_observations": row["expected_observations"]}
+                      for row in manifest],
+    }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    print(f"state-fetch omission inventory pass rev={rev} fields={len(manifest)}")
+
+
 def fork_mutant_source(source: str) -> str:
     start = source.find("static void state_apply(gbb_instance *instance, const uint8_t *body, size_t body_size) {")
     end = source.find("/* MODEL: BOTH GATE-00 basis=\"state body offsets follow the instance's declared field layout\" */", start)
@@ -1415,6 +1477,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rev")
     parser.add_argument("--repo", type=Path, default=ROOT)
     parser.add_argument("--fetch-forks", action="store_true")
+    parser.add_argument("--fetch-omission-controls", action="store_true")
     parser.add_argument("--self-test-inventory", action="store_true")
     parser.add_argument("--matrix-shard", action="store_true")
     parser.add_argument("--matrix-summary", action="store_true")
@@ -1457,7 +1520,16 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        if args.fetch_forks:
+        if args.fetch_omission_controls:
+            if (not args.rev or not args.check or not args.test_exe or not args.report or
+                    any((args.fetch_forks, args.self_test_inventory, args.matrix_shard,
+                         args.matrix_summary, args.self_test, args.mutants,
+                         args.mutant_controls, args.mutant_summary,
+                         args.materialize_mutant_core, args.output, args.report_dir,
+                         args.build_dir, args.control_exe, args.mutant_core))):
+                raise ForkError("--fetch-omission-controls needs --rev, --check, --test-exe and --report")
+            run_fetch_omission_controls(args)
+        elif args.fetch_forks:
             if (not args.rev or any((args.self_test_inventory, args.matrix_shard,
                                      args.matrix_summary, args.mutant_controls, args.check,
                                      args.self_test, args.mutants, args.mutant_summary,
