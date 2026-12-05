@@ -881,6 +881,9 @@ static int state_object_bounds(void) {
         {"ppu_object_pending_raw", 8u, 4u},
         {"ppu_object_pending_attributes", 8u, 0u},
         {"ppu_object_pending_index", 8u, 0u},
+        /* Code 1 names the selected but off-screen OAM entry 0. It cannot
+         * own pending pixel X=8, so this wrong-rank identity must be refused. */
+        {"ppu_object_pending_index", 8u, 1u},
         {"ppu_object_pending_index", 8u, 41u}
     };
     for (size_t i = 0u; i < sizeof(pending_invalid) / sizeof(pending_invalid[0]); ++i) {

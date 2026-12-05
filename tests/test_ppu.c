@@ -49,6 +49,8 @@ static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *event
                                                   size_t occurrence);
 static int ppu_object_tracer(void);
 static int ppu_object_latch_controls(void);
+static int ppu_object_composition(void);
+static int ppu_object_composition_controls(void);
 
 static void emit_fetch_observation(const char *name,
                                    const uint8_t actual[PIXELS],
@@ -320,6 +322,13 @@ static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXEL
     static const sample_point object_row[] = {
         {8, 0}, {9, 0}, {10, 0}, {11, 0}, {12, 0}, {13, 0}, {14, 0}, {15, 0}
     };
+    static const sample_point raw_zero[] = {{8, 0}, {15, 0}};
+    static const sample_point raw_bg_priority[] = {{8, 0}, {15, 0}};
+    static const sample_point rank_before_behind[] = {
+        {8, 0}, {12, 0}, {15, 0}, {16, 0}, {19, 0}, {20, 0}
+    };
+    static const sample_point equal_x_oam_tie[] = {{8, 0}, {15, 0}};
+    static const sample_point behind_transparent_bg[] = {{8, 0}, {15, 0}};
     const sample_point *points = NULL;
     size_t count = 0;
     if (strcmp(name, "bg_signed_wrap_map_palette") == 0) {
@@ -342,6 +351,16 @@ static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXEL
         points = ten_objects; count = sizeof(ten_objects) / sizeof(ten_objects[0]);
     } else if (strcmp(name, "objects_one_fetched_raw_row") == 0) {
         points = object_row; count = sizeof(object_row) / sizeof(object_row[0]);
+    } else if (strcmp(name, "objects_raw_zero_transparent") == 0) {
+        points = raw_zero; count = sizeof(raw_zero) / sizeof(raw_zero[0]);
+    } else if (strcmp(name, "objects_raw_bg_priority") == 0) {
+        points = raw_bg_priority; count = sizeof(raw_bg_priority) / sizeof(raw_bg_priority[0]);
+    } else if (strcmp(name, "objects_rank_before_behind") == 0) {
+        points = rank_before_behind; count = sizeof(rank_before_behind) / sizeof(rank_before_behind[0]);
+    } else if (strcmp(name, "objects_equal_x_oam_tie") == 0) {
+        points = equal_x_oam_tie; count = sizeof(equal_x_oam_tie) / sizeof(equal_x_oam_tie[0]);
+    } else if (strcmp(name, "objects_behind_transparent_bg") == 0) {
+        points = behind_transparent_bg; count = sizeof(behind_transparent_bg) / sizeof(behind_transparent_bg[0]);
     } else {
         return;
     }
@@ -1874,6 +1893,117 @@ static int frame_composition_priority(void) {
     return 0;
 }
 
+static int ppu_object_composition(void) {
+    guest_program p = {0};
+    uint8_t expected[PIXELS];
+
+    /* Raw OBJ zero stays transparent even when its palette would make zero
+     * dark; the visible BG raw one maps to shade two through nonidentity BGP. */
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u);
+    const uint8_t transparent_object[] = {16u, 16u, 1u, 0u};
+    emit_bytes(&p, 0xFE00u, transparent_object, sizeof(transparent_object));
+    emit_reg(&p, 0x47u, 0xF8u);
+    emit_reg(&p, 0x48u, 0x03u);
+    memset(expected, 2, sizeof(expected));
+    REQUIRE(run_image("objects_raw_zero_transparent", &p, 0x93u, expected, 0) == 0);
+
+    /* BG raw one remains priority-bearing even though BGP maps it to shade
+     * zero. OBP0 would map the behind object raw one to shade three. */
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u);
+    emit_solid_tile(&p, 0x8010u, 1u);
+    const uint8_t behind_object[] = {16u, 16u, 1u, 0x80u};
+    emit_bytes(&p, 0xFE00u, behind_object, sizeof(behind_object));
+    emit_reg(&p, 0x47u, 0xE0u);
+    emit_reg(&p, 0x48u, 0x0Cu);
+    memset(expected, 0, sizeof(expected));
+    REQUIRE(run_image("objects_raw_bg_priority", &p, 0x93u, expected, 0) == 0);
+
+    /* A smaller-X behind winner hides the BG and does not reveal the
+     * larger-X foreground runner-up. The foreground object is visible after
+     * the winner's span ends. */
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u);
+    emit_solid_tile(&p, 0x8020u, 2u);
+    emit_solid_tile(&p, 0x8030u, 3u);
+    const uint8_t smaller_x_objects[] = {
+        16u, 20u, 2u, 0u,
+        16u, 16u, 3u, 0x80u
+    };
+    emit_bytes(&p, 0xFE00u, smaller_x_objects, sizeof(smaller_x_objects));
+    emit_reg(&p, 0x47u, 0xE0u);
+    emit_reg(&p, 0x48u, 0xE4u);
+    memset(expected, 0, sizeof(expected));
+    for (unsigned y = 0u; y < 8u; ++y)
+        for (unsigned x = 16u; x < 20u; ++x)
+            expected[y * WIDTH + x] = 2u;
+    REQUIRE(run_image("objects_rank_before_behind", &p, 0x93u, expected, 0) == 0);
+
+    /* Equal X is resolved by OAM order before the winner's behind flag. The
+     * lower-ranked foreground object must not leak through. */
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8000u, 1u);
+    emit_solid_tile(&p, 0x8020u, 2u);
+    emit_solid_tile(&p, 0x8030u, 3u);
+    const uint8_t equal_x_objects[] = {
+        16u, 16u, 3u, 0x80u,
+        16u, 16u, 2u, 0u
+    };
+    emit_bytes(&p, 0xFE00u, equal_x_objects, sizeof(equal_x_objects));
+    emit_reg(&p, 0x47u, 0xE0u);
+    emit_reg(&p, 0x48u, 0xE4u);
+    memset(expected, 0, sizeof(expected));
+    REQUIRE(run_image("objects_equal_x_oam_tie", &p, 0x93u, expected, 0) == 0);
+
+    /* A behind object is still visible over raw BG zero; the nonidentity BGP
+     * independently makes that background shade one. */
+    memset(&p, 0, sizeof(p));
+    start_guest(&p);
+    emit_solid_tile(&p, 0x8010u, 2u);
+    emit_bytes(&p, 0xFE00u, behind_object, sizeof(behind_object));
+    emit_reg(&p, 0x47u, 0x01u);
+    emit_reg(&p, 0x48u, 0x20u);
+    memset(expected, 1, sizeof(expected));
+    for (unsigned y = 0u; y < 8u; ++y)
+        for (unsigned x = 8u; x < 16u; ++x)
+            expected[y * WIDTH + x] = 2u;
+    REQUIRE(run_image("objects_behind_transparent_bg", &p, 0x93u, expected, 0) == 0);
+    return 0;
+}
+
+static int ppu_object_composition_controls(void) {
+    static const struct {
+        const char *name;
+        unsigned x;
+        uint8_t expected;
+        uint8_t mutant;
+    } controls[] = {
+        {"objects_raw_zero_opaque", 8u, 2u, 3u},
+        {"objects_shade_based_priority", 8u, 0u, 3u},
+        {"objects_wrong_x_rank", 12u, 0u, 2u},
+        {"objects_lower_rank_leak", 8u, 0u, 2u}
+    };
+    uint8_t expected[PIXELS] = {0};
+    uint8_t mutant[PIXELS] = {0};
+    for (size_t i = 0u; i < sizeof(controls) / sizeof(controls[0]); ++i) {
+        memset(expected, 0, sizeof(expected));
+        memset(mutant, 0, sizeof(mutant));
+        expected[controls[i].x] = controls[i].expected;
+        mutant[controls[i].x] = controls[i].mutant;
+        if (controls[i].expected == controls[i].mutant ||
+            compare_image(controls[i].name, mutant, expected) == 0) {
+            fprintf(stderr, "FAIL %s: causal composition mutation was accepted\n",
+                    controls[i].name);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int ppu_timing_fetch(void) {
     REQUIRE(stat_sample(3, 0x91, 60, 0, 0, 504, 0) == 0);
     REQUIRE(fetch_mode0_dot(0, 0xF1, 0, 7, NULL, 0, 256) == 0);
@@ -2286,6 +2416,8 @@ static int owned_pixel_controls(void) {
     if (frame_composition_window() != 0) return 1;
     if (frame_composition_sprites() != 0) return 1;
     if (frame_composition_priority() != 0) return 1;
+    if (ppu_object_composition() != 0) return 1;
+    if (ppu_object_composition_controls() != 0) return 1;
     if (ppu_object_tracer() != 0) return 1;
     return ppu_object_latch_controls();
 }
@@ -2585,6 +2717,10 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "ppu_object_tracer") == 0) return ppu_object_tracer();
     if (strcmp(argv[1], "ppu_object_latch_controls") == 0)
         return ppu_object_latch_controls();
+    if (strcmp(argv[1], "ppu_object_composition") == 0)
+        return ppu_object_composition();
+    if (strcmp(argv[1], "ppu_object_composition_controls") == 0)
+        return ppu_object_composition_controls();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();

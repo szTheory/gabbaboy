@@ -137,3 +137,68 @@ cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_st
 
 Result: all six selected tests passed, including the independent pixel and
 boundary comparator mutation controls and the pre-existing owned controls.
+
+## Independent composition expectations (Plan 27-02)
+
+These rows are derived from the original guest bytes, OAM attributes, and
+DMG palette register encoding before the Plan 27-02 renderer changes. They
+remain software-model expectations, not hardware observations.
+
+| Guest case | Independent input derivation | Expected visible samples | Causal wrong result |
+|---|---|---|---|
+| `objects_raw_zero_transparent` | BG tile 0 is raw 1; BGP `$F8` maps raw 1 to shade 2. Object tile 1 is all zero; OBP0 `$03` maps raw zero to shade 3. | X=8..15 remain BG shade 2. | Treating OBJ raw zero as opaque emits shade 3. |
+| `objects_raw_bg_priority` | BG tile 0 is raw 1; BGP `$E0` maps raw 1 to shade 0. Object tile 1 is raw 1; OBP0 `$0C` maps raw 1 to shade 3; OAM priority bit 7 is set. | X=8..15 remain BG shade 0 because the BG raw index is nonzero. | Comparing palette shade instead of raw BG index emits OBJ shade 3. |
+| `objects_rank_before_behind` | BG raw 1 maps to shade 0. OAM 0 is X=20/tile 2/raw 2/foreground; OAM 1 is X=16/tile 3/raw 3/behind. | On each covered row Y=0..7, X=8..15 shade 0; X=12..15 stay shade 0 because the smaller-X winner is hidden; X=16..19 shade 2 from OAM 0. | Choosing OAM 0 at X=12..15 by OAM order alone emits shade 2. |
+| `objects_equal_x_oam_tie` | BG raw 1 maps to shade 0. OAM 0 and 1 both start at X=8; OAM 0 is tile 3/raw 3/behind and OAM 1 is tile 2/raw 2/foreground. | X=8..15 stay shade 0; the lower OAM index wins before its behind-BG flag and no runner-up leaks through. | Showing OAM 1 emits shade 2. |
+| `objects_behind_transparent_bg` | BG tile 0 is raw zero and BGP `$01` maps raw zero to shade 1. Object tile 1 is raw 2; OBP0 `$20` maps raw 2 to shade 2; priority bit 7 is set. | On each covered row Y=0..7, X=8..15 are OBJ shade 2 because raw BG zero does not hide a behind object. | Applying the behind flag without checking raw BG emits shade 1. |
+
+The rank fixture uses OAM screen-left coordinates `X-8`; its overlap is
+therefore X=12..15. Its expected values follow from rank first, then the
+winning object's behind bit, then the live palette. Existing hand-authored
+`sprites_8x8_flip_palettes`, `sprites_8x16_even_tile`,
+`sprites_8x16_flip_pair`, and `priority_ten_objects_per_line` rows remain the
+8x8/8x16, odd-tile-mask, X/Y-flip, palette, and ten-selected-object controls.
+
+The four checker mutations are deliberately distinct: raw-zero opacity changes
+the first case at X=8 from 2 to 3; shade-based BG priority changes the second
+case at X=8 from 0 to 3; wrong smaller-X rank changes the third case at X=12
+from 0 to 2; and lower-ranked leakage changes the equal-X case at X=8 from 0
+to 2. Each mutation must be rejected at its named sample.
+
+### Task 1 public continuation and causal-state proof
+
+The object serialization implementation remains the source introduced in
+`5c488ca6696d3dffd6a33f1e2b1104da90038408` (`src/core/gabbaboy.c` Git blob
+`27b5d744df4dd382f7971332252fffc13e9d1ee5`; descriptors 207–217; format and
+behavior 2/2). The seeded public-load cut remains the supported-DMG mode-3
+state at LY=1/output X=8 with visible OAM slot 1, row 1, OBP1 attributes
+`$10`, stage `HIGH_ADDRESS`, low address `$8012`, and captured low byte `$B2`.
+The descriptor table above records each nonzero witness and its omission or
+hostile-state signal.
+
+The updated `state_object_bounds` control adds a CRC-valid pending index code 1
+mutation. It names selected OAM entry 0, which is off-screen and cannot own
+pending X=8; load must reject it. The existing pending-attribute mutation to
+`$00` disagrees with selected entry 1's `$10` attribute and is also rejected.
+Both use the full receiver snapshot comparison in the state test helper, so a
+refusal that partly mutates the instance fails.
+
+Exact Task 1 command and result:
+
+```sh
+cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_state_codec && build/tests/test_ppu ppu_object_composition && build/tests/test_ppu ppu_object_composition_controls && build/tests/test_state_codec state_object_tracer && build/tests/test_state_codec state_object_bounds
+```
+
+Result: exit 0. The five hand-authored composition cases and four targeted
+mutations passed; the public object-state continuation, omission, invalid-rank,
+invalid-attribute, lifecycle, and inactive-model checks passed. Additional
+existing controls `build/tests/test_ppu frame_composition_sprites` and
+`build/tests/test_ppu frame_composition_priority` both exited 0, retaining the
+8x8/8x16 tile, flip, palette, and ten-selected-object checks.
+
+Two earlier attempts exposed test-expectation setup errors, not renderer
+failures: `(16,1)` reported shade 2 against an expected 0, then `(8,1)` reported
+shade 2 against an expected 1. The OAM fixtures cover rows 0–7, while those
+initial expected buffers changed only row 0. The independent expectations now
+cover the full 8-pixel object height; production code was not changed in
+response to those reports.
