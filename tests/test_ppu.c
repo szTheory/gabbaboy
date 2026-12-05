@@ -53,6 +53,10 @@ static int ppu_object_composition(void);
 static int ppu_object_composition_controls(void);
 static int ppu_object_palette(void);
 static int ppu_object_palette_controls(void);
+static void emit_owned_boundary_record(const char *name, uint64_t origin,
+                                      const char *const *labels,
+                                      const gbb_test_bus_event *const *events,
+                                      size_t count);
 
 static void emit_fetch_observation(const char *name,
                                    const uint8_t actual[PIXELS],
@@ -353,6 +357,30 @@ static int ppu_shared_boundary_case(const char *name, uint8_t lcdc,
         gbb_destroy(machine);
         return 1;
     }
+    char observation_id[96];
+    const int id_length = snprintf(observation_id, sizeof(observation_id),
+                                   "shifted-boundary-%s", name);
+    if (id_length < 0 || (size_t)id_length >= sizeof(observation_id)) {
+        gbb_destroy(machine);
+        return 1;
+    }
+    static const char *const labels[] = {"x158", "x159", "mode0", "next-mode2"};
+    const gbb_test_bus_event *const row_events[] = {x158, x159, mode0, next_mode2};
+    emit_owned_boundary_record(observation_id, mode3->time_half_dots,
+                               labels, row_events,
+                               sizeof(row_events) / sizeof(row_events[0]));
+    char stat_observation_id[96];
+    const int stat_id_length = snprintf(stat_observation_id, sizeof(stat_observation_id),
+                                        "shifted-stat-%s", name);
+    if (stat_id_length < 0 || (size_t)stat_id_length >= sizeof(stat_observation_id)) {
+        gbb_destroy(machine);
+        return 1;
+    }
+    static const char *const stat_labels[] = {"mode2-enable", "mode0-irq"};
+    const gbb_test_bus_event *const stat_events[] = {first_irq, second_irq};
+    emit_owned_boundary_record(stat_observation_id, enable->time_half_dots,
+                               stat_labels, stat_events,
+                               sizeof(stat_events) / sizeof(stat_events[0]));
     gbb_destroy(machine);
     return 0;
 }
@@ -2729,6 +2757,15 @@ static int ppu_stall_cadence(void) {
         gbb_destroy(machine);
         return 1;
     }
+    static const char *const cadence_labels[] = {
+        "line1", "lyc-irq", "line143-mode0", "vblank", "ly-wrap"
+    };
+    const gbb_test_bus_event *const cadence_events[] = {
+        line1, lyc_irq, line143_mode0, vblank, ly_wrap
+    };
+    emit_owned_boundary_record("shifted-stall-cadence", enable->time_half_dots,
+                               cadence_labels, cadence_events,
+                               sizeof(cadence_events) / sizeof(cadence_events[0]));
     gbb_destroy(machine);
     return 0;
 }
@@ -2868,6 +2905,8 @@ static int owned_pixel_controls(void) {
 
 static int owned_boundary_controls(void) {
     if (ppu_timing_modes() != 0) return 1;
+    if (ppu_shared_boundary() != 0) return 1;
+    if (ppu_stall_cadence() != 0) return 1;
     if (ppu_timing_stat() != 0) return 1;
     if (ppu_timing_lcd() != 0) return 1;
     if (ppu_timing_fetch() != 0) return 1;

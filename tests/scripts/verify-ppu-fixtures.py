@@ -4062,6 +4062,30 @@ OWNED_BOUNDARY_EXPECTATIONS = {
                              ["merge", 56, 25, 1], ["output-first", 16, 18, 0],
                              ["output-object-first", 58, 18, 0],
                              ["output-last", 360, 18, 0], ["mode0-boundary", 362, 4, 0]],
+    "shifted-boundary-none": [["x158", 332, 18, 1], ["x159", 334, 18, 1],
+                              ["mode0", 336, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-object-x0": [["x158", 358, 18, 1], ["x159", 360, 18, 1],
+                                   ["mode0", 362, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-object-x6": [["x158", 346, 18, 1], ["x159", 348, 18, 1],
+                                   ["mode0", 350, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-wx7": [["x158", 348, 18, 1], ["x159", 350, 18, 1],
+                                    ["mode0", 352, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-object-before": [["x158", 370, 18, 1], ["x159", 372, 18, 1],
+                                              ["mode0", 374, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-object-at": [["x158", 374, 18, 1], ["x159", 376, 18, 1],
+                                          ["mode0", 378, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-object-after": [["x158", 372, 18, 1], ["x159", 374, 18, 1],
+                                             ["mode0", 376, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-stat-none": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 496, 5, 0xE2]],
+    "shifted-stat-object-x0": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 522, 5, 0xE2]],
+    "shifted-stat-object-x6": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 510, 5, 0xE2]],
+    "shifted-stat-window-wx7": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 512, 5, 0xE2]],
+    "shifted-stat-window-object-before": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 534, 5, 0xE2]],
+    "shifted-stat-window-object-at": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 538, 5, 0xE2]],
+    "shifted-stat-window-object-after": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 536, 5, 0xE2]],
+    "shifted-stall-cadence": [["line1", 912, 6, 1], ["lyc-irq", 912, 5, 0xE2],
+                              ["line143-mode0", 130928, 4, 0],
+                              ["vblank", 131328, 7, 0xE3], ["ly-wrap", 140448, 6, 0]],
 }
 MAX_OWNED_OBSERVATION_BYTES = 64 * 1024
 
@@ -4109,7 +4133,17 @@ def parse_owned_observations(raw: bytes, scope: str) -> list[dict[str, Any]]:
 
 
 def compare_owned_observations(records: list[dict[str, Any]], scope: str) -> None:
-    expected = OWNED_PIXEL_EXPECTATIONS if scope == "pixel" else OWNED_BOUNDARY_EXPECTATIONS
+    if scope == "pixel":
+        expected = OWNED_PIXEL_EXPECTATIONS
+    elif scope == "boundary":
+        expected = OWNED_BOUNDARY_EXPECTATIONS
+    elif scope == "shared-boundary":
+        expected = {key: value for key, value in OWNED_BOUNDARY_EXPECTATIONS.items()
+                    if key.startswith(("shifted-boundary-", "shifted-stat-"))}
+    elif scope == "cadence":
+        expected = {"shifted-stall-cadence": OWNED_BOUNDARY_EXPECTATIONS["shifted-stall-cadence"]}
+    else:
+        raise Reject(f"unsupported owned PPU control scope: {scope}")
     found: dict[str, list[Any]] = {}
     for record in records:
         case_id = record["id"]
@@ -4126,19 +4160,56 @@ def compare_owned_observations(records: list[dict[str, Any]], scope: str) -> Non
 def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> int:
     mutants = 0
     for record_index, record in enumerate(records):
-        mutated = copy.deepcopy(records)
-        sample = mutated[record_index]["samples"][0]
-        if scope == "pixel":
-            shade_index = 3 if record["id"].startswith("objects_palette_") else 2
-            sample[shade_index] = (sample[shade_index] + 1) % 4
-        else:
-            sample[1] += 1
-        try:
-            compare_owned_observations(mutated, scope)
-        except Reject:
-            mutants += 1
-        else:
-            raise Reject(f"owned {scope} comparator accepted a changed observation in {record['id']}")
+        for sample_index in range(len(record["samples"])):
+            mutated = copy.deepcopy(records)
+            sample = mutated[record_index]["samples"][sample_index]
+            if scope == "pixel":
+                shade_index = 3 if record["id"].startswith("objects_palette_") else 2
+                sample[shade_index] = (sample[shade_index] + 1) % 4
+            else:
+                sample[1] += 1
+            try:
+                compare_owned_observations(mutated, scope)
+            except Reject:
+                mutants += 1
+            else:
+                raise Reject(f"owned {scope} comparator accepted a changed observation in {record['id']}")
+    if scope in ("boundary", "shared-boundary", "cadence"):
+        for record_index, record in enumerate(records):
+            samples = record["samples"]
+            if (scope == "shared-boundary" or scope == "boundary") and record["id"].startswith(
+                    "shifted-boundary-"):
+                target = next((index for index, sample in enumerate(samples)
+                               if sample[0] == "mode0"), None)
+                if target is None:
+                    raise Reject(f"owned boundary sequence mutant lacks mode0 in {record['id']}")
+            elif ((scope == "shared-boundary" or scope == "boundary") and
+                  record["id"].startswith("shifted-stat-")):
+                target = next((index for index, sample in enumerate(samples)
+                               if sample[0] == "mode0-irq"), None)
+                if target is None:
+                    raise Reject(f"owned STAT sequence mutant lacks mode0-irq in {record['id']}")
+            elif (scope in ("boundary", "cadence") and
+                  record["id"] == "shifted-stall-cadence"):
+                target = next((index for index, sample in enumerate(samples)
+                               if sample[0] == "lyc-irq"), None)
+                if target is None:
+                    raise Reject("owned cadence sequence mutant lacks the LYC interrupt")
+            else:
+                continue
+            for duplicate in (False, True):
+                mutated = copy.deepcopy(records)
+                if duplicate:
+                    mutated[record_index]["samples"].insert(target, copy.deepcopy(samples[target]))
+                else:
+                    mutated[record_index]["samples"].pop(target)
+                try:
+                    compare_owned_observations(mutated, scope)
+                except Reject:
+                    mutants += 1
+                else:
+                    direction = "duplicate" if duplicate else "missing"
+                    raise Reject(f"owned {scope} comparator accepted {direction} boundary event in {record['id']}")
     return mutants
 
 
@@ -4173,8 +4244,9 @@ def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]
     result = None
     timed_out = False
     launch_error = None
+    runner_scope = "pixel" if scope == "pixel" else "boundary"
     try:
-        result = subprocess.run([str(runner), "--owned-observations", scope], stdin=subprocess.DEVNULL,
+        result = subprocess.run([str(runner), "--owned-observations", runner_scope], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
     except subprocess.TimeoutExpired:
         timed_out = True
@@ -4194,11 +4266,16 @@ def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]
         detail = result.stderr.decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"owned {scope} guest controls failed with exit {result.returncode}: {detail}")
     records = parse_owned_observations(result.stdout, scope)
+    if scope == "shared-boundary":
+        records = [record for record in records
+                   if record["id"].startswith(("shifted-boundary-", "shifted-stat-"))]
+    elif scope == "cadence":
+        records = [record for record in records if record["id"] == "shifted-stall-cadence"]
     compare_owned_observations(records, scope)
     mutants = assert_owned_mutants_rejected(records, scope)
     palette_mutants = assert_object_palette_mutants_rejected(records) if scope == "pixel" else 0
     print(f"PASS: owned {scope} observations match independent expectations; "
-          f"causal negatives={mutants}; palette cutoffs={palette_mutants}")
+          f"record-corruption controls={mutants}; palette-cutoff controls={palette_mutants}")
     return len(records), mutants
 
 
@@ -5295,7 +5372,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--candidate-root", type=pathlib.Path)
     parser.add_argument("--stage", choices=("source",))
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
-    parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
+    parser.add_argument("--owned-scope", choices=("pixel", "boundary", "shared-boundary", "cadence"))
     args = parser.parse_args(argv)
     mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_window_restart_mutants or
                          args.self_test_window_object_mutants or args.self_test_object_progress_mutants or

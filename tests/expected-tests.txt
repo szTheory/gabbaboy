@@ -231,6 +231,8 @@ frame_composition_window
 frame_composition_sprites
 frame_composition_priority
 ppu_timing_modes
+ppu_shared_boundary
+ppu_stall_cadence
 ppu_timing_stat
 ppu_timing_lcd
 ppu_timing_fetch
@@ -248,6 +250,8 @@ ppu_protocol_baseline_evidence_controls
 ppu_protocol_runner_controls
 ppu_owned_pixel_controls
 ppu_owned_boundary_controls
+ppu_shared_boundary_controls
+ppu_stall_cadence_controls
 ppu_fixed_inventory
 frame_copy_failures
 frame_generation_lifecycle
@@ -273,6 +277,8 @@ dma_oam_entry39_reset
 dma_active_mode_matrix
 dma_ppu_cpu_collision
 dma_ppu_word_boundaries
+dma_ppu_shifted_boundary
+dma_ppu_shifted_boundary_controls
 tracer_smoke
 fixture_digest
 fixture_admission_controls

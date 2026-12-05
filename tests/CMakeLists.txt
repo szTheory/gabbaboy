@@ -937,7 +937,8 @@ foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifec
              ppu_object_composition ppu_object_composition_controls
              ppu_object_palette ppu_object_palette_controls
              frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
-             ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
+             ppu_timing_modes ppu_shared_boundary ppu_stall_cadence
+             ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
@@ -1011,10 +1012,17 @@ add_test(NAME ppu_owned_pixel_controls
 add_test(NAME ppu_owned_boundary_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-owned-controls --owned-scope boundary --ppu-runner "$<TARGET_FILE:test_ppu>")
+add_test(NAME ppu_shared_boundary_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-owned-controls --owned-scope shared-boundary --ppu-runner "$<TARGET_FILE:test_ppu>")
+add_test(NAME ppu_stall_cadence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-owned-controls --owned-scope cadence --ppu-runner "$<TARGET_FILE:test_ppu>")
 set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
                      ppu_protocol_parser_controls ppu_protocol_report_controls
                      ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
                      ppu_owned_pixel_controls ppu_owned_boundary_controls
+                     ppu_shared_boundary_controls ppu_stall_cadence_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 set_tests_properties(ppu_protocol_offline_controls
                      ppu_protocol_boundary_controls
@@ -1027,7 +1035,8 @@ target_compile_features(test_dma PRIVATE c_std_17)
 set_target_properties(test_dma PROPERTIES C_EXTENSIONS OFF)
 foreach(case dma_progress dma_start dma_restart dma_register_readback dma_source_mapping dma_hram dma_interrupt_stack dma_partition
              dma_vram_lock dma_oam_lock dma_contention dma_ppu_overlap dma_oam_entry39 dma_oam_entry39_reset
-             dma_active_mode_matrix dma_ppu_cpu_collision dma_ppu_word_boundaries)
+             dma_active_mode_matrix dma_ppu_cpu_collision dma_ppu_word_boundaries
+             dma_ppu_shifted_boundary dma_ppu_shifted_boundary_controls)
   add_test(NAME ${case} COMMAND test_dma ${case})
 endforeach()
 
