@@ -4041,10 +4041,12 @@ OWNED_PIXEL_EXPECTATIONS = {
     "objects_behind_transparent_bg": [[8, 0, 2], [15, 0, 2]],
     "objects_palette_bg_before": [[8, 0, 1, 1], [14, 0, 1, 1], [15, 0, 0, 2]],
     "objects_palette_obp0_live": [[8, 0, 1, 1], [9, 0, 2, 2], [10, 0, 3, 3],
-                                   [11, 0, 1, 3], [13, 0, 2, 0], [14, 0, 1, 3],
+                                   [11, 0, 1, 1], [12, 0, 2, 0], [13, 0, 2, 0],
+                                   [14, 0, 1, 3],
                                    [15, 0, 0, 1]],
     "objects_palette_obp1_live": [[8, 0, 1, 1], [9, 0, 2, 2], [10, 0, 3, 3],
-                                   [11, 0, 1, 3], [13, 0, 2, 0], [14, 0, 1, 3],
+                                   [11, 0, 1, 1], [12, 0, 2, 0], [13, 0, 2, 0],
+                                   [14, 0, 1, 3],
                                    [15, 0, 0, 1]],
 }
 OWNED_BOUNDARY_EXPECTATIONS = {
@@ -4142,10 +4144,10 @@ def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> 
 
 def assert_object_palette_mutants_rejected(records: list[dict[str, Any]]) -> int:
     controls = (
-        ("palette-at-fetch", "objects_palette_obp0_live", 11, 1),
+        ("palette-at-fetch", "objects_palette_obp0_live", 12, 2),
         ("stale-palette", "objects_palette_obp0_live", 8, 3),
-        ("early-cutoff", "objects_palette_obp0_live", 9, 0),
-        ("late-cutoff", "objects_palette_obp0_live", 11, 1),
+        ("early-cutoff", "objects_palette_obp0_live", 11, 3),
+        ("late-cutoff", "objects_palette_obp0_live", 14, 1),
     )
     rejected = 0
     for label, record_id, x, shade in controls:

@@ -381,7 +381,7 @@ static void emit_owned_palette_record(const char *name, const uint8_t actual[PIX
     typedef struct { uint8_t x, raw; } sample_point;
     static const sample_point bg_before[] = {{8u, 1u}, {14u, 1u}, {15u, 0u}};
     static const sample_point obj_live[] = {
-        {8u, 1u}, {9u, 2u}, {10u, 3u}, {11u, 1u},
+        {8u, 1u}, {9u, 2u}, {10u, 3u}, {11u, 1u}, {12u, 2u},
         {13u, 2u}, {14u, 1u}, {15u, 0u}
     };
     const sample_point *points = NULL;
@@ -3333,29 +3333,37 @@ static int ppu_object_palette_case(const char *name, uint8_t object_attributes,
         for (unsigned x = 8u; x < 15u; ++x)
             expected[x] = (uint8_t[]){1u, 2u, 3u, 1u, 2u, 2u, 1u}[x - 8u];
     } else {
-        /* The 21 NOPs place the guest LDH bus phase at output 10's timestamp.
-         * bus_write advances devices through that timestamp before storing
-         * the new palette, so output 10 uses the old map and output 11 is the
-         * first emitted pixel using the new map in this software schedule. */
-        const gbb_test_bus_event *prior_output = fetch_event_nth(
-            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 9u);
+        /* Plan 27-03's authored one-object X=8 row merges at mode3+56 and
+         * first emits object data at +58. The 23 NOPs put the LDH write at
+         * output X=11 (+64); bus_write advances devices through that time
+         * before storing OBP, so X=11 stays old and X=12 is the first new. */
+        const gbb_test_bus_event *first_object_output = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 8u);
         const gbb_test_bus_event *same_time_output = fetch_event_nth(
-            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 10u);
-        const gbb_test_bus_event *after = fetch_event_nth(
             events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 11u);
-        if (prior_output == NULL || same_time_output == NULL || after == NULL) {
+        const gbb_test_bus_event *after = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 12u);
+        if (first_object_output == NULL || same_time_output == NULL || after == NULL) {
             fprintf(stderr, "%s: missing first-row output cutoff events\n", name);
             gbb_destroy(machine);
             return 1;
         }
-        if (!(merge->time_half_dots < prior_output->time_half_dots &&
-              prior_output->time_half_dots < palette_write->time_half_dots &&
+        if (!(merge->time_half_dots == mode3->time_half_dots + 56u &&
+              first_object_output->address == 8u &&
+              first_object_output->time_half_dots == mode3->time_half_dots + 58u &&
+              merge->time_half_dots < palette_write->time_half_dots &&
               palette_write->time_half_dots == same_time_output->time_half_dots &&
+              same_time_output->address == 11u &&
+              same_time_output->time_half_dots == mode3->time_half_dots + 64u &&
+              after->address == 12u &&
+              after->time_half_dots == mode3->time_half_dots + 66u &&
               palette_write->time_half_dots < after->time_half_dots)) {
-            fprintf(stderr, "%s: expected output 9 < write = output 10 < output 11\n", name);
-            fprintf(stderr, "%s times merge=%llu output9=%llu write=%llu output10=%llu output11=%llu\n",
-                    name, (unsigned long long)merge->time_half_dots,
-                    (unsigned long long)prior_output->time_half_dots,
+            fprintf(stderr, "%s: expected merge +56, first object +58, write = X11 +64, X12 +66\n",
+                    name);
+            fprintf(stderr, "%s times mode3=%llu merge=%llu first_object=%llu write=%llu x11=%llu x12=%llu\n",
+                    name, (unsigned long long)mode3->time_half_dots,
+                    (unsigned long long)merge->time_half_dots,
+                    (unsigned long long)first_object_output->time_half_dots,
                     (unsigned long long)palette_write->time_half_dots,
                     (unsigned long long)same_time_output->time_half_dots,
                     (unsigned long long)after->time_half_dots);
@@ -3366,7 +3374,7 @@ static int ppu_object_palette_case(const char *name, uint8_t object_attributes,
         expected[8] = 1u;
         expected[9] = 2u;
         expected[10] = 3u;
-        expected[11] = 3u;
+        expected[11] = 1u;
         expected[12] = 0u;
         expected[13] = 0u;
         expected[14] = 3u;
@@ -3382,9 +3390,9 @@ static int ppu_object_palette(void) {
     if (ppu_object_palette_case("objects_palette_bg_before", 0u,
                                 0x47u, 0xF8u, 0u) != 0) return 1;
     if (ppu_object_palette_case("objects_palette_obp0_live", 0u,
-                                0x48u, 0xCCu, 21u) != 0) return 1;
+                                0x48u, 0xCCu, 23u) != 0) return 1;
     if (ppu_object_palette_case("objects_palette_obp1_live", 0x10u,
-                                0x49u, 0xCCu, 21u) != 0) return 1;
+                                0x49u, 0xCCu, 23u) != 0) return 1;
     return 0;
 }
 
@@ -3395,10 +3403,10 @@ static int ppu_object_palette_controls(void) {
         uint8_t expected;
         uint8_t mutant;
     } controls[] = {
-        {"palette_at_fetch_capture", 11u, 3u, 1u},
-        {"palette_stale_retroactive", 9u, 2u, 0u},
-        {"palette_early_cutoff", 10u, 3u, 0u},
-        {"palette_late_cutoff", 11u, 3u, 1u}
+        {"palette_at_fetch_capture", 12u, 0u, 2u},
+        {"palette_stale_retroactive", 8u, 1u, 3u},
+        {"palette_early_cutoff", 11u, 1u, 3u},
+        {"palette_late_cutoff", 14u, 3u, 1u}
     };
     uint8_t expected[PIXELS] = {0};
     uint8_t mutant[PIXELS] = {0};

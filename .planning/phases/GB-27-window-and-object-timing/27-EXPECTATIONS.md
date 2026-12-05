@@ -218,36 +218,42 @@ OBP0: X=8..14 are `[1,2,3,1,2,2,1]`, and transparent object raw 0 at X=15
 reveals background shade 2. The records preserve object raw indices next to
 the final shades, including raw 0 at that transparent pixel.
 
-For each object palette case, the guest tail contains 21 NOP instructions,
-then `LD A,$CC` and `LDH [$48 or $49],A`. The instruction decoder assigns
+For each object palette case, the guest tail contains 23 NOP instructions,
+then `LD A,$CC` and `LDH [$48 or $49],A`. The earlier 21-NOP row was based on
+the pre-arbitration +42/+44 object schedule. Under Plan 27-03's committed
+schedule, 21 NOPs place the write at mode-3+48, before this object's merge;
+Plan 27-04's bounded evidence-gap round moves the guest write two NOPs later.
+The instruction decoder assigns
 8 half-dots to each NOP and to `LD A,n`; the `LDH` store has a 24 half-dot
-instruction cost and performs its bus write at offset 16. The named object
-timeline gives merge at mode-3+42 and output X=8 at +44, then one output every
-2 half-dots. The write lands at output X=10's timestamp, mode-3+48. `bus_write`
-advances devices to the store timestamp before updating the register, so X=10
-uses the old `$E4` map and X=11 is the first pixel using `$CC`. These coordinates
-are derived from the authored NOP/instruction sequence and the accepted
+instruction cost and performs its bus write at offset 16. Plan 27-03's named
+one-object X=8 timeline gives merge at mode-3+56 and first object output at
++58, with one output every 2 half-dots. The 23-NOP write lands at mode-3+64,
+the timestamp for output X=11; output X=12 follows at +66. `bus_write` advances
+devices through the store timestamp before updating the register, so X=11
+uses the old `$E4` map and X=12 is the first pixel using `$CC`. These coordinates
+are derived from the authored NOP/instruction sequence and the committed
 software event schedule, not selected by looking for a favorable rendered
 shade. No physical same-dot ordering is claimed.
 
 `$CC` maps raw colors 0..3 to shades `[0,3,0,3]`. The first row's hand-derived
-OBP0/OBP1 samples are therefore: X=8..10 old-map shades `[1,2,3]`; X=11..14
-new-map shades `[3,0,0,3]`; and X=15 object raw 0 reveals background shade 1.
+OBP0/OBP1 samples are therefore: X=8..11 old-map shades `[1,2,3,1]`; X=12..14
+new-map shades `[0,0,3]`; and X=15 object raw 0 reveals background shade 1.
 The output checker records both the independently decoded object raw index and
-the final shade for each sample.
+the final shade for each sample, including X=11 at the write timestamp and X=12
+as the first following output.
 
 | Observation | Guest write and expected cutoff | Sample raw indices → shades |
 |---|---|---|
 | `objects_palette_bg_before` | BGP `$E4→$F8` before mode 3 and all object work | X=8 raw 1→shade 1; X=14 raw 1→shade 1; X=15 raw 0→BG shade 2 |
-| `objects_palette_obp0_live` | OBP0 `$E4→$CC` after merge, at output X=10's timestamp; X=11 first uses new map | X=8: 1→1; X=9: 2→2; X=10: 3→3; X=11: 1→3; X=13: 2→0; X=14: 1→3; X=15: 0→BG shade 1 |
-| `objects_palette_obp1_live` | OBP1 `$E4→$CC` after merge, at output X=10's timestamp; selected object uses attribute `$10` | Same raw-index/shade rows as OBP0 |
+| `objects_palette_obp0_live` | OBP0 `$E4→$CC` after merge, at output X=11's timestamp; X=11 stays old and X=12 first uses new map | X=8: 1→1; X=9: 2→2; X=10: 3→3; X=11: 1→1; X=12: 2→0; X=13: 2→0; X=14: 1→3; X=15: 0→BG shade 1 |
+| `objects_palette_obp1_live` | OBP1 `$E4→$CC` after merge, at output X=11's timestamp; selected object uses attribute `$10` | Same raw-index/shade rows as OBP0 |
 
 The four causal palette mutants are independent comparisons: snapshotting the
-palette at fetch leaves X=11 at shade 1; retroactively applying `$CC` changes
-pre-write X=8 from shade 1 to 3; an early cutoff changes X=9 from 2 to 0; and a
-late cutoff leaves X=11 at shade 1. The existing composition controls continue
-to reject raw-zero opacity, shade-based BG priority, wrong X rank and
-lower-ranked leakage.
+palette at fetch leaves X=12 at old-map shade 2; retroactively applying `$CC`
+changes pre-write X=8 from shade 1 to 3; an early cutoff changes X=11 from old
+shade 1 to new shade 3; and a late cutoff leaves X=14 at old-map shade 1. The
+existing composition controls continue to reject raw-zero opacity, shade-based
+BG priority, wrong X rank and lower-ranked leakage.
 
 The Phase 26 evidence record keeps its original immutable pixel sample set.
 The live owned-pixel comparator adds the five composition records and these
@@ -506,13 +512,24 @@ dropped selected objects and already-merged pending object entries. Its
 before-entry WX=10/X=3 witness changed from object color 2 to window color 3.
 These are causal ordinary-DMG software-model controls.
 
-Task 2's planned command was run exactly. Configuration, focused targets,
-`ppu_fetch_window`, `frame_composition_window`, and `state_fetch_tracer` passed.
-The owned-control CTest then returned 8: `ppu_owned_boundary_controls` passed
-and `ppu_owned_pixel_controls` failed on the pre-existing
-`objects_palette_obp0_live` write/output ordering. That pixel-control failure
-was reproduced from the exact pre-plan commit and is recorded in
-`deferred-items.md`. The four Plan 27-04 window positives and source-copy
-controls were run as a separate focused CTest command and all passed. No
-integrated Phase 28 suite, historical ROM corpus, gameplay/manual check, or
+Plan 27-04 used its one bounded gap round to reconcile the Plan 27-02 palette
+fixture with Plan 27-03's committed object schedule. The 21-NOP guest wrote at
+mode-3+48, before the X=8 object's +56 merge; the corrected 23-NOP guest writes
+at +64, coincident with X=11 output. The test now checks merge +56, first
+object output X=8 at +58, old-map output X=11 at +64, and first new-map output
+X=12 at +66. It records OBP0 and OBP1 shades `[1,2,3,1,0,0,3]` at X=8..14;
+the raw object colors are `[1,2,3,1,2,2,1]`.
+
+The direct `ppu_object_palette` and `ppu_object_palette_controls` commands
+passed. Their four named causal mutations were rejected at the expected
+samples: fetch-time capture at X=12 (2 instead of 0), retroactive recoloring at
+X=8 (3 instead of 1), early cutoff at X=11 (3 instead of 1), and late cutoff at
+X=14 (1 instead of 3). The required owned-pixel and owned-boundary CTests both
+passed (2/2); the full Plan 27-04 Task 2 command then passed, including
+`ppu_fetch_window`, `frame_composition_window`, `state_fetch_tracer`, and all
+four window positives/controls (4/4). No renderer behavior changed. The gap
+round is a documented Plan 27-04 deviation; its resolved record is in
+`deferred-items.md` and the phase Windows ledger.
+
+No integrated Phase 28 suite, historical ROM corpus, gameplay/manual check, or
 hardware observation was run; none of these results establish hardware timing.
