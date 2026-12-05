@@ -3671,6 +3671,7 @@ PHASE27_EVIDENCE_FILE_LIMIT = MAX_EVIDENCE_BYTES
 PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS = frozenset({
     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
+    ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md",
     ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
 })
 PHASE27_EVIDENCE_ONLY_PATHS = {
@@ -4595,6 +4596,7 @@ class Phase27EvidenceControls(unittest.TestCase):
         expected_paths = {
             ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
             ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
+            ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md",
             ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
         }
         self.assertEqual(PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS, expected_paths)
@@ -4603,7 +4605,7 @@ class Phase27EvidenceControls(unittest.TestCase):
                 phase27_validate_evidence_only_paths({path})
         for path in ("src/core/gabbaboy.c",
                      ".planning/phases/GB-27-window-and-object-timing/27-08-PLAN.md",
-                     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md"):
+                     ".planning/phases/GB-27-window-and-object-timing/27-UNRELATED-NOTE.md"):
             with self.subTest(path=path), self.assertRaisesRegex(
                     Reject, "undeclared non-evidence path"):
                 phase27_validate_evidence_only_paths({path})
