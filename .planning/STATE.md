@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
-current_phase: 27
-current_phase_name: Window and Object Timing
-status: verifying
-stopped_at: Completed GB-27-08-PLAN.md; Phase 27 plans complete, phase verification is next
-last_updated: "2026-12-05T18:06:26.142Z"
+current_phase: 28
+current_phase_name: Continuation, Performance, and Scope Qualification
+status: planning
+stopped_at: Phase GB-27 complete, ready to plan Phase 28
+last_updated: "2026-12-05T22:37:03.000Z"
 last_activity: 2026-12-05
-last_activity_desc: Completed Phase 27 Plan 27-08
-state_head: 09f7b58a58ff3b49c99f56744b49ce30adab7f76
+last_activity_desc: Phase GB-27 complete, transitioned to Phase 28
+state_head: 2e50dc9c88fb7f7a934a0fe37eb65846687d88da
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 3
   total_plans: 21
   completed_plans: 21
-  percent: 50
+  percent: 75
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase 27 — Window and Object Timing
+**Current focus:** Phase 28 — Continuation, Performance, and Scope Qualification
 
 ## Current Position
 
-Phase: 27 (Window and Object Timing) — READY FOR VERIFICATION
-Plan: 8 of 8
-Status: Phase complete — ready for verification
-Last activity: 2026-12-05 — Completed Phase 27 Plan 27-08
+Phase: 28 — Continuation, Performance, and Scope Qualification
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-05 — Phase GB-27 complete, transitioned to Phase 28
 
-Progress: [█████░░░░░] 50%
+Progress: [███████░░░] 75%
 
 ## Qualified Release
 
@@ -62,17 +62,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 Plan 27-08 (Wave 8 of 8) is complete. Exact-source evidence and the focused 64-test local gate pass; PPU-04/05/06 remain incomplete, and Phase 28 retains integrated qualification.
+**Current stage:** Phase 27 is complete. Its fresh verifier passed all 28/28 goal truths, the native UAT-plus-verification completion predicate passed all 25 automated rows, and PPU-04/05/06 are complete for the declared supported DMG software scope. The exact 64-test evidence capture and scoped 66-test regression gate passed. The full 1,993-test suite and final-head CGB/cost qualification remain for Phase 28; no hardware timing or gameplay claim is made.
 
-**Next plan:** None in Phase 27; all 8/8 plans are executed. Phase-level verification and the protected handoff remain.
+**Next plan:** Phase 28 has research but no CONTEXT.md or plans yet.
 
-**Next route:** Run native Phase 27 verification and required reviews on the current exact head, then follow the protected PR handoff. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. Do not mark PPU-04, PPU-05, or PPU-06 complete based on this local plan.
+**Next route:** Reuse `28-RESEARCH.md`, capture Phase 28 context, then plan and execute its continuation, CGB regression, performance/cost, and support-scope work. Keep auto-advance and auto-chain disabled; the orchestrator continues the already-authorized v0.5 route explicitly.
 
 **Next phase after Phase 27:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Who acts next:** The orchestrator proceeds with Phase 27 verification and review. No owner gameplay or hardware check is needed for this local plan.
+**Who acts next:** The orchestrator continues with Phase 28 discussion/planning under the owner's existing autonomous milestone authorization. No owner gameplay or hardware check is needed.
 
-**Next command:** `$gsd-verify-work 27` to begin the automated Phase 27 verification handoff after all eight plans.
+**Next command:** `$gsd-discuss-phase 28`.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -226,18 +226,19 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 27]: PPU-04, PPU-05, and PPU-06 remain incomplete because GSD requirement readiness returned 0/3.
 - [Phase 27]: Continue D-298 with a current Phase 27 evidence binding while preserving the original Phase 26 pin and source identities. — The final combined state schema remains one unreleased 2/2 compatibility transition at the exact approved base.
 - [Phase GB-27]: Plan 27-08: Bind current local DMG timing evidence to exact source and expectation identities; preserve D-297/D-298 and the separate Phase 28 integrated qualification boundary.
+- [Phase GB-27 final verification]: The native requirement gate found PPU-04/05/06 ready after all eight summaries and passing scoped tests. Fresh goal verification passed 28/28 and dispositioned the concurrency, unclassified, boundary, and precision probe labels against the stated software contract. Historical evidence/audit records remain intact; physical silicon precision and unsupported WX/toggle behavior remain out of scope. See [27-VERIFICATION.md](phases/GB-27-window-and-object-timing/27-VERIFICATION.md) and D-308.
 
 ## Session
 
-**Last session:** 2026-12-05T18:06:25.929Z
-**Stopped at:** Completed GB-27-08-PLAN.md; Phase 27 plans complete, phase verification is next
-**Current stage:** Phase 27 Plan 27-08 is complete (8 of 8). Exact-source local evidence and the 64-test focused gate pass. Phase 27 remains open for verification and protected handoff; Phase 28 retains integrated qualification.
-**Next step:** Run automated Phase 27 verification and required reviews at the current exact head.
-**Next command:** `$gsd-verify-work 27` to begin the automated Phase 27 verification handoff.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification, after Phase 27 verification and the protected handoff.
-**Who acts next:** The orchestrator handles Phase 27 verification and review; no owner gameplay or hardware check is needed for this plan.
+**Last session:** 2026-12-05T22:37:03.000Z
+**Stopped at:** Phase GB-27 verified and complete; ready to discuss Phase 28
+**Current stage:** Phase 27's eight plans are complete, the fresh verifier passed 28/28 truths, its 25-row automated UAT closure passed, and PPU-04/05/06 are complete for the declared software scope. The exact captured gate passed 64/64 and the scoped cross-phase gate passed 66/66. Full integrated qualification remains for Phase 28.
+**Next step:** Reuse the existing Phase 28 research and capture its context before planning.
+**Next command:** `$gsd-discuss-phase 28`.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
+**Who acts next:** The orchestrator continues the authorized v0.5 route; no owner gameplay or hardware action is needed.
 **Resume file:** None
 
 ### Blockers
 
-- No Phase 27 local implementation blocker remains. PPU-04, PPU-05, and PPU-06 remain incomplete pending later evidence gates; preserve the software-only claims and keep the integrated suite for Phase 28.
+- No Phase 27 software-scope blocker remains. The remaining limits are explicit: no physical DMG timing qualification, unsupported complex WX/toggle cases, no same-instance concurrency guarantee, no replay of the historical four-ROM corpus, and no full integrated suite before Phase 28's exact final head.

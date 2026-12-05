@@ -1,4 +1,18 @@
-# Phase 27 Continuation — Plan 27-07 Complete
+# Phase 27 Continuation — Final Verification and Phase 28 Handoff
+
+## Current handoff (2026-12-05)
+
+Phase 27 is complete. The native requirement gate marked PPU-04/05/06 complete after all eight plans had summaries and the scoped gate passed. Fresh verification passed all 28 goal truths; the native UAT-plus-verification predicate passed all 25 automated rows. The 64-test exact evidence capture and 66-test scoped cross-phase regression both pass. The report in `27-VERIFICATION.md` explains why the four carried probe labels do not identify missing behavior in the declared software scope.
+
+No hardware, gameplay, or historical ROM replay was performed. PPU-04/05/06 cover only the documented DMG software model. Physical silicon precision and unsupported complex WX/toggle behavior remain unqualified. Phase 28 still owns the final exact-head integrated suite and cost/model qualification.
+
+**Next actor:** The orchestrator continues the already-authorized v0.5 route. No owner gameplay or hardware action is needed.
+
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
+
+**Next command:** `$gsd-discuss-phase 28`.
+
+## Historical pre-verification continuation — Plan 27-07 complete
 
 ## Completed stage
 

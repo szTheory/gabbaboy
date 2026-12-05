@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Plan 25-01's original halt remains historical. Plan 25-02 completed source qualification, repeat-build, and immutable admission for four pinned Mooneye ROMs; Plan 25-03's report and project-owned timing controls passed; Plan 25-04's archive/install, offline, and immutable boundary checks passed. No external ROM has been executed, and PPU-01/PPU-02 remain pending for Plan 25-05.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 remains unstarted and owns final-head continuation, CGB regression, cost, and scope qualification. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -31,7 +31,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 
 - [x] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures. (completed 2026-12-04)
 - [x] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling. (completed 2026-12-05)
-- [ ] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress.
+- [x] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress. (completed 2026-12-05)
 - [ ] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy.
 
 ## Phase Details
@@ -95,7 +95,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 26
 **Requirements**: PPU-04, PPU-05, PPU-06
 **Plan cap**: 10
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 plans complete
 - [x] 27-01-PLAN.md
 - [x] 27-02-PLAN.md
 - [x] 27-03-PLAN.md
@@ -131,17 +131,17 @@ Phases execute in numeric order, with an owner boundary after each phase.
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
-| 27. Window and Object Timing | v0.5 | 0/TBD | In Progress | — |
+| 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next
 
-**Current stage:** Phase 26 is complete locally: its verifier passed all 19 goal truths, source review was clean, security found zero open threats, and the focused PPU suite passed 33/33 including the shared-latch negative control. Native phase completion marked PPU-03 Complete. The software-only claim boundary remains explicit; the historical Phase 25 Mooneye result is 4/4 executed and 0/4 passing, and no external ROM was replayed. The full integrated suite remains reserved for Phase 28 at the exact final head.
+**Current stage:** Phase 27 is complete locally. Its verifier passed all 28 goal truths; PPU-04/05/06 are complete for the supported DMG software contract. The exact Phase 27 evidence capture passed 64/64 and the scoped cross-phase regression gate passed 66/66. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed. The full 1,993-test integrated suite and final-head cost/model qualification remain reserved for Phase 28. No physical-hardware or broad gameplay claim is made.
 
-**Next phase:** Phase 27 — Window and Object Timing.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Next route:** Finish Phase 26's protected PR handoff with independent same-head review, current required checks, merge, and clean-main readback. Then discuss and plan Phase 27 using its existing research, followed by its implementation under the authorized autonomous v0.5 route.
+**Next route:** Reuse the existing Phase 28 research, capture its phase context, then plan and execute the final continuation, CGB, cost, and support-scope qualification under the authorized v0.5 route. Keep auto-advance and auto-chain false; the orchestrator starts the next phase explicitly.
 
-**Next command:** `$gsd-discuss-phase 27` after Phase 26's protected merge and clean-main readback.
+**Next command:** `$gsd-discuss-phase 28`.
 
-No owner gameplay test is needed. Phase 26 established the supported-DMG software contract; it does not establish hardware equivalence. Do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+No owner gameplay or hardware test is needed for this handoff. Phase 27 establishes only its supported DMG software contract; it does not establish hardware equivalence. Do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.

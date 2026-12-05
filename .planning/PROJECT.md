@@ -9,9 +9,9 @@ GabbaBoy is an original, portable C17 emulator core for Game Boy (DMG) and Game 
 **Goal:** Improve the DMG renderer's pixel-transfer timing with a source-qualified FIFO/fetcher model and variable mode-3 duration, supported by a narrow, rights-clear software corpus.
 
 **Target features:**
-- Admit exact Mealybug Tearoom and Mooneye DMG PPU fixture identities, source/build/output provenance, licenses and notices, with project-owned positive and negative controls.
-- Define and implement DMG pixel FIFO/fetcher behavior and variable mode-3 timing against the admitted corpus.
-- Preserve the existing deterministic performance budget and describe software-model limits; make no hardware claim without hardware evidence.
+- Admit exactly four pinned Mooneye DMG timing fixtures with source/build/output provenance, licenses and notices; preserve the five Mealybug image cases as excluded history because their rights and model provenance are unresolved.
+- Define and implement the supported DMG pixel FIFO/fetcher, window, object, and variable mode-3 behavior against independent project-owned positive and negative controls.
+- Qualify exact continuation, CGB regression, deterministic cost, and evidence limits at the final head; make no physical-hardware or broad compatibility claim without separate evidence.
 
 ## Current State
 
@@ -23,7 +23,9 @@ GabbaBoy is an original, portable C17 emulator core for Game Boy (DMG) and Game 
 
 **Diagnostic results:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The cross-model result remains a failure with no proven cause. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md) retains the full scope.
 
-**Active work:** Define and plan v0.5 DMG PPU Timing using the accepted milestone scope above and the source-backed research under `.planning/research/v0.5/`. Preserve the v0.4 accepted gaps and exact archived roadmap/requirements bytes.
+**v0.5 phase status:** Phases 25–27 are complete. PPU-01/02 and PPU-03–06 are complete within their declared admission and supported DMG software scopes. The four required Mooneye cases remain 4/4 executed and 0/4 passing; no external ROM was replayed during Phase 27. Phase 28 remains unstarted and owns final-head continuation, CGB regression, performance/cost, and support-scope qualification. No physical-hardware or gameplay claim is made.
+
+**Active work:** Continue Phase 28 from its existing research, capture phase context, and plan final continuation, model-regression, cost, and evidence-scope qualification. Preserve the v0.4 accepted gaps and exact archived roadmap/requirements bytes.
 
 ## Closed Milestone: v0.4 Evidence Floor
 
@@ -216,6 +218,7 @@ Ongoing project principles: dependency-light C API with explicit contracts; head
 | Keep reusable checks independent of phase storage | Milestone archival must preserve executable check inputs | ✓ Good — v0.3 CTest disposition/readback paths follow archived records; negative controls retained |
 | Gate CGB game fixtures on exact artifact, model, and per-asset rights | A title-level license label does not establish the terms of its ROM, art, audio driver, or build inputs | Adopted for v0.4; Potion Panic then µCity, with no third candidate |
 | Treat Steam Deck play as feedback input until a GabbaBoy host path is qualified | The owner's Nesturbator SSH workflow reduces setup effort but does not qualify GabbaBoy's Linux player or RetroArch adapter | Adopted for v0.4; full libretro remains a near-term candidate |
+| Close PPU-04/05/06 against the declared DMG software contract after exact evidence review | The carried probes did not identify missing required behavior: the API defines the thread boundary, supported window/object cases have independent controls, and software timing neighbors are covered | ✓ Good — Phase 27 verification passed 28/28; hardware precision and unsupported edge behavior remain explicitly unqualified |
 
 ## Evolution
 
@@ -226,4 +229,4 @@ At each milestone boundary, audit this document and the active requirements, sum
 For v0.5 startup, keep the completed v0.4 phase paths stable while immutable v0.4 roadmap links still target them. Do not move those records until their consumers and archived links have a path-safe migration that preserves the v0.4 archive bytes.
 
 ---
-Last updated: 2026-12-02 after the PR #159 clean-main readback and v0.5 milestone authorization.
+Last updated: 2026-12-05 after Phase 27 verification and closeout.
