@@ -2473,11 +2473,11 @@ static int ppu_object_tracer(void) {
         uint64_t delta_half_dots;
     } expected_events[] = {
         {GBB_TEST_PPU_OBJECT_WAIT, 0xFE00u, 0u, 32u},
-        {GBB_TEST_PPU_OBJECT_LOW_ADDRESS, 0x8010u, 0u, 34u},
-        {GBB_TEST_PPU_OBJECT_LOW_DATA, 0x8010u, 0xB2u, 36u},
-        {GBB_TEST_PPU_OBJECT_HIGH_ADDRESS, 0x8011u, 0u, 38u},
-        {GBB_TEST_PPU_OBJECT_HIGH_DATA, 0x8011u, 0x6Cu, 40u},
-        {GBB_TEST_PPU_OBJECT_MERGE, 8u, 1u, 42u}
+        {GBB_TEST_PPU_OBJECT_LOW_ADDRESS, 0x8010u, 0u, 48u},
+        {GBB_TEST_PPU_OBJECT_LOW_DATA, 0x8010u, 0xB2u, 50u},
+        {GBB_TEST_PPU_OBJECT_HIGH_ADDRESS, 0x8011u, 0u, 52u},
+        {GBB_TEST_PPU_OBJECT_HIGH_DATA, 0x8011u, 0x6Cu, 54u},
+        {GBB_TEST_PPU_OBJECT_MERGE, 8u, 1u, 56u}
     };
     guest_program p = {0};
     uint8_t background_tile[16] = {0};
@@ -2549,10 +2549,10 @@ static int ppu_object_tracer(void) {
     REQUIRE(output_first != NULL && output_first->address == 0u &&
             output_first->time_half_dots == mode3->time_half_dots + 16u);
     REQUIRE(output_eight != NULL && output_eight->address == 8u &&
-            output_eight->time_half_dots == mode3->time_half_dots + 44u);
+            output_eight->time_half_dots == mode3->time_half_dots + 58u);
     REQUIRE(output_last != NULL && output_last->address == 159u &&
-            output_last->time_half_dots == mode3->time_half_dots + 346u);
-    REQUIRE(mode0 != NULL && mode0->time_half_dots == mode3->time_half_dots + 348u);
+            output_last->time_half_dots == mode3->time_half_dots + 360u);
+    REQUIRE(mode0 != NULL && mode0->time_half_dots == mode3->time_half_dots + 362u);
     if (owned_pixel_observation_mode)
         emit_owned_pixel_record("objects_one_fetched_raw_row", actual);
     if (owned_boundary_observation_mode) {

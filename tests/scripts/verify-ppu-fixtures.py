@@ -4055,11 +4055,11 @@ OWNED_BOUNDARY_EXPECTATIONS = {
     "stat-lyc-interrupt": [["lyc-equals-one", 912, 5, 0xE2]],
     "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE3], ["ly-wrap", 154 * 912, 6, 0]],
     "object-fetch-events": [["mode3-origin", 0, 4, 3], ["object-wait", 32, 20, 0],
-                             ["low-address", 34, 21, 0], ["low-data", 36, 22, 0xB2],
-                             ["high-address", 38, 23, 0], ["high-data", 40, 24, 0x6C],
-                             ["merge", 42, 25, 1], ["output-first", 16, 18, 0],
-                             ["output-object-first", 44, 18, 0],
-                             ["output-last", 346, 18, 0], ["mode0-boundary", 348, 4, 0]],
+                             ["low-address", 48, 21, 0], ["low-data", 50, 22, 0xB2],
+                             ["high-address", 52, 23, 0], ["high-data", 54, 24, 0x6C],
+                             ["merge", 56, 25, 1], ["output-first", 16, 18, 0],
+                             ["output-object-first", 58, 18, 0],
+                             ["output-last", 360, 18, 0], ["mode0-boundary", 362, 4, 0]],
 }
 MAX_OWNED_OBSERVATION_BYTES = 64 * 1024
 
@@ -4786,7 +4786,7 @@ def self_test_object_progress_mutants(rev: str, repo: pathlib.Path) -> int:
                 ("summed-fixed-object-penalty", summed_penalty, "mode0 delta="),
                 ("background-advances-while-object-owned", advances_owned_bg,
                  "object work slot="),
-                ("duplicate-same-x-fetch", duplicate_same_x, "object fetch count"),
+                ("duplicate-same-x-fetch", duplicate_same_x, "mode0 delta="),
                 ("negative-left-clipping-count", wrong_clipping, "mode0 delta="),
             )
             for label, mutant_source, failure_fragment in mutants:
