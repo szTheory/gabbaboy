@@ -3528,6 +3528,7 @@ PHASE27_BOUND_FILES = (
     "tests/scripts/verify-state-forks.py",
     "tests/scripts/verify-state-contract.py",
     "tests/scripts/verify-state-pins.py",
+    "tests/scripts/verify-state-mutants.py",
     "tests/data/state-compatibility.json",
     "tests/baseline/state-goldens-v1.json",
     "tests/CMakeLists.txt",
@@ -5967,16 +5968,14 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 "        m->ppu_fetch_enqueued = 0u;",
                 "output-time-source-switch")
             stale_window_cursor = fetch_replace_once(core,
+                "        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;\n"
+                "        m->ppu_fetch_phase = 0u;\n"
                 "        m->ppu_fetch_source_cursor = 0u;\n"
-                "        ppu_fetch_latches_clear(m);\n"
-                "        return;\n"
-                "    }\n"
-                "    uint8_t object_stall = 0u;",
+                "        ppu_fetch_latches_clear(m);",
+                "        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;\n"
+                "        m->ppu_fetch_phase = 0u;\n"
                 "        /* mutant reuses the pending BG source cursor */\n"
-                "        ppu_fetch_latches_clear(m);\n"
-                "        return;\n"
-                "    }\n"
-                "    uint8_t object_stall = 0u;",
+                "        ppu_fetch_latches_clear(m);",
                 "stale-window-cursor")
             shared_latches = fetch_replace_once(core,
                 "static void ppu_fetcher_step_dmg(gbb_instance *m) {",
