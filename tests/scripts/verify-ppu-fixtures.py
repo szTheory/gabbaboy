@@ -3730,6 +3730,11 @@ def phase27_history(root: pathlib.Path) -> dict[str, Any]:
         raise Reject("Phase 26 D-298 report revision is not canonical")
     baseline = bounded_git_blob(root, selected, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
     outcomes, excluded = phase26_baseline_outcomes(root, selected)
+    baseline_record = keys(strict_json(baseline, "preserved Phase 25 baseline"), REPORT_KEYS,
+                           "Phase 25 baseline record")
+    phase25_implementation_revision = revision(root, baseline_record["project_revision"])
+    if phase25_implementation_revision != PHASE25_BASELINE_IMPLEMENTATION_REV:
+        raise Reject("Phase 27 historical Phase 25 source identity changed")
     _phase26_path, phase26_evidence = resolve_phase26_reference(
         root, selected, PHASE26_EVIDENCE_REF, PHASE26_EVIDENCE_FILE_LIMIT)
     phase26_record, _phase26_markdown = phase26_evidence_record(phase26_evidence)
@@ -3766,6 +3771,7 @@ def phase27_history(root: pathlib.Path) -> dict[str, Any]:
     return {
         "phase25": {
             "revision": selected,
+            "implementation_revision": phase25_implementation_revision,
             "baseline_path": PHASE25_BASELINE_PATH,
             "baseline_sha256": sha256_bytes(baseline),
             "required": 4, "eligible": 4, "executed": 4, "passed": 0, "excluded": 5,
@@ -4008,12 +4014,15 @@ def phase27_render_evidence_markdown(record: dict[str, Any]) -> str:
         "## Focused control families\n\n" + families + "\n\n"
         "## Evidence-corruption controls\n\n" + negatives + "\n\n"
         "## Historical Phase 25/26 record\n\n"
-        f"Phase 25 baseline `{record['history']['phase25']['revision']}`: "
+        f"Phase 25 baseline implementation `{record['history']['phase25']['implementation_revision']}`: "
         f"{record['history']['phase25']['executed']}/4 executed, {record['history']['phase25']['passed']}/4 passed; "
         f"all five historical Mealybug IDs remain excluded. Baseline SHA-256: "
         f"`{record['history']['phase25']['baseline_sha256']}`.\n\n"
-        f"Phase 26 D-298 evidence `{record['history']['phase26']['evidence_revision']}` has SHA-256 "
-        f"`{record['history']['phase26']['evidence_sha256']}` and remains bound to the prior 2/2 disposition.\n\n"
+        f"Phase 26 D-298 report tree `{record['history']['phase26']['evidence_revision']}` has SHA-256 "
+        f"`{record['history']['phase26']['evidence_sha256']}` and binds implementation "
+        f"`{record['history']['phase26']['implementation_revision']}`, continuation source "
+        f"`{record['history']['phase26']['continuation_source_revision']}`, and continuation evidence "
+        f"`{record['history']['phase26']['continuation_evidence_revision']}` to the prior 2/2 disposition.\n\n"
         "## Focused local verification\n\n" + focused + "\n\n"
         + gate_tests + "\n\n"
         "## Model scope and open assumptions\n\n" + scope_text + "\n\n"
