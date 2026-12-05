@@ -265,3 +265,86 @@ mutations, the existing fetch-palette control, and the sprite/priority fixture
 regressions. The supplemental `ppu_fixed_inventory` and
 `ppu_fetch_evidence_controls` checks also passed, confirming all four new CTest
 names are inventoried and the frozen Phase 26 evidence remains valid.
+
+## Plan 27-03 arbitration expectations (authored before renderer changes)
+
+The pinned sprite source is read statically at
+`31510e12eea6286d36eea060a6adde755e1067aa`. It contains same-X groups,
+overlapping and separated positions, reversed OAM order, and right-edge and
+offscreen coordinates. Its observations are CPU instruction windows around
+mode 2/0; they do not set internal dot values here. Pan Docs' FIFO guidance says
+the background fetcher advances during object handoff and describes the BG FIFO
+and its push boundary. For this supported software model, an object reserves
+its selected OAM slot, keeps BG ownership until the fetcher reaches its PUSH
+stage, then owns the five existing object address/read/merge steps. BG fetch
+state is frozen during those object steps and resumes at PUSH after merge. This
+choice deliberately makes wait work depend on the current BG stage; it is not
+a hardware-accuracy claim.
+
+For a single visible object, after the BG step at visible X, the authored
+stage is `(SCX + X) mod 8` in the stage order below. Wait work is the number of
+subsequent BG steps needed to reach PUSH. The independent mode-0 expectation
+is the no-object boundary at mode-3 origin +336 half-dots plus two half-dots for
+the object-selection callback, each BG wait step, and each of five OBJ steps:
+`336 + 2 * (1 + wait + 5) = 348 + 2 * wait`.
+
+| Stage index | BG stage | SCX=0, X=0..7 wait dots |
+|---:|---|---|
+| 0 | map address | 7, 6, 5, 4, 3, 2, 1, 0 |
+| 1 | map data | 6, 5, 4, 3, 2, 1, 0, 7 |
+| 2 | low address | 5, 4, 3, 2, 1, 0, 7, 6 |
+| 3 | low data | 4, 3, 2, 1, 0, 7, 6, 5 |
+| 4 | high address | 3, 2, 1, 0, 7, 6, 5, 4 |
+| 5 | high data | 2, 1, 0, 7, 6, 5, 4, 3 |
+| 6 | drain | 1, 0, 7, 6, 5, 4, 3, 2 |
+| 7 | PUSH | 0, 7, 6, 5, 4, 3, 2, 1 |
+
+The full test table uses the same eight rows for each SCX value 0..7, with
+the row offset by SCX: the expected wait for each X is
+`(7 - ((SCX + X) mod 8)) mod 8`. It records the wait event at the ordinary
+output callback time, exactly `mode3 + 16 + 2*X`; `n` subsequent BG stage
+observations and no visible outputs occur before low-address; low-data,
+high-address, high-data, and merge follow on consecutive two-half-dot callbacks
+after that. No BG stage observation occurs during the five OBJ work callbacks.
+The fetcher resumes at PUSH at the first resumed output callback. The matched
+SCX=0 pair at X=7 and X=8 has one object each but wait 0 vs 7 and mode-0
+boundaries `mode3+348` vs `mode3+362`.
+
+Multi-object rows extend the same rule, recalculating stage from the actual BG
+stage when each selected object starts:
+
+| Case | OAM order (stored X) | Visible starts | Wait dots | Mode 0 from mode-3 origin |
+|---|---|---|---|---:|
+| Same-X | 16, 16 | 8, 8 | 7, 7 | 388 half-dots |
+| Overlap | 16, 20 | 8, 12 | 7, 3 | 380 half-dots |
+| Adjacent tiles | 16, 24 | 8, 16 | 7, 7 | 388 half-dots |
+| Reversed OAM | 24, 16 | 16, 8 | 7, 7 | 388 half-dots |
+| Ten selected at same X | ten entries at 16 | ten at 8 | seven per object | 596 half-dots |
+
+Each row expects one selection/read/merge sequence per selected visible OAM
+entry and one output record for every X from 0 through 159. The ten-entry row
+stays within the existing fixed line cadence; it does not claim a hardware
+dot-level result.
+
+Clipping expectations use an original guest with a solid raw-color-1 object
+row, BGP/OBP0 `$E4`, and zero BG. OAM selection still counts offscreen X
+entries, while fetch work is done only where a pixel can reach the line:
+
+| Stored OAM X | Visible left | Fetch at visible X | Visible raw-1 pixels |
+|---:|---:|---:|---|
+| 0 | -8 | no | none |
+| 1 | -7 | 0 | 0 |
+| 2 | -6 | 0 | 0..1 |
+| 3 | -5 | 0 | 0..2 |
+| 4 | -4 | 0 | 0..3 |
+| 5 | -3 | 0 | 0..4 |
+| 6 | -2 | 0 | 0..5 |
+| 7 | -1 | 0 | 0..6 |
+| 8 | 0 | 0 | 0..7 |
+| 167 | 159 | 159 | 159 |
+| 168 | 160 | no | none |
+
+For the visible clipped rows the expected object fetch is still one bounded
+five-stage read/merge, and only in-range columns are merged. Each focused guest
+must emit exactly 160 unique output coordinates. Complex mid-fetch LCDC
+changes and unsupported WX/toggle cases remain outside this table.

@@ -2581,6 +2581,331 @@ static int ppu_object_tracer(void) {
     return 0;
 }
 
+static size_t ppu_event_access_count(const gbb_test_bus_event *events,
+                                    size_t count, uint8_t access) {
+    size_t matches = 0u;
+    for (size_t i = 0u; i < count; ++i)
+        if (events[i].access == access) ++matches;
+    return matches;
+}
+
+static size_t ppu_fetch_stage_event_count(const gbb_test_bus_event *events,
+                                          size_t count, uint64_t after,
+                                          uint64_t before) {
+    size_t matches = 0u;
+    for (size_t i = 0u; i < count; ++i)
+        if (events[i].time_half_dots > after &&
+            events[i].time_half_dots < before &&
+            events[i].access >= GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
+            events[i].access <= GBB_TEST_PPU_FETCH_PUSH) ++matches;
+    return matches;
+}
+
+static int run_object_progress_sequence(const char *label, uint8_t scx,
+                                        const uint8_t *stored_x,
+                                        const uint8_t *object_indices,
+                                        const uint8_t *visible_x,
+                                        const uint8_t *waits,
+                                        size_t object_count,
+                                        uint64_t expected_mode0_delta) {
+    guest_program p = {0};
+    uint8_t background_tile[16] = {0};
+    uint8_t object_tile[16] = {0};
+    uint8_t object_oam[10u * 4u] = {0};
+    const uint8_t map_tile = 0u;
+    object_tile[0] = 0xFFu;
+    if (object_count > 10u) return 1;
+    for (size_t i = 0u; i < object_count; ++i) {
+        object_oam[i * 4u] = 0x10u;
+        object_oam[i * 4u + 1u] = stored_x[i];
+        object_oam[i * 4u + 2u] = 0x01u;
+    }
+    start_guest(&p);
+    emit_bytes(&p, 0x8000u, background_tile, sizeof(background_tile));
+    emit_bytes(&p, 0x8010u, object_tile, sizeof(object_tile));
+    emit_bytes(&p, 0x9800u, &map_tile, 1u);
+    if (object_count != 0u)
+        emit_bytes(&p, 0xFE00u, object_oam, object_count * 4u);
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x48u, 0xE4u);
+    emit_reg(&p, 0x43u, scx);
+
+    gbb_instance *machine = load_guest(&p, 0x93u);
+    if (machine == NULL) {
+        fprintf(stderr, "FAIL ppu_object_progress %s: guest load\n", label);
+        return 1;
+    }
+    gbb_test_bus_event events[2048], bus_events[4096];
+    gbb_test_ppu_observer_set(machine, events, 2048u);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    if (!run_until_lcdc_write(machine, bus_events, 0x93u)) {
+        fprintf(stderr, "FAIL ppu_object_progress %s: LCDC write\n", label);
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_run_result run = gbb_run(machine, 4000u, NULL, 0u);
+    if (run.reason != GBB_STOP_BUDGET) {
+        fprintf(stderr, "FAIL ppu_object_progress %s: guest stopped reason=%d\n",
+                label, (int)run.reason);
+        gbb_destroy(machine);
+        return 1;
+    }
+    const size_t event_count = gbb_test_ppu_observer_count(machine);
+    if (event_count >= sizeof(events) / sizeof(events[0])) {
+        fprintf(stderr, "FAIL ppu_object_progress %s: observer capacity\n", label);
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_test_bus_event *mode3 = find_ppu_event(events, event_count, 4u, 3u, 0u);
+    const gbb_test_bus_event *mode0 = mode3 == NULL ? NULL : find_ppu_event(
+        events, event_count, 4u, 0u, mode3->time_half_dots);
+    if (mode3 == NULL || mode0 == NULL || mode0->time_half_dots !=
+        mode3->time_half_dots + expected_mode0_delta) {
+        fprintf(stderr,
+                "FAIL ppu_object_progress %s: mode0 delta=%llu expected=%llu\n",
+                label,
+                mode3 == NULL || mode0 == NULL ? UINT64_MAX :
+                    (unsigned long long)(mode0->time_half_dots - mode3->time_half_dots),
+                (unsigned long long)expected_mode0_delta);
+        gbb_destroy(machine);
+        return 1;
+    }
+
+    size_t output_count = 0u;
+    for (size_t i = 0u; i < event_count; ++i) {
+        if (events[i].access != GBB_TEST_PPU_FETCH_OUTPUT) continue;
+        if (events[i].address != output_count || output_count >= WIDTH) {
+            fprintf(stderr,
+                    "FAIL ppu_object_progress %s: output x=%u at ordinal=%zu\n",
+                    label, (unsigned)events[i].address, output_count);
+            gbb_destroy(machine);
+            return 1;
+        }
+        ++output_count;
+    }
+    if (output_count != WIDTH) {
+        fprintf(stderr,
+                "FAIL ppu_object_progress %s: output count=%zu expected=%u\n",
+                label, output_count, WIDTH);
+        gbb_destroy(machine);
+        return 1;
+    }
+
+    size_t cumulative_stall_dots = 0u;
+    for (size_t i = 0u; i < object_count; ++i) {
+        const gbb_test_bus_event *selected = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_OBJECT_WAIT, i);
+        const gbb_test_bus_event *low_address = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_OBJECT_LOW_ADDRESS, i);
+        const gbb_test_bus_event *low_data = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_OBJECT_LOW_DATA, i);
+        const gbb_test_bus_event *high_address = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_OBJECT_HIGH_ADDRESS, i);
+        const gbb_test_bus_event *high_data = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_OBJECT_HIGH_DATA, i);
+        const gbb_test_bus_event *merge = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_OBJECT_MERGE, i);
+        const uint64_t expected_start = mode3->time_half_dots + 16u +
+            2u * visible_x[i] + 2u * cumulative_stall_dots;
+        const uint64_t expected_low = expected_start + 2u * ((size_t)waits[i] + 1u);
+        if (selected == NULL || low_address == NULL || low_data == NULL ||
+            high_address == NULL || high_data == NULL || merge == NULL ||
+            selected->time_half_dots != expected_start ||
+            selected->address != (uint16_t)(0xFE00u + object_indices[i]) ||
+            selected->value != object_indices[i] ||
+            low_address->time_half_dots != expected_low ||
+            low_address->address != 0x8010u ||
+            low_data->time_half_dots != expected_low + 2u ||
+            low_data->value != 0xFFu ||
+            high_address->time_half_dots != expected_low + 4u ||
+            high_address->address != 0x8011u ||
+            high_data->time_half_dots != expected_low + 6u ||
+            high_data->value != 0u ||
+            merge->time_half_dots != expected_low + 8u ||
+            merge->address != visible_x[i] || merge->value != 1u ||
+            ppu_event_access_count(events, event_count, GBB_TEST_PPU_OBJECT_WAIT) != object_count ||
+            ppu_event_access_count(events, event_count, GBB_TEST_PPU_OBJECT_MERGE) != object_count ||
+            ppu_fetch_stage_event_count(events, event_count,
+                                        low_address->time_half_dots,
+                                        merge->time_half_dots) != 0u) {
+            fprintf(stderr,
+                    "FAIL ppu_object_progress %s: object work slot=%u start=%llu wait=%u\n",
+                    label, (unsigned)object_indices[i],
+                    selected == NULL ? UINT64_MAX :
+                        (unsigned long long)selected->time_half_dots,
+                    (unsigned)waits[i]);
+            gbb_destroy(machine);
+            return 1;
+        }
+        size_t observed_wait_steps = 0u;
+        uint8_t stage = (uint8_t)((scx + visible_x[i] + cumulative_stall_dots) & 7u);
+        for (size_t event = 0u; event < event_count; ++event) {
+            if (events[event].time_half_dots <= selected->time_half_dots ||
+                events[event].time_half_dots >= low_address->time_half_dots ||
+                events[event].access < GBB_TEST_PPU_FETCH_MAP_ADDRESS ||
+                events[event].access > GBB_TEST_PPU_FETCH_PUSH) continue;
+            const uint8_t expected_access = (uint8_t)(GBB_TEST_PPU_FETCH_MAP_ADDRESS + stage);
+            if (events[event].access != expected_access) {
+                fprintf(stderr,
+                        "FAIL ppu_object_progress %s: BG ownership stage=%u expected=%u\n",
+                        label, (unsigned)events[event].access,
+                        (unsigned)expected_access);
+                gbb_destroy(machine);
+                return 1;
+            }
+            ++observed_wait_steps;
+            stage = (uint8_t)((stage + 1u) & 7u);
+        }
+        if (observed_wait_steps != waits[i] ||
+            (waits[i] != 0u && stage != 7u)) {
+            fprintf(stderr,
+                    "FAIL ppu_object_progress %s: BG wait steps=%zu expected=%u\n",
+                    label, observed_wait_steps, (unsigned)waits[i]);
+            gbb_destroy(machine);
+            return 1;
+        }
+        const gbb_test_bus_event *resume = NULL;
+        for (size_t event = 0u; event < event_count; ++event) {
+            if (events[event].time_half_dots == merge->time_half_dots + 2u &&
+                events[event].access == GBB_TEST_PPU_FETCH_PUSH) {
+                resume = &events[event];
+                break;
+            }
+        }
+        if (resume == NULL) {
+            fprintf(stderr, "FAIL ppu_object_progress %s: BG resume after merge\n", label);
+            gbb_destroy(machine);
+            return 1;
+        }
+        cumulative_stall_dots += (size_t)waits[i] + 6u;
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int run_object_clipping_pixels(uint8_t stored_x) {
+    guest_program p = {0};
+    uint8_t background_tile[16] = {0};
+    uint8_t object_tile[16] = {0};
+    const uint8_t map_tile = 0u;
+    const uint8_t object_oam[4] = {0x10u, stored_x, 0x01u, 0x00u};
+    object_tile[0] = 0xFFu;
+    start_guest(&p);
+    emit_bytes(&p, 0x8000u, background_tile, sizeof(background_tile));
+    emit_bytes(&p, 0x8010u, object_tile, sizeof(object_tile));
+    emit_bytes(&p, 0x9800u, &map_tile, 1u);
+    emit_bytes(&p, 0xFE00u, object_oam, sizeof(object_oam));
+    emit_reg(&p, 0x47u, 0xE4u);
+    emit_reg(&p, 0x48u, 0xE4u);
+    gbb_instance *machine = load_guest(&p, 0x93u);
+    if (machine == NULL) return 1;
+    uint8_t actual[PIXELS];
+    if (copy_completed_frame(machine, actual) != 0) {
+        gbb_destroy(machine);
+        return 1;
+    }
+    const int left = (int)stored_x - 8;
+    for (unsigned x = 0u; x < WIDTH; ++x) {
+        const uint8_t expected = left > -8 && (int)x >= (left < 0 ? 0 : left) &&
+            (int)x < left + 8 ? 1u : 0u;
+        if (actual[x] != expected) {
+            fprintf(stderr,
+                    "FAIL ppu_object_progress clipping storedX=%u pixel=%u got=%u expected=%u\n",
+                    (unsigned)stored_x, x, (unsigned)actual[x], (unsigned)expected);
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_object_progress(void) {
+    static const uint8_t waits[8][8] = {
+        {7u, 6u, 5u, 4u, 3u, 2u, 1u, 0u},
+        {6u, 5u, 4u, 3u, 2u, 1u, 0u, 7u},
+        {5u, 4u, 3u, 2u, 1u, 0u, 7u, 6u},
+        {4u, 3u, 2u, 1u, 0u, 7u, 6u, 5u},
+        {3u, 2u, 1u, 0u, 7u, 6u, 5u, 4u},
+        {2u, 1u, 0u, 7u, 6u, 5u, 4u, 3u},
+        {1u, 0u, 7u, 6u, 5u, 4u, 3u, 2u},
+        {0u, 7u, 6u, 5u, 4u, 3u, 2u, 1u}
+    };
+    for (uint8_t scx = 0u; scx < 8u; ++scx) {
+        for (uint8_t x = 0u; x < 8u; ++x) {
+            const uint8_t stored_x[] = {(uint8_t)(8u + x)};
+            const uint8_t index[] = {0u};
+            const uint8_t starts[] = {x};
+            const uint8_t wait[] = {waits[scx][x]};
+            char label[40];
+            (void)snprintf(label, sizeof(label), "SCX%u-X%u", (unsigned)scx,
+                           (unsigned)x);
+            const uint64_t mode0_delta = 348u + 2u * wait[0];
+            if (run_object_progress_sequence(label, scx, stored_x, index, starts,
+                                              wait, 1u, mode0_delta) != 0) return 1;
+        }
+    }
+
+    static const uint8_t same_x[] = {16u, 16u};
+    static const uint8_t same_indices[] = {0u, 1u};
+    static const uint8_t same_starts[] = {8u, 8u};
+    static const uint8_t same_waits[] = {7u, 7u};
+    if (run_object_progress_sequence("same-X", 0u, same_x, same_indices,
+                                     same_starts, same_waits, 2u, 388u) != 0) return 1;
+
+    static const uint8_t overlap_x[] = {16u, 20u};
+    static const uint8_t overlap_indices[] = {0u, 1u};
+    static const uint8_t overlap_starts[] = {8u, 12u};
+    static const uint8_t overlap_waits[] = {7u, 3u};
+    if (run_object_progress_sequence("overlap", 0u, overlap_x, overlap_indices,
+                                     overlap_starts, overlap_waits, 2u, 380u) != 0) return 1;
+
+    static const uint8_t adjacent_x[] = {16u, 24u};
+    static const uint8_t adjacent_indices[] = {0u, 1u};
+    static const uint8_t adjacent_starts[] = {8u, 16u};
+    static const uint8_t adjacent_waits[] = {7u, 7u};
+    if (run_object_progress_sequence("adjacent", 0u, adjacent_x, adjacent_indices,
+                                     adjacent_starts, adjacent_waits, 2u, 388u) != 0) return 1;
+
+    static const uint8_t reversed_x[] = {24u, 16u};
+    static const uint8_t reversed_indices[] = {1u, 0u};
+    static const uint8_t reversed_starts[] = {8u, 16u};
+    static const uint8_t reversed_waits[] = {7u, 7u};
+    if (run_object_progress_sequence("reversed-OAM", 0u, reversed_x,
+                                     reversed_indices, reversed_starts,
+                                     reversed_waits, 2u, 388u) != 0) return 1;
+
+    uint8_t ten_x[10u], ten_indices[10u];
+    uint8_t ten_starts[10u], ten_waits[10u];
+    for (uint8_t i = 0u; i < 10u; ++i) {
+        ten_x[i] = 16u; ten_indices[i] = i; ten_starts[i] = 8u; ten_waits[i] = 7u;
+    }
+    if (run_object_progress_sequence("ten-selected", 0u, ten_x, ten_indices,
+                                     ten_starts, ten_waits,
+                                     10u, 596u) != 0) return 1;
+
+    static const uint8_t clipped_x[] = {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 167u, 168u};
+    for (size_t i = 0u; i < sizeof(clipped_x) / sizeof(clipped_x[0]); ++i) {
+        const uint8_t stored_x = clipped_x[i];
+        const int left = (int)stored_x - 8;
+        const int visible = left > -8 && left < (int)WIDTH;
+        const uint8_t starts[] = {(uint8_t)(left < 0 ? 0 : left)};
+        const uint8_t wait[] = {waits[0][starts[0] & 7u]};
+        if (visible) {
+            const uint8_t index[] = {0u};
+            const uint64_t delta = 348u + 2u * wait[0];
+            if (run_object_progress_sequence("clipped-edge", 0u, &stored_x,
+                                             index, starts, wait, 1u, delta) != 0) return 1;
+        } else {
+            const uint8_t index[] = {0u};
+            if (run_object_progress_sequence("offscreen-edge", 0u, &stored_x,
+                                             index, starts, wait, 0u, 336u) != 0) return 1;
+        }
+        if (run_object_clipping_pixels(stored_x) != 0) return 1;
+    }
+    return 0;
+}
+
 static void emit_object_guest(guest_program *p, uint8_t object_count) {
     uint8_t background_tile[16] = {0};
     uint8_t object_tile[16] = {0};
@@ -2838,6 +3163,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "ppu_fetch_lifecycle") == 0) return ppu_fetch_lifecycle();
     if (strcmp(argv[1], "ppu_fetch_partition") == 0) return ppu_fetch_partition();
     if (strcmp(argv[1], "ppu_object_tracer") == 0) return ppu_object_tracer();
+    if (strcmp(argv[1], "ppu_object_progress") == 0) return ppu_object_progress();
     if (strcmp(argv[1], "ppu_object_latch_controls") == 0)
         return ppu_object_latch_controls();
     if (strcmp(argv[1], "ppu_object_composition") == 0)
