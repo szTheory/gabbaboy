@@ -22,6 +22,7 @@ import tempfile
 import threading
 import time
 import tarfile
+import unittest
 from collections.abc import Mapping
 from types import SimpleNamespace
 from typing import Any
@@ -2883,6 +2884,31 @@ def check_evidence(root: pathlib.Path, rev: str) -> int:
         return 1
 
 
+def validate_phase26_evidence_payload(root: pathlib.Path, candidate_rev: str,
+                                      record: dict[str, Any], markdown: str) -> dict[str, Any]:
+    """Phase 26 checker entry point; implemented after its acceptance test is committed."""
+    return {"accepted": False, "reason": "Phase 26 evidence contract is not implemented"}
+
+
+class Phase26EvidenceControls(unittest.TestCase):
+    def test_same_source_evidence_is_accepted(self):
+        record = {
+            "schema_version": 1,
+            "implementation_revision": "a" * 40,
+            "model_label": "DMG-CPU-B software profile; no hardware measurement.",
+        }
+        result = validate_phase26_evidence_payload(
+            pathlib.Path("."), "a" * 40, record,
+            "## Machine-checkable Phase 26 evidence record\n")
+        self.assertTrue(result["accepted"], "same-source Phase 26 evidence should pass its checker")
+
+
+def self_test_fetch_evidence() -> int:
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Phase26EvidenceControls)
+    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
 def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
     source_root = source_root.resolve(strict=True)
     evidence_path = source_root.joinpath(*pathlib.PurePosixPath(PHASE25_EVIDENCE_PATH).parts)
@@ -4266,6 +4292,7 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-report", action="store_true")
     modes.add_argument("--check-evidence", action="store_true")
     modes.add_argument("--self-test-evidence", action="store_true")
+    modes.add_argument("--self-test-fetch-evidence", action="store_true")
     modes.add_argument("--self-test-baseline-evidence", action="store_true")
     modes.add_argument("--self-test-runner-tracer", action="store_true")
     modes.add_argument("--self-test-outcomes", action="store_true")
@@ -4287,6 +4314,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.repo is not None and not args.self_test_fetch_mutants:
         parser.error("--repo applies only to --self-test-fetch-mutants")
+    if args.self_test_fetch_evidence:
+        if any((args.rev, args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--self-test-fetch-evidence accepts no other options")
+        return self_test_fetch_evidence()
     if args.self_test_evidence or args.self_test_baseline_evidence:
         if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or
