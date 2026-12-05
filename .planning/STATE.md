@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 27
 current_phase_name: Window and Object Timing
 status: executing
-stopped_at: Completed GB-27-03-PLAN.md
-last_updated: "2026-12-05T12:00:04.323Z"
+stopped_at: Completed GB-27-04-PLAN.md
+last_updated: "2026-12-05T13:18:41.771Z"
 last_activity: 2026-12-05
-last_activity_desc: Completed Phase 27 Plan 27-03
-state_head: 6f3a76eebca7e66359425c35896b6ac71a430f8e
+last_activity_desc: Completed Phase 27 Plan 27-04
+state_head: 19bb19549c2a3093b989bf0589e5c6033072724e
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 21
-  completed_plans: 16
+  completed_plans: 17
   percent: 50
 ---
 
@@ -30,9 +30,9 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: 27 (Window and Object Timing) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
-Last activity: 2026-12-05 — Completed Phase 27 Plan 27-02
+Last activity: 2026-12-05 — Completed Phase 27 Plan 27-04
 
 Progress: [█████░░░░░] 50%
 
@@ -129,6 +129,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 27 P01 | 58min | 2 tasks | 8 files |
 | Phase 27 P02 | 32m | 2 tasks | 6 files |
 | Phase GB-27 P03 | 62min | 2 tasks | 8 files |
+| Phase 27 P04 | 70 min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -211,17 +212,21 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 27]: Capture raw object plane bytes at fetch reads and apply live palette and priority during later composition.
 - [Phase 27]: Plan 27-03: Object fetch arbitration follows BG FIFO readiness and bounded DMG owner/stage progress; timing is a software-model contract only.
 - [Phase 27]: Plan 27-03: Keep the combined local state schema at 2/2 until Plan 27-07 updates compatibility documentation and pins.
+- [Phase 27]: Keep the DMG window Y trigger as retained frame history rather than deriving it from later register values.
+- [Phase 27]: Keep palette application live at pixel output and bind the cutoff fixture to the committed software event schedule.
+- [Phase 27]: Preserve the combined local state schema at format/behavior 2/2 until Plan 27-07.
 
 ## Session
 
-**Last session:** 2026-12-05T12:00:04.218Z
-**Stopped at:** Completed GB-27-03-PLAN.md
-**Current stage:** Phase 27 Plan 27-03 is complete (3 of 8). The progress-driven object schedule, state continuation and bounds, 160-output checks, source-copy mutants, and focused boundary controls passed. The work remains a software-only DMG contract; Phase 28 retains the integrated suite.
-**Next step:** Execute Plan 27-04, which covers ordinary window restart, object interaction, and retained row history.
-**Next command:** `$gsd-execute-phase 27 --wave 4` to select the single Wave 4 plan from the current artifacts.
+**Last session:** 2026-12-05T13:18:41.673Z
+**Stopped at:** Completed GB-27-04-PLAN.md
+**Current stage:** Phase 27 Plan 27-04 is complete (4 of 8). Ordinary window restart, retained WY history, object coexistence, corrected live-palette cutoff evidence, and focused causal controls passed. The work remains a software-only DMG contract; Phase 28 retains the integrated suite.
+**Next step:** Execute Plan 27-05, which checks the shifted HBlank boundary for STAT, LY, and CPU access.
+**Next command:** `$gsd-execute-phase 27 --wave 5` to select the Wave 5 Plan 27-05 from the current artifacts.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (after the remaining Phase 27 plans and phase gates).
+**Who acts next:** The orchestrator proceeds with Plan 27-05. No owner action or gameplay/hardware check is needed.
 **Resume file:** None
 
 ### Blockers
 
-- No owner action or gameplay check is pending. Continue the already authorized Phase 27 route; preserve the software-only claims and keep the integrated suite for Phase 28.
+- Plan 27-04 has no remaining blocker. PPU-04, PPU-05, and PPU-06 remain incomplete pending their later phase plans; preserve the software-only claims and keep the integrated suite for Phase 28.

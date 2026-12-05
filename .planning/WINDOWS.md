@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 21
 waived_count: 0
-fixed_count: 1
-total_count: 22
-last_updated: 2026-12-05T11:59:35.101Z
+fixed_count: 2
+total_count: 23
+last_updated: 2026-12-05T13:12:12.286Z
 ---
 
 # Broken Windows Ledger
@@ -37,6 +37,7 @@ last_updated: 2026-12-05T11:59:35.101Z
 | 20 | 17 | unrun-verify | .github/ci-timeouts.json |  | IN-03: report-red has no job-level timeout-minutes ledger row because it has never executed (all 8 nightly runs skipped it); dispatch nightly-asan.yml with report_red_dry_run=true on the pushed head, then add timeout-minutes 5 to the job and a ci-timeouts row citing that run | fixed | dry run 40749683012 at fe4c932 (report-red success, 4 s); job timeout-minutes 5 and provisional ci-timeouts row added | 2026-10-28T18:41:39.658Z | 2026-10-28T18:57:05.000Z |
 | 21 | 27 | deviation | tests/test_ppu.c |  | Updated legacy object timing boundaries to match Plan 27-03 authored wait rows. | open |  | 2026-12-05T11:59:31.108Z |  |
 | 22 | 27 | deviation | tests/scripts/verify-ppu-fixtures.py |  | Bound the same-X duplicate-fetch mutant to one repeat so the named timing assertion detects it. | open |  | 2026-12-05T11:59:35.101Z |  |
+| 23 | 27 | deviation | .planning/phases/GB-27-window-and-object-timing/27-EXPECTATIONS.md |  | Plan 27-04 bounded gap round moved the OBP write to mode-3+64, after the Plan 27-03 object merge at +56, and reran owned-pixel controls successfully. | fixed |  | 2026-12-05T13:11:54.528Z | 2026-12-05T13:12:12.286Z |
 
 ````json
 [
@@ -324,6 +325,19 @@ last_updated: 2026-12-05T11:59:35.101Z
     "reason": "",
     "recorded_at": "2026-12-05T11:59:35.101Z",
     "resolved_at": null,
+    "milestone": "v0.5"
+  },
+  {
+    "id": 23,
+    "kind": "deviation",
+    "phase": "27",
+    "file": ".planning/phases/GB-27-window-and-object-timing/27-EXPECTATIONS.md",
+    "line": null,
+    "description": "Plan 27-04 bounded gap round moved the OBP write to mode-3+64, after the Plan 27-03 object merge at +56, and reran owned-pixel controls successfully.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-12-05T13:11:54.528Z",
+    "resolved_at": "2026-12-05T13:12:12.286Z",
     "milestone": "v0.5"
   }
 ]
