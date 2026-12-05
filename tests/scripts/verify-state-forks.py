@@ -35,6 +35,14 @@ PPU_EXCLUDED_IDS = (
     "mealybug:m3_lcdc_obj_size_change_scx",
 )
 EXPECTED_CONTINUATION_CASES = 153
+FETCH_CUT_FIXTURE_IDS = (
+    "dmg_fetch_startup",
+    "dmg_fetch_map_address",
+    "dmg_fetch_low_address",
+    "dmg_fetch_latched_window",
+    "dmg_fetch_wrapped_ring",
+    "dmg_fetch_seeded_push",
+)
 
 
 class ForkError(Exception):
@@ -141,6 +149,78 @@ def load_spec(rev: str, repo: Path) -> tuple[dict, bytes]:
     if spec.get("corpus_union", {}).get("oracle_replay_claim") is not False:
         raise ForkError("fork evidence must remain labelled snapshot-equivalence, not oracle replay")
     return spec, raw
+
+
+def fetch_cut_fixtures(spec: dict) -> list[dict]:
+    fixtures = [item for item in spec.get("generated_field_fixtures", [])
+                if isinstance(item, dict) and item.get("id") in FETCH_CUT_FIXTURE_IDS]
+    actual = tuple(item["id"] for item in fixtures)
+    if actual != FETCH_CUT_FIXTURE_IDS:
+        actual_set = set(actual)
+        expected_set = set(FETCH_CUT_FIXTURE_IDS)
+        raise ForkError(
+            "DMG fetch cut inventory mismatch: "
+            f"missing={sorted(expected_set - actual_set)} extra={sorted(actual_set - expected_set)}"
+        )
+    return fixtures
+
+
+def run_fetch_forks(args: argparse.Namespace) -> None:
+    rev = checked_rev(args.rev, args.repo)
+    spec, spec_raw = load_spec(rev, args.repo)
+    fixtures = fetch_cut_fixtures(spec)
+    if not args.test_exe or not args.report:
+        raise ForkError("--fetch-forks needs --test-exe and --report")
+    source = git_blob(rev, "src/core/gabbaboy.c", args.repo).decode("utf-8")
+    results = []
+    for fixture in fixtures:
+        profile = "dmg"
+        budget = fixture.get("prefix_budgets", {}).get(profile)
+        if not isinstance(budget, int) or budget <= 0:
+            raise ForkError(f"fetch cut has no positive guest prefix budget: {fixture['id']}")
+        try:
+            proc = subprocess.run(
+                [str(args.test_exe), "generated_fields", fixture["id"], profile,
+                 "--budget", str(budget)], cwd=args.repo,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                check=False, timeout=20,
+            )
+        except subprocess.TimeoutExpired:
+            raise ForkError(f"fetch cut timed out; timeout is not a passing cut: {fixture['id']}") from None
+        if proc.returncode != 0:
+            raise ForkError(f"fetch cut failed id={fixture['id']} exit={proc.returncode}\n{proc.stdout[-6000:]}")
+        header = next((line for line in proc.stdout.splitlines()
+                       if line.startswith("generated-rom ")), None)
+        if header is None:
+            raise ForkError(f"fetch cut omitted generated ROM identity: {fixture['id']}")
+        identity = dict(part.split("=", 1) for part in header.split()[1:] if "=" in part)
+        if (identity.get("id") != fixture["id"] or identity.get("profile") != profile or
+                identity.get("sha256") != fixture.get("sha256") or
+                int(identity.get("size", "0")) != fixture.get("size_bytes")):
+            raise ForkError(f"fetch cut generated ROM identity differs from inventory: {header}")
+        fields, categories, constants, seeds, public_seeds, boundary_predicates = parse_runner_output(proc.stdout)
+        required_fields = set(fixture.get("required_fields", []))
+        observed_fields = {item.get("id") for item in fields}
+        if required_fields - observed_fields:
+            raise ForkError(f"fetch cut lacks its exact field witnesses: {fixture['id']} missing={sorted(required_fields-observed_fields)}")
+        if f"state-fork pass case=generated:{fixture['id']}:{profile}" not in proc.stdout:
+            raise ForkError(f"fetch cut omitted positive public save/load continuation: {fixture['id']}")
+        results.append({
+            "id": f"generated:{fixture['id']}:{profile}",
+            "fixture_id": fixture["id"], "profile": profile,
+            "prefix_budget": budget, "sha256": fixture["sha256"],
+            "size_bytes": fixture["size_bytes"], "field_witnesses": fields,
+            "category_witnesses": categories, "constant_witnesses": constants,
+            "seed_boundaries": seeds, "public_state_seeds": public_seeds,
+            "boundary_predicates": boundary_predicates,
+            "stdout_sha256": digest(proc.stdout.encode()),
+        })
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    report = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": rev,
+              "spec_sha256": digest(spec_raw), "runner_sha256": digest(args.test_exe.read_bytes()),
+              "source_sha256": digest(source.encode()), "cases": results}
+    args.report.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    print(f"state-fetch-forks pass rev={rev} cuts={len(results)}")
 
 
 def fork_mutant_source(source: str) -> str:
@@ -1295,6 +1375,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rev")
     parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument("--fetch-forks", action="store_true")
     parser.add_argument("--self-test-inventory", action="store_true")
     parser.add_argument("--matrix-shard", action="store_true")
     parser.add_argument("--matrix-summary", action="store_true")
@@ -1337,7 +1418,16 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        if args.self_test_inventory:
+        if args.fetch_forks:
+            if (not args.rev or any((args.self_test_inventory, args.matrix_shard,
+                                     args.matrix_summary, args.mutant_controls, args.check,
+                                     args.self_test, args.mutants, args.mutant_summary,
+                                     args.materialize_mutant_core, args.output,
+                                     args.report_dir, args.build_dir, args.control_exe,
+                                     args.mutant_core))):
+                raise ForkError("--fetch-forks accepts only --rev, --repo, --test-exe and --report")
+            run_fetch_forks(args)
+        elif args.self_test_inventory:
             if (not args.rev or any((args.matrix_shard, args.matrix_summary, args.mutant_controls,
                                      args.check, args.self_test, args.mutants, args.mutant_summary,
                                      args.materialize_mutant_core, args.output, args.report,
