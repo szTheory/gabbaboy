@@ -283,10 +283,11 @@ a hardware-accuracy claim.
 
 For a single visible object, after the BG step at visible X, the authored
 stage is `(SCX + X) mod 8` in the stage order below. Wait work is the number of
-subsequent BG steps needed to reach PUSH. The independent mode-0 expectation
-is the no-object boundary at mode-3 origin +336 half-dots plus two half-dots for
-the object-selection callback, each BG wait step, and each of five OBJ steps:
-`336 + 2 * (1 + wait + 5) = 348 + 2 * wait`.
+subsequent BG steps needed to reach PUSH. The no-object boundary is mode-3
+origin +336 half-dots at SCX=0 and shifts by two half-dots per fine-scroll pixel
+under the accepted `8+N` startup schedule. The object adds two half-dots for its
+selection callback, each BG wait step, and each of five OBJ steps:
+`336 + 2*SCX + 2*(1 + wait + 5) = 348 + 2*(SCX + wait)`.
 
 | Stage index | BG stage | SCX=0, X=0..7 wait dots |
 |---:|---|---|
@@ -302,13 +303,14 @@ the object-selection callback, each BG wait step, and each of five OBJ steps:
 The full test table uses the same eight rows for each SCX value 0..7, with
 the row offset by SCX: the expected wait for each X is
 `(7 - ((SCX + X) mod 8)) mod 8`. It records the wait event at the ordinary
-output callback time, exactly `mode3 + 16 + 2*X`; `n` subsequent BG stage
+output callback time, exactly `mode3 + 16 + 2*SCX + 2*X`; `n` subsequent BG stage
 observations and no visible outputs occur before low-address; low-data,
 high-address, high-data, and merge follow on consecutive two-half-dot callbacks
 after that. No BG stage observation occurs during the five OBJ work callbacks.
-The fetcher resumes at PUSH at the first resumed output callback. The matched
-SCX=0 pair at X=7 and X=8 has one object each but wait 0 vs 7 and mode-0
-boundaries `mode3+348` vs `mode3+362`.
+After merge, BG ownership resumes at PUSH; existing FIFO backpressure can keep
+the stage at PUSH until enough queued pixels drain. The matched SCX=0 pair at
+X=7 and X=8 has one object each but wait 0 vs 7 and mode-0 boundaries
+`mode3+348` vs `mode3+362`.
 
 Multi-object rows extend the same rule, recalculating stage from the actual BG
 stage when each selected object starts:
@@ -319,7 +321,15 @@ stage when each selected object starts:
 | Overlap | 16, 20 | 8, 12 | 7, 3 | 380 half-dots |
 | Adjacent tiles | 16, 24 | 8, 16 | 7, 7 | 388 half-dots |
 | Reversed OAM | 24, 16 | 16, 8 | 7, 7 | 388 half-dots |
-| Ten selected at same X | ten entries at 16 | ten at 8 | seven per object | 596 half-dots |
+| Ten selected at same X | ten entries at 16 | ten at 8 | 7, 7, then 0 for eight objects | 484 half-dots |
+
+The ten-object row includes the retained FIFO backpressure rule: after two
+same-X objects the BG FIFO has more than eight queued pixels, so a resumed PUSH
+does not advance the fetch stage. Remaining same-X objects are selected while
+the stage is still PUSH and have zero BG wait; output begins after all ten are
+merged. The boundary is therefore `336 + 2*(10*6 + 7 + 7) = 484`. This refines
+the earlier pre-implementation draft row, which omitted PUSH backpressure; the
+canonical expected row is this FIFO-derived schedule, not a measured dot claim.
 
 Each row expects one selection/read/merge sequence per selected visible OAM
 entry and one output record for every X from 0 through 159. The ten-entry row
@@ -347,4 +357,40 @@ entries, while fetch work is done only where a pixel can reach the line:
 For the visible clipped rows the expected object fetch is still one bounded
 five-stage read/merge, and only in-range columns are merged. Each focused guest
 must emit exactly 160 unique output coordinates. Complex mid-fetch LCDC
-changes and unsupported WX/toggle cases remain outside this table.
+changes and unsupported WX/toggle cases remain outside this table. At stored
+X=167, output X=159 follows the final enqueued BG pixel; because no BG PUSH
+remains after the 160-pixel fetch quota, this software model hands the dot to
+the object immediately with zero wait rather than waiting for an unreachable
+PUSH stage.
+
+### Plan 27-03 public continuation and state controls
+
+The exact implementation source blob is `src/core/gabbaboy.c`
+`982d8e55568f2d5031289b1af4c74304ff63b6b8`. Its appended native-state
+descriptors are 218 `ppu_dmg_fetch_owner`, 219 `ppu_dmg_object_wait`, and 220
+`ppu_dmg_object_progress`; the object stage enum adds `WAIT=6` while keeping
+the local format/behavior tokens at 2/2. These artifacts remain local to the
+unreleased milestone and are not a published compatibility schema.
+
+The positive BG-owned public-load witness is explicitly seeded at LY=1/output
+X=8 with selected OAM slot 1, stage WAIT, BG owner 0, fetch stage LOW_DATA=3,
+wait 4, and remaining progress 5. Both public loads resume through a 1000-unit
+run with identical results and canonical state. The existing active
+HIGH_ADDRESS cut separately witnesses object owner 1 and remaining progress 3.
+CRC-valid refusal controls independently alter owner, wait, progress, or the
+processed-object slot bit; every load is rejected before mutation by comparing
+the target's complete pre/post state.
+
+Exact Task 1 focused command:
+
+```sh
+cmake --build --preset phase1 --target test_ppu test_state_codec && build/tests/test_ppu ppu_object_progress && build/tests/test_state_codec state_object_tracer && build/tests/test_state_codec state_object_bounds
+```
+
+Result: exit 0. The progress matrix covers all SCX low bits and X alignments,
+same-X/overlap/adjacent/reversed/ten-object cases, disabled objects, and the
+declared left/right clipping boundaries. All rows emit X=0..159 once; the
+aligned one-object pair moves mode 0 by 14 half-dots according to the authored
+wait table. State continuation, per-field invalid-relation refusal, lifecycle,
+and inactive CGB-state controls passed. Evidence is ordinary software-model
+behavior; no hardware dot-accuracy or historical ROM result is claimed.

@@ -548,11 +548,20 @@ static void test_seed_object_state(gbb_instance *m, uint8_t stage) {
         m->ppu_object_fetch_slot = 1u;
         m->ppu_object_fetch_row = 1u;
         m->ppu_object_fetch_tile = 1u;
-        m->ppu_object_fetch_low_address = 0x8012u;
-        m->ppu_object_fetch_low_data = 0xB2u;
-        if (stage >= PPU_OBJECT_STAGE_HIGH_DATA) {
+        if (stage == PPU_OBJECT_STAGE_WAIT) {
+            m->ppu_dmg_fetch_owner = PPU_DMG_OWNER_BACKGROUND;
+            m->ppu_dmg_object_wait = (uint8_t)(
+                (PPU_FETCH_STAGE_PUSH + 8u - m->ppu_fetch_stage) & 7u);
+            m->ppu_dmg_object_progress = 5u;
+        } else {
+            m->ppu_dmg_fetch_owner = PPU_DMG_OWNER_OBJECT;
+            m->ppu_dmg_object_progress = (uint8_t)(6u - stage);
+            m->ppu_object_fetch_low_address = 0x8012u;
+            m->ppu_object_fetch_low_data = 0xB2u;
+        }
+        if (stage >= PPU_OBJECT_STAGE_HIGH_DATA && stage <= PPU_OBJECT_STAGE_MERGE) {
             m->ppu_object_fetch_high_address = 0x8013u;
-            if (stage >= PPU_OBJECT_STAGE_MERGE)
+            if (stage == PPU_OBJECT_STAGE_MERGE)
                 m->ppu_object_fetch_high_data = 0x6Cu;
         }
     }
@@ -775,6 +784,8 @@ static int test_object_pipeline_empty(const gbb_instance *m) {
             m->ppu_object_pending_attributes[i] != 0u ||
             m->ppu_object_pending_index[i] != 0u) return 0;
     return m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
+        m->ppu_dmg_fetch_owner == PPU_DMG_OWNER_BACKGROUND &&
+        m->ppu_dmg_object_wait == 0u && m->ppu_dmg_object_progress == 0u &&
         m->ppu_object_fetch_slot == 0u && m->ppu_object_fetch_row == 0u &&
         m->ppu_object_fetch_tile == 0u && m->ppu_object_fetch_low_address == 0u &&
         m->ppu_object_fetch_low_data == 0u && m->ppu_object_fetch_high_address == 0u &&
@@ -800,6 +811,9 @@ static int state_object_bounds(void) {
     }
     static const test_state_edit active_invalid[] = {
         {"ppu_object_fetch_stage", 0u, 6u},
+        {"ppu_dmg_fetch_owner", 0u, PPU_DMG_OWNER_BACKGROUND},
+        {"ppu_dmg_object_wait", 0u, 1u},
+        {"ppu_dmg_object_progress", 0u, 0u},
         {"ppu_object_fetch_slot", 0u, 0u},
         {"ppu_object_fetch_row", 0u, 0u},
         {"ppu_object_fetch_tile", 0u, 0u},
@@ -819,6 +833,47 @@ static int state_object_bounds(void) {
             gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
             return 1;
         }
+    }
+
+    test_seed_object_state(source, PPU_OBJECT_STAGE_WAIT);
+    if (source->ppu_dmg_fetch_owner != PPU_DMG_OWNER_BACKGROUND ||
+        source->ppu_dmg_object_wait == 0u ||
+        source->ppu_dmg_object_progress != 5u ||
+        !test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "BG-owned object wait")) {
+        fprintf(stderr, "FAIL state_object_bounds: public BG-owned wait cut\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit wait_relations[] = {
+        {"ppu_dmg_fetch_owner", 0u, PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u, 0u},
+        {"ppu_dmg_object_progress", 0u, 4u},
+        {"ppu_objects_stalled", 0u, 0u}
+    };
+    for (size_t i = 0u; i < sizeof(wait_relations) / sizeof(wait_relations[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size,
+                                         &wait_relations[i], 1u)) {
+            fprintf(stderr, "FAIL state_object_bounds: accepted wait relation %s\n",
+                    wait_relations[i].path);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    if (gbb_load_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const gbb_run_result wait_source = gbb_run(source, 1000u, NULL, 0u);
+    const gbb_run_result wait_target = gbb_run(target, 1000u, NULL, 0u);
+    if (!same_run_result(wait_source, wait_target) ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_object_bounds: wait-cut continuation diverged\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
     }
 
     test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_DATA);
