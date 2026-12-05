@@ -4,7 +4,7 @@ This record binds Phase 27's project-owned software controls to immutable implem
 
 **Evidence stage:** `implementation`
 
-**Implementation revision:** `55e12c4e34bf144df0708ab1eb61b09efac03f64`
+**Implementation revision:** `82a28321f257ce802850f8f62c38295944609efa`
 
 **Independent expectations:** `phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md` SHA-256 `b122235034befc9f5ca48d7ca080499e131e7c0842a313fc0dbb77d16bd77585`
 
@@ -20,7 +20,7 @@ This record binds Phase 27's project-owned software controls to immutable implem
 | `tests/data/state-compatibility.json` | `f52670079918f8108e71d07a71bfffe3c01e77656aa0dec1269205a5b6c6483a` |
 | `tests/data/state-forks.json` | `dc79c14e8a10c90a4408308386465eb26f12ae22544ed4c64d2fbd519029dc72` |
 | `tests/expected-tests.txt` | `628557925354e58ca5f621e63fb24b06b10de3925f30878839dddb0612b0ab97` |
-| `tests/scripts/verify-ppu-fixtures.py` | `de63df356be96785eeb890c1ede4b9f3f2fc1e25ade7ef768df466780e01421f` |
+| `tests/scripts/verify-ppu-fixtures.py` | `afefde55734b37f52dc4db0337d9f1f1796652334aa81a0816ce509dd2d8c69a` |
 | `tests/scripts/verify-state-contract.py` | `bb23a7d00cc5cda75e6e56fc6afce86bb5fdc48b771751f6c284057d74fd6f68` |
 | `tests/scripts/verify-state-forks.py` | `11a6602c6b4c10232787f1572e6d413f4911e72017523997d2a500a5e9eb6ea7` |
 | `tests/scripts/verify-state-pins.py` | `25138446e279c818f1c2beb77af37e599522754993441d9f441a683030a691af` |
@@ -45,10 +45,10 @@ This record binds Phase 27's project-owned software controls to immutable implem
 
 | Family | Focused controls |
 |---|---|
-| `pixels` | `ppu_object_tracer`, `ppu_object_composition`, `ppu_object_palette`, `ppu_owned_pixel_controls`, `ppu_fetch_palette`, `ppu_fetch_window`, `frame_composition_bg`, `frame_composition_window`, `frame_composition_sprites`, `frame_composition_priority` |
-| `progress` | `ppu_object_progress`, `ppu_output_160`, `ppu_fetch_startup`, `ppu_fetch_fifo`, `ppu_stall_cadence` |
 | `boundaries` | `ppu_shared_boundary`, `dma_ppu_shifted_boundary`, `ppu_owned_boundary_controls`, `ppu_timing_modes`, `ppu_timing_stat`, `dma_active_mode_matrix`, `dma_ppu_overlap` |
 | `new_state` | `state_object_tracer`, `state_object_bounds`, `state_fetch_forks`, `state_fetch_omission_controls`, `state_fork_inventory_controls`, `state_identity`, `state_semantic_bounds`, `state_canonical`, `state_format_contract`, `state_field_census`, `state_field_census_controls`, `state_codec_mutant_controls`, `state_reachable_saveable_dmg`, `state_reachable_saveable_cgb`, `state_pin_planning`, `state_portable_pins`, `state_pin_controls`, `state_slice_invariance` |
+| `pixels` | `ppu_object_tracer`, `ppu_object_composition`, `ppu_object_palette`, `ppu_owned_pixel_controls`, `ppu_fetch_palette`, `ppu_fetch_window`, `frame_composition_bg`, `frame_composition_window`, `frame_composition_sprites`, `frame_composition_priority` |
+| `progress` | `ppu_object_progress`, `ppu_output_160`, `ppu_fetch_startup`, `ppu_fetch_fifo`, `ppu_stall_cadence` |
 
 ## Evidence-corruption controls
 
@@ -344,7 +344,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
       ]
     }
   },
-  "implementation_revision": "55e12c4e34bf144df0708ab1eb61b09efac03f64",
+  "implementation_revision": "82a28321f257ce802850f8f62c38295944609efa",
   "schema_version": 1,
   "scope": {
     "evidence_classes": {
@@ -428,7 +428,7 @@ All three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is
     "tests/data/state-compatibility.json": "f52670079918f8108e71d07a71bfffe3c01e77656aa0dec1269205a5b6c6483a",
     "tests/data/state-forks.json": "dc79c14e8a10c90a4408308386465eb26f12ae22544ed4c64d2fbd519029dc72",
     "tests/expected-tests.txt": "628557925354e58ca5f621e63fb24b06b10de3925f30878839dddb0612b0ab97",
-    "tests/scripts/verify-ppu-fixtures.py": "de63df356be96785eeb890c1ede4b9f3f2fc1e25ade7ef768df466780e01421f",
+    "tests/scripts/verify-ppu-fixtures.py": "afefde55734b37f52dc4db0337d9f1f1796652334aa81a0816ce509dd2d8c69a",
     "tests/scripts/verify-state-contract.py": "bb23a7d00cc5cda75e6e56fc6afce86bb5fdc48b771751f6c284057d74fd6f68",
     "tests/scripts/verify-state-forks.py": "11a6602c6b4c10232787f1572e6d413f4911e72017523997d2a500a5e9eb6ea7",
     "tests/scripts/verify-state-pins.py": "25138446e279c818f1c2beb77af37e599522754993441d9f441a683030a691af",
