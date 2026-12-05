@@ -1820,10 +1820,14 @@ static int frame_composition_window(void) {
     return 0;
 }
 
-static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
+static int ppu_window_restart_case(uint8_t wx, int object_offset) {
     guest_program p = {0};
     uint8_t actual[PIXELS];
     gbb_test_bus_event events[2048];
+    const unsigned start_x = (unsigned)wx - 7u;
+    const int object_enabled = object_offset != 99;
+    const int object_left = (int)start_x + object_offset;
+    const char *case_name = object_enabled ? "object" : "restart";
     start_guest(&p);
     emit_solid_tile(&p, 0x8000u, 1u); /* BG raw color 1 */
     emit_solid_tile(&p, 0x8010u, 2u); /* OBJ raw color 2 */
@@ -1836,28 +1840,30 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
     emit_reg(&p, 0x48u, 0xE4u);
     emit_reg(&p, 0x4Au, 0u);
     emit_reg(&p, 0x4Bu, wx);
-    if (object_at_entry) {
-        const uint8_t object[] = {16u, 11u, 1u, 0u};
+    if (object_enabled) {
+        const uint8_t object[] = {
+            16u, (uint8_t)(object_left + 8), 1u, 0u
+        };
         emit_bytes(&p, 0xFE00u, object, sizeof(object));
     }
 
-    const uint8_t lcdc = object_at_entry ? 0xF3u : 0xF1u;
+    const uint8_t lcdc = object_enabled ? 0xF3u : 0xF1u;
     gbb_instance *machine = load_guest(&p, lcdc);
     REQUIRE(machine != NULL);
     gbb_test_ppu_observer_set(machine, events,
                               sizeof(events) / sizeof(events[0]));
     REQUIRE(copy_completed_frame(machine, actual) == 0);
 
-    const unsigned start_x = (unsigned)wx - 7u;
     for (unsigned x = 0u; x < WIDTH; ++x) {
         uint8_t expected = x < start_x ? 1u :
             (x < start_x + 8u ? 3u : 1u);
-        if (object_at_entry && x >= start_x && x < start_x + 8u)
+        if (object_enabled && (int)x >= object_left &&
+            (int)x < object_left + 8)
             expected = 2u;
         if (actual[x] != expected) {
             fprintf(stderr,
                     "FAIL ppu_window_%s WX=%u x=%u got=%u expected=%u\n",
-                    object_at_entry ? "object" : "restart", wx, x,
+                    case_name, wx, x,
                     (unsigned)actual[x], (unsigned)expected);
             gbb_destroy(machine);
             return 1;
@@ -1881,7 +1887,7 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
             if (output_count < WIDTH && event->address != output_count) {
                 fprintf(stderr,
                         "FAIL ppu_window_%s WX=%u output[%zu]=%u\n",
-                        object_at_entry ? "object" : "restart", wx,
+                        case_name, wx,
                         output_count, (unsigned)event->address);
                 gbb_destroy(machine);
                 return 1;
@@ -1901,7 +1907,7 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
     if (mode3 != NULL)
         mode0 = find_ppu_event(events, event_count, 4u, 0,
                                mode3->time_half_dots);
-    const uint64_t expected_map_to_output = object_at_entry ? 40u : 14u;
+    const uint64_t expected_map_to_output = object_offset == 0 ? 40u : 14u;
     if (output_count != WIDTH || first_window_map == NULL ||
         first_window_output == NULL || mode3 == NULL || mode0 == NULL ||
         restart == NULL || restart->address != start_x || restart->value != 0u ||
@@ -1911,7 +1917,7 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
             expected_map_to_output) {
         fprintf(stderr,
                 "FAIL ppu_window_%s WX=%u restart events outputs=%zu map=%p output=%p modes=%p/%p restart=%p/%u/%u\n",
-                object_at_entry ? "object" : "restart", wx, output_count,
+                case_name, wx, output_count,
                 (const void *)first_window_map, (const void *)first_window_output,
                 (const void *)mode3, (const void *)mode0, (const void *)restart,
                 restart != NULL ? (unsigned)restart->address : 0u,
@@ -1919,17 +1925,18 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
         gbb_destroy(machine);
         return 1;
     }
-    if (!object_at_entry && wx == 10u &&
+    if (wx == 10u &&
         (next_window_map == NULL || next_window_map->address != 0x9C01u)) {
         fprintf(stderr, "FAIL ppu_window_restart: cursor did not advance to column 1\n");
         gbb_destroy(machine);
         return 1;
     }
-    const uint64_t expected_boundary = object_at_entry ? 378u : 352u;
+    const uint64_t expected_boundary = !object_enabled ? 352u :
+        object_offset < 0 ? 374u : object_offset == 0 ? 378u : 376u;
     if (mode0->time_half_dots - mode3->time_half_dots != expected_boundary) {
         fprintf(stderr,
                 "FAIL ppu_window_%s WX=%u mode0 delta=%llu expected=%llu\n",
-                object_at_entry ? "object" : "restart", wx,
+                case_name, wx,
                 (unsigned long long)(mode0->time_half_dots - mode3->time_half_dots),
                 (unsigned long long)expected_boundary);
         gbb_destroy(machine);
@@ -1940,14 +1947,17 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
 }
 
 static int ppu_window_restart(void) {
-    if (ppu_window_restart_case(7u, 0) != 0 ||
-        ppu_window_restart_case(10u, 0) != 0 ||
-        ppu_window_restart_case(166u, 0) != 0) return 1;
+    if (ppu_window_restart_case(7u, 99) != 0 ||
+        ppu_window_restart_case(10u, 99) != 0 ||
+        ppu_window_restart_case(166u, 99) != 0) return 1;
     return 0;
 }
 
 static int ppu_window_object(void) {
-    return ppu_window_restart_case(10u, 1);
+    if (ppu_window_restart_case(10u, -1) != 0 ||
+        ppu_window_restart_case(10u, 0) != 0 ||
+        ppu_window_restart_case(10u, 1) != 0) return 1;
+    return 0;
 }
 
 static int frame_composition_sprites(void) {

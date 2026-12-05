@@ -437,6 +437,17 @@ wait steps and five fetch steps at `mode3 + 64` half-dots (40 after that map
 address). These stage counts are internal software-model expectations, not
 dot-level hardware evidence.
 
+The object-order matrix uses the same WX=10 start at screen X=3. Stored OAM X
+10, 11, and 12 place the object start at screen X=2 (before), X=3 (at), and
+X=4 (after) window entry. The authored BG stage order gives PUSH waits of five,
+seven, and six callbacks respectively. One object selection callback plus the
+wait and five object steps therefore add 11, 13, and 12 dots; adding each to
+the 352-half-dot ordinary-window boundary predicts mode 0 at 374, 378, and
+376 half-dots from mode-3 origin. Before and after entry, the first window
+background output at X=3 follows its map event by 14 half-dots; exact-at-entry
+object work makes that interval 40 half-dots. The raw background event remains
+3 even where the object compositor covers the visible pixel with raw color 2.
+
 For retained history, line 0 first satisfies `LY >= WY` with WY=0 and emits a
 window pixel. On the following ordinary line, the row counter is 1 and the
 condition remains latched even if WY is later changed to 100. The line-1 window
@@ -455,9 +466,11 @@ cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_st
 ```
 
 Result: exit 0. The source-backed WX=7/10/166 rows each emitted 160 ordered
-pixels and mode 0 at mode-3 plus 352 half-dots. The same-X WX=10/object case
-retained object coverage and resumed at window map column 1, with mode 0 at
-mode-3 plus 378 half-dots. This is deterministic software-model evidence only.
+pixels and mode 0 at mode-3 plus 352 half-dots. The WX=10 object-order cases
+retain raw object coverage before (X=2..9), at (X=3..10), and after (X=4..11)
+entry; window fetch continues at map column 1. Their mode-0 boundaries are
+mode-3 plus 374, 378, and 376 half-dots. This is deterministic software-model
+evidence only.
 
 The new state field is descriptor 221, `ppu_window_y_triggered`, appended to
 `STATE_FIELDS` in `src/core/gabbaboy.c`. Exact tested source bytes:
@@ -473,3 +486,32 @@ and its HBlank time changes, demonstrating the field's causal effect. Separate
 CRC-valid refusal controls reject an active window start with the trigger
 omitted, a non-Boolean DMG value, and a nonzero value on CGB before apply;
 receiver-state comparisons remain unchanged.
+
+### Plan 27-04 causal restart and coexistence controls
+
+The immutable control source is commit
+`63960981b3f0a4050b5db62176f2423dc346a1d7`. The new CTest entries are
+`ppu_window_restart`, `ppu_window_object`, `ppu_window_restart_controls`, and
+`ppu_window_object_controls`; each has a 60-second timeout and appears in
+`tests/expected-tests.txt`.
+
+The restart control compiled five isolated source copies. Each built and
+launched successfully, then failed its named assertion: skipping the BG FIFO
+flush changed the first WX=7 pixel (1 instead of 3); retaining BG latches
+reported dirty latch state at restart; resetting output X changed WX=10 pixel
+0 (3 instead of 1); retaining the BG cursor changed the first WX=7 pixel; and
+recomputing WY history from the live register failed the public continuation
+after WY changed. The object control compiled and launched successfully, then
+dropping selected object entries changed WX=10/X=3 from object color 2 to
+window color 3. These are causal ordinary-DMG software-model controls.
+
+Task 2's planned command was run exactly. Configuration, focused targets,
+`ppu_fetch_window`, `frame_composition_window`, and `state_fetch_tracer` passed.
+The owned-control CTest then returned 8: `ppu_owned_boundary_controls` passed
+and `ppu_owned_pixel_controls` failed on the pre-existing
+`objects_palette_obp0_live` write/output ordering. That pixel-control failure
+was reproduced from the exact pre-plan commit and is recorded in
+`deferred-items.md`. The four Plan 27-04 window positives and source-copy
+controls were run as a separate focused CTest command and all passed. No
+integrated Phase 28 suite, historical ROM corpus, gameplay/manual check, or
+hardware observation was run; none of these results establish hardware timing.
