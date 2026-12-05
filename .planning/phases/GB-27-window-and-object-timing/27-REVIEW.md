@@ -1,22 +1,11 @@
 ---
 phase: GB-27-window-and-object-timing
-reviewed: 2026-12-05T20:23:13Z
+reviewed: 2026-12-05T21:38:33Z
 depth: standard
-files_reviewed: 13
+files_reviewed: 2
 files_reviewed_list:
-  - docs/state-format.md
-  - src/core/gabbaboy.c
-  - src/core/gabbaboy_test.h
-  - tests/CMakeLists.txt
-  - tests/baseline/state-goldens-v1.json
-  - tests/data/state-compatibility.json
-  - tests/expected-tests.txt
   - tests/scripts/verify-ppu-fixtures.py
-  - tests/scripts/verify-state-contract.py
-  - tests/scripts/verify-state-pins.py
   - tests/test_dma.c
-  - tests/test_ppu.c
-  - tests/test_state_codec.c
 findings:
   critical: 0
   warning: 0
@@ -28,23 +17,21 @@ status: clean
 
 # Phase 27: Code Review Report
 
-**Reviewed:** 2026-12-05T20:23:13Z
+**Reviewed:** 2026-12-05T21:38:33Z
 **Depth:** standard
-**Files Reviewed:** 13
+**Files Reviewed:** 2
 **Status:** clean
 
 ## Summary
 
-Reviewed the current Phase 27 source scope at exact HEAD `09ac42901024949ef3fb521ab1dd898e1d6650ff`. The three earlier findings are resolved: malformed DMG terminal transfer states are rejected before they can reach the output path, qualified gate evidence is captured from real configure/build/CTest runs and checked against committed outputs, and the evidence allowlist includes only the exact `27-REVIEW-DISPOSITION.md` path with controls for accepted and rejected paths. The fresh gate record binds the evidence to checker revision `72b066b9781103b166afd2267de5d34d69796671`; the checker bytes are unchanged at this reviewed head. No remaining correctness, security, or quality findings were identified. No tests were run for this review, as requested.
-
-This review makes no hardware, gameplay, historical ROM/Mealybug, or integrated Phase 28 claim. PPU-04/05/06 remain incomplete.
+Re-reviewed the remediation in commit `86d157f590b25202c153e592a7de993034067ee3`, focusing on the Phase 26/27 immutable boundary-tree exceptions, their negative controls, the Phase 26 synthetic evidence fixture, and DMA reads at T+496. Follow-up evidence disproved the prior WR-01: the current renderer output is 31,641 bytes (SHA-256 `c704dc04090047e312c11eacd558967d2975edcacf1cc54efbfb4f16c0a39c81`), while the report already present at the pinned Phase 26 report revision is 26,352 bytes (SHA-256 `952dd66da1d53115640b376cd2e2514d4f16df3b41a51e19ec560edba3620cf2`), so the fixture commits changed evidence. The recorded `ppu_fetch_evidence_controls` positive also passed after the fix. No remaining correctness, security, or quality findings were identified. No tests were run for this re-review; no hardware or UI claims are made.
 
 ## Narrative Findings (AI reviewer)
 
-No remaining findings. CR-01, WR-01, and WR-02 are resolved by the current source and the exact-head evidence described above.
+No findings. The Phase 26/27 exception selector matches only the two pinned core-file blobs and still enforces the Phase 25 boundary tree for every other path; the self-test exercises both pinned phase trees and rejects wrong exception and unlisted-core mutations. The DMA read expectations at T+496 and T+512 now align with the mode-0 boundary and accessible stored values.
 
 ---
 
-_Reviewed: 2026-12-05T20:23:13Z_
+_Reviewed: 2026-12-05T21:38:33Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
