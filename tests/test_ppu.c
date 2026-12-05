@@ -1223,15 +1223,15 @@ static int ppu_fetch_window_observation(const char *case_id, uint8_t inject_acce
     REQUIRE(copy_completed_frame(machine, actual) == 0);
 
     const size_t count = gbb_test_ppu_observer_count(machine);
-    const gbb_test_bus_event *window_map = NULL;
+    const gbb_test_bus_event *window_map_event = NULL;
     for (size_t i = 0u; i < count; ++i) {
         if (events[i].access == GBB_TEST_PPU_FETCH_MAP_ADDRESS &&
             events[i].address >= 0x9C00u) {
-            window_map = &events[i];
+            window_map_event = &events[i];
             break;
         }
     }
-    REQUIRE(window_map != NULL);
+    REQUIRE(window_map_event != NULL);
     const uint8_t stage_accesses[] = {
         GBB_TEST_PPU_FETCH_MAP_ADDRESS, GBB_TEST_PPU_FETCH_MAP_DATA,
         GBB_TEST_PPU_FETCH_LOW_ADDRESS, GBB_TEST_PPU_FETCH_LOW_DATA,
@@ -1240,8 +1240,8 @@ static int ppu_fetch_window_observation(const char *case_id, uint8_t inject_acce
     };
     gbb_test_bus_event window_stages[sizeof(stage_accesses) / sizeof(stage_accesses[0])];
     for (size_t i = 0u; i < sizeof(stage_accesses) / sizeof(stage_accesses[0]); ++i) {
-        const gbb_test_bus_event *event = i == 0u ? window_map : window_fetch_stage(
-            events, count, stage_accesses[i], window_map->time_half_dots);
+        const gbb_test_bus_event *event = i == 0u ? window_map_event : window_fetch_stage(
+            events, count, stage_accesses[i], window_map_event->time_half_dots);
         REQUIRE(event != NULL);
         window_stages[i] = *event;
     }
