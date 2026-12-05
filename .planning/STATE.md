@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 27
 current_phase_name: Window and Object Timing
 status: executing
-stopped_at: Completed GB-27-02-PLAN.md
-last_updated: "2026-12-05T10:39:22.056Z"
+stopped_at: Completed GB-27-03-PLAN.md
+last_updated: "2026-12-05T12:00:04.323Z"
 last_activity: 2026-12-05
-last_activity_desc: Completed Phase 27 Plan 27-02
-state_head: f0bec41a912699f7912fd6eb6b9a1a289974336e
+last_activity_desc: Completed Phase 27 Plan 27-03
+state_head: 6f3a76eebca7e66359425c35896b6ac71a430f8e
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 21
-  completed_plans: 15
+  completed_plans: 16
   percent: 50
 ---
 
@@ -30,7 +30,7 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: 27 (Window and Object Timing) — EXECUTING
-Plan: 3 of 8
+Plan: 4 of 8
 Status: Ready to execute
 Last activity: 2026-12-05 — Completed Phase 27 Plan 27-02
 
@@ -62,15 +62,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 Plan 27-02 (Wave 2 of 8) is complete. Fetched-object composition, palette cutoffs, public restore cuts, and focused causal controls passed on the current source revision.
+**Current stage:** Phase 27 Plan 27-03 (Wave 3 of 8) is complete. DMG object/background arbitration follows the authored progress table, public state relations are checked, and the focused output and mutant controls pass.
 
-**Next phase:** Phase 27 — Window and Object Timing (Plan 27-03, Wave 3: Object fetch arbitration and variable transfer progress)
+**Next plan:** Phase 27 Plan 27-04 (Wave 4) — Ordinary window restart, object interaction and retained row history.
 
-**Next route:** Continue the authorized Phase 27 route with Plan 27-03 on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Run its exact focused checks and commit, then proceed through the remaining Phase 27 plans and phase gates. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head.
+**Next route:** Continue Phase 27 sequentially on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Execute only Wave 4 next. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. PPU-04, PPU-05, and PPU-06 remain incomplete because native requirement readiness returned no IDs.
 
-**Who acts next:** The orchestrator continues the authorized execution with Plan 27-03. No owner gameplay or hardware check is needed.
+**Next phase after Phase 27:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Next command:** $gsd-execute-phase 27
+**Who acts next:** The orchestrator continues with Plan 27-04. No owner gameplay or hardware check is needed.
+
+**Next command:** `$gsd-execute-phase 27 --wave 4` to select Plan 27-04 from its current Wave 4 metadata.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -126,6 +128,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase GB-26 P26-07 | 103min | 3 tasks | 12 files |
 | Phase 27 P01 | 58min | 2 tasks | 8 files |
 | Phase 27 P02 | 32m | 2 tasks | 6 files |
+| Phase GB-27 P03 | 62min | 2 tasks | 8 files |
 
 ## Decisions
 
@@ -206,15 +209,17 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase GB-26]: Native phase verification passed 19/19 truths and completed PPU-03 on 2026-12-05; source review, security, Nyquist, and the focused 33-test PPU regression passed. Preserve the historical ROM non-pass result, keep hardware equivalence unclaimed, and proceed to Phase 27 after the protected Phase 26 merge.
 - [Phase 27]: Keep object fetch as a bounded DMG-only software timing model; make no hardware-equivalence claim.
 - [Phase 27]: Capture raw object plane bytes at fetch reads and apply live palette and priority during later composition.
+- [Phase 27]: Plan 27-03: Object fetch arbitration follows BG FIFO readiness and bounded DMG owner/stage progress; timing is a software-model contract only.
+- [Phase 27]: Plan 27-03: Keep the combined local state schema at 2/2 until Plan 27-07 updates compatibility documentation and pins.
 
 ## Session
 
-**Last session:** 2026-12-05T10:39:21.959Z
-**Stopped at:** Completed GB-27-02-PLAN.md
-**Current stage:** Phase 27 Plan 27-02 is complete (2 of 8). The object composition, live palette cutoffs, public save/restore checks, state bounds checks, and independent causal negatives passed. The work remains a software-only DMG contract; Phase 28 retains the integrated suite.
-**Next step:** Continue with Plan 27-03, which covers object fetch arbitration and variable transfer progress.
-**Next command:** `$gsd-execute-phase 27` to select the next incomplete plan from the current artifacts.
-**Next phase:** Phase 27 — Window and Object Timing (Plan 27-03, Wave 3).
+**Last session:** 2026-12-05T12:00:04.218Z
+**Stopped at:** Completed GB-27-03-PLAN.md
+**Current stage:** Phase 27 Plan 27-03 is complete (3 of 8). The progress-driven object schedule, state continuation and bounds, 160-output checks, source-copy mutants, and focused boundary controls passed. The work remains a software-only DMG contract; Phase 28 retains the integrated suite.
+**Next step:** Execute Plan 27-04, which covers ordinary window restart, object interaction, and retained row history.
+**Next command:** `$gsd-execute-phase 27 --wave 4` to select the single Wave 4 plan from the current artifacts.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (after the remaining Phase 27 plans and phase gates).
 **Resume file:** None
 
 ### Blockers
