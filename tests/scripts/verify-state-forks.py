@@ -117,7 +117,7 @@ FETCH_OMISSION_CONTRACT = {
     "ppu_fetch_high_address": ("generated:dmg_fetch_latched_window:dmg", "post-load-canonical-state-bytes"),
     "ppu_fetch_high_data": ("generated:dmg_fetch_drain:dmg", "post-load-canonical-state-bytes"),
     "ppu_fetch_source": ("generated:dmg_fetch_map_address:dmg", "post-load-canonical-save-rejected"),
-    "ppu_fetch_source_cursor": ("generated:dmg_fetch_wrapped_ring:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_source_cursor": ("generated:dmg_fetch_wrapped_ring_current:dmg", "post-load-canonical-state-bytes"),
     "ppu_object_fetch_stage": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
     "ppu_object_fetch_slot": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
     "ppu_object_fetch_row": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),

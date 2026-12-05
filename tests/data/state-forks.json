@@ -2785,7 +2785,7 @@
       "field": "ppu_fetch_source"
     },
     {
-      "case": "generated:dmg_fetch_wrapped_ring:dmg",
+      "case": "generated:dmg_fetch_wrapped_ring_current:dmg",
       "expected_observations": [
         "post-load-canonical-state-bytes"
       ],
