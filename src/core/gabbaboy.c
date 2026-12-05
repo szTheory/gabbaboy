@@ -4182,6 +4182,12 @@ static void ppu_transfer_dot_dmg(gbb_instance *m) {
         m->ppu_fetch_phase = 0u;
         m->ppu_fetch_source_cursor = 0u;
         ppu_fetch_latches_clear(m);
+        const uint8_t stale_latches = (uint8_t)(
+            m->ppu_fetch_map_address != 0u || m->ppu_fetch_map_row != 0u ||
+            m->ppu_fetch_tile != 0u || m->ppu_fetch_low_address != 0u ||
+            m->ppu_fetch_low_data != 0u || m->ppu_fetch_high_address != 0u ||
+            m->ppu_fetch_high_data != 0u || m->ppu_fetch_source != 0u);
+        observe_ppu(m, m->ppu_output_x, GBB_TEST_PPU_WINDOW_RESTART, stale_latches);
         return;
     }
     if (ppu_object_fetch_dot_dmg(m)) return;

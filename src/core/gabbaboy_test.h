@@ -35,7 +35,8 @@ enum {
     GBB_TEST_PPU_OBJECT_LOW_DATA = 22,
     GBB_TEST_PPU_OBJECT_HIGH_ADDRESS = 23,
     GBB_TEST_PPU_OBJECT_HIGH_DATA = 24,
-    GBB_TEST_PPU_OBJECT_MERGE = 25
+    GBB_TEST_PPU_OBJECT_MERGE = 25,
+    GBB_TEST_PPU_WINDOW_RESTART = 26
 };
 
 void gbb_test_observer_set(gbb_instance *m, gbb_test_bus_event *events,

@@ -1872,9 +1872,12 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
     const gbb_test_bus_event *next_window_map = NULL;
     const gbb_test_bus_event *mode3 = NULL;
     const gbb_test_bus_event *mode0 = NULL;
+    const gbb_test_bus_event *restart = NULL;
     for (size_t i = 0u; i < event_count; ++i) {
         const gbb_test_bus_event *event = &events[i];
-        if (event->access == GBB_TEST_PPU_FETCH_OUTPUT) {
+        if (event->access == GBB_TEST_PPU_WINDOW_RESTART) {
+            if (restart == NULL) restart = event;
+        } else if (event->access == GBB_TEST_PPU_FETCH_OUTPUT) {
             if (output_count < WIDTH && event->address != output_count) {
                 fprintf(stderr,
                         "FAIL ppu_window_%s WX=%u output[%zu]=%u\n",
@@ -1901,15 +1904,18 @@ static int ppu_window_restart_case(uint8_t wx, int object_at_entry) {
     const uint64_t expected_map_to_output = object_at_entry ? 40u : 14u;
     if (output_count != WIDTH || first_window_map == NULL ||
         first_window_output == NULL || mode3 == NULL || mode0 == NULL ||
+        restart == NULL || restart->address != start_x || restart->value != 0u ||
         first_window_map->address != 0x9C00u ||
         first_window_output->value != 3u ||
         first_window_output->time_half_dots - first_window_map->time_half_dots !=
             expected_map_to_output) {
         fprintf(stderr,
-                "FAIL ppu_window_%s WX=%u restart events outputs=%zu map=%p output=%p modes=%p/%p\n",
+                "FAIL ppu_window_%s WX=%u restart events outputs=%zu map=%p output=%p modes=%p/%p restart=%p/%u/%u\n",
                 object_at_entry ? "object" : "restart", wx, output_count,
                 (const void *)first_window_map, (const void *)first_window_output,
-                (const void *)mode3, (const void *)mode0);
+                (const void *)mode3, (const void *)mode0, (const void *)restart,
+                restart != NULL ? (unsigned)restart->address : 0u,
+                restart != NULL ? (unsigned)restart->value : 0u);
         gbb_destroy(machine);
         return 1;
     }
