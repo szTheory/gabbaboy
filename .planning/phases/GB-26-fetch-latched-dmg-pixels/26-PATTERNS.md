@@ -155,6 +155,8 @@ OWNED_BOUNDARY_EXPECTATIONS = {
 
 The checker parses bounded runner observations, compares exact IDs and samples to fixed expectations (lines 3424-3475), then mutates observations and requires rejection (lines 3477-3493). Add new expectations and negative controls through this split instead of letting the runner define expected values. Keep the checker’s current no-new-fixture/rights boundary intact.
 
+The existing `ppu_timing_fetch` owned cases also check these individual synthetic mode-0 software offsets: SCX=0/WX=7 window 256 dots, SCX=3/WX=0 clipped window 266 dots, one object at X=8 259 dots, one object at X=14 254 dots, and the same-tile object pair 265 dots. These expectations follow the current startup8 plus retained fetch/stall state for each fixed fixture; they do not establish hardware timing or general window/object penalties. The full-frame `ppu_timing_partition` observer uses bounded 2048-entry PPU event arrays and checks both streams remained unsaturated before comparing captured events.
+
 ### tests/test_state_codec.c (test, request-response)
 
 **Imports and harness:** this translation unit deliberately includes the core (lines 1-15) so tests can create checksum-correct hostile bodies and inspect descriptor offsets. This is test-only; production consumers do not link through this arrangement.

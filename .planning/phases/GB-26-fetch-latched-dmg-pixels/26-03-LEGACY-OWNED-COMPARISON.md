@@ -34,6 +34,8 @@ The boundary failure is in `ppu_timing_modes`. D-305's later read-only diagnosis
 
 **D-306 follow-up:** The first boundary rerun after D-305 exposed a separate repeated STAT-request expectation at enable+1416. Under the accepted startup8 software contract, the next mode2 remains +912 and the next mode0 is +912+496 = +1408; the combined mode0/mode2 STAT line reasserts at that next mode0. Plan 26-04 updates only that fixed interrupt observation to +1408 and labels it `next-mode0`. This is a derived software expectation, not a hardware measurement; the historical comparison above is unchanged.
 
+**D-307 follow-up:** The Task 1 rerun then reached the existing window-mode `fetch_mode0_dot` assertion: mode 0 existed, but the old SCX=0/WX=7 expectation 258 did not match the startup8 fetch path. A read-only derivation found all five existing synthetic window/object mode-0 offsets predate that path; Plan 26-04 updates only those fixed values to 256, 266, 259, 254, and 265 for their named fixtures. The full-frame partition control also uses too small an observer buffer for its VBlank/LY-wrap events after line-0 fetch records; it now requires bounded capacity and an explicit no-saturation check. These remain software controls, not hardware or generalized penalty claims. The earlier comparison outcomes remain unchanged.
+
 The startup-specific group passes on the current implementation:
 
 ```sh
