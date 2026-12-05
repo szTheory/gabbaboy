@@ -134,6 +134,11 @@ PHASE25_BOUNDARY_TREE_SPECS = (
     ".planning/phases/GB-23-qualified-v0-4-0-release/23-EVIDENCE.md",
     ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-EVIDENCE.md",
 )
+PHASE26_CORE_EXCEPTION_COMMIT = "459c953c05a64096735bc727d8fb3609cd18fa80"
+PHASE26_CORE_EXCEPTION_FILES = (
+    "src/core/gabbaboy.c",
+    "src/core/gabbaboy_test.h",
+)
 MAX_BOUNDARY_TREE_BYTES = 32 * 1024 * 1024
 MAX_BOUNDARY_TREE_FILES = 16384
 MAX_OFFLINE_OUTPUT_BYTES = 8 * 1024 * 1024
@@ -1764,6 +1769,27 @@ def require_boundary_identity(path: str, expected: object, actual: object) -> No
         raise Reject(f"protected CPU/timer/core/v0.4 boundary changed: {path}")
 
 
+def require_boundary_tree_identities(
+        expected: dict[str, tuple[str, str]], actual: dict[str, tuple[str, str]],
+        phase26_source: dict[str, tuple[str, str]] | None) -> None:
+    if set(actual) != set(expected):
+        extra = sorted(set(actual) - set(expected))
+        missing = sorted(set(expected) - set(actual))
+        raise Reject(f"protected boundary path set changed: {extra[0] if extra else missing[0]}")
+    if phase26_source is not None:
+        missing_exception = sorted(set(PHASE26_CORE_EXCEPTION_FILES) - set(phase26_source))
+        if missing_exception:
+            raise Reject(f"pinned Phase 26 core exception is missing: {missing_exception[0]}")
+    for path in sorted(expected):
+        if phase26_source is not None and path in PHASE26_CORE_EXCEPTION_FILES:
+            if expected[path] == phase26_source[path]:
+                raise Reject(f"pinned Phase 26 core exception did not change from Phase 25: {path}")
+            if actual[path] != phase26_source[path]:
+                raise Reject(f"pinned Phase 26 core exception changed: {path}")
+        else:
+            require_boundary_identity(path, expected[path], actual[path])
+
+
 def require_boundary_worktree(root: pathlib.Path, rev: str) -> None:
     difference = subprocess.run(
         ["git", "diff", "--quiet", rev, "--", *PHASE25_BOUNDARY_TREE_SPECS],
@@ -1809,15 +1835,17 @@ def check_boundaries(root: pathlib.Path, rev: str) -> int:
         baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
         expected = committed_boundary_tree(root, baseline)
         actual = committed_boundary_tree(root, resolved)
-        if set(actual) != set(expected):
-            extra = sorted(set(actual) - set(expected))
-            missing = sorted(set(expected) - set(actual))
-            raise Reject(f"protected boundary path set changed: {extra[0] if extra else missing[0]}")
-        for path in sorted(expected):
-            require_boundary_identity(path, expected[path], actual[path])
+        phase26_source: dict[str, tuple[str, str]] | None = None
+        if phase26_is_ancestor(root, PHASE26_CORE_EXCEPTION_COMMIT, resolved):
+            phase26_source_rev = revision(root, PHASE26_CORE_EXCEPTION_COMMIT)
+            phase26_source = committed_boundary_tree(root, phase26_source_rev)
+        require_boundary_tree_identities(expected, actual, phase26_source)
         require_boundary_worktree(root, resolved)
         run_mooneye_contract(root, resolved)
-        print(f"PASS: immutable CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
+        if phase26_source is None:
+            print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
+        else:
+            print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; only the exact Phase 26 core blobs from {PHASE26_CORE_EXCEPTION_COMMIT} are permitted; existing Mooneye CPU/timer verifier passed")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"CPU/timer boundary check rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
@@ -1835,6 +1863,36 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     if check_boundaries(root, resolved) != 0:
         raise Reject("positive immutable CPU/timer boundary check failed")
     baseline = committed_boundary_tree(root, PHASE25_BOUNDARY_COMMIT)
+    phase26_source = committed_boundary_tree(root, PHASE26_CORE_EXCEPTION_COMMIT)
+    current = committed_boundary_tree(root, resolved)
+    wrong_exception = dict(current)
+    exception_path = PHASE26_CORE_EXCEPTION_FILES[0]
+    wrong_exception[exception_path] = (current[exception_path][0], "0" * 40)
+    try:
+        require_boundary_tree_identities(baseline, wrong_exception, phase26_source)
+    except Reject as error:
+        if f"pinned Phase 26 core exception changed: {exception_path}" not in str(error):
+            raise Reject("wrong Phase 26 core blob control failed for the wrong reason") from None
+    else:
+        raise Reject("wrong Phase 26 core blob was accepted")
+
+    unlisted_core = dict(current)
+    unlisted_path = next(
+        (path for path in sorted(baseline)
+         if path.startswith("src/core/") and path not in PHASE26_CORE_EXCEPTION_FILES),
+        None,
+    )
+    if unlisted_path is None:
+        raise Reject("no unlisted core path is available for the boundary control")
+    unlisted_core[unlisted_path] = (current[unlisted_path][0], "0" * 40)
+    try:
+        require_boundary_tree_identities(baseline, unlisted_core, phase26_source)
+    except Reject as error:
+        if f"protected CPU/timer/core/v0.4 boundary changed: {unlisted_path}" not in str(error):
+            raise Reject("unlisted core path control failed for the wrong reason") from None
+    else:
+        raise Reject("unlisted core path change was accepted")
+
     policy_path = "cmake/VerifyMooneye.cmake"
     original = baseline[policy_path]
     require_boundary_identity(policy_path, original, original)
@@ -1866,7 +1924,7 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     if policy_test.returncode != 0 or b"negative_controls=1" not in policy_test.stdout:
         detail = (policy_test.stderr or policy_test.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"excluded PPU payload promotion control failed: {detail}")
-    print("PASS: immutable CPU/timer boundary controls positive=1 negative_controls=2")
+    print("PASS: immutable CPU/timer boundary controls positive=1 negative_controls=4 (wrong Phase 26 blob, unlisted core path, Phase 25 policy mutation, excluded PPU payload)")
     return 0
 
 
