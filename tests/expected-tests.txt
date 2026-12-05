@@ -214,6 +214,10 @@ ppu_fetch_startup
 ppu_fetch_partition
 ppu_object_tracer
 ppu_object_latch_controls
+ppu_object_composition
+ppu_object_composition_controls
+ppu_object_palette
+ppu_object_palette_controls
 ppu_fetch_controls
 ppu_fetch_evidence_controls
 ppu_fetch_mutant_controls

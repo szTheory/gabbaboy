@@ -933,6 +933,8 @@ foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifec
              ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
              ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
              ppu_object_tracer ppu_object_latch_controls
+             ppu_object_composition ppu_object_composition_controls
+             ppu_object_palette ppu_object_palette_controls
              frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
              ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
@@ -942,6 +944,8 @@ set_tests_properties(ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fet
                      ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
                      ppu_fetch_palette ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
                      ppu_object_tracer ppu_object_latch_controls
+                     ppu_object_composition ppu_object_composition_controls
+                     ppu_object_palette ppu_object_palette_controls
   PROPERTIES TIMEOUT 60)
 add_test(NAME ppu_fetch_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"

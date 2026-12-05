@@ -202,3 +202,66 @@ shade 2 against an expected 1. The OAM fixtures cover rows 0–7, while those
 initial expected buffers changed only row 0. The independent expectations now
 cover the full 8-pixel object height; production code was not changed in
 response to those reports.
+
+## Object palette cutoff expectations (Plan 27-02)
+
+These palette rows use a separate guest fixture. The background tile is solid
+raw 1, object tile row 0 is `$B2/$6C` (raw indices `[1,2,3,1,2,2,1,0]`),
+and the initial BGP, OBP0 and OBP1 values are all `$E4`. Object entry 0 starts
+at screen X=8; the OBP1 case sets attribute `$10`.
+
+The pre-object BGP case writes `$F8` from the guest tail immediately after the
+LCDC enable instruction. Its bus timestamp precedes the first mode-3 callback,
+the first object merge and output X=0. Thus background raw 1 maps to shade 2
+throughout the frame, while the object row still uses the initial identity
+OBP0: X=8..14 are `[1,2,3,1,2,2,1]`, and transparent object raw 0 at X=15
+reveals background shade 2. The records preserve object raw indices next to
+the final shades, including raw 0 at that transparent pixel.
+
+For each object palette case, the guest tail contains 21 NOP instructions,
+then `LD A,$CC` and `LDH [$48 or $49],A`. The instruction decoder assigns
+8 half-dots to each NOP and to `LD A,n`; the `LDH` store has a 24 half-dot
+instruction cost and performs its bus write at offset 16. The named object
+timeline gives merge at mode-3+42 and output X=8 at +44, then one output every
+2 half-dots. The write lands at output X=10's timestamp, mode-3+48. `bus_write`
+advances devices to the store timestamp before updating the register, so X=10
+uses the old `$E4` map and X=11 is the first pixel using `$CC`. These coordinates
+are derived from the authored NOP/instruction sequence and the accepted
+software event schedule, not selected by looking for a favorable rendered
+shade. No physical same-dot ordering is claimed.
+
+`$CC` maps raw colors 0..3 to shades `[0,3,0,3]`. The first row's hand-derived
+OBP0/OBP1 samples are therefore: X=8..10 old-map shades `[1,2,3]`; X=11..14
+new-map shades `[3,0,0,3]`; and X=15 object raw 0 reveals background shade 1.
+The output checker records both the independently decoded object raw index and
+the final shade for each sample.
+
+| Observation | Guest write and expected cutoff | Sample raw indices → shades |
+|---|---|---|
+| `objects_palette_bg_before` | BGP `$E4→$F8` before mode 3 and all object work | X=8 raw 1→shade 1; X=14 raw 1→shade 1; X=15 raw 0→BG shade 2 |
+| `objects_palette_obp0_live` | OBP0 `$E4→$CC` after merge, at output X=10's timestamp; X=11 first uses new map | X=8: 1→1; X=9: 2→2; X=10: 3→3; X=11: 1→3; X=13: 2→0; X=14: 1→3; X=15: 0→BG shade 1 |
+| `objects_palette_obp1_live` | OBP1 `$E4→$CC` after merge, at output X=10's timestamp; selected object uses attribute `$10` | Same raw-index/shade rows as OBP0 |
+
+The four causal palette mutants are independent comparisons: snapshotting the
+palette at fetch leaves X=11 at shade 1; retroactively applying `$CC` changes
+pre-write X=8 from shade 1 to 3; an early cutoff changes X=9 from 2 to 0; and a
+late cutoff leaves X=11 at shade 1. The existing composition controls continue
+to reject raw-zero opacity, shade-based BG priority, wrong X rank and
+lower-ranked leakage.
+
+The Phase 26 evidence record keeps its original immutable pixel sample set.
+The live owned-pixel comparator adds the five composition records and these
+three palette records without rewriting the historical samples.
+
+Exact Task 2 command and result:
+
+```sh
+cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu && ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_(composition|composition_controls|palette|palette_controls)|frame_composition_sprites|frame_composition_priority|ppu_fetch_palette|ppu_owned_pixel_controls)$'
+```
+
+Result: all eight selected tests passed. This includes the raw-index/shade
+expectations, live BGP/OBP0/OBP1 timestamps, composition/palette causal
+mutations, the existing fetch-palette control, and the sprite/priority fixture
+regressions. The supplemental `ppu_fixed_inventory` and
+`ppu_fetch_evidence_controls` checks also passed, confirming all four new CTest
+names are inventoried and the frozen Phase 26 evidence remains valid.

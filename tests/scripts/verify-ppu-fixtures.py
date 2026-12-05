@@ -3319,7 +3319,7 @@ def build_phase26_evidence_record(root: pathlib.Path, implementation_revision: s
         "summary_revisions": summary_revisions,
         "families": copy.deepcopy(PHASE26_REQUIRED_FAMILIES),
         "model_label": PHASE26_MODEL_LABEL,
-        "pixel_samples": copy.deepcopy(OWNED_PIXEL_EXPECTATIONS),
+        "pixel_samples": copy.deepcopy(PHASE26_OWNED_PIXEL_EXPECTATIONS),
         "boundary_samples": copy.deepcopy(OWNED_BOUNDARY_EXPECTATIONS),
         "fetch_samples": copy.deepcopy(FETCH_EXPECTATIONS),
         "startup_samples": copy.deepcopy(STARTUP_EXPECTATIONS),
@@ -3396,7 +3396,7 @@ def validate_phase26_evidence_payload(root: pathlib.Path, candidate_rev: str,
 
     if record["model_label"] != PHASE26_MODEL_LABEL or record["claim_scope"] != PHASE26_CLAIM_SCOPE:
         raise Reject("Phase 26 evidence relabels the software model or expands its claim")
-    if (record["pixel_samples"] != OWNED_PIXEL_EXPECTATIONS or
+    if (record["pixel_samples"] != PHASE26_OWNED_PIXEL_EXPECTATIONS or
             record["boundary_samples"] != OWNED_BOUNDARY_EXPECTATIONS or
             record["fetch_samples"] != FETCH_EXPECTATIONS or
             record["startup_samples"] != STARTUP_EXPECTATIONS):
@@ -4016,7 +4016,7 @@ def self_test_protocol(scope: str | None) -> int:
         return 1
 
 
-OWNED_PIXEL_EXPECTATIONS = {
+PHASE26_OWNED_PIXEL_EXPECTATIONS = {
     "bg_signed_wrap_map_palette": [[0, 0, 2], [1, 0, 0], [8, 0, 0], [9, 0, 2]],
     "bg_unsigned_map_select": [[0, 0, 2], [7, 0, 2], [8, 0, 2]],
     "bg_scx_fine_wrap_tile_planes": [[0, 0, 3], [1, 0, 1], [2, 0, 2],
@@ -4030,6 +4030,22 @@ OWNED_PIXEL_EXPECTATIONS = {
     "priority_ten_objects_per_line": [[0, 0, 1], [79, 0, 1], [80, 0, 0]],
     "objects_one_fetched_raw_row": [[8, 0, 1], [9, 0, 2], [10, 0, 3], [11, 0, 1],
                                      [12, 0, 2], [13, 0, 2], [14, 0, 1], [15, 0, 0]],
+}
+OWNED_PIXEL_EXPECTATIONS = {
+    **copy.deepcopy(PHASE26_OWNED_PIXEL_EXPECTATIONS),
+    "objects_raw_zero_transparent": [[8, 0, 2], [15, 0, 2]],
+    "objects_raw_bg_priority": [[8, 0, 0], [15, 0, 0]],
+    "objects_rank_before_behind": [[8, 0, 0], [12, 0, 0], [15, 0, 0],
+                                   [16, 0, 2], [19, 0, 2], [20, 0, 0]],
+    "objects_equal_x_oam_tie": [[8, 0, 0], [15, 0, 0]],
+    "objects_behind_transparent_bg": [[8, 0, 2], [15, 0, 2]],
+    "objects_palette_bg_before": [[8, 0, 1, 1], [14, 0, 1, 1], [15, 0, 0, 2]],
+    "objects_palette_obp0_live": [[8, 0, 1, 1], [9, 0, 2, 2], [10, 0, 3, 3],
+                                   [11, 0, 1, 3], [13, 0, 2, 0], [14, 0, 1, 3],
+                                   [15, 0, 0, 1]],
+    "objects_palette_obp1_live": [[8, 0, 1, 1], [9, 0, 2, 2], [10, 0, 3, 3],
+                                   [11, 0, 1, 3], [13, 0, 2, 0], [14, 0, 1, 3],
+                                   [15, 0, 0, 1]],
 }
 OWNED_BOUNDARY_EXPECTATIONS = {
     "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 496, 4, 0],
@@ -4071,9 +4087,13 @@ def parse_owned_observations(raw: bytes, scope: str) -> list[dict[str, Any]]:
             raise Reject(f"owned observation {record['id']} has invalid sample bounds")
         for sample in samples:
             if scope == "pixel":
-                if (not isinstance(sample, list) or len(sample) != 3 or
+                palette_sample = record["id"].startswith("objects_palette_")
+                expected_length = 4 if palette_sample else 3
+                if (not isinstance(sample, list) or len(sample) != expected_length or
                         any(type(value) is not int for value in sample) or
-                        not 0 <= sample[0] < 160 or not 0 <= sample[1] < 144 or not 0 <= sample[2] <= 3):
+                        not 0 <= sample[0] < 160 or not 0 <= sample[1] < 144 or
+                        (palette_sample and not 0 <= sample[2] <= 3) or
+                        not 0 <= sample[-1] <= 3):
                     raise Reject(f"owned pixel observation {record['id']} has an invalid sample")
             elif (not isinstance(sample, list) or len(sample) != 4 or not isinstance(sample[0], str) or
                   any(type(value) is not int for value in sample[1:]) or
@@ -4107,7 +4127,8 @@ def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> 
         mutated = copy.deepcopy(records)
         sample = mutated[record_index]["samples"][0]
         if scope == "pixel":
-            sample[2] = (sample[2] + 1) % 4
+            shade_index = 3 if record["id"].startswith("objects_palette_") else 2
+            sample[shade_index] = (sample[shade_index] + 1) % 4
         else:
             sample[1] += 1
         try:
@@ -4117,6 +4138,32 @@ def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> 
         else:
             raise Reject(f"owned {scope} comparator accepted a changed observation in {record['id']}")
     return mutants
+
+
+def assert_object_palette_mutants_rejected(records: list[dict[str, Any]]) -> int:
+    controls = (
+        ("palette-at-fetch", "objects_palette_obp0_live", 11, 1),
+        ("stale-palette", "objects_palette_obp0_live", 8, 3),
+        ("early-cutoff", "objects_palette_obp0_live", 9, 0),
+        ("late-cutoff", "objects_palette_obp0_live", 11, 1),
+    )
+    rejected = 0
+    for label, record_id, x, shade in controls:
+        mutated = copy.deepcopy(records)
+        target = next((record for record in mutated if record["id"] == record_id), None)
+        if target is None:
+            raise Reject(f"palette causal control {label} lacks its source observation")
+        sample = next((sample for sample in target["samples"] if sample[0] == x and sample[1] == 0), None)
+        if sample is None:
+            raise Reject(f"palette causal control {label} lacks its cutoff sample")
+        sample[3] = shade
+        try:
+            compare_owned_observations(mutated, "pixel")
+        except Reject:
+            rejected += 1
+        else:
+            raise Reject(f"owned pixel comparator accepted palette mutant {label}")
+    return rejected
 
 
 def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]:
@@ -4147,7 +4194,9 @@ def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]
     records = parse_owned_observations(result.stdout, scope)
     compare_owned_observations(records, scope)
     mutants = assert_owned_mutants_rejected(records, scope)
-    print(f"PASS: owned {scope} observations match independent expectations; causal negatives={mutants}")
+    palette_mutants = assert_object_palette_mutants_rejected(records) if scope == "pixel" else 0
+    print(f"PASS: owned {scope} observations match independent expectations; "
+          f"causal negatives={mutants}; palette cutoffs={palette_mutants}")
     return len(records), mutants
 
 

@@ -51,6 +51,8 @@ static int ppu_object_tracer(void);
 static int ppu_object_latch_controls(void);
 static int ppu_object_composition(void);
 static int ppu_object_composition_controls(void);
+static int ppu_object_palette(void);
+static int ppu_object_palette_controls(void);
 
 static void emit_fetch_observation(const char *name,
                                    const uint8_t actual[PIXELS],
@@ -370,6 +372,35 @@ static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXEL
         const size_t index = (size_t)points[i].y * WIDTH + points[i].x;
         printf("[%u,%u,%u]", (unsigned)points[i].x, (unsigned)points[i].y,
                (unsigned)actual[index]);
+    }
+    puts("]}");
+}
+
+static void emit_owned_palette_record(const char *name, const uint8_t actual[PIXELS]) {
+    if (!owned_pixel_observation_mode) return;
+    typedef struct { uint8_t x, raw; } sample_point;
+    static const sample_point bg_before[] = {{8u, 1u}, {14u, 1u}, {15u, 0u}};
+    static const sample_point obj_live[] = {
+        {8u, 1u}, {9u, 2u}, {10u, 3u}, {11u, 1u},
+        {13u, 2u}, {14u, 1u}, {15u, 0u}
+    };
+    const sample_point *points = NULL;
+    size_t count = 0u;
+    if (strcmp(name, "objects_palette_bg_before") == 0) {
+        points = bg_before;
+        count = sizeof(bg_before) / sizeof(bg_before[0]);
+    } else if (strcmp(name, "objects_palette_obp0_live") == 0 ||
+               strcmp(name, "objects_palette_obp1_live") == 0) {
+        points = obj_live;
+        count = sizeof(obj_live) / sizeof(obj_live[0]);
+    } else {
+        return;
+    }
+    printf("{\"schema_version\":1,\"family\":\"pixel\",\"id\":\"%s\",\"samples\":[", name);
+    for (size_t i = 0u; i < count; ++i) {
+        if (i != 0u) putchar(',');
+        printf("[%u,0,%u,%u]", (unsigned)points[i].x, (unsigned)points[i].raw,
+               (unsigned)actual[points[i].x]);
     }
     puts("]}");
 }
@@ -2418,6 +2449,8 @@ static int owned_pixel_controls(void) {
     if (frame_composition_priority() != 0) return 1;
     if (ppu_object_composition() != 0) return 1;
     if (ppu_object_composition_controls() != 0) return 1;
+    if (ppu_object_palette() != 0) return 1;
+    if (ppu_object_palette_controls() != 0) return 1;
     if (ppu_object_tracer() != 0) return 1;
     return ppu_object_latch_controls();
 }
@@ -2610,55 +2643,145 @@ static int ppu_object_mutation_case(uint8_t access, uint8_t replacement,
     return 0;
 }
 
-static int ppu_object_live_palette(void) {
+static void emit_object_palette_guest(guest_program *p, uint8_t attributes) {
+    uint8_t object_tile[16] = {0};
+    const uint8_t object_oam[4] = {16u, 16u, 1u, attributes};
+    object_tile[0] = 0xB2u;
+    object_tile[1] = 0x6Cu;
+    start_guest(p);
+    emit_solid_tile(p, 0x8000u, 1u);
+    emit_bytes(p, 0x8010u, object_tile, sizeof(object_tile));
+    emit_bytes(p, 0x9800u, (const uint8_t[]){0u}, 1u);
+    emit_bytes(p, 0xFE00u, object_oam, sizeof(object_oam));
+    emit_reg(p, 0x47u, 0xE4u);
+    emit_reg(p, 0x48u, 0xE4u);
+    emit_reg(p, 0x49u, 0xE4u);
+    emit_reg(p, 0x43u, 0u);
+    emit_reg(p, 0x42u, 0u);
+}
+
+static int ppu_object_palette_case(const char *name, uint8_t object_attributes,
+                                   uint8_t palette_register, uint8_t palette_value,
+                                   unsigned nop_count) {
     guest_program p = {0}, tail = {0};
-    uint8_t actual[PIXELS];
+    uint8_t actual[PIXELS], expected[PIXELS];
     gbb_test_bus_event events[2048], bus_events[4096];
-    emit_object_guest(&p, 1u);
-    /* The guest write lands after merge but before the final row pixel. The
-     * ordinary instruction schedule is observed at M-cycle granularity; this
-     * does not qualify same-cycle CPU/PPU ordering. */
-    for (unsigned i = 0u; i < 21u; ++i) emit(&tail, 0x00u);
-    emit_reg(&tail, 0x48u, 0x1Bu);
+    emit_object_palette_guest(&p, object_attributes);
+    for (unsigned i = 0u; i < nop_count; ++i) emit(&tail, 0x00u);
+    emit_reg(&tail, palette_register, palette_value);
     gbb_instance *machine = load_guest_with_tail(&p, 0x93u, tail.bytes, tail.size);
     REQUIRE(machine != NULL);
-    gbb_test_ppu_observer_set(machine, events, 2048u);
-    gbb_test_observer_set(machine, bus_events, 4096u);
+    gbb_test_ppu_observer_set(machine, events, sizeof(events) / sizeof(events[0]));
+    gbb_test_observer_set(machine, bus_events, sizeof(bus_events) / sizeof(bus_events[0]));
     REQUIRE(copy_completed_frame(machine, actual) == 0);
     const size_t event_count = gbb_test_ppu_observer_count(machine);
+    const size_t bus_count = gbb_test_observer_count(machine);
     REQUIRE(event_count < sizeof(events) / sizeof(events[0]));
+    REQUIRE(bus_count < sizeof(bus_events) / sizeof(bus_events[0]));
+    const gbb_test_bus_event *mode3 = find_ppu_event(events, event_count, 4u, 3, 0u);
     const gbb_test_bus_event *merge = fetch_event_nth(
         events, event_count, GBB_TEST_PPU_OBJECT_MERGE, 0u);
     const gbb_test_bus_event *palette_write = find_bus_event(
-        bus_events, gbb_test_observer_count(machine), 0xFF48u, 2u, 0x1B);
-    const gbb_test_bus_event *before = fetch_event_nth(
-        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 9u);
-    const gbb_test_bus_event *palette_sample = fetch_event_nth(
-        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 14u);
-    const gbb_test_bus_event *after = fetch_event_nth(
-        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 15u);
-    REQUIRE(merge != NULL && palette_write != NULL && before != NULL &&
-            palette_sample != NULL && after != NULL);
-    if (!(merge->time_half_dots < palette_write->time_half_dots &&
-          before->time_half_dots < palette_write->time_half_dots &&
-          palette_write->time_half_dots < palette_sample->time_half_dots &&
-          palette_write->time_half_dots < after->time_half_dots)) {
-        fprintf(stderr, "palette timing merge=%llu write=%llu output9=%llu output14=%llu output15=%llu\n",
-                (unsigned long long)merge->time_half_dots,
-                (unsigned long long)palette_write->time_half_dots,
-                (unsigned long long)before->time_half_dots,
-                (unsigned long long)palette_sample->time_half_dots,
-                (unsigned long long)after->time_half_dots);
-        gbb_destroy(machine);
-        return 1;
+        bus_events, bus_count, (uint16_t)(0xFF00u + palette_register), 2u, palette_value);
+    REQUIRE(mode3 != NULL && merge != NULL && palette_write != NULL);
+    if (palette_register == 0x47u) {
+        /* This LD A,n / LDH write is in mode 2, before the independently
+         * observed mode-3 origin, object merge and first pixel emission. */
+        const gbb_test_bus_event *output_first = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 0u);
+        if (!(palette_write->time_half_dots < mode3->time_half_dots &&
+              mode3->time_half_dots < merge->time_half_dots &&
+              output_first != NULL &&
+              palette_write->time_half_dots < output_first->time_half_dots)) {
+            fprintf(stderr, "%s: BGP write was not before object work/output\n", name);
+            gbb_destroy(machine);
+            return 1;
+        }
+        memset(expected, 2u, sizeof(expected));
+        for (unsigned x = 8u; x < 15u; ++x)
+            expected[x] = (uint8_t[]){1u, 2u, 3u, 1u, 2u, 2u, 1u}[x - 8u];
+    } else {
+        /* The 21 NOPs place the guest LDH bus phase at output 10's timestamp.
+         * bus_write advances devices through that timestamp before storing
+         * the new palette, so output 10 uses the old map and output 11 is the
+         * first emitted pixel using the new map in this software schedule. */
+        const gbb_test_bus_event *prior_output = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 9u);
+        const gbb_test_bus_event *same_time_output = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 10u);
+        const gbb_test_bus_event *after = fetch_event_nth(
+            events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 11u);
+        if (prior_output == NULL || same_time_output == NULL || after == NULL) {
+            fprintf(stderr, "%s: missing first-row output cutoff events\n", name);
+            gbb_destroy(machine);
+            return 1;
+        }
+        if (!(merge->time_half_dots < prior_output->time_half_dots &&
+              prior_output->time_half_dots < palette_write->time_half_dots &&
+              palette_write->time_half_dots == same_time_output->time_half_dots &&
+              palette_write->time_half_dots < after->time_half_dots)) {
+            fprintf(stderr, "%s: expected output 9 < write = output 10 < output 11\n", name);
+            fprintf(stderr, "%s times merge=%llu output9=%llu write=%llu output10=%llu output11=%llu\n",
+                    name, (unsigned long long)merge->time_half_dots,
+                    (unsigned long long)prior_output->time_half_dots,
+                    (unsigned long long)palette_write->time_half_dots,
+                    (unsigned long long)same_time_output->time_half_dots,
+                    (unsigned long long)after->time_half_dots);
+            gbb_destroy(machine);
+            return 1;
+        }
+        memset(expected, 1u, sizeof(expected));
+        expected[8] = 1u;
+        expected[9] = 2u;
+        expected[10] = 3u;
+        expected[11] = 3u;
+        expected[12] = 0u;
+        expected[13] = 0u;
+        expected[14] = 3u;
+        expected[15] = 1u;
     }
-    if (!(actual[9] == 2u && actual[14] == 2u && actual[15] == 0u)) {
-        fprintf(stderr, "palette pixels x9=%u x14=%u x15=%u\n",
-                actual[9], actual[14], actual[15]);
-        gbb_destroy(machine);
-        return 1;
-    }
+    REQUIRE(compare_image(name, actual, expected) == 0);
+    if (owned_pixel_observation_mode) emit_owned_palette_record(name, actual);
     gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_object_palette(void) {
+    if (ppu_object_palette_case("objects_palette_bg_before", 0u,
+                                0x47u, 0xF8u, 0u) != 0) return 1;
+    if (ppu_object_palette_case("objects_palette_obp0_live", 0u,
+                                0x48u, 0xCCu, 21u) != 0) return 1;
+    if (ppu_object_palette_case("objects_palette_obp1_live", 0x10u,
+                                0x49u, 0xCCu, 21u) != 0) return 1;
+    return 0;
+}
+
+static int ppu_object_palette_controls(void) {
+    static const struct {
+        const char *name;
+        unsigned x;
+        uint8_t expected;
+        uint8_t mutant;
+    } controls[] = {
+        {"palette_at_fetch_capture", 11u, 3u, 1u},
+        {"palette_stale_retroactive", 9u, 2u, 0u},
+        {"palette_early_cutoff", 10u, 3u, 0u},
+        {"palette_late_cutoff", 11u, 3u, 1u}
+    };
+    uint8_t expected[PIXELS] = {0};
+    uint8_t mutant[PIXELS] = {0};
+    for (size_t i = 0u; i < sizeof(controls) / sizeof(controls[0]); ++i) {
+        memset(expected, 0u, sizeof(expected));
+        memset(mutant, 0u, sizeof(mutant));
+        expected[controls[i].x] = controls[i].expected;
+        mutant[controls[i].x] = controls[i].mutant;
+        if (controls[i].expected == controls[i].mutant ||
+            compare_image(controls[i].name, mutant, expected) == 0) {
+            fprintf(stderr, "FAIL %s: causal palette mutation was accepted\n",
+                    controls[i].name);
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -2669,7 +2792,7 @@ static int ppu_object_latch_controls(void) {
                                  low_changed) != 0) return 1;
     if (ppu_object_mutation_case(GBB_TEST_PPU_OBJECT_HIGH_DATA, 0xFFu,
                                  high_changed) != 0) return 1;
-    return ppu_object_live_palette();
+    return 0;
 }
 
 int main(int argc, char **argv) {
@@ -2721,6 +2844,10 @@ int main(int argc, char **argv) {
         return ppu_object_composition();
     if (strcmp(argv[1], "ppu_object_composition_controls") == 0)
         return ppu_object_composition_controls();
+    if (strcmp(argv[1], "ppu_object_palette") == 0)
+        return ppu_object_palette();
+    if (strcmp(argv[1], "ppu_object_palette_controls") == 0)
+        return ppu_object_palette_controls();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();
