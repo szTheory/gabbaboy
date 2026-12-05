@@ -336,6 +336,31 @@ static int test_load_accepts_mutations(gbb_instance *target, const uint8_t *save
     return ok;
 }
 
+/* Accepted mutations normally restore the target after proving canonical
+ * resave. Causal continuation tests use this variant to retain the accepted
+ * mutant and demonstrate which future pixels depend on the field. */
+static int test_load_accepts_mutations_keep(gbb_instance *target, const uint8_t *saved,
+                                            size_t size, const test_state_edit *edits,
+                                            size_t edit_count) {
+    uint8_t *mutant = malloc(size), *resaved = malloc(size);
+    if (mutant == NULL || resaved == NULL) {
+        free(mutant); free(resaved);
+        return 0;
+    }
+    memcpy(mutant, saved, size);
+    int ok = 1;
+    for (size_t i = 0u; i < edit_count; ++i)
+        if (!test_write_body_field(target, mutant, edits[i].path, edits[i].index,
+                                   edits[i].value)) ok = 0;
+    if (ok) test_rechecksum(mutant, size);
+    const gbb_error loaded = ok ? gbb_load_state(target, mutant, size) : GBB_INVALID_ARGUMENT;
+    const gbb_error resave = loaded == GBB_OK ? gbb_save_state(target, resaved, size)
+                                              : GBB_INVALID_ARGUMENT;
+    ok = ok && loaded == GBB_OK && resave == GBB_OK && memcmp(mutant, resaved, size) == 0;
+    free(resaved); free(mutant);
+    return ok;
+}
+
 /* A live machine is saveable, and its state reloads into a fresh instance of the
  * same ROM and profile and resaves byte-identically. Returns 1 on success; on
  * failure it prints the first failing step with the caller's label. */
@@ -454,6 +479,476 @@ static int test_make_state(gbb_profile profile, uint8_t cgb_flag, uint8_t cartri
         return 0;
     }
     return 1;
+}
+
+/* Explicit seeded public-load witness: the object substage is arranged as a
+ * reachable mode-3 cut, then serialized and restored only through public APIs.
+ * The cut selects slot 1 after an off-screen slot 0 so identity and slot bounds
+ * carry nonzero evidence; row 1 and OBP1 exercise row and attribute state. */
+static void test_seed_object_state(gbb_instance *m, uint8_t stage) {
+    m->lcdc = 0x93u;
+    m->bgp = 0xE4u;
+    m->obp0 = 0x00u;
+    m->obp1 = 0xE4u;
+    m->scx = 0u;
+    m->scy = 0u;
+    m->wx = 167u;
+    m->wy = 0u;
+    m->ly = 1u;
+    m->ppu_dot = 88u;
+    m->ppu_half_phase = 0u;
+    m->ppu_mode = 0u;
+    ppu_set_mode(m, 3u);
+    m->ppu_window_line = 0u;
+    m->ppu_window_line_drawn = 0u;
+    m->ppu_fifo_head = 0u;
+    m->ppu_fifo_count = 8u;
+    memset(m->ppu_fifo, 0, sizeof(m->ppu_fifo));
+    m->ppu_fetch_stage = PPU_FETCH_STAGE_LOW_DATA;
+    m->ppu_fetch_phase = 0u;
+    m->ppu_fetch_enqueued = 16u;
+    m->ppu_transfer_age = 8u;
+    m->ppu_output_x = 8u;
+    m->ppu_scroll_discard = 0u;
+    m->ppu_fine_scroll = 0u;
+    m->ppu_mode3_stall = 0u;
+    m->ppu_transfer_complete = 0u;
+    m->ppu_fetch_map_address = 0x9800u;
+    m->ppu_fetch_map_row = 0u;
+    m->ppu_fetch_tile = 0u;
+    m->ppu_fetch_low_address = 0x8000u;
+    m->ppu_fetch_low_data = 0u;
+    m->ppu_fetch_high_address = 0u;
+    m->ppu_fetch_high_data = 0u;
+    m->ppu_fetch_source = 0u;
+    m->ppu_fetch_source_cursor = 0u;
+    m->ppu_selected_object_count = 2u;
+    m->ppu_scan_index = 2u;
+    m->ppu_objects_stalled = 2u;
+    m->ppu_object_tiles_fetched = 0u;
+    m->ppu_selected_objects[0] = 0u;
+    m->ppu_selected_y[0] = 16u;
+    m->ppu_selected_x[0] = 0u;
+    m->ppu_selected_tile[0] = 1u;
+    m->ppu_selected_attributes[0] = 0u;
+    m->ppu_selected_objects[1] = 1u;
+    m->ppu_selected_y[1] = 16u;
+    m->ppu_selected_x[1] = 16u;
+    m->ppu_selected_tile[1] = 1u;
+    m->ppu_selected_attributes[1] = 0x10u;
+    memset(m->oam, 0, sizeof(m->oam));
+    m->oam[0] = 16u; m->oam[1] = 0u; m->oam[2] = 1u;
+    m->oam[4] = 16u; m->oam[5] = 16u; m->oam[6] = 1u; m->oam[7] = 0x10u;
+    memset(m->vram[0], 0, GBB_VRAM_BANK_SIZE);
+    m->vram[0][0x0012u] = 0xB2u;
+    m->vram[0][0x0013u] = 0x6Cu;
+    ppu_object_pipeline_clear(m);
+    m->ppu_object_fetch_stage = stage;
+    if (stage != PPU_OBJECT_STAGE_IDLE) {
+        m->ppu_object_fetch_slot = 1u;
+        m->ppu_object_fetch_row = 1u;
+        m->ppu_object_fetch_tile = 1u;
+        m->ppu_object_fetch_low_address = 0x8012u;
+        m->ppu_object_fetch_low_data = 0xB2u;
+        if (stage >= PPU_OBJECT_STAGE_HIGH_DATA) {
+            m->ppu_object_fetch_high_address = 0x8013u;
+            if (stage >= PPU_OBJECT_STAGE_MERGE)
+                m->ppu_object_fetch_high_data = 0x6Cu;
+        }
+    }
+}
+
+static int test_object_state_loads_identically(gbb_instance *source,
+                                                gbb_instance *target,
+                                                uint8_t *saved, uint8_t *resaved,
+                                                size_t size, const char *label) {
+    if (gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL %s: public object-state round trip\n", label);
+        return 0;
+    }
+    return 1;
+}
+
+static int test_ppu_event_arrays_equal(const gbb_test_bus_event *a, size_t a_count,
+                                       const gbb_test_bus_event *b, size_t b_count) {
+    if (a_count != b_count) return 0;
+    for (size_t i = 0u; i < a_count; ++i)
+        if (a[i].time_half_dots != b[i].time_half_dots ||
+            a[i].address != b[i].address || a[i].access != b[i].access ||
+            a[i].value != b[i].value) return 0;
+    return 1;
+}
+
+static int test_object_row_matches(const gbb_instance *m,
+                                   const uint8_t expected[8]) {
+    for (unsigned x = 0u; x < 8u; ++x) {
+        const uint8_t got = m->frame_working[GBB_FRAME_WIDTH + 8u + x];
+        if (got != expected[x]) {
+            fprintf(stderr, "object-state pixel x=%u got=%u expected=%u\n",
+                    x, (unsigned)got, (unsigned)expected[x]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static size_t test_mode_edge_count(const gbb_test_bus_event *events, size_t count,
+                                   uint8_t mode, const gbb_test_bus_event **first) {
+    size_t found = 0u;
+    *first = NULL;
+    for (size_t i = 0u; i < count; ++i) {
+        if (events[i].access == 4u && events[i].address == 0xFF41u &&
+            events[i].value == mode) {
+            if (*first == NULL) *first = &events[i];
+            ++found;
+        }
+    }
+    return found;
+}
+
+static int state_object_tracer(void) {
+    static const uint8_t expected_row[8] = {1u, 2u, 3u, 1u, 2u, 2u, 1u, 0u};
+    static const uint8_t low_omitted_row[8] = {0u, 2u, 2u, 0u, 2u, 2u, 0u, 0u};
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
+    size_t size = 0u;
+    if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
+                         &source, &target, &saved, &size)) return 1;
+    resaved = malloc(size);
+    if (resaved == NULL) {
+        gbb_destroy(source); gbb_destroy(target); free(saved);
+        return 1;
+    }
+    test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_ADDRESS);
+    if (source->ppu_object_fetch_slot != 1u || source->ppu_object_fetch_row != 1u ||
+        source->ppu_object_fetch_tile != 1u ||
+        source->ppu_object_fetch_low_address != 0x8012u ||
+        source->ppu_object_fetch_low_data != 0xB2u ||
+        !test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "low-plane capture")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    /* This legal zeroing models an omitted captured byte. The public loader
+     * accepts the structurally valid state, but the causal row changes. */
+    uint8_t *mutant = malloc(size);
+    if (mutant == NULL) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    memcpy(mutant, saved, size);
+    const int wrote_low = test_write_body_field(source, mutant,
+                                                "ppu_object_fetch_low_data", 0u, 0u);
+    if (wrote_low) test_rechecksum(mutant, size);
+    if (!wrote_low || gbb_load_state(target, mutant, size) != GBB_OK) {
+        fprintf(stderr, "FAIL state_object_tracer: low-data omission control was not accepted\n");
+        free(mutant); gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    free(mutant);
+    /* Restore both branches to the documented cut, then prove ordinary public
+     * execution converges through one HBlank edge and diverges only in pixels. */
+    if (gbb_load_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_test_bus_event source_events[2048], target_events[2048];
+    gbb_test_ppu_observer_set(source, source_events, 2048u);
+    gbb_test_ppu_observer_set(target, target_events, 2048u);
+    const gbb_run_result source_run = gbb_run(source, 1000u, NULL, 0u);
+    const gbb_run_result target_run = gbb_run(target, 1000u, NULL, 0u);
+    const size_t source_count = gbb_test_ppu_observer_count(source);
+    const size_t target_count = gbb_test_ppu_observer_count(target);
+    const gbb_test_bus_event *source_hblank = NULL, *target_hblank = NULL;
+    if (!same_run_result(source_run, target_run) ||
+        !test_ppu_event_arrays_equal(source_events, source_count,
+                                     target_events, target_count) ||
+        source_count >= 2048u || target_count >= 2048u ||
+        test_mode_edge_count(source_events, source_count, 0u, &source_hblank) != 1u ||
+        test_mode_edge_count(target_events, target_count, 0u, &target_hblank) != 1u ||
+        source_hblank == NULL || target_hblank == NULL ||
+        source_hblank->time_half_dots != target_hblank->time_half_dots ||
+        !test_object_row_matches(source, expected_row) ||
+        memcmp(source->frame_working, target->frame_working,
+               sizeof(source->frame_working)) != 0 ||
+        gbb_save_state(source, saved, size) != GBB_OK ||
+        gbb_save_state(target, resaved, size) != GBB_OK ||
+        memcmp(saved, resaved, size) != 0) {
+        fprintf(stderr, "FAIL state_object_tracer: public restore continuation or HBlank\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    /* Rebuild the captured cut and run a causal low-plane omission branch. */
+    test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_ADDRESS);
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "reseeded low-plane capture")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    uint8_t *low_cut = malloc(size);
+    if (low_cut == NULL || gbb_save_state(source, low_cut, size) != GBB_OK) {
+        free(low_cut); gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    if (!test_write_body_field(source, saved, "ppu_object_fetch_low_data", 0u, 0u)) {
+        free(low_cut); gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    test_rechecksum(saved, size);
+    if (gbb_load_state(target, saved, size) != GBB_OK ||
+        gbb_load_state(source, low_cut, size) != GBB_OK) {
+        free(low_cut); gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_test_ppu_observer_set(source, source_events, 2048u);
+    gbb_test_ppu_observer_set(target, target_events, 2048u);
+    const gbb_run_result original_run = gbb_run(source, 1000u, NULL, 0u);
+    const gbb_run_result omitted_run = gbb_run(target, 1000u, NULL, 0u);
+    free(low_cut);
+    const gbb_test_bus_event *original_hblank = NULL, *omitted_hblank = NULL;
+    const size_t original_count = gbb_test_ppu_observer_count(source);
+    const size_t omitted_count = gbb_test_ppu_observer_count(target);
+    if (!same_run_result(original_run, omitted_run) ||
+        test_mode_edge_count(source_events, original_count, 0u, &original_hblank) != 1u ||
+        test_mode_edge_count(target_events, omitted_count, 0u, &omitted_hblank) != 1u ||
+        original_hblank == NULL || omitted_hblank == NULL ||
+        original_hblank->time_half_dots != omitted_hblank->time_half_dots ||
+        !test_object_row_matches(source, expected_row) ||
+        !test_object_row_matches(target, low_omitted_row)) {
+        fprintf(stderr, "FAIL state_object_tracer: low-data omission did not change only pixels\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    /* Public load witnesses for every remaining serialized phase: high address,
+     * high data/merge, then a retained per-pixel raw/attribute/index triple. */
+    const uint8_t stages[] = {PPU_OBJECT_STAGE_HIGH_DATA, PPU_OBJECT_STAGE_MERGE};
+    for (size_t i = 0u; i < sizeof(stages) / sizeof(stages[0]); ++i) {
+        test_seed_object_state(source, stages[i]);
+        if (!test_object_state_loads_identically(source, target, saved, resaved,
+                                                 size, "high-plane capture")) {
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+        if (stages[i] == PPU_OBJECT_STAGE_HIGH_DATA &&
+            source->ppu_object_fetch_high_address != 0x8013u) {
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+        if (stages[i] == PPU_OBJECT_STAGE_MERGE &&
+            source->ppu_object_fetch_high_data != 0x6Cu) {
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+        if (ppu_object_fetch_dot_dmg(source) == 0 ||
+            ppu_object_fetch_dot_dmg(target) == 0 ||
+            gbb_save_state(source, saved, size) != GBB_OK ||
+            gbb_save_state(target, resaved, size) != GBB_OK ||
+            memcmp(saved, resaved, size) != 0) {
+            fprintf(stderr, "FAIL state_object_tracer: next object substep diverged\n");
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    if (source->ppu_object_fetch_stage != PPU_OBJECT_STAGE_IDLE ||
+        source->ppu_object_pending_raw[8] != 1u ||
+        source->ppu_object_pending_attributes[8] != 0x10u ||
+        source->ppu_object_pending_index[8] != 2u ||
+        !test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "merged pending row")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+    return 0;
+}
+
+static int test_object_pipeline_empty(const gbb_instance *m) {
+    for (size_t i = 0u; i < GBB_FRAME_WIDTH; ++i)
+        if (m->ppu_object_pending_raw[i] != 0u ||
+            m->ppu_object_pending_attributes[i] != 0u ||
+            m->ppu_object_pending_index[i] != 0u) return 0;
+    return m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
+        m->ppu_object_fetch_slot == 0u && m->ppu_object_fetch_row == 0u &&
+        m->ppu_object_fetch_tile == 0u && m->ppu_object_fetch_low_address == 0u &&
+        m->ppu_object_fetch_low_data == 0u && m->ppu_object_fetch_high_address == 0u &&
+        m->ppu_object_fetch_high_data == 0u;
+}
+
+static int state_object_bounds(void) {
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
+    size_t size = 0u;
+    if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
+                         &source, &target, &saved, &size)) return 1;
+    resaved = malloc(size);
+    if (resaved == NULL) {
+        gbb_destroy(source); gbb_destroy(target); free(saved);
+        return 1;
+    }
+    test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_ADDRESS);
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "bounds source")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit active_invalid[] = {
+        {"ppu_object_fetch_stage", 0u, 6u},
+        {"ppu_object_fetch_slot", 0u, 0u},
+        {"ppu_object_fetch_row", 0u, 0u},
+        {"ppu_object_fetch_tile", 0u, 0u},
+        {"ppu_object_fetch_low_address", 0u, 0x7FFFu},
+        {"ppu_object_fetch_low_address", 0u, 0x8014u},
+        {"ppu_object_fetch_high_address", 0u, 0x8013u},
+        {"ppu_object_fetch_high_data", 0u, 0x6Cu},
+        {"ppu_object_pending_raw", 8u, 4u},
+        {"ppu_object_pending_attributes", 8u, 0x10u},
+        {"ppu_object_pending_index", 8u, 2u}
+    };
+    for (size_t i = 0u; i < sizeof(active_invalid) / sizeof(active_invalid[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size, &active_invalid[i], 1u)) {
+            fprintf(stderr, "FAIL state_object_bounds: accepted %s=%llu\n",
+                    active_invalid[i].path,
+                    (unsigned long long)active_invalid[i].value);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+
+    test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_DATA);
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "high-address witness")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const test_state_edit omitted_high_address = {
+        "ppu_object_fetch_high_address", 0u, 0u
+    };
+    if (!test_load_rejects_mutations(target, saved, size, &omitted_high_address, 1u)) {
+        fprintf(stderr, "FAIL state_object_bounds: accepted omitted high address\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    test_seed_object_state(source, PPU_OBJECT_STAGE_MERGE);
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "high-data witness")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const test_state_edit omitted_high_data = {"ppu_object_fetch_high_data", 0u, 0u};
+    if (!test_load_accepts_mutations_keep(target, saved, size, &omitted_high_data, 1u)) {
+        fprintf(stderr, "FAIL state_object_bounds: valid high-data omission rejected\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_test_bus_event source_events[2048], target_events[2048];
+    gbb_test_ppu_observer_set(source, source_events, 2048u);
+    gbb_test_ppu_observer_set(target, target_events, 2048u);
+    const gbb_run_result source_after_high = gbb_run(source, 1000u, NULL, 0u);
+    const gbb_run_result target_after_high = gbb_run(target, 1000u, NULL, 0u);
+    if (!same_run_result(source_after_high, target_after_high) ||
+        source->frame_working[GBB_FRAME_WIDTH + 9u] != 2u ||
+        target->frame_working[GBB_FRAME_WIDTH + 9u] != 0u) {
+        fprintf(stderr, "FAIL state_object_bounds: omitted high plane pixel=%u/%u mode=%u/%u output=%u/%u run=%d/%d\n",
+                source->frame_working[GBB_FRAME_WIDTH + 9u],
+                target->frame_working[GBB_FRAME_WIDTH + 9u],
+                source->ppu_mode, target->ppu_mode, source->ppu_output_x,
+                target->ppu_output_x, (int)source_after_high.reason,
+                (int)target_after_high.reason);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    test_seed_object_state(source, PPU_OBJECT_STAGE_MERGE);
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "pending-array source") ||
+        ppu_object_fetch_dot_dmg(source) == 0 ||
+        ppu_object_fetch_dot_dmg(target) == 0 ||
+        !test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "pending-array source")) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    static const test_state_edit pending_invalid[] = {
+        {"ppu_object_pending_raw", 8u, 0u},
+        {"ppu_object_pending_raw", 8u, 4u},
+        {"ppu_object_pending_attributes", 8u, 0u},
+        {"ppu_object_pending_index", 8u, 0u},
+        {"ppu_object_pending_index", 8u, 41u}
+    };
+    for (size_t i = 0u; i < sizeof(pending_invalid) / sizeof(pending_invalid[0]); ++i) {
+        if (!test_load_rejects_mutations(target, saved, size, &pending_invalid[i], 1u)) {
+            fprintf(stderr, "FAIL state_object_bounds: accepted pending %s[%zu]=%llu\n",
+                    pending_invalid[i].path, pending_invalid[i].index,
+                    (unsigned long long)pending_invalid[i].value);
+            gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+            return 1;
+        }
+    }
+    const test_state_edit wrong_raw = {"ppu_object_pending_raw", 8u, 2u};
+    if (!test_load_accepts_mutations_keep(target, saved, size, &wrong_raw, 1u)) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    const gbb_run_result source_after_raw = gbb_run(source, 1000u, NULL, 0u);
+    const gbb_run_result target_after_raw = gbb_run(target, 1000u, NULL, 0u);
+    if (!same_run_result(source_after_raw, target_after_raw) ||
+        source->frame_working[GBB_FRAME_WIDTH + 8u] != 1u ||
+        target->frame_working[GBB_FRAME_WIDTH + 8u] != 2u) {
+        fprintf(stderr, "FAIL state_object_bounds: pending raw omission did not change output\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    /* Lifecycle controls ensure neither LCD writes nor reset leave object bytes
+     * available for a later line or state save. */
+    test_seed_object_state(source, PPU_OBJECT_STAGE_HIGH_ADDRESS);
+    write8(source, 0xFF40u, 0x13u);
+    if (!test_object_pipeline_empty(source)) {
+        fprintf(stderr, "FAIL state_object_bounds: LCD-off did not clear object pipeline\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    test_seed_object_state(source, PPU_OBJECT_STAGE_MERGE);
+    if (ppu_object_fetch_dot_dmg(source) == 0 || gbb_reset(source) != GBB_OK ||
+        !test_object_pipeline_empty(source)) {
+        fprintf(stderr, "FAIL state_object_bounds: reset did not clear object pipeline\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+
+    static const struct {
+        gbb_profile profile;
+        uint8_t cgb_flag;
+    } inactive_models[] = {
+        {GBB_PROFILE_CGB_CPU_E, 0u},
+        {GBB_PROFILE_CGB_CPU_E, 0x80u}
+    };
+    for (size_t i = 0u; i < sizeof(inactive_models) / sizeof(inactive_models[0]); ++i) {
+        source = NULL; target = NULL; saved = NULL; resaved = NULL; size = 0u;
+        if (!test_make_state(inactive_models[i].profile, inactive_models[i].cgb_flag,
+                             0x10u, &source, &target, &saved, &size)) return 1;
+        resaved = malloc(size);
+        int ok = resaved != NULL && test_object_pipeline_empty(source) &&
+            gbb_save_state(source, saved, size) == GBB_OK &&
+            gbb_load_state(target, saved, size) == GBB_OK &&
+            gbb_save_state(target, resaved, size) == GBB_OK &&
+            memcmp(saved, resaved, size) == 0 && test_object_pipeline_empty(target);
+        if (!ok)
+            fprintf(stderr, "FAIL state_object_bounds: inactive object state mode=%u\n",
+                    inactive_models[i].cgb_flag);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        if (!ok) return 1;
+    }
+    return 0;
 }
 
 static int test_fetch_pipeline_empty(const gbb_instance *m) {
@@ -2363,6 +2858,8 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "state_canonical") == 0) return state_canonical();
     if (strcmp(argv[1], "state_semantic_bounds") == 0) return state_semantic_bounds();
     if (strcmp(argv[1], "state_fetch_tracer") == 0) return state_fetch_tracer();
+    if (strcmp(argv[1], "state_object_tracer") == 0) return state_object_tracer();
+    if (strcmp(argv[1], "state_object_bounds") == 0) return state_object_bounds();
     if (strcmp(argv[1], "state_override_isolation") == 0) return state_override_isolation();
     fprintf(stderr, "unknown state codec case: %s\n", argv[1]);
     return 2;

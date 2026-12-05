@@ -45,6 +45,8 @@ static int startup_observation_mode;
 static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *events,
                                                   size_t count, uint8_t access,
                                                   size_t occurrence);
+static int ppu_object_tracer(void);
+static int ppu_object_latch_controls(void);
 
 static void emit_fetch_observation(const char *name,
                                    const uint8_t actual[PIXELS],
@@ -307,6 +309,9 @@ static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXEL
     static const sample_point sprite_8x16_flip[] = {{0, 0}, {7, 0}, {0, 15}, {7, 15}};
     static const sample_point priority[] = {{0, 0}, {4, 0}, {8, 0}, {12, 0}};
     static const sample_point ten_objects[] = {{0, 0}, {79, 0}, {80, 0}};
+    static const sample_point object_row[] = {
+        {8, 0}, {9, 0}, {10, 0}, {11, 0}, {12, 0}, {13, 0}, {14, 0}, {15, 0}
+    };
     const sample_point *points = NULL;
     size_t count = 0;
     if (strcmp(name, "bg_signed_wrap_map_palette") == 0) {
@@ -327,6 +332,8 @@ static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXEL
         points = priority; count = sizeof(priority) / sizeof(priority[0]);
     } else if (strcmp(name, "priority_ten_objects_per_line") == 0) {
         points = ten_objects; count = sizeof(ten_objects) / sizeof(ten_objects[0]);
+    } else if (strcmp(name, "objects_one_fetched_raw_row") == 0) {
+        points = object_row; count = sizeof(object_row) / sizeof(object_row[0]);
     } else {
         return;
     }
@@ -2268,7 +2275,9 @@ static int owned_pixel_controls(void) {
     if (frame_composition_bg() != 0) return 1;
     if (frame_composition_window() != 0) return 1;
     if (frame_composition_sprites() != 0) return 1;
-    return frame_composition_priority();
+    if (frame_composition_priority() != 0) return 1;
+    if (ppu_object_tracer() != 0) return 1;
+    return ppu_object_latch_controls();
 }
 
 static int owned_boundary_controls(void) {
@@ -2276,7 +2285,8 @@ static int owned_boundary_controls(void) {
     if (ppu_timing_stat() != 0) return 1;
     if (ppu_timing_lcd() != 0) return 1;
     if (ppu_timing_fetch() != 0) return 1;
-    return ppu_timing_partition();
+    if (ppu_timing_partition() != 0) return 1;
+    return ppu_object_tracer();
 }
 
 static int ppu_object_tracer(void) {
@@ -2320,6 +2330,7 @@ static int ppu_object_tracer(void) {
     uint8_t actual[PIXELS];
     REQUIRE(copy_completed_frame(machine, actual) == 0);
     const size_t event_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(event_count < sizeof(events) / sizeof(events[0]));
     const gbb_test_bus_event *mode3 = find_ppu_event(events, event_count, 4u, 3, 0u);
     REQUIRE(mode3 != NULL);
     for (unsigned x = 0u; x < WIDTH; ++x) {
@@ -2367,8 +2378,155 @@ static int ppu_object_tracer(void) {
     REQUIRE(output_last != NULL && output_last->address == 159u &&
             output_last->time_half_dots == mode3->time_half_dots + 346u);
     REQUIRE(mode0 != NULL && mode0->time_half_dots == mode3->time_half_dots + 348u);
+    if (owned_observation_mode) {
+        static const char *const labels[] = {
+            "mode3-origin", "object-wait", "low-address", "low-data",
+            "high-address", "high-data", "merge", "output-first",
+            "output-object-first", "output-last", "mode0-boundary"
+        };
+        const gbb_test_bus_event *owned_events[] = {
+            mode3,
+            fetch_event_nth(events, event_count, GBB_TEST_PPU_OBJECT_WAIT, 0u),
+            fetch_event_nth(events, event_count, GBB_TEST_PPU_OBJECT_LOW_ADDRESS, 0u),
+            fetch_event_nth(events, event_count, GBB_TEST_PPU_OBJECT_LOW_DATA, 0u),
+            fetch_event_nth(events, event_count, GBB_TEST_PPU_OBJECT_HIGH_ADDRESS, 0u),
+            fetch_event_nth(events, event_count, GBB_TEST_PPU_OBJECT_HIGH_DATA, 0u),
+            fetch_event_nth(events, event_count, GBB_TEST_PPU_OBJECT_MERGE, 0u),
+            output_first, output_eight, output_last, mode0
+        };
+        for (size_t i = 0u; i < sizeof(owned_events) / sizeof(owned_events[0]); ++i)
+            REQUIRE(owned_events[i] != NULL);
+        emit_owned_pixel_record("objects_one_fetched_raw_row", actual);
+        emit_owned_boundary_record("object-fetch-events", mode3->time_half_dots,
+                                   labels, owned_events,
+                                   sizeof(owned_events) / sizeof(owned_events[0]));
+    }
     gbb_destroy(machine);
     return 0;
+}
+
+static void emit_object_guest(guest_program *p, uint8_t object_count) {
+    uint8_t background_tile[16] = {0};
+    uint8_t object_tile[16] = {0};
+    const uint8_t map_tile = 0u;
+    uint8_t object_oam[8] = {0x10u, 0x10u, 0x01u, 0x00u,
+                             0x10u, 0x18u, 0x01u, 0x00u};
+    object_tile[0] = 0xB2u;
+    object_tile[1] = 0x6Cu;
+    start_guest(p);
+    emit_bytes(p, 0x8000u, background_tile, sizeof(background_tile));
+    emit_bytes(p, 0x8010u, object_tile, sizeof(object_tile));
+    emit_bytes(p, 0x9800u, &map_tile, 1u);
+    emit_bytes(p, 0xFE00u, object_oam, (size_t)object_count * 4u);
+    emit_reg(p, 0x47u, 0xE4u);
+    emit_reg(p, 0x48u, 0xE4u);
+    emit_reg(p, 0x43u, 0u);
+    emit_reg(p, 0x42u, 0u);
+}
+
+static int ppu_object_mutation_case(uint8_t access, uint8_t replacement,
+                                    const uint8_t expected_second[8]) {
+    static const uint8_t original[8] = {1u, 2u, 3u, 1u, 2u, 2u, 1u, 0u};
+    guest_program p = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event events[2048], bus_events[4096];
+    emit_object_guest(&p, 2u);
+    gbb_instance *machine = load_guest(&p, 0x93u);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 2048u);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(run_until_lcdc_write(machine, bus_events, 0x93u));
+    const uint16_t address = access == GBB_TEST_PPU_OBJECT_LOW_DATA
+        ? 0x8010u : 0x8011u;
+    REQUIRE(gbb_test_ppu_inject_after_read(machine, access, address, replacement));
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    const size_t event_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(event_count < sizeof(events) / sizeof(events[0]));
+    for (unsigned x = 0u; x < 8u; ++x) {
+        if (actual[8u + x] != original[x] || actual[16u + x] != expected_second[x]) {
+            fprintf(stderr,
+                    "ppu_object_latch_controls access=%u x=%u got=%u/%u expected=%u/%u\n",
+                    (unsigned)access, x, actual[8u + x], actual[16u + x],
+                    original[x], expected_second[x]);
+            gbb_destroy(machine);
+            return 1;
+        }
+    }
+    const uint8_t plane_access = access;
+    const gbb_test_bus_event *first = fetch_event_nth(events, event_count,
+                                                      plane_access, 0u);
+    const gbb_test_bus_event *future = fetch_event_nth(events, event_count,
+                                                       plane_access, 1u);
+    const uint8_t first_value = access == GBB_TEST_PPU_OBJECT_LOW_DATA ? 0xB2u : 0x6Cu;
+    const uint8_t future_value = access == GBB_TEST_PPU_OBJECT_LOW_DATA
+        ? 0u : replacement;
+    REQUIRE(first != NULL && first->address == address && first->value == first_value);
+    REQUIRE(future != NULL && future->address == address && future->value == future_value);
+    REQUIRE(first->time_half_dots < future->time_half_dots);
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_object_live_palette(void) {
+    guest_program p = {0}, tail = {0};
+    uint8_t actual[PIXELS];
+    gbb_test_bus_event events[2048], bus_events[4096];
+    emit_object_guest(&p, 1u);
+    /* The guest write lands after merge but before the final row pixel. The
+     * ordinary instruction schedule is observed at M-cycle granularity; this
+     * does not qualify same-cycle CPU/PPU ordering. */
+    for (unsigned i = 0u; i < 21u; ++i) emit(&tail, 0x00u);
+    emit_reg(&tail, 0x48u, 0x1Bu);
+    gbb_instance *machine = load_guest_with_tail(&p, 0x93u, tail.bytes, tail.size);
+    REQUIRE(machine != NULL);
+    gbb_test_ppu_observer_set(machine, events, 2048u);
+    gbb_test_observer_set(machine, bus_events, 4096u);
+    REQUIRE(copy_completed_frame(machine, actual) == 0);
+    const size_t event_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(event_count < sizeof(events) / sizeof(events[0]));
+    const gbb_test_bus_event *merge = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_OBJECT_MERGE, 0u);
+    const gbb_test_bus_event *palette_write = find_bus_event(
+        bus_events, gbb_test_observer_count(machine), 0xFF48u, 2u, 0x1B);
+    const gbb_test_bus_event *before = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 9u);
+    const gbb_test_bus_event *palette_sample = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 14u);
+    const gbb_test_bus_event *after = fetch_event_nth(
+        events, event_count, GBB_TEST_PPU_FETCH_OUTPUT, 15u);
+    REQUIRE(merge != NULL && palette_write != NULL && before != NULL &&
+            palette_sample != NULL && after != NULL);
+    if (!(merge->time_half_dots < palette_write->time_half_dots &&
+          before->time_half_dots < palette_write->time_half_dots &&
+          palette_write->time_half_dots < palette_sample->time_half_dots &&
+          palette_write->time_half_dots < after->time_half_dots)) {
+        fprintf(stderr, "palette timing merge=%llu write=%llu output9=%llu output14=%llu output15=%llu\n",
+                (unsigned long long)merge->time_half_dots,
+                (unsigned long long)palette_write->time_half_dots,
+                (unsigned long long)before->time_half_dots,
+                (unsigned long long)palette_sample->time_half_dots,
+                (unsigned long long)after->time_half_dots);
+        gbb_destroy(machine);
+        return 1;
+    }
+    if (!(actual[9] == 2u && actual[14] == 2u && actual[15] == 0u)) {
+        fprintf(stderr, "palette pixels x9=%u x14=%u x15=%u\n",
+                actual[9], actual[14], actual[15]);
+        gbb_destroy(machine);
+        return 1;
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int ppu_object_latch_controls(void) {
+    static const uint8_t low_changed[8] = {0u, 2u, 2u, 0u, 2u, 2u, 0u, 0u};
+    static const uint8_t high_changed[8] = {3u, 2u, 3u, 3u, 2u, 2u, 3u, 2u};
+    if (ppu_object_mutation_case(GBB_TEST_PPU_OBJECT_LOW_DATA, 0u,
+                                 low_changed) != 0) return 1;
+    if (ppu_object_mutation_case(GBB_TEST_PPU_OBJECT_HIGH_DATA, 0xFFu,
+                                 high_changed) != 0) return 1;
+    return ppu_object_live_palette();
 }
 
 int main(int argc, char **argv) {
@@ -2408,6 +2566,8 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "ppu_fetch_lifecycle") == 0) return ppu_fetch_lifecycle();
     if (strcmp(argv[1], "ppu_fetch_partition") == 0) return ppu_fetch_partition();
     if (strcmp(argv[1], "ppu_object_tracer") == 0) return ppu_object_tracer();
+    if (strcmp(argv[1], "ppu_object_latch_controls") == 0)
+        return ppu_object_latch_controls();
     if (strcmp(argv[1], "frame_composition_window") == 0) return frame_composition_window();
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();

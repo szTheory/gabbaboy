@@ -171,6 +171,14 @@ enum {
     PPU_FETCH_STAGE_DRAIN,
     PPU_FETCH_STAGE_PUSH
 };
+enum {
+    PPU_OBJECT_STAGE_IDLE = 0,
+    PPU_OBJECT_STAGE_LOW_ADDRESS,
+    PPU_OBJECT_STAGE_LOW_DATA,
+    PPU_OBJECT_STAGE_HIGH_ADDRESS,
+    PPU_OBJECT_STAGE_HIGH_DATA,
+    PPU_OBJECT_STAGE_MERGE
+};
 #define GBB_AUDIO_CLOCK_HALF_DOTS UINT64_C(8388608)
 #define GBB_AUDIO_SAMPLE_RATE UINT64_C(48000)
 #define GBB_AUDIO_EVENT_PHASES 8u
@@ -647,6 +655,18 @@ struct gbb_instance {
     uint8_t test_scx_write_age;
     uint8_t test_scx_write_value;
     uint8_t test_scx_write_armed;
+    /* Supported-DMG object fetch and pending raw pixels; appended for stable offsets. */
+    uint8_t ppu_object_fetch_stage;
+    uint8_t ppu_object_fetch_slot;
+    uint8_t ppu_object_fetch_row;
+    uint8_t ppu_object_fetch_tile;
+    uint16_t ppu_object_fetch_low_address;
+    uint8_t ppu_object_fetch_low_data;
+    uint16_t ppu_object_fetch_high_address;
+    uint8_t ppu_object_fetch_high_data;
+    uint8_t ppu_object_pending_raw[GBB_FRAME_WIDTH];
+    uint8_t ppu_object_pending_attributes[GBB_FRAME_WIDTH];
+    uint8_t ppu_object_pending_index[GBB_FRAME_WIDTH];
 };
 
 static void ppu_fetch_latches_clear(gbb_instance *m) {
@@ -659,6 +679,8 @@ static void ppu_fetch_latches_clear(gbb_instance *m) {
     m->ppu_fetch_high_data = 0u;
     m->ppu_fetch_source = 0u;
 }
+
+static void ppu_object_pipeline_clear(gbb_instance *m);
 
 /* MODEL: BOTH GATE-00 basis="the persisted ordinary time horizon is model-independent" */
 static int state_time_fits(uint64_t now, uint64_t delta) {
@@ -1049,6 +1071,17 @@ static const state_field_descriptor STATE_FIELDS[] = {
     { 204u, "ppu_fetch_high_data", 1u, 1u, offsetof(gbb_instance, ppu_fetch_high_data), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
     { 205u, "ppu_fetch_source", 1u, 1u, offsetof(gbb_instance, ppu_fetch_source), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
     { 206u, "ppu_fetch_source_cursor", 1u, 1u, offsetof(gbb_instance, ppu_fetch_source_cursor), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 207u, "ppu_object_fetch_stage", 1u, 1u, offsetof(gbb_instance, ppu_object_fetch_stage), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 208u, "ppu_object_fetch_slot", 1u, 1u, offsetof(gbb_instance, ppu_object_fetch_slot), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 209u, "ppu_object_fetch_row", 1u, 1u, offsetof(gbb_instance, ppu_object_fetch_row), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 210u, "ppu_object_fetch_tile", 1u, 1u, offsetof(gbb_instance, ppu_object_fetch_tile), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 211u, "ppu_object_fetch_low_address", 2u, 1u, offsetof(gbb_instance, ppu_object_fetch_low_address), sizeof(uint16_t), STATE_VALUE_U16, STATE_STORAGE_INSTANCE },
+    { 212u, "ppu_object_fetch_low_data", 1u, 1u, offsetof(gbb_instance, ppu_object_fetch_low_data), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 213u, "ppu_object_fetch_high_address", 2u, 1u, offsetof(gbb_instance, ppu_object_fetch_high_address), sizeof(uint16_t), STATE_VALUE_U16, STATE_STORAGE_INSTANCE },
+    { 214u, "ppu_object_fetch_high_data", 1u, 1u, offsetof(gbb_instance, ppu_object_fetch_high_data), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 215u, "ppu_object_pending_raw", 1u, GBB_FRAME_WIDTH, offsetof(gbb_instance, ppu_object_pending_raw), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 216u, "ppu_object_pending_attributes", 1u, GBB_FRAME_WIDTH, offsetof(gbb_instance, ppu_object_pending_attributes), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 217u, "ppu_object_pending_index", 1u, GBB_FRAME_WIDTH, offsetof(gbb_instance, ppu_object_pending_index), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
 };
 
 /* MODEL: BOTH GATE-00 basis="state descriptor bounds are profile-neutral metadata checks" */
@@ -1384,7 +1417,9 @@ int gbb_test_ppu_inject_after_read(gbb_instance *m, uint8_t access,
         address < 0x8000u || address > 0x9FFFu ||
         (access != GBB_TEST_PPU_FETCH_MAP_DATA &&
          access != GBB_TEST_PPU_FETCH_LOW_DATA &&
-         access != GBB_TEST_PPU_FETCH_HIGH_DATA)) return 0;
+         access != GBB_TEST_PPU_FETCH_HIGH_DATA &&
+         access != GBB_TEST_PPU_OBJECT_LOW_DATA &&
+         access != GBB_TEST_PPU_OBJECT_HIGH_DATA)) return 0;
     m->test_ppu_inject_access = access;
     m->test_ppu_inject_address = address;
     m->test_ppu_inject_value = value;
@@ -2257,6 +2292,7 @@ static void reset_state(gbb_instance *m) {
     m->ppu_scroll_discard = 0;
     m->ppu_fine_scroll = 0;
     ppu_fetch_latches_clear(m);
+    ppu_object_pipeline_clear(m);
     m->ppu_fetch_source_cursor = 0u;
     m->test_ppu_inject_address = 0u;
     m->test_ppu_inject_access = 0u;
@@ -2969,6 +3005,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_scroll_discard = 0u;
             m->ppu_fine_scroll = 0u;
             ppu_fetch_latches_clear(m);
+            ppu_object_pipeline_clear(m);
             m->ppu_fetch_source_cursor = 0u;
             m->test_ppu_inject_armed = 0u;
             m->test_scx_write_armed = 0u;
@@ -3377,11 +3414,31 @@ static uint8_t ppu_background_color(const gbb_instance *m, unsigned x) {
  * here changes no rendering or timing. It only stops slot bits from the previous
  * line outliving their selection through mode 2 (or through LCD off), which made a
  * live machine fail the stalled-bits-within-selected-count state invariant. */
+static void ppu_object_fetch_clear(gbb_instance *m) {
+    m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_IDLE;
+    m->ppu_object_fetch_slot = 0u;
+    m->ppu_object_fetch_row = 0u;
+    m->ppu_object_fetch_tile = 0u;
+    m->ppu_object_fetch_low_address = 0u;
+    m->ppu_object_fetch_low_data = 0u;
+    m->ppu_object_fetch_high_address = 0u;
+    m->ppu_object_fetch_high_data = 0u;
+}
+
+static void ppu_object_pipeline_clear(gbb_instance *m) {
+    ppu_object_fetch_clear(m);
+    memset(m->ppu_object_pending_raw, 0, sizeof(m->ppu_object_pending_raw));
+    memset(m->ppu_object_pending_attributes, 0,
+           sizeof(m->ppu_object_pending_attributes));
+    memset(m->ppu_object_pending_index, 0, sizeof(m->ppu_object_pending_index));
+}
+
 /* MODEL: BOTH GATE-00 basis=model-neutral */
 static void ppu_begin_object_scan(gbb_instance *m) {
     m->ppu_selected_object_count = 0;
     m->ppu_objects_stalled = 0;
     m->ppu_scan_index = 0;
+    ppu_object_pipeline_clear(m);
 }
 
 /* Sample one OAM entry every two modeled mode-2 dots. If DMA overlaps that
@@ -3465,8 +3522,9 @@ static uint8_t ppu_pixel_shade(gbb_instance *m, unsigned x, uint8_t fetched_back
     uint8_t background = (m->lcdc & 0x01u) != 0 ? (uint8_t)(fetched_background & 3u) : 0u;
     if ((m->lcdc & 0x01u) != 0 && m->ppu_window_started != 0u)
         m->ppu_window_line_drawn = 1u;
-    uint8_t object = 0, attributes = 0;
-    if (ppu_object_color(m, x, &object, &attributes) &&
+    const uint8_t object = m->ppu_object_pending_raw[x];
+    const uint8_t attributes = m->ppu_object_pending_attributes[x];
+    if ((m->lcdc & 0x02u) != 0u && object != 0u &&
         ((attributes & 0x80u) == 0 || background == 0)) {
         uint8_t palette = (attributes & 0x10u) != 0 ? m->obp1 : m->obp0;
         return ppu_palette_shade(palette, object);
@@ -3651,6 +3709,7 @@ static void ppu_begin_transfer(gbb_instance *m) {
     m->ppu_transfer_complete = 0;
     m->ppu_objects_stalled = 0;
     m->ppu_object_tiles_fetched = 0;
+    ppu_object_pipeline_clear(m);
 }
 
 static uint16_t ppu_dmg_plane_address(uint8_t tile, uint8_t row, uint8_t lcdc) {
@@ -3882,8 +3941,150 @@ static int ppu_object_should_stall(gbb_instance *m, uint8_t *stall) {
     return 0;
 }
 
+static void ppu_object_observe(gbb_instance *m, uint8_t access,
+                               uint16_t address, uint8_t value) {
+    if (m->ly == 0u) observe_ppu(m, address, access, value);
+}
+
+static int ppu_object_rank_before(const gbb_instance *m, uint8_t candidate_index,
+                                  uint8_t current_index) {
+    uint8_t candidate_x = UINT8_MAX;
+    uint8_t current_x = UINT8_MAX;
+    for (uint8_t i = 0u; i < m->ppu_selected_object_count; ++i) {
+        if (m->ppu_selected_objects[i] == candidate_index)
+            candidate_x = m->ppu_selected_x[i];
+        if (m->ppu_selected_objects[i] == current_index)
+            current_x = m->ppu_selected_x[i];
+    }
+    return candidate_x < current_x ||
+           (candidate_x == current_x && candidate_index < current_index);
+}
+
+/* One object-fetch substep runs on each supported-DMG dot. The named stages
+ * are a bounded software-model schedule, not a claim about silicon dot timing. */
+static int ppu_object_fetch_dot_dmg(gbb_instance *m) {
+    if (m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE) {
+        if ((m->lcdc & 0x02u) == 0u) return 0;
+        for (uint8_t slot = 0u; slot < m->ppu_selected_object_count; ++slot) {
+            const uint16_t bit = (uint16_t)(1u << slot);
+            if ((m->ppu_objects_stalled & bit) != 0u) continue;
+            const int left = (int)m->ppu_selected_x[slot] - 8;
+            if (left < 0 || left >= (int)GBB_FRAME_WIDTH ||
+                left != (int)m->ppu_output_x) continue;
+
+            m->ppu_objects_stalled |= bit;
+            /* Preserve the existing deterministic OAM-DMA collision sample. */
+            if (m->dma_active) {
+                const unsigned word = (unsigned)m->dma_index & ~1u;
+                if (word + 1u < GBB_OAM_BYTES) {
+                    m->ppu_selected_tile[slot] = m->oam[word];
+                    m->ppu_selected_attributes[slot] = m->oam[word + 1u];
+                }
+            }
+            const unsigned height = (m->lcdc & 0x04u) != 0u ? 16u : 8u;
+            unsigned row = (unsigned)((int)m->ly -
+                ((int)m->ppu_selected_y[slot] - 16));
+            const uint8_t attributes = m->ppu_selected_attributes[slot];
+            if ((attributes & 0x40u) != 0u) row = height - 1u - row;
+            unsigned tile = m->ppu_selected_tile[slot];
+            if (height == 16u) {
+                tile &= ~1u;
+                tile += row >> 3;
+                row &= 7u;
+            }
+            m->ppu_object_fetch_slot = slot;
+            m->ppu_object_fetch_row = (uint8_t)row;
+            m->ppu_object_fetch_tile = (uint8_t)tile;
+            m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_LOW_ADDRESS;
+            const uint8_t object_index = m->ppu_selected_objects[slot];
+            ppu_object_observe(m, GBB_TEST_PPU_OBJECT_WAIT,
+                               (uint16_t)(0xFE00u + object_index), object_index);
+            return 1;
+        }
+        return 0;
+    }
+
+    switch (m->ppu_object_fetch_stage) {
+    case PPU_OBJECT_STAGE_LOW_ADDRESS:
+        m->ppu_object_fetch_low_address = (uint16_t)(0x8000u +
+            (uint16_t)m->ppu_object_fetch_tile * 16u +
+            (uint16_t)m->ppu_object_fetch_row * 2u);
+        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_LOW_ADDRESS,
+                           m->ppu_object_fetch_low_address,
+                           m->ppu_object_fetch_row);
+        m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_LOW_DATA;
+        return 1;
+    case PPU_OBJECT_STAGE_LOW_DATA:
+        m->ppu_object_fetch_low_data =
+            m->vram[0][m->ppu_object_fetch_low_address - 0x8000u];
+        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_LOW_DATA,
+                           m->ppu_object_fetch_low_address,
+                           m->ppu_object_fetch_low_data);
+        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_OBJECT_LOW_DATA,
+                                    m->ppu_object_fetch_low_address);
+        m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_HIGH_ADDRESS;
+        return 1;
+    case PPU_OBJECT_STAGE_HIGH_ADDRESS:
+        m->ppu_object_fetch_high_address =
+            (uint16_t)(m->ppu_object_fetch_low_address + 1u);
+        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_HIGH_ADDRESS,
+                           m->ppu_object_fetch_high_address,
+                           m->ppu_object_fetch_row);
+        m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_HIGH_DATA;
+        return 1;
+    case PPU_OBJECT_STAGE_HIGH_DATA:
+        m->ppu_object_fetch_high_data =
+            m->vram[0][m->ppu_object_fetch_high_address - 0x8000u];
+        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_HIGH_DATA,
+                           m->ppu_object_fetch_high_address,
+                           m->ppu_object_fetch_high_data);
+        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_OBJECT_HIGH_DATA,
+                                    m->ppu_object_fetch_high_address);
+        m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_MERGE;
+        return 1;
+    case PPU_OBJECT_STAGE_MERGE: {
+        const uint8_t slot = m->ppu_object_fetch_slot;
+        const uint8_t object_index = m->ppu_selected_objects[slot];
+        const uint8_t attributes = m->ppu_selected_attributes[slot];
+        const int left = (int)m->ppu_selected_x[slot] - 8;
+        uint8_t first_raw = 0u;
+        for (unsigned column = 0u; column < 8u; ++column) {
+            const int screen_x = left + (int)column;
+            if (screen_x < 0 || screen_x >= (int)GBB_FRAME_WIDTH) continue;
+            const unsigned source_x = (attributes & 0x20u) != 0u
+                ? 7u - column : column;
+            const unsigned bit = 7u - source_x;
+            const uint8_t raw = (uint8_t)(
+                ((m->ppu_object_fetch_low_data >> bit) & 1u) |
+                (((m->ppu_object_fetch_high_data >> bit) & 1u) << 1u));
+            if (column == 0u) first_raw = raw;
+            if (raw == 0u) continue;
+            const size_t pixel = (size_t)screen_x;
+            const uint8_t current_code = m->ppu_object_pending_index[pixel];
+            const uint8_t current_index = current_code == 0u
+                ? UINT8_MAX : (uint8_t)(current_code - 1u);
+            if (current_code == 0u ||
+                ppu_object_rank_before(m, object_index, current_index)) {
+                m->ppu_object_pending_raw[pixel] = raw;
+                m->ppu_object_pending_attributes[pixel] = attributes;
+                m->ppu_object_pending_index[pixel] = (uint8_t)(object_index + 1u);
+            }
+        }
+        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_MERGE,
+                           (uint16_t)(left < 0 ? 0 : left), first_raw);
+        ppu_object_fetch_clear(m);
+        return 1;
+    }
+    default:
+        /* Invalid state is refused by the codec; fail closed if reached live. */
+        ppu_object_pipeline_clear(m);
+        return 1;
+    }
+}
+
 static void ppu_transfer_dot_dmg(gbb_instance *m) {
     if (m->ppu_transfer_complete) {
+        ppu_object_pipeline_clear(m);
         ppu_set_mode(m, 0u);
         return;
     }
@@ -3898,6 +4099,10 @@ static void ppu_transfer_dot_dmg(gbb_instance *m) {
     if (m->ppu_transfer_age < startup_dots) return;
     if (m->ppu_mode3_stall != 0u) {
         --m->ppu_mode3_stall;
+        return;
+    }
+    if (m->ppu_object_fetch_stage != PPU_OBJECT_STAGE_IDLE) {
+        (void)ppu_object_fetch_dot_dmg(m);
         return;
     }
     if (m->ppu_fifo_count == 0u) return;
@@ -3917,12 +4122,7 @@ static void ppu_transfer_dot_dmg(gbb_instance *m) {
         ppu_fetch_latches_clear(m);
         return;
     }
-    uint8_t object_stall = 0u;
-    if (ppu_object_should_stall(m, &object_stall)) {
-        m->ppu_mode3_stall = object_stall;
-        --m->ppu_mode3_stall;
-        return;
-    }
+    if (ppu_object_fetch_dot_dmg(m)) return;
 
     const uint8_t raw_background = m->ppu_fifo[m->ppu_fifo_head];
     m->ppu_fifo_head = (uint8_t)((m->ppu_fifo_head + 1u) % GBB_PPU_FIFO_CAPACITY);
@@ -4690,6 +4890,18 @@ static int state_field_value_valid(const gbb_instance *instance,
     if (STATE_PATH("ppu_selected_objects")) return raw < 40u;
     if (STATE_PATH("ppu_selected_object_count")) return raw <= GBB_LINE_OBJECT_LIMIT;
     if (STATE_PATH("ppu_scan_index")) return raw <= 40u;
+    if (STATE_PATH("ppu_object_fetch_stage"))
+        return model_is_dmg(instance) ? raw <= PPU_OBJECT_STAGE_MERGE : raw == 0u;
+    if (STATE_PATH("ppu_object_fetch_slot")) return raw < GBB_LINE_OBJECT_LIMIT;
+    if (STATE_PATH("ppu_object_fetch_row")) return raw <= 7u;
+    if (STATE_PATH("ppu_object_fetch_low_address"))
+        return raw == 0u || (raw >= 0x8000u && raw <= 0x8FFEu &&
+                             (raw & 1u) == 0u);
+    if (STATE_PATH("ppu_object_fetch_high_address"))
+        return raw == 0u || (raw >= 0x8001u && raw <= 0x8FFFu &&
+                             (raw & 1u) == 1u);
+    if (STATE_PATH("ppu_object_pending_raw")) return raw <= 3u;
+    if (STATE_PATH("ppu_object_pending_index")) return raw <= 40u;
     if (STATE_PATH("ppu_window_line")) return raw <= GBB_FRAME_HEIGHT;
     if (STATE_PATH("dma_active") || STATE_PATH("dma_start_pending") ||
         STATE_PATH("dma_cpu_blocked")) return raw <= 1u;
@@ -4935,7 +5147,7 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t ppu_fetch_high_data = 0u, ppu_fetch_source = 0u;
     uint64_t ppu_fetch_source_cursor = 0u, ppu_fetch_stage = 0u;
     uint64_t ppu_transfer = 0u, ppu_output = 0u, ppu_stall = 0u;
-    uint64_t ppu_window_started = 0u;
+    uint64_t ppu_window_started = 0u, ppu_ly = 0u, lcdc = 0u;
     uint64_t div = 0u, divider_counter = 0u;
     uint64_t tac = 0u, timer_signal = 0u, timer_pending = 0u, timer_remaining = 0u;
     uint64_t serial_active = 0u, serial_control = 0u, serial_remaining = 0u, serial_bits = 0u;
@@ -4963,6 +5175,8 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("ppu_fetch_source", ppu_fetch_source);
     STATE_RELATION_READ("ppu_fetch_source_cursor", ppu_fetch_source_cursor);
     STATE_RELATION_READ("ppu_window_started", ppu_window_started);
+    STATE_RELATION_READ("ly", ppu_ly);
+    STATE_RELATION_READ("lcdc", lcdc);
     STATE_RELATION_READ("div", div);
     STATE_RELATION_READ("divider_counter", divider_counter);
     STATE_RELATION_READ("tac", tac);
@@ -4989,6 +5203,17 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("cpu_stall_half_dots", cpu_stall_time);
     STATE_RELATION_READ("stop_switch_pending", switch_pending);
     STATE_RELATION_READ("dma_active", dma_active);
+    uint64_t object_stage = 0u, object_slot = 0u, object_row = 0u;
+    uint64_t object_tile = 0u, object_low_address = 0u, object_low_data = 0u;
+    uint64_t object_high_address = 0u, object_high_data = 0u;
+    STATE_RELATION_READ("ppu_object_fetch_stage", object_stage);
+    STATE_RELATION_READ("ppu_object_fetch_slot", object_slot);
+    STATE_RELATION_READ("ppu_object_fetch_row", object_row);
+    STATE_RELATION_READ("ppu_object_fetch_tile", object_tile);
+    STATE_RELATION_READ("ppu_object_fetch_low_address", object_low_address);
+    STATE_RELATION_READ("ppu_object_fetch_low_data", object_low_data);
+    STATE_RELATION_READ("ppu_object_fetch_high_address", object_high_address);
+    STATE_RELATION_READ("ppu_object_fetch_high_data", object_high_data);
 #undef STATE_RELATION_READ
     if (model_is_dmg(instance)) {
         if (ppu_enqueued > GBB_FRAME_WIDTH || ppu_fetch_source_cursor > 21u ||
@@ -5021,12 +5246,119 @@ static int state_validate_relations(const gbb_instance *instance,
                 (ppu_fetch_high_address < 0x8001u || ppu_fetch_high_address > 0x97FFu ||
                  (ppu_fetch_high_address & 1u) == 0u)) return 0;
         }
+        if (object_stage == PPU_OBJECT_STAGE_IDLE) {
+            if (object_slot != 0u || object_row != 0u || object_tile != 0u ||
+                object_low_address != 0u || object_low_data != 0u ||
+                object_high_address != 0u || object_high_data != 0u) return 0;
+        } else {
+            uint64_t selected_index = 0u, selected_x = 0u, selected_y = 0u;
+            uint64_t selected_tile = 0u, selected_attributes = 0u;
+            if (ppu_mode != 3u || ppu_ly >= GBB_FRAME_HEIGHT ||
+                (lcdc & 0x80u) == 0u || object_slot >= selected_count ||
+                ppu_output >= GBB_FRAME_WIDTH ||
+                (ppu_stalled & (UINT64_C(1) << object_slot)) == 0u ||
+                !state_source_raw(instance, body, body_size, "ppu_selected_objects",
+                                  (size_t)object_slot, &selected_index) ||
+                !state_source_raw(instance, body, body_size, "ppu_selected_x",
+                                  (size_t)object_slot, &selected_x) ||
+                !state_source_raw(instance, body, body_size, "ppu_selected_y",
+                                  (size_t)object_slot, &selected_y) ||
+                !state_source_raw(instance, body, body_size, "ppu_selected_tile",
+                                  (size_t)object_slot, &selected_tile) ||
+                !state_source_raw(instance, body, body_size, "ppu_selected_attributes",
+                                  (size_t)object_slot, &selected_attributes)) return 0;
+            const int left = (int)selected_x - 8;
+            const unsigned height = (lcdc & 0x04u) != 0u ? 16u : 8u;
+            const int top = (int)selected_y - 16;
+            if (left < 0 || left >= (int)GBB_FRAME_WIDTH ||
+                left != (int)ppu_output || (int)ppu_ly < top ||
+                (int)ppu_ly >= top + (int)height) return 0;
+            unsigned expected_row = (unsigned)((int)ppu_ly - top);
+            if ((selected_attributes & 0x40u) != 0u)
+                expected_row = height - 1u - expected_row;
+            unsigned expected_tile = (unsigned)selected_tile;
+            if (height == 16u) {
+                expected_tile &= ~1u;
+                expected_tile += expected_row >> 3;
+                expected_row &= 7u;
+            }
+            const uint16_t expected_low_address = (uint16_t)(0x8000u +
+                (uint16_t)expected_tile * 16u + (uint16_t)expected_row * 2u);
+            if (object_row != expected_row || object_tile != expected_tile ||
+                (object_stage == PPU_OBJECT_STAGE_LOW_ADDRESS &&
+                 (object_low_address != 0u || object_low_data != 0u ||
+                  object_high_address != 0u || object_high_data != 0u)) ||
+                (object_stage == PPU_OBJECT_STAGE_LOW_DATA &&
+                 (object_low_address != expected_low_address || object_low_data != 0u ||
+                  object_high_address != 0u || object_high_data != 0u)) ||
+                (object_stage == PPU_OBJECT_STAGE_HIGH_ADDRESS &&
+                 (object_low_address != expected_low_address ||
+                  object_high_address != 0u || object_high_data != 0u)) ||
+                (object_stage == PPU_OBJECT_STAGE_HIGH_DATA &&
+                 (object_low_address != expected_low_address ||
+                  object_high_address != (uint64_t)(expected_low_address + 1u) ||
+                  object_high_data != 0u)) ||
+                (object_stage == PPU_OBJECT_STAGE_MERGE &&
+                 (object_low_address != expected_low_address ||
+                  object_high_address != (uint64_t)(expected_low_address + 1u))) ||
+                object_stage > PPU_OBJECT_STAGE_MERGE) return 0;
+        }
+        for (size_t pixel = 0u; pixel < GBB_FRAME_WIDTH; ++pixel) {
+            uint64_t raw = 0u, attributes = 0u, index_code = 0u;
+            if (!state_source_raw(instance, body, body_size, "ppu_object_pending_raw",
+                                  pixel, &raw) ||
+                !state_source_raw(instance, body, body_size,
+                                  "ppu_object_pending_attributes", pixel, &attributes) ||
+                !state_source_raw(instance, body, body_size, "ppu_object_pending_index",
+                                  pixel, &index_code)) return 0;
+            if (raw == 0u) {
+                if (attributes != 0u || index_code != 0u) return 0;
+                continue;
+            }
+            if (index_code == 0u || index_code > 40u) return 0;
+            int found_selected = 0;
+            const uint8_t object_index = (uint8_t)(index_code - 1u);
+            for (size_t selected_slot = 0u; selected_slot < selected_count;
+                 ++selected_slot) {
+                uint64_t selected_id = 0u, selected_object_x = 0u;
+                uint64_t selected_object_attributes = 0u;
+                if (!state_source_raw(instance, body, body_size, "ppu_selected_objects",
+                                      selected_slot, &selected_id) ||
+                    !state_source_raw(instance, body, body_size, "ppu_selected_x",
+                                      selected_slot, &selected_object_x) ||
+                    !state_source_raw(instance, body, body_size,
+                                      "ppu_selected_attributes", selected_slot,
+                                      &selected_object_attributes)) return 0;
+                if (selected_id != object_index) continue;
+                const int object_left = (int)selected_object_x - 8;
+                if ((int)pixel < object_left || (int)pixel >= object_left + 8 ||
+                    attributes != selected_object_attributes) return 0;
+                found_selected = 1;
+                break;
+            }
+            if (!found_selected) return 0;
+        }
     } else if (ppu_fetch_map_address != 0u || ppu_fetch_map_row != 0u ||
                ppu_fetch_tile != 0u || ppu_fetch_low_address != 0u ||
                ppu_fetch_low_data != 0u || ppu_fetch_high_address != 0u ||
                ppu_fetch_high_data != 0u || ppu_fetch_source != 0u ||
-               ppu_fetch_source_cursor != 0u) {
+               ppu_fetch_source_cursor != 0u || object_stage != 0u ||
+               object_slot != 0u || object_row != 0u || object_tile != 0u ||
+               object_low_address != 0u || object_low_data != 0u ||
+               object_high_address != 0u || object_high_data != 0u) {
         return 0;
+    }
+    if (!model_is_dmg(instance)) {
+        for (size_t pixel = 0u; pixel < GBB_FRAME_WIDTH; ++pixel) {
+            uint64_t raw = 0u, attributes = 0u, index_code = 0u;
+            if (!state_source_raw(instance, body, body_size, "ppu_object_pending_raw",
+                                  pixel, &raw) ||
+                !state_source_raw(instance, body, body_size,
+                                  "ppu_object_pending_attributes", pixel, &attributes) ||
+                !state_source_raw(instance, body, body_size, "ppu_object_pending_index",
+                                  pixel, &index_code) ||
+                raw != 0u || attributes != 0u || index_code != 0u) return 0;
+        }
     }
     /* OAM DMA writes oam[dma_index] on its next byte tick; 160 is the finished value. */
     if (dma_active != 0u && dma_index >= GBB_OAM_BYTES) return 0;
