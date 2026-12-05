@@ -2,13 +2,13 @@
 status: complete
 phase: GB-27-window-and-object-timing
 source: 27-01-SUMMARY.md, 27-02-SUMMARY.md, 27-03-SUMMARY.md, 27-04-SUMMARY.md, 27-05-SUMMARY.md, 27-06-SUMMARY.md, 27-07-SUMMARY.md, 27-08-SUMMARY.md
-started: 2026-12-05T20:43:43.144896+00:00
-updated: 2026-12-05T20:43:43.144896+00:00
+started: 2026-12-05T21:43:13.304813+00:00
+updated: 2026-12-05T21:43:13.304813+00:00
 ---
 
 ## Automated Evidence
 
-The exact Phase 27 gate passed configure, build, and 64 focused CTests at implementation revision ee897fff88b08f91d5207ed5ce2c706113692add. Its transcript SHA-256 is 96d4661325e5c39004af4ad3d5458f4e2db40481afd941d0fba8391e347c280c. A bounded regression selection also passed 66/66, including the installed C and C++ consumer checks and the immutable evidence controls. The configured 1,993-test preset run was stopped early after the stale consumer expectation surfaced; it is incomplete and is not claimed as passing. No gameplay, external ROM, historical image, or physical hardware observation is claimed. PPU-04/05/06 remain incomplete; integrated qualification remains for Phase 28.
+The exact Phase 27 gate passed configure, build, and 64 focused tests at implementation revision 86d157f590b25202c153e592a7de993034067ee3. At evidence commit aee06ebaf5c41cb7f3c640570a15c00a4c380166, the immutable evidence check matched 17 source/test blobs, seven prior summaries, and all 64 captured tests; the 15 evidence-checker controls and the registered evidence CTest passed. The corrected 66-test cross-phase selection also passed, including C and C++ consumer-contract checks. The 1,993-test preset attempt reached 640 tests and timed out at 600 seconds with five failures; those failures are corrected, but a full-suite pass is not claimed because the phase plan reserves that preset for Phase 28's exact final head. PPU-04/05/06 remain incomplete. No gameplay, external ROM, historical image, or physical hardware observation is claimed.
 
 ## Current Test
 
