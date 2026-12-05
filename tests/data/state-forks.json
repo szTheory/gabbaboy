@@ -864,6 +864,37 @@
       "required_categories": ["ppu_fifo_window"]
     },
     {
+      "id": "dmg_fetch_seeded_push_current",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load raises the current wrapped-ring cut to push stage 7 with the matching high address/data latches; five free FIFO slots block its eight-pixel push, while the prior seeded-push row remains unchanged.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 3072},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "From the current guest wrapped-ring boundary, public load sets push stage 7, high address 0x8023 and high byte 0x0F while FIFO head 13/count 11 blocks the eight-pixel push",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_high_address", "ppu_fetch_high_data"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 7,
+        "ppu_fetch_map_address": 38919,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 32803,
+        "ppu_fetch_high_data": 15,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 7,
+        "ppu_fifo_head": 13,
+        "ppu_fifo_count": 11,
+        "ppu_output_x": 45,
+        "ppu_window_started": 1
+      },
+      "required_fields": ["ppu_fetch_stage", "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile", "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address", "ppu_fetch_high_data", "ppu_fetch_source", "ppu_fetch_source_cursor", "ppu_fifo_head", "ppu_fifo_count", "ppu_window_started"],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
       "id": "dmg_fetch_drain",
       "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
       "size_bytes": 32768,

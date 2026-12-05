@@ -44,7 +44,7 @@ FETCH_CUT_FIXTURE_IDS = (
     "dmg_fetch_high_address",
     "dmg_fetch_latched_window",
     "dmg_fetch_wrapped_ring_current",
-    "dmg_fetch_seeded_push",
+    "dmg_fetch_seeded_push_current",
     "dmg_fetch_drain",
     "dmg_object_wait",
     "dmg_object_low_address",
