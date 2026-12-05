@@ -111,6 +111,12 @@ Transcript SHA-256: `26c807efbc39024c1c9405e89a15ea7a95019b359cecb86b02b722d646e
 
 At integrated evidence commit `4a693cce`, the immutable object-evidence check passed with 17 bound source/test blobs, seven prior summaries, and all 64 focused tests recorded. The registered `ppu_object_evidence_controls` CTest passed 1/1; all 15 checker controls passed with no skips. The automated UAT closure was regenerated through `verify-uat-closure.py` against implementation revision `72b066b9781103b166afd2267de5d34d69796671`; its closure check passed with 25 automated deliverables, zero human checkpoints and zero gaps, and its self-test passed with 21 controls.
 
+## Cross-phase Regression Follow-up (2026-12-05)
+
+The configured `phase1` CTest suite contains 1,993 tests. Its broad run stopped early when the installed C consumer control reported an unsupported-version mutation at byte 4 that still used version `2`, which is the current supported state format. The matching C++ consumer had the same stale expectation. Both negative controls now use version `3`. This broad run was not completed and is not reported as a suite pass.
+
+The first bounded 66-test retest also found that the immutable Phase 27 evidence checker did not allow the exact `27-SECURITY.md` report added after its original implementation capture. The checker now permits that one phase report and retains rejection checks for unrelated paperwork, plans, and source paths. The fixed C and C++ consumer controls and all 64 Phase 27 focused controls then passed together: 66/66 CTests, including the evidence-control test. A fresh exact Phase 27 gate capture is recorded below at the implementation revision containing these corrections.
+
 ## Wave 0 Requirements
 
 - [x] Independent object/window/boundary tables and negative controls were authored in their owning plans before implementation; their final local test families are listed above.

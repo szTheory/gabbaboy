@@ -2,19 +2,13 @@
 status: complete
 phase: GB-27-window-and-object-timing
 source: 27-01-SUMMARY.md, 27-02-SUMMARY.md, 27-03-SUMMARY.md, 27-04-SUMMARY.md, 27-05-SUMMARY.md, 27-06-SUMMARY.md, 27-07-SUMMARY.md, 27-08-SUMMARY.md
-started: 2026-12-05T20:11:28.767848+00:00
-updated: 2026-12-05T20:11:28.767848+00:00
+started: 2026-12-05T20:40:24.035074+00:00
+updated: 2026-12-05T20:40:24.035074+00:00
 ---
 
 ## Automated Evidence
 
-Phase 27 automated closure evidence:
-
-- The exact checker revision `72b066b9781103b166afd2267de5d34d69796671` passed the fresh configure, build, and focused CTest gate: 64/64 tests passed.
-- At evidence commit `4a693cce791955548ceeab32ca623f68341f82e4`, the immutable object-evidence check passed with 17 bound source blobs, seven prior summaries, and all 64 focused tests recorded.
-- The registered `ppu_object_evidence_controls` test passed 1/1; its 15 checker controls passed with no skips, including exact bookkeeping allowlist positives and unrelated/source/plan path negatives.
-- The CRC-valid x=160/transfer-incomplete save is rejected without changing the receiving machine; the valid terminal continuation is accepted (`state_semantic_bounds` passed 1/1).
-- No owner gameplay, external ROM, Mealybug image, or physical-hardware observation is claimed. PPU-04/05/06 remain incomplete, and integrated qualification remains for Phase 28.
+The configured 1,993-test preset run stopped early after the installed C consumer check exposed a stale unsupported-version mutation; the C and C++ consumer checks now use unsupported version 3. The immutable evidence checker now allows the exact Phase 27 security report while retaining unrelated-path negatives. The bounded regression selector passed all 66 tests, including both installed consumers and the Phase 27 evidence controls. The broad preset was not completed and is not claimed as passing.
 
 ## Current Test
 

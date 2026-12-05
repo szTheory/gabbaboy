@@ -184,7 +184,7 @@ static int state_api_smoke(void) {
         goto done;
     memcpy(mutated, snapshot, state_size); mutated[0] = (uint8_t)'X';
     if (!state_smoke_refusal(target, mutated, state_size, state_size, GBB_STATE_BAD_FORMAT)) goto done;
-    memcpy(mutated, snapshot, state_size); mutated[4] = 2u;
+    memcpy(mutated, snapshot, state_size); mutated[4] = 3u;
     if (!state_smoke_refusal(target, mutated, state_size, state_size, GBB_STATE_UNSUPPORTED_VERSION)) goto done;
     memcpy(mutated, snapshot, state_size); mutated[20] ^= 1u;
     mutated[52] = 0u; mutated[53] = 0u; mutated[54] = 0u; mutated[55] = 0u;

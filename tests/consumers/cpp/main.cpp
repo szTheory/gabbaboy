@@ -238,7 +238,7 @@ static int state_api_smoke() {
         goto done;
     std::memcpy(mutated, snapshot, state_size); mutated[0] = static_cast<std::uint8_t>('X');
     if (!state_smoke_refusal(target, mutated, state_size, state_size, GBB_STATE_BAD_FORMAT)) goto done;
-    std::memcpy(mutated, snapshot, state_size); mutated[4] = 2u;
+    std::memcpy(mutated, snapshot, state_size); mutated[4] = 3u;
     if (!state_smoke_refusal(target, mutated, state_size, state_size, GBB_STATE_UNSUPPORTED_VERSION)) goto done;
     std::memcpy(mutated, snapshot, state_size); mutated[20] ^= 1u;
     mutated[52] = 0u; mutated[53] = 0u; mutated[54] = 0u; mutated[55] = 0u;

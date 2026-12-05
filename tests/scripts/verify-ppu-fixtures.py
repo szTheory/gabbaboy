@@ -3672,6 +3672,7 @@ PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS = frozenset({
     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md",
+    ".planning/phases/GB-27-window-and-object-timing/27-SECURITY.md",
     ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
 })
 PHASE27_EVIDENCE_ONLY_PATHS = {
@@ -4597,6 +4598,7 @@ class Phase27EvidenceControls(unittest.TestCase):
             ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
             ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
             ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md",
+            ".planning/phases/GB-27-window-and-object-timing/27-SECURITY.md",
             ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
         }
         self.assertEqual(PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS, expected_paths)
