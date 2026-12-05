@@ -59,3 +59,56 @@ plane data from pre-palettized pixels.
 - Internal object-step spacing: an explicit supported software-model choice
   for this tracer only. The pinned Mooneye sprite test is compared only at its
   CPU/M-cycle observation windows; it is not a dot-level oracle.
+
+## Public continuation and field evidence
+
+The implementation source is commit
+`5c488ca6696d3dffd6a33f1e2b1104da90038408`. Its appended state descriptors in
+`src/core/gabbaboy.c` are IDs 207–217 in this order: fetch stage, selection slot,
+row, tile, low address/data, high address/data, pending raw pixels, pending
+attributes, and pending OAM-index codes. Existing format/behavior tokens remain
+2/2 under D-298.
+
+The public state witness is an explicitly seeded supported-DMG mode-3 cut at
+LY=1/output X=8. It selects visible OAM slot 1 after an off-screen slot 0, uses
+row 1 and OBP1 attributes `$10`, and starts immediately after low-plane capture
+with stage `HIGH_ADDRESS`, tile 1, low address `$8012`, and low byte `$B2`. The
+test then round-trips further cuts with high address `$8013`, high byte `$6C`,
+and merged pending pixels at X=8. These seeds make each new field nonzero where
+the field has a nonzero reachable value; public `gbb_save_state`/
+`gbb_load_state` must produce byte-identical canonical resaves at every cut.
+This is a labeled software-state witness, not a guest/hardware trace.
+
+| Descriptor | Nonzero witness | Omission or hostile-state control |
+|---|---|---|
+| 207 `ppu_object_fetch_stage` | `HIGH_ADDRESS`, `HIGH_DATA`, `MERGE` | Stage 6 and an idle stage with active latches reject without receiver mutation. |
+| 208 `ppu_object_fetch_slot` | Slot 1 | Slot 0 does not match the selected visible X and is rejected. |
+| 209 `ppu_object_fetch_row` | Row 1 | Row 0 conflicts with LY/OAM and is rejected. |
+| 210 `ppu_object_fetch_tile` | Tile 1 | Tile 0 conflicts with selected OAM and is rejected. |
+| 211 `ppu_object_fetch_low_address` | `$8012` | `$7FFF` and the aligned but unrelated `$8014` are rejected. |
+| 212 `ppu_object_fetch_low_data` | `$B2` | Zero is accepted as a structurally valid omission; continuation changes `[1,2,3,1,2,2,1,0]` to `[0,2,2,0,2,2,0,0]` while retaining the same HBlank edge. |
+| 213 `ppu_object_fetch_high_address` | `$8013` | Removing the address at `HIGH_DATA` is rejected. |
+| 214 `ppu_object_fetch_high_data` | `$6C` | Zero is accepted at `MERGE`; continuation changes the X=9 object pixel from shade 2 to background shade 0. |
+| 215 `ppu_object_pending_raw` | X=8 raw color 1 | Values above 3 reject; a valid raw change to 2 changes future X=8 output from shade 1 to shade 2. |
+| 216 `ppu_object_pending_attributes` | X=8 attributes `$10` | Removing the palette metadata while the raw/index entry remains is rejected. |
+| 217 `ppu_object_pending_index` | X=8 OAM index code 2 | Removing the identity metadata or using index code 41 is rejected. |
+
+The PPU guest controls inject low-byte `$8010`→`$00` and high-byte `$8011`→`$FF`
+only after the original reads. The first object's row stays unchanged, while a
+second object fetch of the same tile reflects the modified bytes. A guest OBP0
+write of `$1B` occurs after merge and before later row output: the independent
+pixels retain the old palette before the write and apply the `$1B` mapping after
+it; raw color zero remains transparent. LCD-off and reset controls clear every
+new latch and pending array. CGB compatibility and CGB state round-trips keep
+the DMG-only fields inactive. Every CRC-valid invalid relation is refused with
+the complete receiver snapshot unchanged.
+
+Exact focused command and result:
+
+```sh
+cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_state_codec && build/tests/test_ppu ppu_object_tracer && build/tests/test_ppu ppu_object_latch_controls && build/tests/test_state_codec state_object_tracer && build/tests/test_state_codec state_object_bounds
+```
+
+Result: exit 0. This verifies the software model, public state continuation,
+causal mutations, and local mode-0 boundary only; it is not hardware timing or
+integrated Phase 28 qualification.
