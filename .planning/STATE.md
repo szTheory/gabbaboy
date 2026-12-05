@@ -8,7 +8,7 @@ status: executing
 stopped_at: Completed 26-06-PLAN.md; next Plan 26-07
 last_updated: "2026-12-05T03:43:33.014Z"
 last_activity: 2026-12-04
-last_activity_desc: Phase GB-26 execution resumed (wave continue)
+last_activity_desc: Completed Phase GB-26 Plan 26-06; ready for Plan 26-07
 state_head: 459c953c05a64096735bc727d8fb3609cd18fa80
 progress:
   total_phases: 4
@@ -32,7 +32,7 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: GB-26 (Fetch-Latched DMG Pixels) — EXECUTING
 Plan: 7 of 7
 Status: Executing Phase GB-26
-Last activity: 2026-12-04 — Phase GB-26 execution resumed (wave continue)
+Last activity: 2026-12-04 — Completed Phase GB-26 Plan 26-06; Plan 26-07 is next
 
 Progress: [███░░░░░░░] 25%
 
@@ -122,7 +122,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 26 P03 | not recorded | 2 tasks | 12 files |
 | Phase 26 P04 | 70 min | 2 tasks | 12 files |
 | Phase 26 P05 | 55 min | 2 tasks | 8 files |
-| Phase GB-26 P26-06 | 85min | 2 tasks | 6 files |
+| Phase 26 P06 | 85 min | 2 tasks | 6 files |
 
 ## Decisions
 
