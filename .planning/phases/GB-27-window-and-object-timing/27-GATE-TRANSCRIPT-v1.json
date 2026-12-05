@@ -1,7 +1,7 @@
 {
   "build": {
     "command": "cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant",
-    "elapsed_seconds": 0.284,
+    "elapsed_seconds": 0.276,
     "exit_code": 0,
     "stderr": {
       "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/build.stderr.txt",
@@ -10,13 +10,13 @@
     },
     "stdout": {
       "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/build.stdout.txt",
-      "sha256": "92ed2b50725fe6b873be8b9d32c9a5f6d516df6215cd2b2be4e3835a49d2c075",
+      "sha256": "643667466c004505bcdae297b5fe8bd096cffca92f9522d0086e1ccb4f900180",
       "size_bytes": 648
     }
   },
   "configure": {
     "command": "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=cd722b8e9b8fccdef1e4e196f0ceef12b020abbd",
-    "elapsed_seconds": 14.219,
+    "elapsed_seconds": 14.495,
     "exit_code": 0,
     "stderr": {
       "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/configure.stderr.txt",
@@ -25,18 +25,18 @@
     },
     "stdout": {
       "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/configure.stdout.txt",
-      "sha256": "039238cdaa98db4e4ba9081aa48b31e8aca9224c0285fa164b73fbebb383358b",
+      "sha256": "b77ef1b5aebf0d49cdc84df4ec279b01198b86dcd4a78cfb15ff06e390c0ffd3",
       "size_bytes": 550
     }
   },
   "ctest": {
     "command": "ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_.*|ppu_window_(restart|restart_controls|object|object_controls)|ppu_output_160(_controls)?|ppu_shared_boundary(_controls)?|ppu_stall_cadence(_controls)?|dma_ppu_shifted_boundary(_controls)?|ppu_fetch_(window|palette|startup|fifo|partition|controls|mutant_controls)|ppu_owned_(pixel|boundary)_controls|frame_composition_(bg|window|sprites|priority)|ppu_timing_(fetch|modes|stat|lcd|partition)|dma_(ppu_overlap|oam_entry39|oam_entry39_reset|active_mode_matrix|ppu_cpu_collision|ppu_word_boundaries)|state_object_(tracer|bounds)|state_fetch_.*|state_identity|state_semantic_bounds|state_canonical|state_format_contract|state_field_census|state_field_census_controls|state_codec_mutant_controls|state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$'",
-    "elapsed_seconds": 47.604,
+    "elapsed_seconds": 53.057,
     "exit_code": 0,
     "failed_tests": [],
     "last_test_log": {
       "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/ctest.last-test-log.txt",
-      "sha256": "ad020da61c302665c1f45c549d48f9491495e22a68b753d8916928fa02daafb9",
+      "sha256": "bf39a01cc242c2b8f9cb824fbd41a2cebf81b9eeb31f8154e38d10e027140b62",
       "size_bytes": 55119
     },
     "passed_tests": [
@@ -178,7 +178,7 @@
     },
     "stdout": {
       "path": ".planning/phases/GB-27-window-and-object-timing/27-gate-transcript-v1/ctest.stdout.txt",
-      "sha256": "daeb225afe6729024bb072a800102838721376fea4960bc283751e28ab99e86d",
+      "sha256": "a71e0782936797866ce7b83b9c5f9734c041f5faf57cc7c6dd72b348d3de44a9",
       "size_bytes": 7919
     },
     "summary": "100% tests passed out of 64"
@@ -188,5 +188,5 @@
     "token": "@PROJECT_ROOT@"
   },
   "schema_version": 1,
-  "tested_revision": "ee897fff88b08f91d5207ed5ce2c706113692add"
+  "tested_revision": "86d157f590b25202c153e592a7de993034067ee3"
 }
