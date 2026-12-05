@@ -224,6 +224,7 @@ ppu_object_palette
 ppu_object_palette_controls
 ppu_fetch_controls
 ppu_fetch_evidence_controls
+ppu_object_evidence_controls
 ppu_fetch_mutant_controls
 joypad_gameplay_tracer
 frame_composition_bg

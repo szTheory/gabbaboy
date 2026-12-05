@@ -1598,6 +1598,11 @@ add_test(NAME ppu_fetch_evidence_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-fetch-evidence)
 set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")
+add_test(NAME ppu_object_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-object-evidence)
+set_tests_properties(ppu_object_evidence_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")
 gbb_add_v02_contract(v02_adoption_docs 60
   [=["checks": [1-9][0-9]*, "mode": "check".*"positive_success": true.*"target": "docs"]=]
   verify-v02-adoption.py --check docs)
