@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 21
 waived_count: 0
-fixed_count: 2
-total_count: 23
-last_updated: 2026-12-05T13:12:12.286Z
+fixed_count: 3
+total_count: 24
+last_updated: 2026-12-05T14:29:43.602Z
 ---
 
 # Broken Windows Ledger
@@ -38,6 +38,7 @@ last_updated: 2026-12-05T13:12:12.286Z
 | 21 | 27 | deviation | tests/test_ppu.c |  | Updated legacy object timing boundaries to match Plan 27-03 authored wait rows. | open |  | 2026-12-05T11:59:31.108Z |  |
 | 22 | 27 | deviation | tests/scripts/verify-ppu-fixtures.py |  | Bound the same-X duplicate-fetch mutant to one repeat so the named timing assertion detects it. | open |  | 2026-12-05T11:59:35.101Z |  |
 | 23 | 27 | deviation | .planning/phases/GB-27-window-and-object-timing/27-EXPECTATIONS.md |  | Plan 27-04 bounded gap round moved the OBP write to mode-3+64, after the Plan 27-03 object merge at +56, and reran owned-pixel controls successfully. | fixed |  | 2026-12-05T13:11:54.528Z | 2026-12-05T13:12:12.286Z |
+| 24 | 27 | deviation | tests/test_dma.c |  | Retimed the stale access-8 DMA PPU word-boundary witness to current access-20 object-wait and access-22 low-data stages while preserving the ±2 half-dot and pixel expectations. | fixed |  | 2026-12-05T14:29:32.706Z | 2026-12-05T14:29:43.602Z |
 
 ````json
 [
@@ -338,6 +339,19 @@ last_updated: 2026-12-05T13:12:12.286Z
     "reason": "",
     "recorded_at": "2026-12-05T13:11:54.528Z",
     "resolved_at": "2026-12-05T13:12:12.286Z",
+    "milestone": "v0.5"
+  },
+  {
+    "id": 24,
+    "kind": "deviation",
+    "phase": "27",
+    "file": "tests/test_dma.c",
+    "line": null,
+    "description": "Retimed the stale access-8 DMA PPU word-boundary witness to current access-20 object-wait and access-22 low-data stages while preserving the ±2 half-dot and pixel expectations.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-12-05T14:29:32.706Z",
+    "resolved_at": "2026-12-05T14:29:43.602Z",
     "milestone": "v0.5"
   }
 ]
