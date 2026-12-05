@@ -55,6 +55,44 @@ FETCH_CUT_FIXTURE_IDS = (
     "dmg_object_overlap",
     "dmg_window_history",
 )
+FETCH_CUT_REQUIRED_CATEGORIES = {
+    "dmg_object_wait": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_low_address": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_low_data": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_high_address": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_high_data": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_merge": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_overlap": {"ppu_fifo_window", "ppu_object_fetch", "ppu_object_pending", "ppu_window_history"},
+    "dmg_window_history": {"ppu_window_history"},
+}
+FETCH_CUT_REQUIRED_FIELDS = {
+    "dmg_object_wait": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                         "ppu_object_fetch_tile", "ppu_dmg_object_wait", "ppu_dmg_object_progress"},
+    "dmg_object_low_address": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                                "ppu_object_fetch_tile", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"},
+    "dmg_object_low_data": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                             "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                             "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"},
+    "dmg_object_high_address": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                                 "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                                 "ppu_object_fetch_low_data", "ppu_dmg_fetch_owner",
+                                 "ppu_dmg_object_progress"},
+    "dmg_object_high_data": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                              "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                              "ppu_object_fetch_low_data", "ppu_object_fetch_high_address",
+                              "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"},
+    "dmg_object_merge": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                          "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                          "ppu_object_fetch_low_data", "ppu_object_fetch_high_address",
+                          "ppu_object_fetch_high_data", "ppu_dmg_fetch_owner",
+                          "ppu_dmg_object_progress"},
+    "dmg_object_overlap": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_slot",
+                            "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_pending_raw",
+                            "ppu_object_pending_attributes", "ppu_object_pending_index",
+                            "ppu_dmg_object_wait", "ppu_dmg_object_progress", "ppu_window_y_triggered"},
+    "dmg_window_history": {"ppu_window_started", "ppu_window_line", "ppu_window_line_drawn",
+                            "ppu_window_y_triggered"},
+}
 FETCH_CUT_SERIALIZED_FIELDS = {
     "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile",
     "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address",
@@ -80,6 +118,21 @@ FETCH_OMISSION_CONTRACT = {
     "ppu_fetch_high_data": ("generated:dmg_fetch_drain:dmg", "post-load-canonical-state-bytes"),
     "ppu_fetch_source": ("generated:dmg_fetch_map_address:dmg", "post-load-canonical-save-rejected"),
     "ppu_fetch_source_cursor": ("generated:dmg_fetch_wrapped_ring:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_stage": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_slot": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_row": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_tile": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_low_address": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_low_data": ("generated:dmg_object_high_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_high_address": ("generated:dmg_object_high_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_high_data": ("generated:dmg_object_merge:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_pending_raw": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_pending_attributes": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_pending_index": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
+    "ppu_dmg_fetch_owner": ("generated:dmg_object_low_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_dmg_object_wait": ("generated:dmg_object_wait:dmg", "post-load-canonical-state-bytes"),
+    "ppu_dmg_object_progress": ("generated:dmg_object_wait:dmg", "post-load-canonical-state-bytes"),
+    "ppu_window_y_triggered": ("generated:dmg_window_history:dmg", "post-load-canonical-state-bytes"),
 }
 
 
@@ -191,8 +244,11 @@ def load_spec(rev: str, repo: Path) -> tuple[dict, bytes]:
 
 def fetch_cut_fixtures(spec: dict) -> list[dict]:
     fixtures = [item for item in spec.get("generated_field_fixtures", [])
-                if isinstance(item, dict) and item.get("id") in FETCH_CUT_FIXTURE_IDS]
+                if isinstance(item, dict) and (item.get("id") in FETCH_CUT_FIXTURE_IDS or
+                    str(item.get("id", "")).startswith(("dmg_object_", "dmg_window_history")))]
     actual = tuple(item["id"] for item in fixtures)
+    if len(set(actual)) != len(actual):
+        raise ForkError("DMG fetch cut inventory contains a duplicate object/window fixture")
     if actual != FETCH_CUT_FIXTURE_IDS:
         actual_set = set(actual)
         expected_set = set(FETCH_CUT_FIXTURE_IDS)
@@ -200,7 +256,33 @@ def fetch_cut_fixtures(spec: dict) -> list[dict]:
             "DMG fetch cut inventory mismatch: "
             f"missing={sorted(expected_set - actual_set)} extra={sorted(actual_set - expected_set)}"
         )
+    for fixture in fixtures:
+        fixture_id = fixture["id"]
+        required_fields = FETCH_CUT_REQUIRED_FIELDS.get(fixture_id)
+        required_categories = FETCH_CUT_REQUIRED_CATEGORIES.get(fixture_id)
+        if required_fields is None or required_categories is None:
+            continue
+        if not required_fields.issubset(set(fixture.get("required_fields", []))):
+            raise ForkError(f"DMG fetch cut fixture omits a required field: {fixture_id}")
+        if not required_categories.issubset(set(fixture.get("required_categories", []))):
+            raise ForkError(f"DMG fetch cut fixture omits a required category: {fixture_id}")
     return fixtures
+
+
+def validate_fetch_cut_boundary(fixture: dict, rows: list[dict]) -> None:
+    fixture_id = fixture["id"]
+    case_id = f"generated:{fixture_id}:dmg"
+    actual_values: dict[str, int] = {}
+    for row in rows:
+        if row.get("case") != case_id:
+            raise ForkError(f"fetch cut boundary predicate is attributed to another case: {fixture_id}")
+        try:
+            actual_values[row["id"]] = int(row["value"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ForkError(f"fetch cut has a malformed boundary predicate: {fixture_id}") from exc
+    expected_values = fixture.get("required_boundary_values", {})
+    if actual_values != expected_values:
+        raise ForkError(f"fetch cut exact boundary values differ from inventory: {fixture_id} expected={expected_values} actual={actual_values}")
 
 
 def run_fetch_forks(args: argparse.Namespace) -> None:
@@ -243,17 +325,7 @@ def run_fetch_forks(args: argparse.Namespace) -> None:
         if required_fields - observed_fields:
             raise ForkError(f"fetch cut lacks its exact field witnesses: {fixture['id']} missing={sorted(required_fields-observed_fields)}")
         witnessed_new_fields.update(observed_fields & FETCH_CUT_SERIALIZED_FIELDS)
-        expected_values = fixture.get("required_boundary_values", {})
-        actual_values: dict[str, int] = {}
-        for row in boundary_predicates:
-            if row.get("case") != f"generated:{fixture['id']}:{profile}":
-                raise ForkError(f"fetch cut boundary predicate is attributed to another case: {fixture['id']}")
-            try:
-                actual_values[row["id"]] = int(row["value"])
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ForkError(f"fetch cut has a malformed boundary predicate: {fixture['id']}") from exc
-        if actual_values != expected_values:
-            raise ForkError(f"fetch cut exact boundary values differ from inventory: {fixture['id']} expected={expected_values} actual={actual_values}")
+        validate_fetch_cut_boundary(fixture, boundary_predicates)
         required_categories = set(fixture.get("required_categories", []))
         observed_categories = {row.get("id") for row in categories}
         if required_categories - observed_categories:
@@ -362,6 +434,8 @@ def validate_fetch_mutant_result(item: dict, case_id: str, returncode: int,
             "state-fork setup failure", "state-fork load failure",
             "AddressSanitizer", "UndefinedBehaviorSanitizer", "runtime error:")):
         raise ForkError(f"fetch omission produced setup/load/sanitizer failure: {item['field']}")
+    if re.search(r"(?im)^(?:unrelated error:|error:|fatal error:|segmentation fault|assertion failed)", output):
+        raise ForkError(f"fetch omission includes an unrelated execution error: {item['field']}")
     marker = re.compile(
         rf"state-fork mutation-applied field={re.escape(item['field'])} "
         rf"case={re.escape(case_id)} skipped_assignments=1 field_count=1 "
@@ -455,6 +529,35 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     else:
         raise ForkError("fetch omission checker accepted setup-only output as a semantic kill")
 
+    missing_evidence_output = (
+        f"state-fork discrepancy case={false_kill['case']} "
+        "observation=post-load-canonical-state-bytes\n"
+        f"state-fork continuation-start case={false_kill['case']}\n"
+    )
+    try:
+        validate_fetch_mutant_result(false_kill, false_kill["case"], 1,
+                                     missing_evidence_output)
+    except ForkError as exc:
+        if "unarmed or did not retain distinct poison" not in str(exc):
+            raise ForkError(f"fetch missing-mutant-evidence control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted missing mutant execution evidence")
+
+    unrelated_error_output = (
+        f"state-fork mutation-applied field={false_kill['field']} case={false_kill['case']} "
+        "skipped_assignments=1 field_count=1 retained_values=1 distinct_values=1\n"
+        f"state-fork discrepancy case={false_kill['case']} observation=post-load-canonical-state-bytes\n"
+        f"state-fork continuation-start case={false_kill['case']}\nunrelated error: forced runner failure\n"
+    )
+    try:
+        validate_fetch_mutant_result(false_kill, false_kill["case"], 1,
+                                     unrelated_error_output)
+    except ForkError as exc:
+        if "unrelated execution error" not in str(exc):
+            raise ForkError(f"fetch unrelated-error control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted an unrelated runner error as an omission")
+
     wrong_revision = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": "0" * 40,
                       "spec_sha256": digest(b""), "source_sha256": digest(b""),
                       "new_field_coverage": sorted(FETCH_CUT_SERIALIZED_FIELDS),
@@ -467,7 +570,8 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     else:
         raise ForkError("fetch omission checker accepted a wrong source revision")
     print("state-fetch omission self-test pass missing=refused duplicate=refused "
-          "unknown-field=refused false-kill=refused wrong-revision=refused")
+          "unknown-field=refused false-kill=refused missing-mutant-evidence=refused "
+          "unrelated-error=refused wrong-revision=refused")
 
 
 def run_fetch_omission_controls(args: argparse.Namespace) -> None:
@@ -1647,6 +1751,61 @@ def self_test_inventory(args: argparse.Namespace) -> None:
             any(case.get("source") == PPU_MANIFEST_PATH or
                 str(case.get("rom", "")).startswith("fixtures/ppu/") for case in cases)):
         raise ForkError("positive PPU metadata accounting changed the 153-case continuation work list")
+    fetch_controls = 0
+
+    def reject_fetch_mutation(label: str, expected: str, mutate) -> None:
+        nonlocal fetch_controls
+        candidate = json.loads(json.dumps(spec))
+        mutate(candidate)
+        try:
+            fetch_cut_fixtures(candidate)
+        except ForkError as error:
+            if expected not in str(error):
+                raise ForkError(f"fetch inventory control {label} failed for the wrong reason: {error}") from None
+            fetch_controls += 1
+            return
+        raise ForkError(f"fetch inventory control accepted {label}")
+
+    reject_fetch_mutation(
+        "missing object category", "omits a required category",
+        lambda candidate: next(row for row in candidate["generated_field_fixtures"]
+                               if row.get("id") == "dmg_object_wait")["required_categories"].remove(
+                                   "ppu_object_fetch"),
+    )
+    reject_fetch_mutation(
+        "missing object field", "omits a required field",
+        lambda candidate: next(row for row in candidate["generated_field_fixtures"]
+                               if row.get("id") == "dmg_object_wait")["required_fields"].remove(
+                                   "ppu_object_fetch_stage"),
+    )
+    reject_fetch_mutation(
+        "duplicate object fixture", "duplicate object/window fixture",
+        lambda candidate: candidate["generated_field_fixtures"].append(json.loads(json.dumps(
+            next(row for row in candidate["generated_field_fixtures"]
+                 if row.get("id") == "dmg_object_wait")))),
+    )
+    reject_fetch_mutation(
+        "unknown object fixture", "cut inventory mismatch",
+        lambda candidate: candidate["generated_field_fixtures"].append(
+            {"id": "dmg_object_uninventoried"}),
+    )
+    boundary_fixture = next(row for row in fetch_cut_fixtures(spec)
+                            if row.get("id") == "dmg_object_wait")
+    boundary_case = "generated:dmg_object_wait:dmg"
+    correct_rows = [{"case": boundary_case, "id": key, "value": str(value)}
+                    for key, value in boundary_fixture["required_boundary_values"].items()]
+    validate_fetch_cut_boundary(boundary_fixture, correct_rows)
+    wrong_rows = json.loads(json.dumps(correct_rows))
+    wrong_rows[0]["value"] = str(int(wrong_rows[0]["value"]) + 1)
+    try:
+        validate_fetch_cut_boundary(boundary_fixture, wrong_rows)
+    except ForkError as error:
+        if "exact boundary values differ" not in str(error):
+            raise ForkError(f"fetch wrong-boundary control failed for the wrong reason: {error}") from None
+        fetch_controls += 1
+    else:
+        raise ForkError("fetch inventory control accepted a wrong boundary value")
+
     controls = 0
 
     def reject_mutation(label: str, expected: str, mutate) -> None:
@@ -1696,8 +1855,8 @@ def self_test_inventory(args: argparse.Namespace) -> None:
     )
     if controls != 7:
         raise ForkError(f"PPU inventory self-test control count changed: {controls}")
-    print("state-fork PPU inventory pass active=4 excluded=5 metadata-only "
-          "scheduled=0 executed=0 continuation=153 controls=7")
+    print(f"state-fork PPU inventory pass active=4 excluded=5 metadata-only "
+          f"scheduled=0 executed=0 continuation=153 controls=7 fetch-controls={fetch_controls}")
 
 
 def parse_args() -> argparse.Namespace:
