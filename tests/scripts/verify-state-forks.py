@@ -46,11 +46,26 @@ FETCH_CUT_FIXTURE_IDS = (
     "dmg_fetch_wrapped_ring",
     "dmg_fetch_seeded_push",
     "dmg_fetch_drain",
+    "dmg_object_wait",
+    "dmg_object_low_address",
+    "dmg_object_low_data",
+    "dmg_object_high_address",
+    "dmg_object_high_data",
+    "dmg_object_merge",
+    "dmg_object_overlap",
+    "dmg_window_history",
 )
 FETCH_CUT_SERIALIZED_FIELDS = {
     "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile",
     "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address",
     "ppu_fetch_high_data", "ppu_fetch_source", "ppu_fetch_source_cursor",
+    "ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row",
+    "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+    "ppu_object_fetch_low_data", "ppu_object_fetch_high_address",
+    "ppu_object_fetch_high_data", "ppu_object_pending_raw",
+    "ppu_object_pending_attributes", "ppu_object_pending_index",
+    "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress",
+    "ppu_window_y_triggered",
 }
 FETCH_LEGACY_STATE_FIELDS = {
     "ppu_fetch_enqueued", "ppu_fetch_phase", "ppu_fetch_stage",
