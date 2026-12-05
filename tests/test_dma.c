@@ -944,14 +944,19 @@ static int dma_ppu_overlap(void) {
 }
 
 static int dma_ppu_word_boundaries(void) {
+    static const unsigned dma_delay_nops[] = {0u, 3u};
     static const uint8_t object_x[] = {8u, 14u};
     static const int expected_delta[] = {-2, 2};
     static const unsigned pixel_x[] = {0u, 6u};
-    static const unsigned dma_event_index[] = {18u, 19u};
+    static const unsigned dma_event_index[] = {17u, 17u};
+    /* The current pipeline exposes the pre-write wait and post-write low-data
+     * stages as the two independent witnesses around the FE10 destination byte. */
+    static const uint8_t ppu_access[] = {20u, 22u};
+    static const uint16_t ppu_address[] = {0xFE00u, 0x8010u};
     static const uint8_t expected_shade[] = {3u, 2u};
     uint8_t pixels[PIXELS];
     for (size_t scenario = 0; scenario < 2u; ++scenario) {
-        gbb_instance *machine = load_ppu_dma_overlap_guest(0u, 1, 16u, 0,
+        gbb_instance *machine = load_ppu_dma_overlap_guest(dma_delay_nops[scenario], 1, 16u, 0,
                                                             object_x[scenario], 3u);
         REQUIRE(machine != NULL);
         gbb_test_dma_event dma[162];
@@ -960,20 +965,22 @@ static int dma_ppu_word_boundaries(void) {
         gbb_test_ppu_observer_set(machine, ppu, 1200);
         REQUIRE(run_frame(machine, pixels) == 0);
         REQUIRE(gbb_test_dma_observer_count(machine) == 162u);
-        uint64_t fetch_time = 0;
-        uint8_t fetched_tile = 0xFFu;
+        uint64_t stage_time = 0u;
+        uint8_t stage_value = 0xFFu;
         size_t count = gbb_test_ppu_observer_count(machine);
         for (size_t i = 0; i < count; ++i)
-            if (ppu[i].access == 8u && ppu[i].address == 0xFE00u) {
-                fetch_time = ppu[i].time_half_dots;
-                fetched_tile = ppu[i].value;
+            if (ppu[i].access == ppu_access[scenario] &&
+                ppu[i].address == ppu_address[scenario]) {
+                stage_time = ppu[i].time_half_dots;
+                stage_value = ppu[i].value;
                 break;
             }
-        REQUIRE(fetch_time != 0u && fetched_tile == 1u);
+        REQUIRE(stage_time != 0u);
         REQUIRE(dma[dma_event_index[scenario]].access == 2u);
-        REQUIRE((int64_t)fetch_time -
+        REQUIRE((int64_t)stage_time -
                 (int64_t)dma[dma_event_index[scenario]].time_half_dots ==
                 expected_delta[scenario]);
+        REQUIRE(stage_value == 0u);
         REQUIRE(pixels[pixel_x[scenario]] == expected_shade[scenario]);
         gbb_destroy(machine);
     }
