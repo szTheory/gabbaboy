@@ -2,18 +2,18 @@
 status: complete
 phase: GB-27-window-and-object-timing
 source: 27-01-SUMMARY.md, 27-02-SUMMARY.md, 27-03-SUMMARY.md, 27-04-SUMMARY.md, 27-05-SUMMARY.md, 27-06-SUMMARY.md, 27-07-SUMMARY.md, 27-08-SUMMARY.md
-started: 2026-12-05T19:28:53.741448+00:00
-updated: 2026-12-05T19:28:59.546Z
+started: 2026-12-05T19:41:52.363856+00:00
+updated: 2026-12-05T19:41:52.363856+00:00
 ---
 
 ## Automated Evidence
 
 Phase 27 automated closure evidence:
 
-- All eight plan summaries contain passing automated coverage; the closure retains each exact cited verification reference.
-- The post-review-fix configure/build/focused CTest gate passed at implementation revision `16f7941298fd499a028c040fab7904bedd928328`; all 64 selected tests passed.
+- All eight plan summaries retain passing automated coverage and their exact verification references.
+- The final review-fix configure/build/focused CTest gate passed at implementation revision `dde38907043cc3daf5b1d7aceb9e61487ea8adc2`; all 64 selected tests passed.
 - The state-boundary regression rejects a CRC-valid x=160/transfer-incomplete save without changing the receiver and accepts the valid terminal continuation (`state_semantic_bounds` passed 1/1).
-- The immutable object-evidence check verifies the committed versioned transcript and seven sanitized output artifacts; the evidence CTest passed 1/1 and its checker controls passed 14/14, including the genuine transcript and forgery negatives.
+- At evidence commit `98b54f92`, the immutable object-evidence check passed, the registered `ppu_object_evidence_controls` test passed 1/1, and all 15 checker controls passed, including exact bookkeeping allowlist positives, unrelated/source-path negatives, a genuine transcript positive, and forged-result negatives.
 - No owner gameplay, ROM, or physical-hardware observation is claimed. PPU-04/05/06 remain unchecked and incomplete; integrated qualification remains for Phase 28.
 
 ## Current Test

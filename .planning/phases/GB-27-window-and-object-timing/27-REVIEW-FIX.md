@@ -42,6 +42,14 @@ status: all_fixed
 
 **Checks:** Configure, build and the full focused CTest gate passed at implementation revision `16f7941298fd499a028c040fab7904bedd928328` (64/64 CTests). The committed evidence check passed at final documentation head `b41be56b`. `ppu_object_evidence_controls` passed 1/1; its 14 self-tests passed with no skips, including acceptance of the genuine transcript and rejection of forged digest, summary and passed-name fields.
 
+#### Follow-on: exact post-implementation bookkeeping allowlist
+
+The immutable-diff check now explicitly permits only `27-REVIEW.md`, `27-REVIEW-FIX.md`, and `27-UAT.md` as post-implementation bookkeeping. No disposition report was created. Controls accept each of these exact paths and reject the plan path, source path, and nonexistent disposition path; no directory wildcard was added.
+
+**Additional commits:** `3a5acbbc` (allowlist and controls), `dde38907` (safe refresh of unchanged committed gate artifacts), `98b54f92` (fresh transcript and evidence).
+
+**Checks:** The final gate passed at implementation revision `dde38907043cc3daf5b1d7aceb9e61487ea8adc2` (64/64 CTests). The immutable check passed at evidence commit `98b54f92`; `ppu_object_evidence_controls` passed 1/1 and all 15 checker tests passed without skips. `27-UAT.md` was regenerated only through `verify-uat-closure.py` and now names that final implementation revision; the closure check passed for 25 automated deliverables and the UAT self-test passed with 21 controls.
+
 ## Skipped Issues
 
 None.
