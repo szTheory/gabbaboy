@@ -1,26 +1,28 @@
 ---
 phase: GB-27-window-and-object-timing
-fixed_at: "2026-12-05T19:26:06Z"
+fixed_at: "2026-12-05T19:58:14Z"
 review_path: .planning/phases/GB-27-window-and-object-timing/27-REVIEW.md
-iteration: 1
-findings_in_scope: 2
-fixed: 2
+iteration: 2
+findings_in_scope: 1
+fixed: 1
 skipped: 0
 status: all_fixed
 ---
 
 # Phase 27: Code Review Fix Report
 
-**Fixed at:** 2026-12-05T19:26:06Z  
-**Source review:** `.planning/phases/GB-27-window-and-object-timing/27-REVIEW.md`  
-**Iteration:** 1
+**Fixed at:** 2026-12-05T19:58:14Z
+**Source review:** `.planning/phases/GB-27-window-and-object-timing/27-REVIEW.md`
+**Iteration:** 2
 
-**Summary:**
-- Findings in scope: 2
-- Fixed: 2
+**Current iteration summary:**
+- Findings in scope: 1
+- Fixed: 1
 - Skipped: 0
 
-## Fixed Issues
+The prior iteration's CR-01 and WR-01 fixes remain recorded below.
+
+## Iteration 1: Fixed Issues
 
 ### CR-01: A crafted state can read and write past frame buffers
 
@@ -50,12 +52,24 @@ The immutable-diff check now explicitly permits only `27-REVIEW.md`, `27-REVIEW-
 
 **Checks:** The final gate passed at implementation revision `dde38907043cc3daf5b1d7aceb9e61487ea8adc2` (64/64 CTests). The immutable check passed at evidence commit `98b54f92`; `ppu_object_evidence_controls` passed 1/1 and all 15 checker tests passed without skips. `27-UAT.md` was regenerated only through `verify-uat-closure.py` and now names that final implementation revision; the closure check passed for 25 automated deliverables and the UAT self-test passed with 21 controls.
 
-## Skipped Issues
+## Iteration 2: Fixed Issues
+
+### WR-02: The evidence check rejects the required review disposition artifact
+
+**File modified:** `tests/scripts/verify-ppu-fixtures.py`
+**Checker commit:** `72b066b9`
+**Status:** fixed: requires human verification
+
+**Applied fix:** Added only the exact `.planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md` path to the post-implementation bookkeeping allowlist and its per-path positive control. Negative controls still reject arbitrary Phase 27 paperwork, a plan path, and a source path.
+
+**Checks:** Python AST parse and `git diff --check` passed. `--check-object-evidence --rev f2a3313c9c126dff68374476c0413da84baa9a61` passed with the working checker. `--self-test-object-evidence` passed 15/15 with no skips.
+
+## Skipped Issues (Iteration 2)
 
 None.
 
 ---
 
-_Fixed: 2026-12-05T19:26:06Z_  
+_Fixed: 2026-12-05T19:58:14Z_
 _Fixer: the agent (gsd-code-fixer)_  
-_Iteration: 1_
+_Iteration: 2_
