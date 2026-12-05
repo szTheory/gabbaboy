@@ -14,8 +14,8 @@
 ### DMG Pixel Pipeline and Timing
 
 - [x] **PPU-03**: On the supported DMG profile, the background/window fetcher reads tile-map and tile-plane bytes at named fetch stages, latches them, and pushes decoded pixels into a bounded per-instance FIFO so later VRAM/register changes cannot alter pixels already fetched.
-- [x] **PPU-04**: The supported DMG path composes background and object FIFO data with the declared palette, transparency, and priority rules, and object fetch work is represented as bounded metadata and dot-driven fetch progress.
-- [x] **PPU-05**: Fine-scroll discard, window restart, and supported object fetches advance on the existing emulated dot timeline; mode 0 begins after the 160th visible pixel is emitted, without a fixed or additive mode-3 duration formula.
+- [ ] **PPU-04**: The supported DMG path composes background and object FIFO data with the declared palette, transparency, and priority rules, and object fetch work is represented as bounded metadata and dot-driven fetch progress.
+- [ ] **PPU-05**: Fine-scroll discard, window restart, and supported object fetches advance on the existing emulated dot timeline; mode 0 begins after the 160th visible pixel is emitted, without a fixed or additive mode-3 duration formula.
 - [ ] **PPU-06**: STAT/mode transitions, LY timing, and CPU VRAM/OAM access restrictions follow the same DMG transfer-to-HBlank boundary produced by FIFO progress.
 
 ### State, Model Boundaries, and Performance
@@ -49,8 +49,8 @@
 | PPU-01 | Phase 25 | Complete |
 | PPU-02 | Phase 25 | Complete |
 | PPU-03 | Phase 26 | Complete |
-| PPU-04 | Phase 27 | Complete |
-| PPU-05 | Phase 27 | Complete |
+| PPU-04 | Phase 27 | Gaps Found |
+| PPU-05 | Phase 27 | Gaps Found |
 | PPU-06 | Phase 27 | Pending |
 | PPU-07 | Phase 28 | Pending |
 | PPU-08 | Phase 28 | Pending |

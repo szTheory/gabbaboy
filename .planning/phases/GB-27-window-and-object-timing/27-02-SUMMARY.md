@@ -36,7 +36,7 @@ key-decisions: []
 patterns-established:
   - Owned pixel palette records preserve each authored raw index beside the emitted shade.
   - Causal controls mutate rank, palette selection, and cutoff independently against fixed expected values.
-requirements-completed: [PPU-04, PPU-05]
+requirements-completed: []
 coverage:
   - id: D1
     description: DMG object composition resolves raw-zero transparency, X/OAM rank, and the winning behind-BG flag in the declared order.
@@ -79,6 +79,8 @@ status: complete
 
 **Fetched DMG objects compose by raw index and rank, with guest-timed BGP/OBP cutoffs and causal controls.**
 
+**Traceability correction:** This plan contributes evidence toward PPU-04 and PPU-05, but later Phase 27 plans still declare both requirements. The plan therefore does not complete either phase-wide requirement; their premature completion marks were withdrawn while the remaining plans run.
+
 ## Performance
 
 - **Duration:** 32 minutes from the earliest task-owned check record; the earlier executor start was not persisted across continuation.
@@ -108,7 +110,7 @@ status: complete
 - `tests/CMakeLists.txt`, `tests/expected-tests.txt` — registered the four new checks with 60-second timeouts and inventory entries.
 - `27-EXPECTATIONS.md` — records the independent pixel rows, public continuation witnesses, guest instruction timing, cutoff derivation, and check results.
 
-## Verification
+## Checks Performed
 
 Task 1 exact command:
 
