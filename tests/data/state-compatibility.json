@@ -200,9 +200,20 @@
         "revision": "2824491d470426bffee3ed2c78cdc6c9425d6711",
         "summary_path": "phase:GB-26-fetch-latched-dmg-pixels/26-06-SUMMARY.md"
       },
+      "current_phase_evidence": {
+        "expectations": {
+          "reference": "phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md",
+          "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
+        },
+        "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
+        "summary": {
+          "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
+          "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
+        }
+      },
       "id": "dmg-fetch-latches-format-break",
       "kind": "format-change",
-      "new_golden_sha256": "0b6f1c84efd51ab4fb6f830b67c28bab5af9390b9a26a89071879877ab945f54",
+      "new_golden_sha256": "75a3deb228df54e7b7ba136a035f5c9a1a3fb327b30b915dc6e9de94546eb39e",
       "old_golden_sha256": "97a54a14637052d63876cb36737adac57b0d7756d63931f1ab662faeaca34979",
       "rationale": "The 1/1 layout has no safe migration for fetched tile, plane, source and FIFO latches. Version-1 native states are rejected before their body is applied; battery persistence remains unchanged.",
       "required_token": "format_version",

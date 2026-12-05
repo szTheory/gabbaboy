@@ -56,7 +56,7 @@ corruption; it is not a MAC or signature.
 ## Body order and scalar encoding
 
 The body has no C structure padding, pointers, host handles, or implicit
-alignment. It walks 207 typed descriptors in this order:
+alignment. It walks 222 typed descriptors in this order:
 
 1. Cartridge RAM bytes, with the length derived from the matching ROM.
 2. Mapper registers, rumble state and MBC3 RTC state.
@@ -133,14 +133,14 @@ The 16-slot ring check accounts for each slot's position relative to the head
 and current sample phase. It bounds additions over the slot's remaining
 lifetime. The executable `state_audio_bound` proof checks channel mix, edge,
 coefficient, rounding, high-pass and lifetime arithmetic at the limiting
-domains. The maximum admitted descriptor body is 320196 bytes, including the
+domains. The maximum admitted descriptor body is 320690 bytes, including the
 maximum 131072-byte cartridge RAM; with the header the maximum emitted state is
-320260 bytes. The separate 524288-byte format ceiling is an additional bound.
-The installed DMG tracer currently emits 189188 bytes for its ROM and profile.
+320754 bytes. The separate 524288-byte format ceiling is an additional bound.
+The installed DMG tracer currently emits 189682 bytes for its ROM and profile.
 
 ## Field census and accepted domains
 
-The executable census below is emitted through the private `state_record_field` helper and checked against all 207 descriptors. Offsets are body offsets measured with the maximum 131072-byte cartridge RAM. For a ROM with fewer RAM bytes, subtract `131072 - cartridge_ram_size` from every offset after `cartridge_ram`; all later widths and counts remain fixed. Both profiles and all execution modes use this descriptor order. The columns are descriptor order, qualified path, maximum-RAM body offset, maximum element count, wire width in bytes, and treatment.
+The executable census below is emitted through the private `state_record_field` helper and checked against all 222 descriptors. Offsets are body offsets measured with the maximum 131072-byte cartridge RAM. For a ROM with fewer RAM bytes, subtract `131072 - cartridge_ram_size` from every offset after `cartridge_ram`; all later widths and counts remain fixed. Both profiles and all execution modes use this descriptor order. The columns are descriptor order, qualified path, maximum-RAM body offset, maximum element count, wire width in bytes, and treatment.
 
 | Order | Qualified id | Offset | Max count | Width | Treatment |
 |---:|---|---:|---:|---:|---|
@@ -351,6 +351,21 @@ The executable census below is emitted through the private `state_record_field` 
 | 204 | `ppu_fetch_high_data` | 320193 | 1 | 1 | serialize |
 | 205 | `ppu_fetch_source` | 320194 | 1 | 1 | serialize |
 | 206 | `ppu_fetch_source_cursor` | 320195 | 1 | 1 | serialize |
+| 207 | `ppu_object_fetch_stage` | 320196 | 1 | 1 | serialize |
+| 208 | `ppu_object_fetch_slot` | 320197 | 1 | 1 | serialize |
+| 209 | `ppu_object_fetch_row` | 320198 | 1 | 1 | serialize |
+| 210 | `ppu_object_fetch_tile` | 320199 | 1 | 1 | serialize |
+| 211 | `ppu_object_fetch_low_address` | 320200 | 1 | 2 | serialize |
+| 212 | `ppu_object_fetch_low_data` | 320202 | 1 | 1 | serialize |
+| 213 | `ppu_object_fetch_high_address` | 320203 | 1 | 2 | serialize |
+| 214 | `ppu_object_fetch_high_data` | 320205 | 1 | 1 | serialize |
+| 215 | `ppu_object_pending_raw` | 320206 | 160 | 1 | serialize |
+| 216 | `ppu_object_pending_attributes` | 320366 | 160 | 1 | serialize |
+| 217 | `ppu_object_pending_index` | 320526 | 160 | 1 | serialize |
+| 218 | `ppu_dmg_fetch_owner` | 320686 | 1 | 1 | serialize |
+| 219 | `ppu_dmg_object_wait` | 320687 | 1 | 1 | serialize |
+| 220 | `ppu_dmg_object_progress` | 320688 | 1 | 1 | serialize |
+| 221 | `ppu_window_y_triggered` | 320689 | 1 | 1 | serialize |
 
 ### Scalar, array, and relationship rules
 
@@ -379,7 +394,12 @@ Each decoded value must fit its descriptor's 1-, 2-, 4-, or 8-byte little-endian
 | `ppu_fetch_stage`, `ppu_fetch_phase`, `ppu_fetch_enqueued` | DMG stage 0..7 (map address/data, low address/data, high address/data, drain, push), phase exactly 0, and at most 160 enqueued pixels. Legacy CGB stage remains 0..3, phase 0..1, with at most 160 plus fine-scroll pixels enqueued. |
 | `ppu_fetch_map_address`, `ppu_fetch_map_row`, `ppu_fetch_tile`, `ppu_fetch_low_address`, `ppu_fetch_low_data`, `ppu_fetch_high_address`, `ppu_fetch_high_data`, `ppu_fetch_source`, `ppu_fetch_source_cursor` | DMG source is 0 (BG) or 1 (window), cursor 0..21, map row/tile/plane bytes retain sampled byte values, map address is 0x9800..0x9FFF while active, low address is even 0x8000..0x97FE, and high address is odd 0x8001..0x97FF. Partial latches are preserved through native state. Stage 0 requires all fetch latches cleared; every later stage requires mode 3, a valid sampled map address, and zero in fields whose sampling stage has not yet occurred. Stage 4 is the boundary after low-plane data is retained and before the high-plane address is sampled. Its high address/data remain zero. During an active fetch, window source 1 requires `ppu_window_started` 1, and the window cursor is zero exactly while `ppu_fetch_enqueued` is zero; the window transition retires the queued BG group and resets both counters before its first map fetch. Legacy profiles keep these new fields at zero. |
 | `ppu_transfer_age`, `ppu_output_x`, `ppu_scroll_discard`, `ppu_fine_scroll`, `ppu_mode3_stall` | DMG startup age is at most `8 + fine_scroll`. Before capture, the low SCX bits remain live; the first callback whose startup age reaches the current low bits captures them, and later writes do not change the value. A nonzero output x requires startup age at least `8 + fine_scroll`. Legacy startup age is at most 12. Output x is at most 160, fine/discard at most 7 (DMG discard is zero), and mode-3 stall at most 11. |
-| `ppu_selected_objects`, `ppu_selected_object_count`, `ppu_objects_stalled` | Every saved OAM index is 0..39; selected count is at most 10; stalled-object bits name only selected slots (`ppu_objects_stalled >> ppu_selected_object_count == 0`), because the core clears them together with the selection at each OAM scan start and on LCD off. `ppu_scan_index` is at most 40. Window line is at most 144. |
+| `ppu_selected_objects`, `ppu_selected_object_count`, `ppu_objects_stalled` | Every saved OAM index is 0..39; selected count is at most 10; stalled-object bits name only selected slots (`ppu_objects_stalled >> ppu_selected_object_count == 0`), because the core clears them together with the selection at each OAM scan start and on LCD off. An active object fetch requires its selected slot bit to be set before wait/fetch begins. `ppu_scan_index` is at most 40. Window line is at most 144. |
+| `ppu_selected_x`, `ppu_selected_y` | OAM coordinates are retained as unsigned bytes. Derive the visible left edge as signed `X - 8` and the top row as signed `Y - 16`; object height is 8 or 16 from LCDC. X=0 (left -8) and X=168 (left 160) are wholly offscreen and do no fetch; X=1..7 clip their negative left edge to screen X=0, and X=167 clips the right edge to X=159. An active fetch requires LY in `[top, top + height)` and output X at `max(left, 0)`. Row and 8x16 tile selection then apply vertical flip and the even-tile pair rule. |
+| `ppu_object_fetch_stage`, `ppu_object_fetch_slot`, `ppu_object_fetch_row`, `ppu_object_fetch_tile`, `ppu_object_fetch_low_address`, `ppu_object_fetch_low_data`, `ppu_object_fetch_high_address`, `ppu_object_fetch_high_data` | These fields are active only in the supported DMG model. Stage is `IDLE` 0, `LOW_ADDRESS` 1, `LOW_DATA` 2, `HIGH_ADDRESS` 3, `HIGH_DATA` 4, `MERGE` 5, or `WAIT` 6; slot is 0..9 and must name a selected, visible, stalled object; row is 0..7 and tile is the row-adjusted tile derived from OAM, LY, vertical flip, and 8x16 mode. The low address is zero before its sampling stage and otherwise even in 0x8000..0x8FFE; the high address is zero before its stage and otherwise odd in 0x8001..0x8FFF. Plane bytes are zero until sampled. The retained row and addresses must match the selected object's current fetch. |
+| `ppu_object_pending_raw`, `ppu_object_pending_attributes`, `ppu_object_pending_index` | Each fixed array has 160 screen-pixel entries. Raw object color is 0..3. A zero raw color requires zero attributes and index; a nonzero color requires retained attributes matching the selected object and an index code 1..40 naming its OAM index plus one, with that pixel inside the object's clipped eight-pixel row. These are raw colors and metadata; palette lookup and priority against the fetched BG raw color remain live at output. Non-DMG models keep all three arrays zero. |
+| `ppu_dmg_fetch_owner`, `ppu_dmg_object_wait`, `ppu_dmg_object_progress` | Owner is 0 (background) or 1 (object), wait is 0..7, and progress is 0..5. Idle requires background ownership and zero wait/progress. During `WAIT`, the background owns progress 5 until its fetcher reaches push; object stages then require object ownership, zero wait, progress matching the remaining named stages, and the current selected slot's processed bit. Non-DMG models keep all three fields zero. |
+| `ppu_window_y_triggered` | A Boolean retained DMG frame-history latch, set when a visible line reaches WY during object scan. Later WY writes cannot erase or recreate an already observed trigger. It must be zero for non-DMG models and is cleared by reset, LCD disable/enable, and frame wrap. |
 | OAM DMA | Index is at most 160 and phase is 0..3. An active transfer has index at most 159, because the transfer ends as the index reaches 160; `dma_active = 1` with index 160 is refused. The serialized DMA page/register and byte state are retained across its in-flight boundary. |
 | HDMA registers | Source high is retained as a full byte; source low and destination low have a zero low nibble; destination high is 0..31; control readback preserves the byte produced by FF55 writes and transfer completion. |
 | HDMA | Mode 0..2, byte index 0..15, phase 0..3, blocks at most 128. The per-block VRAM bank is 0 or 1. Destination cursor is either `0x0000..0x00F0` with a zero low nibble (the reset cursor 0 after FF54 writes but before any FF53 write, which is the only write that sets the high byte and always adds `0x8000`) or an absolute VRAM address `0x8000..0xA000`; `0xA000` is the legal cursor just after the final block. An active source span must be aligned and lie in a DMA-readable region; an active block's destination cursor is `0x8000..0x9FF0`, the range the engine admits, so its 16-byte span stays within VRAM. |
@@ -390,15 +410,17 @@ Each decoded value must fit its descriptor's 1-, 2-, 4-, or 8-byte little-endian
 | Noise channel | Length register at most `0x3F`, control is 0 or `0x40`, volume at most 15, envelope timer at most 8, length at most 64, LFSR at most `0x7FFF`, period timer at most `112 << 16` (7,340,032), from NR43 divisor 112, shift 15 and the period helper's factor of 2. Envelope and polynomial are retained raw. |
 | Audio synthesis | Signed mix levels, event-ring lifetimes and high-pass history use the reachable arithmetic bounds above; values are validated and never normalized. |
 
-### Fetch FIFO and latch lifecycle
+### Fetch and object pipeline lifecycle
 
 | Event | Pipeline state |
 |---|---|
-| Reset, LCD disable, or LCD enable | Clears FIFO head/count, stage, enqueue count, transfer age/output, fine-scroll/stall flags, source cursor, and every sampled fetch latch. LCD disable also resets the window line and blanks the working DMG frame. |
-| Start of each visible-line transfer at dot 80 | Clears the FIFO and fetch-stage latches/cursor before starting a new mode-3 transfer. The window-line counter is retained for the next visible line. |
+| Reset, LCD disable, or LCD enable | Clears FIFO head/count, BG fetch stage, enqueue count, transfer age/output, fine-scroll/stall flags, source cursor, every sampled BG latch, the object fetch owner/stage/wait/progress and latches, all three pending-object arrays, and the window Y-trigger history. LCD disable also resets the window line and blanks the working DMG frame. |
+| Start of each visible-line object scan | Retains the window Y-trigger for the frame and sets it once the visible LY has reached WY. Clearing or changing WY later cannot erase the recorded history. |
+| Start of each visible-line transfer at dot 80 | Clears the FIFO and BG fetch-stage latches/cursor before starting a new mode-3 transfer. The window-line counter and Y-trigger history are retained for the next visible line. |
 | BG-to-window source transition | Retires queued BG colors, resets the source cursor and fetched-pixel quota, and clears sampled bytes before fetching the first window map entry. Already displayed BG pixels remain in the frame. |
+| Object wait, fetch and merge | The BG fetcher retains ownership while a selected object waits for its push boundary. Object ownership then advances through low-address/data, high-address/data and merge. Merge retains only the winning raw object colors, attributes and OAM identity; the object fetch latches and owner/progress return to idle before BG fetching resumes. |
 | Successful DMG group push | Advances the source cursor and enqueue count only after the entire group fits; appends raw colors in ring order, then clears the sampled stage bytes for the next map fetch. A blocked push retains the complete sampled group and cursor until space is available. |
-| Native state load | Preserves the ring contents/head/count and only the latches valid at the saved fetch stage. Future-stage latch bytes must be zero. Invalid relationships are refused before the destination instance or owned buffers change. |
+| Native state load | Preserves the ring contents/head/count and only the latches valid at the saved BG or object fetch stage, plus pending raw object pixels and retained window history. Future-stage latch bytes must be zero; pending metadata must agree with its raw color and selected object. Legacy/non-DMG models require the new DMG-only fields to remain zero. Invalid relationships are refused before the destination instance or owned buffers change. |
 
 The full-ring progress assertion deliberately seeds a bounded internal stress state; it is a software control for backpressure and wraparound, not a guest-reachable or hardware-observed condition. Public guest-driven pixel and lifecycle controls separately cover fine-scroll startup, LCD restart, line transfer startup, and repeated reset.
 
