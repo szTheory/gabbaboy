@@ -2,9 +2,9 @@
 
 This report records the committed software controls and preserves the prior corpus outcomes.
 
-**Implementation revision:** `9af3a8527d6c8f7ad8b357208a44bf744ef889d2`
+**Implementation revision:** `5ee9f89632cb3b4f077fb9df988744b66b4277f7`
 
-**Source SHA-256:** `e66af695a18ca833cbd10e2333a4198f8bab845d7f0010d6f07590b61682e240`
+**Source SHA-256:** `e1e328c452ee98c511979cb8079375ecefdcdfc28315dab3c8e3131098c3118d`
 
 ## Completed plan source revisions
 
@@ -28,7 +28,7 @@ This report records the committed software controls and preserves the prior corp
 | `tests/data/state-compatibility.json` | `50df823abae678c3ed384ac3c7f33a82dead2293cb299de6469aaff14c7f8e19` |
 | `tests/data/state-forks.json` | `007fded6e55a7cf82ec3aa43f422313727b2d22e7246b9060f35967cb288ffee` |
 | `tests/expected-tests.txt` | `5056445c9331f455f4836f30067a901be2b45b6f2e67978c74dec78af37a676f` |
-| `tests/scripts/verify-ppu-fixtures.py` | `94925839abcd4667b2b4e8bb2afc0af5c5a3faf03d1b3941b3d7047b25ffe45a` |
+| `tests/scripts/verify-ppu-fixtures.py` | `2cfc209a59a95f8f663a396aaceeee67f4d74dad7875e989e843dfe48264440c` |
 | `tests/scripts/verify-state-forks.py` | `80765f5c3cfa3cbf5140a4cc03777cf8b8bf288f4a87af3d6711b4df25c99a69` |
 | `tests/scripts/verify-state-pins.py` | `78bacba87e02d7f73ca07df87925b97ae4205821a181ff3a1357da29a498a490` |
 | `tests/test_ppu.c` | `7a34692cbc1dac975d22ff1c5fcf86ca4495a223ff7fee74825cb85073bff9f0` |
@@ -823,7 +823,7 @@ This is software-contract evidence only. No external Mooneye ROM was rerun for t
       ]
     }
   },
-  "implementation_revision": "9af3a8527d6c8f7ad8b357208a44bf744ef889d2",
+  "implementation_revision": "5ee9f89632cb3b4f077fb9df988744b66b4277f7",
   "model_label": "DMG-CPU-B software profile; public DMG-CPU-B netlist guidance; not measured hardware.",
   "mooneye_outcomes": [
     {
@@ -1065,13 +1065,13 @@ This is software-contract evidence only. No external Mooneye ROM was rerun for t
     "tests/data/state-compatibility.json": "50df823abae678c3ed384ac3c7f33a82dead2293cb299de6469aaff14c7f8e19",
     "tests/data/state-forks.json": "007fded6e55a7cf82ec3aa43f422313727b2d22e7246b9060f35967cb288ffee",
     "tests/expected-tests.txt": "5056445c9331f455f4836f30067a901be2b45b6f2e67978c74dec78af37a676f",
-    "tests/scripts/verify-ppu-fixtures.py": "94925839abcd4667b2b4e8bb2afc0af5c5a3faf03d1b3941b3d7047b25ffe45a",
+    "tests/scripts/verify-ppu-fixtures.py": "2cfc209a59a95f8f663a396aaceeee67f4d74dad7875e989e843dfe48264440c",
     "tests/scripts/verify-state-forks.py": "80765f5c3cfa3cbf5140a4cc03777cf8b8bf288f4a87af3d6711b4df25c99a69",
     "tests/scripts/verify-state-pins.py": "78bacba87e02d7f73ca07df87925b97ae4205821a181ff3a1357da29a498a490",
     "tests/test_ppu.c": "7a34692cbc1dac975d22ff1c5fcf86ca4495a223ff7fee74825cb85073bff9f0",
     "tests/test_state_fork.c": "44bcbc924773998a673ef08d31b120ca57c7fd42e2d470c87a35d04a59ee56b7"
   },
-  "source_sha256": "e66af695a18ca833cbd10e2333a4198f8bab845d7f0010d6f07590b61682e240",
+  "source_sha256": "e1e328c452ee98c511979cb8079375ecefdcdfc28315dab3c8e3131098c3118d",
   "startup_samples": {
     "after": {
       "first_output_half_dots": 20,
