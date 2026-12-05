@@ -438,7 +438,8 @@ def validate_fetch_mutant_result(item: dict, case_id: str, returncode: int,
         raise ForkError(f"fetch omission includes an unrelated execution error: {item['field']}")
     marker = re.compile(
         rf"state-fork mutation-applied field={re.escape(item['field'])} "
-        rf"case={re.escape(case_id)} skipped_assignments=1 field_count=1 "
+        rf"case={re.escape(case_id)} skipped_assignments=(?P<count>[1-9][0-9]*) "
+        rf"field_count=(?P=count) "
         r"retained_values=1 distinct_values=[1-9][0-9]*"
     )
     if not marker.search(output):
@@ -543,6 +544,21 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     else:
         raise ForkError("fetch omission checker accepted missing mutant execution evidence")
 
+    array_mutant = {
+        "field": "ppu_object_pending_attributes",
+        "expected_observations": ["post-load-canonical-save-rejected"],
+    }
+    array_case = "generated:dmg_object_overlap:dmg"
+    array_output = (
+        f"state-fork mutation-applied field={array_mutant['field']} case={array_case} "
+        "skipped_assignments=160 field_count=160 retained_values=1 distinct_values=160\n"
+        f"state-fork discrepancy case={array_case} "
+        "observation=post-load-canonical-save-rejected\n"
+        f"state-fork semantic-stop kind=post-load-canonical-save-rejected "
+        f"case={array_case} no-continuation=1\n"
+    )
+    validate_fetch_mutant_result(array_mutant, array_case, 1, array_output)
+
     unrelated_error_output = (
         f"state-fork mutation-applied field={false_kill['field']} case={false_kill['case']} "
         "skipped_assignments=1 field_count=1 retained_values=1 distinct_values=1\n"
@@ -571,7 +587,7 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
         raise ForkError("fetch omission checker accepted a wrong source revision")
     print("state-fetch omission self-test pass missing=refused duplicate=refused "
           "unknown-field=refused false-kill=refused missing-mutant-evidence=refused "
-          "unrelated-error=refused wrong-revision=refused")
+          "array-witness=accepted unrelated-error=refused wrong-revision=refused")
 
 
 def run_fetch_omission_controls(args: argparse.Namespace) -> None:
