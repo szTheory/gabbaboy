@@ -202,6 +202,9 @@ tracer_timeout
 tracer_trace
 frame_composition_tracer
 ppu_fetch_tracer
+ppu_fetch_fifo
+ppu_fetch_isolation
+ppu_fetch_lifecycle
 ppu_fetch_map
 ppu_fetch_planes
 ppu_fetch_registers

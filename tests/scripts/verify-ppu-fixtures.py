@@ -3912,12 +3912,14 @@ def fetch_replace_once(source: str, original: str, replacement: str, label: str)
 
 
 def materialize_fetch_source(root: pathlib.Path, core: str, test: str,
-                             headers: dict[str, str]) -> None:
+                             headers: dict[str, str], state_test: str | None = None) -> None:
     (root / "src/core").mkdir(parents=True)
     (root / "tests").mkdir()
     (root / "include/gabbaboy").mkdir(parents=True)
     (root / "src/core/gabbaboy.c").write_text(core, encoding="utf-8")
     (root / "tests/test_ppu.c").write_text(test, encoding="utf-8")
+    if state_test is not None:
+        (root / "tests/test_state_codec.c").write_text(state_test, encoding="utf-8")
     for relative, contents in headers.items():
         (root / relative).write_text(contents, encoding="utf-8")
 
@@ -3933,6 +3935,20 @@ def compile_fetch_source(root: pathlib.Path, compiler: list[str]) -> pathlib.Pat
     if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
         detail = (result["stdout"] + result["stderr"]).decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"fetch source-copy compile failed: {detail}")
+    return exe
+
+
+def compile_fetch_state_source(root: pathlib.Path, compiler: list[str]) -> pathlib.Path:
+    exe = root / "test-state-fetch-mutant"
+    command = [*compiler, "-std=c17", "-DGBB_STATE_RELEASE_MAJOR=0",
+               "-DGBB_STATE_RELEASE_MINOR=4", "-DGBB_STATE_RELEASE_PATCH=0",
+               "-I", str(root / "include"), "-I", str(root / "src/core"),
+               "-I", str(root / "src/accept"), str(root / "tests/test_state_codec.c"),
+               "-o", str(exe)]
+    result = bounded_fetch_process(command, root, 60)
+    if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+        detail = (result["stdout"] + result["stderr"]).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"fetch state source-copy compile failed: {detail}")
     return exe
 
 
@@ -3978,10 +3994,36 @@ def check_startup_mutant(exe: pathlib.Path, label: str, case_id: str) -> str:
     return next(line for line in diagnostic.splitlines() if "startup fine=" in line)
 
 
+def check_isolation_mutant(exe: pathlib.Path, label: str) -> str:
+    result = bounded_fetch_process([str(exe), "ppu_fetch_isolation"], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or "differs from isolated execution" not in diagnostic:
+        raise Reject(f"{label} mutant failed outside the named interleaved-instance comparison: "
+                     f"exit={result['returncode']} stdout="
+                     f"{result['stdout'].decode('utf-8', 'replace')[:MAX_REASON_CHARS]} stderr="
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    return next(line for line in diagnostic.splitlines()
+                if "differs from isolated execution" in line)
+
+
+def check_state_fetch_mutant(exe: pathlib.Path, label: str, marker: str) -> str:
+    result = bounded_fetch_process([str(exe), "state_fetch_tracer"], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or marker not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its named state/FIFO assertion: "
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    return next(line for line in diagnostic.splitlines() if marker in line)
+
+
 def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
     try:
         core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
         test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        state_test = fetch_git_show(repo, rev, "tests/test_state_codec.c")
         headers = {path: fetch_git_show(repo, rev, path) for path in (
             "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h", "src/core/gbb_accept_input.h")}
         compiler_text = os.environ.get("CC", "cc")
@@ -4012,6 +4054,21 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 raise Reject("clean immutable startup baseline failed")
             startup_records = parse_startup_observations(startup_result["stdout"])
             compare_startup_observations(startup_records)
+            isolation_baseline = bounded_fetch_process([str(baseline_exe), "ppu_fetch_isolation"],
+                                                       baseline_root, 30)
+            if (isolation_baseline["error"] is not None or isolation_baseline["timed_out"] or
+                    isolation_baseline["overflow"] or isolation_baseline["returncode"] != 0):
+                raise Reject("clean immutable two-instance isolation baseline failed")
+
+            baseline_state_root = scratch / "baseline-state"
+            baseline_state_root.mkdir()
+            materialize_fetch_source(baseline_state_root, core, test, headers, state_test)
+            baseline_state_exe = compile_fetch_state_source(baseline_state_root, compiler)
+            state_baseline = bounded_fetch_process([str(baseline_state_exe), "state_fetch_tracer"],
+                                                   baseline_state_root, 30)
+            if (state_baseline["error"] is not None or state_baseline["timed_out"] or
+                    state_baseline["overflow"] or state_baseline["returncode"] != 0):
+                raise Reject("clean immutable state/FIFO/lifecycle baseline failed")
 
             delayed_map = fetch_replace_once(core,
                 "        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];",
@@ -4072,6 +4129,51 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 "    }\n"
                 "    uint8_t object_stall = 0u;",
                 "stale-window-cursor")
+            shared_latches = fetch_replace_once(core,
+                "static void ppu_fetcher_step_dmg(gbb_instance *m) {",
+                "static uint8_t gbb_mutant_shared_low_data;\n"
+                "static uint8_t gbb_mutant_shared_high_data;\n\n"
+                "static void ppu_fetcher_step_dmg(gbb_instance *m) {",
+                "shared-fetch-latch-state")
+            shared_latches = fetch_replace_once(shared_latches,
+                "        m->ppu_fetch_low_data = low;",
+                "        m->ppu_fetch_low_data = low;\n"
+                "        gbb_mutant_shared_low_data = low;",
+                "shared-low-plane-latch")
+            shared_latches = fetch_replace_once(shared_latches,
+                "        m->ppu_fetch_high_data = high;",
+                "        m->ppu_fetch_high_data = high;\n"
+                "        gbb_mutant_shared_high_data = high;",
+                "shared-high-plane-latch")
+            shared_latches = fetch_replace_once(shared_latches,
+                "const uint8_t color = (uint8_t)(((m->ppu_fetch_low_data >> bit) & 1u) |\n"
+                "                (((m->ppu_fetch_high_data >> bit) & 1u) << 1u));",
+                "const uint8_t color = (uint8_t)(((gbb_mutant_shared_low_data >> bit) & 1u) |\n"
+                "                (((gbb_mutant_shared_high_data >> bit) & 1u) << 1u));",
+                "shared-plane-latches-read-at-push")
+            advanced_blocked_push = fetch_replace_once(core,
+                "    case PPU_FETCH_STAGE_PUSH: {\n"
+                "        if (m->ppu_fifo_count > 8u) return;",
+                "    case PPU_FETCH_STAGE_PUSH: {\n"
+                "        if (m->ppu_fifo_count > 8u) {\n"
+                "            m->ppu_fetch_enqueued = (uint16_t)(m->ppu_fetch_enqueued + 8u);\n"
+                "            ++m->ppu_fetch_source_cursor;\n"
+                "            return;\n"
+                "        }",
+                "advance-cursor-before-blocked-push")
+            dropped_enqueue = fetch_replace_once(core,
+                "            m->ppu_fifo[tail] = color;",
+                "            if (!(m->ppu_fifo_count == 12u && m->ppu_fetch_enqueued == 16u &&\n"
+                "                  m->ppu_fetch_source_cursor == 2u)) m->ppu_fifo[tail] = color;",
+                "dropped-wrapped-enqueue")
+            stale_lifecycle = fetch_replace_once(core,
+                "            m->ppu_mode3_stall = 0u;\n"
+                "            m->ppu_window_started = 0u;\n"
+                "            m->ppu_fifo_count = 0;",
+                "            m->ppu_mode3_stall = 0u;\n"
+                "            /* mutant retains stale window-start latch */\n"
+                "            m->ppu_fifo_count = 0;",
+                "stale-window-start-after-lcd-off")
             mutants = (
                 ("delayed-map-sampling", delayed_map, "map", False),
                 ("merged-plane-bytes", merged_planes, "planes", False),
@@ -4104,7 +4206,17 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 ("repeated-scroll-sampling", repeated_scroll, "after"),
                 ("premature-scroll-capture", premature_capture, "before"),
             )
-            compiled_mutant_count = len(mutants) + len(window_mutants) + len(startup_mutants)
+            fifo_mutants = (
+                ("shared-fetch-latches", shared_latches, "state",
+                 "interleaved fetch latch changed machine A pixel"),
+                ("advance-on-blocked-push", advanced_blocked_push,
+                 "state", "full wrapped FIFO progress"),
+                ("drop-wrapped-enqueue", dropped_enqueue,
+                 "state", "full wrapped FIFO progress"),
+                ("stale-lcd-lifecycle", stale_lifecycle,
+                 "state", "LCD off clear"),
+            )
+            compiled_mutant_count = len(mutants) + len(window_mutants) + len(startup_mutants) + len(fifo_mutants)
             if compiled_mutant_count != 16:
                 raise Reject(f"compiled fetch mutant inventory expected 16 cases; found {compiled_mutant_count}")
             for label, mutant_source, case_id in startup_mutants:
@@ -4114,8 +4226,22 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 exe = compile_fetch_source(mutant_root, compiler)
                 evidence = check_startup_mutant(exe, label, case_id)
                 print(f"startup mutant killed name={label} target={case_id} evidence={evidence}")
+            for label, mutant_source, target_kind, marker in fifo_mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers,
+                                         state_test if target_kind == "state" else None)
+                if target_kind == "state":
+                    exe = compile_fetch_state_source(mutant_root, compiler)
+                    evidence = check_state_fetch_mutant(exe, label, marker)
+                    target = "state_fetch_tracer"
+                else:
+                    exe = compile_fetch_source(mutant_root, compiler)
+                    evidence = check_isolation_mutant(exe, label)
+                    target = "ppu_fetch_isolation"
+                print(f"FIFO mutant killed name={label} target={target} evidence={evidence}")
         print(f"PASS: immutable fetch/startup source-copy mutants killed by named assertions "
-              f"source={rev} mutants=12")
+              f"source={rev} mutants=16")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU fetch mutant controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)

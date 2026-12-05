@@ -625,6 +625,71 @@ static int test_fetch_lifecycle(gbb_instance *m) {
     return test_fetch_pipeline_empty(m);
 }
 
+static void test_seed_fetch_latch_machine(gbb_instance *m,
+                                          uint8_t low_plane, uint8_t high_plane) {
+    m->lcdc = 0x91u;
+    m->bgp = 0xE4u;
+    m->scx = 0u;
+    m->scy = 0u;
+    m->wx = 167u;
+    m->wy = 0u;
+    m->ly = 0u;
+    m->ppu_dot = 88u;
+    m->ppu_half_phase = 0u;
+    m->ppu_mode = 3u;
+    m->ppu_fifo_head = 0u;
+    m->ppu_fifo_count = 0u;
+    m->ppu_fetch_stage = PPU_FETCH_STAGE_LOW_DATA;
+    m->ppu_fetch_phase = 0u;
+    m->ppu_fetch_enqueued = 0u;
+    m->ppu_transfer_age = 8u;
+    m->ppu_output_x = 0u;
+    m->ppu_scroll_discard = 0u;
+    m->ppu_fine_scroll = 0u;
+    m->ppu_mode3_stall = 0u;
+    m->ppu_window_started = 0u;
+    m->ppu_transfer_complete = 0u;
+    m->ppu_fetch_map_address = 0x9800u;
+    m->ppu_fetch_map_row = 0u;
+    m->ppu_fetch_tile = 0u;
+    m->ppu_fetch_low_address = 0x8000u;
+    m->ppu_fetch_low_data = 0u;
+    m->ppu_fetch_high_address = 0u;
+    m->ppu_fetch_high_data = 0u;
+    m->ppu_fetch_source = 0u;
+    m->ppu_fetch_source_cursor = 0u;
+    m->vram[0][0x0000u] = low_plane;
+    m->vram[0][0x0001u] = high_plane;
+}
+
+static int test_interleaved_fetch_latch_isolation(gbb_instance *a, gbb_instance *b) {
+    /* Seed a valid fetch cut on each independent machine. This deterministic
+     * internal schedule switches machines after A captures both planes and
+     * before A pushes pixels; it is not a hardware timestamp. */
+    test_seed_fetch_latch_machine(a, 0xFFu, 0x00u);
+    test_seed_fetch_latch_machine(b, 0x00u, 0xFFu);
+    for (unsigned stage = 0u; stage < 4u; ++stage)
+        ppu_fetcher_step_dmg(a);
+    if (a->ppu_fetch_stage != PPU_FETCH_STAGE_PUSH ||
+        a->ppu_fetch_low_data != 0xFFu || a->ppu_fetch_high_data != 0x00u) return 0;
+    for (unsigned stage = 0u; stage < 4u; ++stage)
+        ppu_fetcher_step_dmg(b);
+    if (b->ppu_fetch_stage != PPU_FETCH_STAGE_PUSH ||
+        b->ppu_fetch_low_data != 0x00u || b->ppu_fetch_high_data != 0xFFu) return 0;
+
+    ppu_fetcher_step_dmg(a);
+    if (a->ppu_fifo_count != 8u || a->ppu_fetch_enqueued != 8u) return 0;
+    for (unsigned pixel = 0u; pixel < 8u; ++pixel) {
+        if (a->ppu_fifo[pixel] != 1u) {
+            fprintf(stderr,
+                    "FAIL state_fetch_tracer: interleaved fetch latch changed machine A pixel %u to %u\n",
+                    pixel, a->ppu_fifo[pixel]);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int state_fetch_tracer(void) {
     static const uint16_t unsupported_pairs[][2] = {{1u, 1u}, {1u, 2u}, {2u, 1u}};
     gbb_instance *source = NULL, *target = NULL;
@@ -927,6 +992,12 @@ static int state_fetch_tracer(void) {
 
     if (!test_fetch_lifecycle(source)) {
         fprintf(stderr, "FAIL state_fetch_tracer: line/LCD/reset lifecycle did not clear fetch pipeline\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+
+    if (!test_interleaved_fetch_latch_isolation(source, target)) {
+        fprintf(stderr, "FAIL state_fetch_tracer: interleaved fetch latch isolation\n");
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
         return 1;
     }

@@ -929,14 +929,16 @@ add_executable(test_ppu test_ppu.c)
 target_link_libraries(test_ppu PRIVATE GabbaBoy::core)
 target_compile_features(test_ppu PRIVATE c_std_17)
 set_target_properties(test_ppu PROPERTIES C_EXTENSIONS OFF)
-foreach(case ppu_fetch_tracer ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
+foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
+             ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
              ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
              frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
              ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
-set_tests_properties(ppu_fetch_tracer ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
+set_tests_properties(ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
+                     ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
                      ppu_fetch_palette ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
   PROPERTIES TIMEOUT 60)
 add_test(NAME ppu_fetch_controls
