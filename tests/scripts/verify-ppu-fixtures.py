@@ -4104,6 +4104,9 @@ def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
                 ("repeated-scroll-sampling", repeated_scroll, "after"),
                 ("premature-scroll-capture", premature_capture, "before"),
             )
+            compiled_mutant_count = len(mutants) + len(window_mutants) + len(startup_mutants)
+            if compiled_mutant_count != 16:
+                raise Reject(f"compiled fetch mutant inventory expected 16 cases; found {compiled_mutant_count}")
             for label, mutant_source, case_id in startup_mutants:
                 mutant_root = scratch / label
                 mutant_root.mkdir()
