@@ -112,3 +112,28 @@ cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_st
 Result: exit 0. This verifies the software model, public state continuation,
 causal mutations, and local mode-0 boundary only; it is not hardware timing or
 integrated Phase 28 qualification.
+
+## Registered observation controls
+
+The project-owned pixel comparator now includes all eight independently
+decoded object shades at X=8..15. Its boundary comparator records the mode-3
+origin, object wait/captures/merge, output samples and mode-0 event using the
+same relative timestamps as the table above. The checker rejects a mutated
+object pixel sample and a shifted source-origin timestamp. The pixel control
+also runs the low/high stale-plane injections and the live `$1B` palette write;
+those controls fail on altered captured-row or emitted-pixel expectations.
+
+Replacing the former computed scalar object delay changed the existing owned
+software-model timing observations: the one-object X=8 case now reaches mode 0
+at enable+254 dots, X=14 remains enable+254, and two objects at X=8/12 reach
+mode 0 at enable+260. These update the local regression contract only; they
+are not hardware measurements.
+
+Exact registered command and result:
+
+```sh
+cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_state_codec && ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_tracer|ppu_object_latch_controls|state_object_tracer|state_object_bounds|ppu_owned_pixel_controls|ppu_owned_boundary_controls)$'
+```
+
+Result: all six selected tests passed, including the independent pixel and
+boundary comparator mutation controls and the pre-existing owned controls.

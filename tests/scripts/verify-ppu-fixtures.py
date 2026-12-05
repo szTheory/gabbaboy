@@ -4028,6 +4028,8 @@ OWNED_PIXEL_EXPECTATIONS = {
     "sprites_8x16_flip_pair": [[0, 0, 2], [7, 0, 0], [0, 15, 0], [7, 15, 1]],
     "priority_transparency_x_and_oam": [[0, 0, 1], [4, 0, 3], [8, 0, 3], [12, 0, 1]],
     "priority_ten_objects_per_line": [[0, 0, 1], [79, 0, 1], [80, 0, 0]],
+    "objects_one_fetched_raw_row": [[8, 0, 1], [9, 0, 2], [10, 0, 3], [11, 0, 1],
+                                     [12, 0, 2], [13, 0, 2], [14, 0, 1], [15, 0, 0]],
 }
 OWNED_BOUNDARY_EXPECTATIONS = {
     "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 496, 4, 0],
@@ -4036,6 +4038,12 @@ OWNED_BOUNDARY_EXPECTATIONS = {
                               ["next-mode0", 1408, 5, 0xE2]],
     "stat-lyc-interrupt": [["lyc-equals-one", 912, 5, 0xE2]],
     "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE3], ["ly-wrap", 154 * 912, 6, 0]],
+    "object-fetch-events": [["mode3-origin", 0, 4, 3], ["object-wait", 32, 20, 0],
+                             ["low-address", 34, 21, 0], ["low-data", 36, 22, 0xB2],
+                             ["high-address", 38, 23, 0], ["high-data", 40, 24, 0x6C],
+                             ["merge", 42, 25, 1], ["output-first", 16, 18, 0],
+                             ["output-object-first", 44, 18, 0],
+                             ["output-last", 346, 18, 0], ["mode0-boundary", 348, 4, 0]],
 }
 MAX_OWNED_OBSERVATION_BYTES = 64 * 1024
 

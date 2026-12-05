@@ -40,6 +40,8 @@ static const ppu_fetch_expectation expected_fetch_stages[] = {
 };
 
 static int owned_observation_mode;
+static int owned_pixel_observation_mode;
+static int owned_boundary_observation_mode;
 static int fetch_observation_mode;
 static int startup_observation_mode;
 static const gbb_test_bus_event *fetch_event_nth(const gbb_test_bus_event *events,
@@ -261,7 +263,12 @@ static int fetch_mode0_dot(uint8_t scx, uint8_t lcdc, uint8_t wy, uint8_t wx,
                     ppu_events[i].access, ppu_events[i].value);
     }
     REQUIRE(mode0 != NULL);
-    REQUIRE(mode0->time_half_dots - enable->time_half_dots == (uint64_t)expected_dot * 2u);
+    const uint64_t observed_dot = (mode0->time_half_dots - enable->time_half_dots) / 2u;
+    if (observed_dot != expected_dot)
+        fprintf(stderr, "mode0 boundary scx=%u lcdc=%02x wx=%u objects=%zu observed=%llu expected=%u\n",
+                scx, lcdc, wx, oam_size / 4u,
+                (unsigned long long)observed_dot, (unsigned)expected_dot);
+    REQUIRE(observed_dot == expected_dot);
     gbb_destroy(machine);
     return 0;
 }
@@ -299,6 +306,7 @@ static int compare_image(const char *name, const uint8_t actual[PIXELS],
 }
 
 static void emit_owned_pixel_record(const char *name, const uint8_t actual[PIXELS]) {
+    if (!owned_pixel_observation_mode) return;
     typedef struct { uint8_t x, y; } sample_point;
     static const sample_point bg_signed[] = {{0, 0}, {1, 0}, {8, 0}, {9, 0}};
     static const sample_point bg_unsigned[] = {{0, 0}, {7, 0}, {8, 0}};
@@ -351,7 +359,7 @@ static void emit_owned_boundary_record(const char *name, uint64_t origin,
                                        const char *const *labels,
                                        const gbb_test_bus_event *const *events,
                                        size_t count) {
-    if (!owned_observation_mode) return;
+    if (!owned_boundary_observation_mode) return;
     printf("{\"schema_version\":1,\"family\":\"boundary\",\"id\":\"%s\",\"samples\":[", name);
     for (size_t i = 0; i < count; ++i) {
         if (i != 0u) putchar(',');
@@ -1874,10 +1882,12 @@ static int ppu_timing_fetch(void) {
     const uint8_t object_x8[] = {16, 8, 0, 0};
     const uint8_t object_x14[] = {16, 14, 0, 0};
     const uint8_t objects_same_tile[] = {16, 8, 0, 0, 16, 12, 0, 0};
-    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x8, sizeof(object_x8), 259) == 0);
+    /* These are software-transfer boundaries after replacing the previous
+     * computed object delay with the named six-substep object row path. */
+    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x8, sizeof(object_x8), 254) == 0);
     REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x14, sizeof(object_x14), 254) == 0);
     REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, objects_same_tile,
-                            sizeof(objects_same_tile), 265) == 0);
+                            sizeof(objects_same_tile), 260) == 0);
     return 0;
 }
 
@@ -2378,7 +2388,9 @@ static int ppu_object_tracer(void) {
     REQUIRE(output_last != NULL && output_last->address == 159u &&
             output_last->time_half_dots == mode3->time_half_dots + 346u);
     REQUIRE(mode0 != NULL && mode0->time_half_dots == mode3->time_half_dots + 348u);
-    if (owned_observation_mode) {
+    if (owned_pixel_observation_mode)
+        emit_owned_pixel_record("objects_one_fetched_raw_row", actual);
+    if (owned_boundary_observation_mode) {
         static const char *const labels[] = {
             "mode3-origin", "object-wait", "low-address", "low-data",
             "high-address", "high-data", "merge", "output-first",
@@ -2396,7 +2408,6 @@ static int ppu_object_tracer(void) {
         };
         for (size_t i = 0u; i < sizeof(owned_events) / sizeof(owned_events[0]); ++i)
             REQUIRE(owned_events[i] != NULL);
-        emit_owned_pixel_record("objects_one_fetched_raw_row", actual);
         emit_owned_boundary_record("object-fetch-events", mode3->time_half_dots,
                                    labels, owned_events,
                                    sizeof(owned_events) / sizeof(owned_events[0]));
@@ -2548,8 +2559,14 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && strcmp(argv[1], "--owned-observations") == 0) {
         owned_observation_mode = 1;
-        if (strcmp(argv[2], "pixel") == 0) return owned_pixel_controls();
-        if (strcmp(argv[2], "boundary") == 0) return owned_boundary_controls();
+        if (strcmp(argv[2], "pixel") == 0) {
+            owned_pixel_observation_mode = 1;
+            return owned_pixel_controls();
+        }
+        if (strcmp(argv[2], "boundary") == 0) {
+            owned_boundary_observation_mode = 1;
+            return owned_boundary_controls();
+        }
         return 2;
     }
     if (argc != 2) return 2;

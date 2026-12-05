@@ -932,6 +932,7 @@ set_target_properties(test_ppu PROPERTIES C_EXTENSIONS OFF)
 foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
              ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
              ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
+             ppu_object_tracer ppu_object_latch_controls
              frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
              ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
@@ -940,6 +941,7 @@ endforeach()
 set_tests_properties(ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
                      ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
                      ppu_fetch_palette ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
+                     ppu_object_tracer ppu_object_latch_controls
   PROPERTIES TIMEOUT 60)
 add_test(NAME ppu_fetch_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
@@ -5351,6 +5353,8 @@ target_compile_definitions(test_state_codec_override PRIVATE GBB_TEST_CGB_PCM_WR
 set_target_properties(test_state_codec_override PROPERTIES C_EXTENSIONS OFF)
 add_test(NAME state_identity COMMAND test_state_codec state_identity)
 add_test(NAME state_fetch_tracer COMMAND test_state_codec state_fetch_tracer)
+add_test(NAME state_object_tracer COMMAND test_state_codec state_object_tracer)
+add_test(NAME state_object_bounds COMMAND test_state_codec state_object_bounds)
 add_test(NAME state_codec_matrix COMMAND test_state_codec state_codec_matrix)
 add_test(NAME state_canonical COMMAND test_state_codec state_canonical)
 add_test(NAME state_semantic_bounds COMMAND test_state_codec state_semantic_bounds)
@@ -5375,7 +5379,8 @@ add_test(NAME state_codec_mutant_controls
 set_tests_properties(state_identity state_codec_matrix state_canonical state_semantic_bounds
   state_override_isolation state_reachable_saveable_dmg state_reachable_saveable_cgb
   PROPERTIES TIMEOUT 60)
-set_tests_properties(state_fetch_tracer PROPERTIES TIMEOUT 60)
+set_tests_properties(state_fetch_tracer state_object_tracer state_object_bounds
+  PROPERTIES TIMEOUT 60)
 set_tests_properties(state_field_census state_field_census_controls PROPERTIES TIMEOUT 30)
 set_tests_properties(state_codec_mutant_controls PROPERTIES TIMEOUT 60)
 
