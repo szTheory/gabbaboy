@@ -533,3 +533,64 @@ round is a documented Plan 27-04 deviation; its resolved record is in
 
 No integrated Phase 28 suite, historical ROM corpus, gameplay/manual check, or
 hardware observation was run; none of these results establish hardware timing.
+
+## Plan 27-05 output-driven HBlank expectations
+
+These boundary rows are independently derived from the accepted Phase 26
+`8+N` startup, Plan 27-03's fetch/object work tables, and Plan 27-04's
+ordinary-window refill table above. Times are half-dots relative to the first
+mode-3 callback. They define the supported software model; CPU/M-cycle source
+observations and these finer internal steps do not establish physical DMG dot
+ordering.
+
+The final output callback is the sole transfer-completion owner. It emits X=159
+and sets completion; the following shared PPU callback changes to mode 0. X=158
+is one output callback earlier, and there is no X=160 output event.
+
+| Work | Authored inputs | X=158 | X=159 and completion | First mode-0 callback | Next mode-2 callback | HBlank |
+|---|---|---:|---:|---:|---:|---:|
+| None | SCX=0, window/object off | +332 | +334 | +336 | +752 | 416 half-dots |
+| Object only | OAM X=8, visible X=0, wait 7 | +358 | +360 | +362 | +752 | 390 half-dots |
+| Object only | OAM X=14, visible X=6, wait 1 | +346 | +348 | +350 | +752 | 402 half-dots |
+| Window only | WY=0, WX=7 | +348 | +350 | +352 | +752 | 400 half-dots |
+| Window + object before entry | WX=10, object starts X=2 | +370 | +372 | +374 | +752 | 378 half-dots |
+| Window + object at entry | WX=10, object starts X=3 | +374 | +376 | +378 | +752 | 374 half-dots |
+| Window + object after entry | WX=10, object starts X=4 | +372 | +374 | +376 | +752 | 376 half-dots |
+
+The next mode-2 event stays 752 half-dots after mode-3 entry for every row;
+only the start of HBlank moves. The no-work row is D-305/D-306's accepted
+baseline. Object-only mode-0 values use the explicit `348 + 2*(SCX + wait)`
+formula and the preauthored wait table. OAM's stored X is eight greater than
+the visible left edge. Window rows add the single 16-half-dot
+window tile refill to the no-window boundary; mixed rows then add the
+preauthored selection, wait and five object-work callbacks. The existing
+Plan 27-04 pixel, object, palette, and window tables remain the source for
+those inputs.
+
+## Boundary consumers and cadence
+
+`ppu_set_mode` owns the one mode-0 transition, aggregate STAT edge and
+mode-derived VRAM/OAM access predicates. The event record expects the last
+output at `mode0 - 2` and one mode-0 event at `mode0`; the first output at X=160
+is absent. The accepted D-305 STAT sample at the same timestamp as the baseline
+mode-0 callback reads mode 0. Guest VRAM/OAM reads and writes are checked at
+their actual bus phases on both sides of each shifted boundary; the phase at
+the mode-0 callback observes the newly unlocked mode. Tests use guest
+instructions for all VRAM/OAM accesses, not private memory injection.
+
+With mode-0 and mode-2 STAT sources enabled together, the initial mode-2 edge
+and the moved mode-0 edge request STAT once each; the immediately following
+mode-2 source keeps the combined line high and does not create a duplicate
+request. With only LYC=1 enabled, the line-1 coincidence remains at
+`enable + 912` half-dots. A visible window stall on line 143 does not move the
+line-143-to-144 VBlank edge or the line-153-to-0 LY wrap: these remain at
+`enable + 144*912` and `enable + 154*912` respectively.
+
+The OAM-DMA companion row keeps its existing deterministic coordinator order:
+the DMA first byte remains one byte period after the `$FF46` start event, the
+last byte remains at byte 159, and a same-half-dot CPU/PPU/DMA collision keeps
+the recorded DMA-first result. DMA work may overlap the moved transfer, but it
+must not extend the fixed 456-dot line.
+
+All rows are software contract expectations. They add no hardware equivalence,
+new fixture, physical observation, or historical ROM result.

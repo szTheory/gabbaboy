@@ -232,6 +232,176 @@ static int stat_sample(uint8_t scx, uint8_t lcdc, unsigned nop_count,
     return 0;
 }
 
+static void emit_ppu_boundary_fixture(guest_program *p, uint8_t stat,
+                                      int window_x, int object_left) {
+    start_guest(p);
+    emit_solid_tile(p, 0x8000u, 1u);
+    emit_solid_tile(p, 0x8010u, 2u);
+    emit_solid_tile(p, 0x8020u, 3u);
+    const uint8_t background_map[20] = {0u};
+    const uint8_t window_map[2] = {2u, 0u};
+    emit_bytes(p, 0x9800u, background_map, sizeof(background_map));
+    emit_bytes(p, 0x9C00u, window_map, sizeof(window_map));
+    emit_reg(p, 0x47u, 0xE4u);
+    emit_reg(p, 0x48u, 0xE4u);
+    emit_reg(p, 0x4Au, 0u);
+    emit_reg(p, 0x4Bu, window_x < 0 ? 167u : (uint8_t)window_x);
+    emit_reg(p, 0x41u, stat);
+    if (object_left >= 0) {
+        const uint8_t object[] = {16u, (uint8_t)(object_left + 8), 1u, 0u};
+        emit_bytes(p, 0xFE00u, object, sizeof(object));
+    }
+}
+
+static int ppu_shared_boundary_case(const char *name, uint8_t lcdc,
+                                    int window_x, int object_left,
+                                    uint64_t expected_delta) {
+    guest_program p = {0};
+    emit_ppu_boundary_fixture(&p, 0x28u, window_x, object_left);
+    gbb_instance *machine = load_guest(&p, lcdc);
+    if (machine == NULL) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: %s guest setup\n", name);
+        return 1;
+    }
+    gbb_test_bus_event bus[4096], events[8192];
+    gbb_test_observer_set(machine, bus, sizeof(bus) / sizeof(bus[0]));
+    gbb_test_ppu_observer_set(machine, events, sizeof(events) / sizeof(events[0]));
+    if (!run_until_lcdc_write(machine, bus, lcdc)) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: %s LCDC enable\n", name);
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_run_result run = gbb_run(machine, 1000u, NULL, 0u);
+    const size_t bus_count = gbb_test_observer_count(machine);
+    const size_t event_count = gbb_test_ppu_observer_count(machine);
+    if (run.reason != GBB_STOP_BUDGET ||
+        bus_count >= sizeof(bus) / sizeof(bus[0]) ||
+        event_count >= sizeof(events) / sizeof(events[0])) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: %s bounded run/observer\n", name);
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_test_bus_event *enable = find_bus_event(bus, bus_count, 0xFF40u, 2u, lcdc);
+    const gbb_test_bus_event *mode3 = find_ppu_event(events, event_count, 4u, 3, 0u);
+    const gbb_test_bus_event *mode0 = mode3 == NULL ? NULL : find_ppu_event(
+        events, event_count, 4u, 0, mode3->time_half_dots);
+    const gbb_test_bus_event *next_mode2 = mode0 == NULL ? NULL : find_ppu_event(
+        events, event_count, 4u, 2, mode0->time_half_dots + 1u);
+    if (enable == NULL || mode3 == NULL || mode0 == NULL || next_mode2 == NULL) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: %s missing shared mode event\n", name);
+        gbb_destroy(machine);
+        return 1;
+    }
+    if (mode0->time_half_dots - mode3->time_half_dots != expected_delta) {
+        fprintf(stderr,
+                "FAIL ppu_shared_boundary: %s mode0 callback delta=%llu expected=%llu\n",
+                name,
+                (unsigned long long)(mode0->time_half_dots - mode3->time_half_dots),
+                (unsigned long long)expected_delta);
+        gbb_destroy(machine);
+        return 1;
+    }
+    if (next_mode2->time_half_dots - enable->time_half_dots != 912u) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: %s fixed next mode2 cadence\n", name);
+        gbb_destroy(machine);
+        return 1;
+    }
+    size_t outputs = 0u, mode0_count = 0u, irq_count = 0u;
+    const gbb_test_bus_event *x158 = NULL, *x159 = NULL;
+    for (size_t i = 0u; i < event_count; ++i) {
+        const gbb_test_bus_event *event = &events[i];
+        if (event->time_half_dots < mode3->time_half_dots ||
+            event->time_half_dots >= next_mode2->time_half_dots) continue;
+        if (event->access == GBB_TEST_PPU_FETCH_OUTPUT) {
+            if (outputs >= WIDTH || event->address != outputs) {
+                fprintf(stderr, "FAIL ppu_shared_boundary: %s output x=%u ordinal=%zu\n",
+                        name, (unsigned)event->address, outputs);
+                gbb_destroy(machine);
+                return 1;
+            }
+            if (event->address == 158u) x158 = event;
+            if (event->address == 159u) x159 = event;
+            ++outputs;
+        } else if (event->access == 4u && event->value == 0u) {
+            ++mode0_count;
+        } else if (event->access == 5u) {
+            ++irq_count;
+        }
+    }
+    if (outputs != WIDTH || x158 == NULL || x159 == NULL || mode0_count != 1u ||
+        x158->time_half_dots + 4u != mode0->time_half_dots ||
+        x159->time_half_dots + 2u != mode0->time_half_dots) {
+        fprintf(stderr,
+                "FAIL ppu_shared_boundary: %s final output/one-callback transition\n",
+                name);
+        gbb_destroy(machine);
+        return 1;
+    }
+    size_t full_irq_count = 0u;
+    const gbb_test_bus_event *first_irq = NULL, *second_irq = NULL;
+    for (size_t i = 0u; i < event_count; ++i) {
+        if (events[i].access != 5u) continue;
+        if (full_irq_count == 0u) first_irq = &events[i];
+        else if (full_irq_count == 1u) second_irq = &events[i];
+        ++full_irq_count;
+    }
+    if (irq_count != 1u || full_irq_count != 2u || first_irq == NULL ||
+        second_irq == NULL || first_irq->time_half_dots != enable->time_half_dots ||
+        second_irq->time_half_dots != mode0->time_half_dots) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: %s aggregate STAT edge sequence count=%zu\n",
+                name, full_irq_count);
+        gbb_destroy(machine);
+        return 1;
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int stat_sample_shifted(uint8_t lcdc, int window_x, int object_left,
+                               unsigned nop_count, uint64_t expected_delta,
+                               uint8_t expected_mode) {
+    guest_program p = {0};
+    emit_ppu_boundary_fixture(&p, 0x08u, window_x, object_left);
+    uint8_t tail[256] = {0};
+    if (nop_count + 5u > sizeof(tail)) return 1;
+    tail[nop_count] = 0xF0u; tail[nop_count + 1u] = 0x41u;
+    tail[nop_count + 2u] = 0xEAu; tail[nop_count + 3u] = 0x00u;
+    tail[nop_count + 4u] = 0xC0u;
+    gbb_instance *machine = load_guest_with_tail(&p, lcdc, tail, nop_count + 5u);
+    if (machine == NULL) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: shifted STAT guest setup\n");
+        return 1;
+    }
+    gbb_test_bus_event events[4096];
+    gbb_test_observer_set(machine, events, sizeof(events) / sizeof(events[0]));
+    if (!run_until_lcdc_write(machine, events, lcdc)) {
+        fprintf(stderr, "FAIL ppu_shared_boundary: shifted STAT LCDC enable\n");
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_run_result run = gbb_run(machine, 1200u, NULL, 0u);
+    const size_t count = gbb_test_observer_count(machine);
+    const gbb_test_bus_event *enable = find_bus_event(events, count, 0xFF40u, 2u, lcdc);
+    const gbb_test_bus_event *read = find_bus_event(events, count, 0xFF41u, 1u, -1);
+    if (run.reason != GBB_STOP_BUDGET || count >= sizeof(events) / sizeof(events[0]) ||
+        enable == NULL || read == NULL ||
+        read->time_half_dots - enable->time_half_dots != expected_delta ||
+        (read->value & 3u) != expected_mode ||
+        gbb_peek_ram(machine, 0xC000u) != read->value) {
+        fprintf(stderr,
+                "FAIL ppu_shared_boundary: shifted STAT sample nops=%u got_time=%llu mode=%u expected_time=%llu mode=%u run=%d\n",
+                nop_count,
+                enable == NULL || read == NULL ? UINT64_MAX :
+                    (unsigned long long)(read->time_half_dots - enable->time_half_dots),
+                read == NULL ? 0u : (unsigned)(read->value & 3u),
+                (unsigned long long)expected_delta, (unsigned)expected_mode, run.reason);
+        gbb_destroy(machine);
+        return 1;
+    }
+    gbb_destroy(machine);
+    return 0;
+}
+
 static int fetch_mode0_dot(uint8_t scx, uint8_t lcdc, uint8_t wy, uint8_t wx,
                            const uint8_t *oam, size_t oam_size,
                            uint16_t expected_dot) {
@@ -2231,6 +2401,38 @@ static int ppu_timing_modes(void) {
     return 0;
 }
 
+static int ppu_shared_boundary(void) {
+    static const struct {
+        const char *name;
+        uint8_t lcdc;
+        int window_x;
+        int object_left;
+        uint64_t mode0_delta;
+    } rows[] = {
+        {"none", 0x91u, -1, -1, 336u},
+        {"object-x0", 0x93u, -1, 0, 362u},
+        {"object-x6", 0x93u, -1, 6, 350u},
+        {"window-wx7", 0xF1u, 7, -1, 352u},
+        {"window-object-before", 0xF3u, 10, 2, 374u},
+        {"window-object-at", 0xF3u, 10, 3, 378u},
+        {"window-object-after", 0xF3u, 10, 4, 376u},
+    };
+    for (size_t i = 0u; i < sizeof(rows) / sizeof(rows[0]); ++i)
+        if (ppu_shared_boundary_case(rows[i].name, rows[i].lcdc,
+                                     rows[i].window_x, rows[i].object_left,
+                                     rows[i].mode0_delta) != 0) return 1;
+
+    /* Guest STAT reads before and after shifted callbacks, including the
+     * accepted same-timestamp mode-0 sample for the window boundary. */
+    if (stat_sample_shifted(0x93u, -1, 0, 62u, 520u, 3u) != 0 ||
+        stat_sample_shifted(0x93u, -1, 0, 63u, 528u, 0u) != 0 ||
+        stat_sample_shifted(0xF1u, 7, -1, 61u, 512u, 0u) != 0 ||
+        stat_sample_shifted(0xF1u, 7, -1, 62u, 520u, 0u) != 0 ||
+        stat_sample_shifted(0xF3u, 10, 3, 64u, 536u, 3u) != 0 ||
+        stat_sample_shifted(0xF3u, 10, 3, 65u, 544u, 0u) != 0) return 1;
+    return 0;
+}
+
 static int ppu_timing_stat(void) {
     guest_program p = {0};
     start_guest(&p);
@@ -2459,6 +2661,75 @@ static int ppu_timing_partition(void) {
     gbb_destroy(ly_guest);
     gbb_destroy(whole);
     gbb_destroy(parts);
+    return 0;
+}
+
+static int ppu_stall_cadence(void) {
+    guest_program p = {0};
+    emit_ppu_boundary_fixture(&p, 0x40u, 7, -1);
+    emit_reg(&p, 0x45u, 1u);
+    gbb_instance *machine = load_guest(&p, 0xF1u);
+    if (machine == NULL) {
+        fprintf(stderr, "FAIL ppu_stall_cadence: guest setup\n");
+        return 1;
+    }
+    static gbb_test_bus_event ppu_events[131072];
+    static gbb_test_bus_event bus_events[32768];
+    gbb_test_ppu_observer_set(machine, ppu_events,
+                              sizeof(ppu_events) / sizeof(ppu_events[0]));
+    gbb_test_observer_set(machine, bus_events,
+                          sizeof(bus_events) / sizeof(bus_events[0]));
+    if (!run_until_lcdc_write(machine, bus_events, 0xF1u)) {
+        fprintf(stderr, "FAIL ppu_stall_cadence: LCDC enable\n");
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_run_result run = gbb_run(machine, 140500u, NULL, 0u);
+    const size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    const size_t bus_count = gbb_test_observer_count(machine);
+    if (run.reason != GBB_STOP_BUDGET ||
+        ppu_count >= sizeof(ppu_events) / sizeof(ppu_events[0]) ||
+        bus_count >= sizeof(bus_events) / sizeof(bus_events[0])) {
+        fprintf(stderr, "FAIL ppu_stall_cadence: bounded run/observer\n");
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_test_bus_event *enable = find_bus_event(
+        bus_events, bus_count, 0xFF40u, 2u, 0xF1u);
+    if (enable == NULL) {
+        fprintf(stderr, "FAIL ppu_stall_cadence: missing LCDC enable\n");
+        gbb_destroy(machine);
+        return 1;
+    }
+    const gbb_test_bus_event *line1 = find_ppu_event(
+        ppu_events, ppu_count, 6u, 1, enable->time_half_dots + 1u);
+    const gbb_test_bus_event *lyc_irq = NULL;
+    size_t irq_count = 0u;
+    for (size_t i = 0u; i < ppu_count; ++i) {
+        if (ppu_events[i].access == 5u) {
+            lyc_irq = &ppu_events[i];
+            ++irq_count;
+        }
+    }
+    const uint64_t line143_mode0_time = enable->time_half_dots +
+        UINT64_C(143) * 912u + 160u + 352u;
+    const gbb_test_bus_event *line143_mode0 = find_ppu_event(
+        ppu_events, ppu_count, 4u, 0, line143_mode0_time);
+    const gbb_test_bus_event *vblank = find_ppu_event(
+        ppu_events, ppu_count, 7u, -1, enable->time_half_dots + 1u);
+    const gbb_test_bus_event *ly_wrap = find_ppu_event(
+        ppu_events, ppu_count, 6u, 0, enable->time_half_dots + 1u);
+    if (line1 == NULL || line1->time_half_dots - enable->time_half_dots != 912u ||
+        irq_count != 1u || lyc_irq == NULL ||
+        lyc_irq->time_half_dots - enable->time_half_dots != 912u ||
+        line143_mode0 == NULL || line143_mode0->time_half_dots != line143_mode0_time ||
+        vblank == NULL || vblank->time_half_dots - enable->time_half_dots != 144u * 912u ||
+        ly_wrap == NULL || ly_wrap->time_half_dots - enable->time_half_dots != 154u * 912u) {
+        fprintf(stderr, "FAIL ppu_stall_cadence: LY/LYC or fixed line cadence\n");
+        gbb_destroy(machine);
+        return 1;
+    }
+    gbb_destroy(machine);
     return 0;
 }
 
@@ -3496,6 +3767,8 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "frame_composition_sprites") == 0) return frame_composition_sprites();
     if (strcmp(argv[1], "frame_composition_priority") == 0) return frame_composition_priority();
     if (strcmp(argv[1], "ppu_timing_modes") == 0) return ppu_timing_modes();
+    if (strcmp(argv[1], "ppu_shared_boundary") == 0) return ppu_shared_boundary();
+    if (strcmp(argv[1], "ppu_stall_cadence") == 0) return ppu_stall_cadence();
     if (strcmp(argv[1], "ppu_timing_stat") == 0) return ppu_timing_stat();
     if (strcmp(argv[1], "ppu_timing_lcd") == 0) return ppu_timing_lcd();
     if (strcmp(argv[1], "ppu_timing_fetch") == 0) return ppu_timing_fetch();
