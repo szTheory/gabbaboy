@@ -2884,23 +2884,430 @@ def check_evidence(root: pathlib.Path, rev: str) -> int:
         return 1
 
 
+PHASE26_SLUG = "GB-26-fetch-latched-dmg-pixels"
+PHASE26_EVIDENCE_REF = f"phase:{PHASE26_SLUG}/26-EVIDENCE.md"
+PHASE26_SUMMARY_REFS = tuple(f"phase:{PHASE26_SLUG}/26-{number:02d}-SUMMARY.md"
+                             for number in range(1, 7))
+PHASE26_CONTINUATION_SOURCE_REVISION = "459c953c05a64096735bc727d8fb3609cd18fa80"
+PHASE26_RECORD_KEYS = {
+    "schema_version", "implementation_revision", "source_sha256", "continuation_source_revision",
+    "summary_revisions", "families", "model_label", "pixel_samples", "boundary_samples",
+    "fetch_samples", "startup_samples", "mooneye_outcomes", "excluded_images", "claim_scope",
+}
+PHASE26_MODEL_LABEL = (
+    "DMG-CPU-B software profile; public DMG-CPU-B netlist guidance; not measured hardware."
+)
+PHASE26_CLAIM_SCOPE = "software-only"
+PHASE26_BOUND_SOURCE_FILES = (
+    "src/core/gabbaboy.c",
+    "tests/test_ppu.c",
+    "tests/test_state_fork.c",
+    "tests/data/state-forks.json",
+    "tests/scripts/verify-state-forks.py",
+    "tests/scripts/verify-state-pins.py",
+    "tests/scripts/verify-ppu-fixtures.py",
+    "tests/data/state-compatibility.json",
+    "tests/baseline/state-goldens-v1.json",
+    "tests/CMakeLists.txt",
+    "tests/expected-tests.txt",
+)
+PHASE26_REQUIRED_FAMILIES = {
+    "sampling_startup": ["ppu_fetch_startup", "ppu_fetch_partition", "ppu_timing_fetch",
+                         "ppu_timing_partition"],
+    "pixels_stage_time": ["ppu_fetch_map", "ppu_fetch_planes", "ppu_fetch_registers",
+                           "ppu_fetch_palette", "ppu_fetch_controls", "ppu_fetch_mutant_controls",
+                           "frame_composition_bg", "frame_composition_window",
+                           "ppu_owned_pixel_controls", "ppu_owned_boundary_controls"],
+    "fifo_lifecycle_isolation": ["ppu_fetch_fifo", "ppu_fetch_lifecycle", "ppu_fetch_isolation",
+                                 "ppu_fetch_controls", "ppu_fetch_mutant_controls"],
+    "public_state_continuation": ["state_fetch_forks", "state_fetch_omission_controls",
+                                  "state_fork_inventory_controls"],
+    "state_compatibility": ["state_identity", "state_fetch_tracer", "state_semantic_bounds",
+                            "state_canonical", "state_format_contract", "state_field_census",
+                            "state_field_census_controls", "state_codec_mutant_controls",
+                            "state_reachable_saveable_dmg", "state_reachable_saveable_cgb",
+                            "state_pin_planning", "state_portable_pins", "state_pin_controls"],
+    "evidence_controls": ["ppu_fetch_evidence_controls"],
+}
+PHASE26_MODEL_AND_LIMIT_MARKERS = (
+    "No external Mooneye ROM was rerun for this evidence report.",
+    "No physical Game Boy measurement is claimed.",
+    "PPU-03 remains pending until the Phase 26 gates complete.",
+    "The idempotency assumption remains unresolved.",
+    "The concurrency assumption remains unresolved.",
+    "Detailed window restart and object stalls remain outside Phase 26.",
+)
+PHASE26_PLANNING_COMPONENT = "." + "planning"
+PHASE26_PHASES_COMPONENT = "ph" + "ases"
+PHASE26_EVIDENCE_FILE_LIMIT = MAX_EVIDENCE_BYTES
+
+
+def phase26_relative_path(reference: str) -> str:
+    allowed = {PHASE26_EVIDENCE_REF, *PHASE26_SUMMARY_REFS}
+    if reference not in allowed or not reference.startswith("phase:"):
+        raise Reject("Phase 26 evidence uses an unsupported logical phase reference")
+    slug, filename = reference[len("phase:"):].split("/", 1)
+    if slug != PHASE26_SLUG or pathlib.PurePosixPath(filename).name != filename:
+        raise Reject("Phase 26 logical reference is malformed")
+    return f"{PHASE26_PLANNING_COMPONENT}/{PHASE26_PHASES_COMPONENT}/{slug}/{filename}"
+
+
+def resolve_phase26_reference(root: pathlib.Path, rev: str, reference: str,
+                               limit: int = MAX_EVIDENCE_BYTES) -> tuple[str, bytes]:
+    path = phase26_relative_path(reference)
+    listing = subprocess.run(["git", "ls-tree", "-r", "-z", rev], cwd=root,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if listing.returncode != 0 or len(listing.stdout) > MAX_BOUNDARY_TREE_BYTES:
+        raise Reject("cannot bound the committed Phase 26 evidence tree")
+    parts = path.split("/")
+    candidates = []
+    for entry in listing.stdout.split(b"\x00"):
+        if not entry:
+            continue
+        try:
+            _metadata, found_path = entry.split(b"\t", 1)
+            candidate = found_path.decode("utf-8", errors="strict")
+        except (ValueError, UnicodeDecodeError):
+            raise Reject("invalid committed Phase 26 tree entry") from None
+        candidate_parts = candidate.split("/")
+        if (len(candidate_parts) == 4 and candidate_parts[:3] == parts[:3] and
+                candidate_parts[3] == parts[3]):
+            candidates.append(candidate)
+    if candidates != [path]:
+        raise Reject("logical Phase 26 evidence reference is absent or ambiguous")
+    return path, bounded_git_blob(root, rev, path, limit)
+
+
+def phase26_is_ancestor(root: pathlib.Path, ancestor: str, descendant: str) -> bool:
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, descendant], cwd=root,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=GIT_TIMEOUT_SECONDS, check=False)
+    return result.returncode == 0
+
+
+def phase26_source_identity(root: pathlib.Path, rev: str) -> tuple[str, dict[str, str]]:
+    digests = {}
+    for path in PHASE26_BOUND_SOURCE_FILES:
+        raw = bounded_git_blob(root, rev, path, MAX_CLOSURE_FILE_BYTES)
+        digests[path] = sha256_bytes(raw)
+    canonical = json.dumps(digests, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    return sha256_bytes(canonical), digests
+
+
+def phase26_summary_text(root: pathlib.Path, rev: str, reference: str) -> tuple[str, bytes]:
+    path, raw = resolve_phase26_reference(root, rev, reference, MAX_EVIDENCE_BYTES)
+    try:
+        return path, raw.decode("utf-8", errors="strict").removesuffix("\n")
+    except UnicodeDecodeError:
+        raise Reject("Phase 26 summary is not UTF-8") from None
+
+
+def phase26_render_source_table(summary_revisions: list[dict[str, str]]) -> str:
+    lines = ["| Logical plan summary | Source revision | Summary SHA-256 |",
+             "|---|---|---|"]
+    for item in summary_revisions:
+        lines.append(f"| `{item['ref']}` | `{item['revision']}` | `{item['sha256']}` |")
+    return "\n".join(lines)
+
+
+def phase26_render_family_table(families: dict[str, list[str]]) -> str:
+    lines = ["| Evidence family | Registered controls |", "|---|---|"]
+    for family in PHASE26_REQUIRED_FAMILIES:
+        controls = families[family]
+        lines.append(f"| `{family}` | {', '.join(f'`{name}`' for name in controls)} |")
+    return "\n".join(lines)
+
+
+def phase26_render_sample_table() -> str:
+    lines = ["| Family | Control | Sample | Expected |", "|---|---|---|---|"]
+    for fine in range(8):
+        sample = STARTUP_EXPECTATIONS[f"fine-{fine}"]
+        expected = (f"{sample['first_output_half_dots']} half-dots; source column {sample['source_column']}; "
+                    f"pixel shade {sample['first_pixel']}")
+        lines.append(f"| startup | `fine-{fine}` | first output | {expected} |")
+    for control in ("bg_scx_fine_wrap_tile_planes", "window_wx0_wy1_internal_line"):
+        for x, y, shade in OWNED_PIXEL_EXPECTATIONS[control]:
+            lines.append(f"| pixel | `{control}` | ({x},{y}) | shade {shade} |")
+    for control in ("mode-transitions", "stat-mode-interrupts"):
+        for event, half_dots, access, value in OWNED_BOUNDARY_EXPECTATIONS[control]:
+            lines.append(f"| timing | `{control}` | {event} | {half_dots} half-dots; access {access}; value 0x{value:02X} |")
+    return "\n".join(lines)
+
+
+def phase26_render_corpus_table(outcomes: list[dict[str, Any]]) -> str:
+    lines = ["| Historical Mooneye case | Outcome | Consumed half-dots | Recorded result |",
+             "|---|---|---:|---|"]
+    for row in outcomes:
+        lines.append(f"| `{row['id']}` | {row['outcome']} | {row['consumed_half_dots']} | {row['reason']} |")
+    return "\n".join(lines)
+
+
+def phase26_render_exclusion_table(exclusions: list[str]) -> str:
+    lines = ["| Historical image case | Disposition |", "|---|---|"]
+    lines.extend(f"| `{case_id}` | excluded; not executed |" for case_id in exclusions)
+    return "\n".join(lines)
+
+
+def phase26_render_evidence_markdown(record: dict[str, Any]) -> str:
+    summaries = record["summary_revisions"]
+    return (
+        "# Phase 26 Software Evidence\n\n"
+        "This report records the committed software controls and preserves the prior corpus outcomes.\n\n"
+        f"**Implementation revision:** `{record['implementation_revision']}`\n\n"
+        f"**Source SHA-256:** `{record['source_sha256']}`\n\n"
+        "## Source and plan revisions\n\n"
+        + phase26_render_source_table(summaries) + "\n\n"
+        "## Focused evidence families\n\n"
+        + phase26_render_family_table(record["families"]) + "\n\n"
+        "## Sampling, startup, pixels, and timing\n\n"
+        + phase26_render_sample_table() + "\n\n"
+        "## Historical Mooneye timing outcomes\n\n"
+        + phase26_render_corpus_table(record["mooneye_outcomes"]) + "\n\n"
+        "## Historical image exclusions\n\n"
+        + phase26_render_exclusion_table(record["excluded_images"]) + "\n\n"
+        "## Model and limitations\n\n"
+        + record["model_label"] + "\n\n"
+        + "This is software-contract evidence only. "
+        + "No external Mooneye ROM was rerun for this evidence report. "
+        + "No physical Game Boy measurement is claimed. "
+        + "PPU-03 remains pending until the Phase 26 gates complete. "
+        + "The idempotency assumption remains unresolved. "
+        + "The concurrency assumption remains unresolved. "
+        + "Detailed window restart and object stalls remain outside Phase 26.\n\n"
+        "## Machine-checkable Phase 26 evidence record\n\n"
+        "```json\n" + json.dumps(record, indent=2, sort_keys=True) + "\n```\n"
+    )
+
+
+def phase26_evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
+    if len(markdown_raw) > PHASE26_EVIDENCE_FILE_LIMIT:
+        raise Reject("Phase 26 evidence Markdown exceeds its size bound")
+    try:
+        markdown = markdown_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 26 evidence Markdown is not UTF-8") from None
+    match = re.search(
+        r"(?ms)^## Machine-checkable Phase 26 evidence record\s*\n```json\n(.*?)\n```\s*\Z",
+        markdown,
+    )
+    if match is None:
+        raise Reject("Phase 26 evidence lacks one final machine-checkable JSON record")
+    record = keys(strict_json(match.group(1).encode("utf-8"), "Phase 26 evidence record"),
+                  PHASE26_RECORD_KEYS, "Phase 26 evidence record")
+    return record, markdown
+
+
+def phase26_baseline_outcomes(root: pathlib.Path, rev: str) -> tuple[list[dict[str, Any]], list[str]]:
+    raw = bounded_git_blob(root, rev, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+    report = keys(strict_json(raw, "preserved Phase 25 baseline"), REPORT_KEYS,
+                  "preserved Phase 25 baseline")
+    cases = report["cases"]
+    if not isinstance(cases, list) or [row.get("id") if isinstance(row, dict) else None for row in cases] != list(EXPECTED_IDS):
+        raise Reject("Phase 25 Mooneye baseline identities or order changed")
+    outcomes = []
+    for row in cases:
+        outcomes.append({key: row[key] for key in ("id", "outcome", "consumed_half_dots", "reason")})
+    counts = keys(report["counts"], COUNT_KEYS, "Phase 25 baseline counts")
+    if (counts["required"], counts["eligible"], counts["executed"], counts["passed"], counts["excluded"]) != (4, 4, 4, 0, 5):
+        raise Reject("Phase 25 Mooneye baseline no longer records four non-pass executions and five exclusions")
+    if [row["outcome"] for row in outcomes].count("timeout") != 2 or \
+            [row["outcome"] for row in outcomes].count("fail") != 2:
+        raise Reject("Phase 25 Mooneye outcomes changed from two timeouts and two source failures")
+    excluded = report["excluded"]
+    if (not isinstance(excluded, list) or
+            [row.get("id") if isinstance(row, dict) else None for row in excluded] != list(EXPECTED_EXCLUDED_IDS) or
+            any(row.get("eligible") is not False or row.get("executed") is not False for row in excluded)):
+        raise Reject("Phase 25 historical image exclusions changed or were promoted")
+    return outcomes, list(EXPECTED_EXCLUDED_IDS)
+
+
+def build_phase26_evidence_record(root: pathlib.Path, implementation_revision: str,
+                                  selected_revision: str) -> dict[str, Any]:
+    implementation_revision = revision(root, implementation_revision)
+    selected_revision = revision(root, selected_revision)
+    source_sha, _digests = phase26_source_identity(root, implementation_revision)
+    summary_revisions = []
+    for reference in PHASE26_SUMMARY_REFS:
+        _path, raw = resolve_phase26_reference(root, selected_revision, reference, MAX_EVIDENCE_BYTES)
+        try:
+            summary = raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise Reject("Phase 26 summary is not UTF-8") from None
+        source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+        if not source_match:
+            raise Reject("completed Phase 26 summary lacks its immutable source revision")
+        summary_source = revision(root, source_match.group(1))
+        summary_revisions.append({"ref": reference, "revision": summary_source,
+                                  "sha256": sha256_bytes(raw)})
+    outcomes, excluded = phase26_baseline_outcomes(root, selected_revision)
+    return {
+        "schema_version": 1,
+        "implementation_revision": implementation_revision,
+        "source_sha256": source_sha,
+        "continuation_source_revision": PHASE26_CONTINUATION_SOURCE_REVISION,
+        "summary_revisions": summary_revisions,
+        "families": copy.deepcopy(PHASE26_REQUIRED_FAMILIES),
+        "model_label": PHASE26_MODEL_LABEL,
+        "pixel_samples": copy.deepcopy(OWNED_PIXEL_EXPECTATIONS),
+        "boundary_samples": copy.deepcopy(OWNED_BOUNDARY_EXPECTATIONS),
+        "fetch_samples": copy.deepcopy(FETCH_EXPECTATIONS),
+        "startup_samples": copy.deepcopy(STARTUP_EXPECTATIONS),
+        "mooneye_outcomes": outcomes,
+        "excluded_images": excluded,
+        "claim_scope": PHASE26_CLAIM_SCOPE,
+    }
+
+
 def validate_phase26_evidence_payload(root: pathlib.Path, candidate_rev: str,
                                       record: dict[str, Any], markdown: str) -> dict[str, Any]:
-    """Phase 26 checker entry point; implemented after its acceptance test is committed."""
-    return {"accepted": False, "reason": "Phase 26 evidence contract is not implemented"}
+    """Validate exact phase source, prior results, expected samples, and negative-control inventory."""
+    selected_revision = revision(root, candidate_rev)
+    if type(record.get("schema_version")) is not int or record["schema_version"] != 1:
+        raise Reject("unsupported Phase 26 evidence record schema")
+    implementation_revision = revision(root, record["implementation_revision"])
+    if not phase26_is_ancestor(root, implementation_revision, selected_revision):
+        raise Reject("Phase 26 implementation revision is not an ancestor of the evidence revision")
+    if record["continuation_source_revision"] != PHASE26_CONTINUATION_SOURCE_REVISION:
+        raise Reject("Phase 26 continuation source was rebound from the committed Plan 26-06 result")
+
+    source_sha, implementation_digests = phase26_source_identity(root, implementation_revision)
+    selected_sha, selected_digests = phase26_source_identity(root, selected_revision)
+    if source_sha != record["source_sha256"] or selected_sha != source_sha or selected_digests != implementation_digests:
+        raise Reject("Phase 26 source bytes differ from the exact implementation revision")
+
+    summaries = record["summary_revisions"]
+    if not isinstance(summaries, list) or len(summaries) != len(PHASE26_SUMMARY_REFS):
+        raise Reject("Phase 26 evidence must bind all six completed plan summaries")
+    verified_summaries = []
+    for index, (reference, item) in enumerate(zip(PHASE26_SUMMARY_REFS, summaries)):
+        item = keys(item, {"ref", "revision", "sha256"}, "Phase 26 summary identity")
+        if item["ref"] != reference:
+            raise Reject("Phase 26 evidence summary refs are missing, duplicate, or out of order")
+        summary_source = revision(root, item["revision"])
+        if not phase26_is_ancestor(root, summary_source, implementation_revision):
+            raise Reject("Phase 26 plan source is not an ancestor of the selected implementation")
+        path, raw = resolve_phase26_reference(root, selected_revision, reference, MAX_EVIDENCE_BYTES)
+        if sha256_bytes(raw) != item["sha256"]:
+            raise Reject("Phase 26 summary bytes changed after the recorded evidence identity")
+        try:
+            summary = raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise Reject("Phase 26 summary is not UTF-8") from None
+        source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+        if ("status: complete" not in summary or not source_match or
+                source_match.group(1) != summary_source or
+                not re.search(r"(?m)^\s+status: pass\s*$", summary)):
+            raise Reject("Phase 26 summary is incomplete or does not record passing automated coverage")
+        if index == len(PHASE26_SUMMARY_REFS) - 1 and summary_source != PHASE26_CONTINUATION_SOURCE_REVISION:
+            raise Reject("Plan 26-06 summary does not retain its exact fetch-latch source revision")
+        verified_summaries.append({"ref": reference, "revision": summary_source,
+                                   "sha256": sha256_bytes(raw)})
+
+    if record["families"] != PHASE26_REQUIRED_FAMILIES:
+        raise Reject("Phase 26 evidence omits or changes a required control family")
+    inventory_raw = bounded_git_blob(root, selected_revision, "tests/expected-tests.txt", MAX_CLOSURE_FILE_BYTES)
+    cmake_raw = bounded_git_blob(root, selected_revision, "tests/CMakeLists.txt", MAX_CLOSURE_FILE_BYTES)
+    try:
+        inventory = set(inventory_raw.decode("utf-8", errors="strict").splitlines())
+        cmake = re.sub(r"\s+", " ", cmake_raw.decode("utf-8", errors="strict"))
+    except UnicodeDecodeError:
+        raise Reject("Phase 26 CTest inventory is not UTF-8") from None
+    required_tests = {name for names in PHASE26_REQUIRED_FAMILIES.values() for name in names}
+    if not required_tests.issubset(inventory):
+        raise Reject("Phase 26 evidence references a control missing from the expected-test inventory")
+    if ("add_test(NAME ppu_fetch_evidence_controls" not in cmake or
+            "--self-test-fetch-evidence" not in cmake or
+            'set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")' not in cmake):
+        raise Reject("Phase 26 evidence checker self-test is not registered with its bounded CTest")
+
+    if record["model_label"] != PHASE26_MODEL_LABEL or record["claim_scope"] != PHASE26_CLAIM_SCOPE:
+        raise Reject("Phase 26 evidence relabels the software model or expands its claim")
+    if (record["pixel_samples"] != OWNED_PIXEL_EXPECTATIONS or
+            record["boundary_samples"] != OWNED_BOUNDARY_EXPECTATIONS or
+            record["fetch_samples"] != FETCH_EXPECTATIONS or
+            record["startup_samples"] != STARTUP_EXPECTATIONS):
+        raise Reject("Phase 26 evidence changed a pinned pixel color, stage timestamp, fetch sample, or startup result")
+
+    outcomes, excluded = phase26_baseline_outcomes(root, selected_revision)
+    if record["mooneye_outcomes"] != outcomes or record["excluded_images"] != excluded:
+        raise Reject("Phase 26 evidence changes a historical Mooneye outcome or image exclusion")
+    if markdown != phase26_render_evidence_markdown(record):
+        raise Reject("Phase 26 report text differs from its immutable source, sample, model, or corpus record")
+    return {"accepted": True, "implementation_revision": implementation_revision,
+            "source_sha256": source_sha, "summary_count": len(verified_summaries),
+            "family_count": len(PHASE26_REQUIRED_FAMILIES),
+            "historical_outcomes": len(outcomes), "excluded_images": len(excluded)}
+
+
+def check_fetch_evidence(root: pathlib.Path, rev: str) -> int:
+    try:
+        resolved = revision(root, rev)
+        _path, raw = resolve_phase26_reference(root, resolved, PHASE26_EVIDENCE_REF,
+                                               PHASE26_EVIDENCE_FILE_LIMIT)
+        record, markdown = phase26_evidence_record(raw)
+        result = validate_phase26_evidence_payload(root, resolved, record, markdown)
+        print(f"PASS: immutable Phase 26 software evidence is source-bound; summaries={result['summary_count']}, "
+              f"families={result['family_count']}, historical outcomes={result['historical_outcomes']}, "
+              f"image exclusions={result['excluded_images']}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU fetch evidence rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
 
 
 class Phase26EvidenceControls(unittest.TestCase):
-    def test_same_source_evidence_is_accepted(self):
-        record = {
-            "schema_version": 1,
-            "implementation_revision": "a" * 40,
-            "model_label": "DMG-CPU-B software profile; no hardware measurement.",
-        }
-        result = validate_phase26_evidence_payload(
-            pathlib.Path("."), "a" * 40, record,
-            "## Machine-checkable Phase 26 evidence record\n")
-        self.assertTrue(result["accepted"], "same-source Phase 26 evidence should pass its checker")
+    def test_synthetic_evidence_and_discriminating_mutants(self):
+        source_root = pathlib.Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb26-evidence-") as temporary:
+            root = pathlib.Path(temporary) / "repo"
+            source_head = git_run(source_root, "rev-parse", "HEAD").stdout.decode().strip()
+            clone = subprocess.run(
+                ["git", "clone", "--shared", "--quiet", str(source_root), str(root)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
+            if clone.returncode != 0:
+                raise Reject(f"synthetic Phase 26 repository clone failed: {clone.stderr.decode('utf-8', 'replace')[:160]}")
+            git_run(root, "checkout", "--quiet", "--detach", source_head, env=fixture_env())
+            for relative in PHASE26_BOUND_SOURCE_FILES:
+                source = source_root.joinpath(*pathlib.PurePosixPath(relative).parts)
+                target = root.joinpath(*pathlib.PurePosixPath(relative).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+            git_run(root, "add", "--", *PHASE26_BOUND_SOURCE_FILES, env=fixture_env())
+            git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 implementation", env=fixture_env())
+            implementation_revision = git_run(root, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
+            record = build_phase26_evidence_record(root, implementation_revision, implementation_revision)
+            markdown = phase26_render_evidence_markdown(record)
+            evidence_path = root.joinpath(*pathlib.PurePosixPath(
+                phase26_relative_path(PHASE26_EVIDENCE_REF)).parts)
+            evidence_path.parent.mkdir(parents=True, exist_ok=True)
+            evidence_path.write_text(markdown, encoding="utf-8")
+            git_run(root, "add", "--", phase26_relative_path(PHASE26_EVIDENCE_REF), env=fixture_env())
+            git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 evidence", env=fixture_env())
+            selected_revision = git_run(root, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
+            self.assertEqual(check_fetch_evidence(root, selected_revision), 0)
+
+            mutants = []
+            missing_family = copy.deepcopy(record)
+            missing_family["families"].pop("fifo_lifecycle_isolation")
+            mutants.append(("missing control family", missing_family))
+            changed_sample = copy.deepcopy(record)
+            changed_sample["startup_samples"]["fine-0"]["first_output_half_dots"] += 1
+            mutants.append(("changed startup timestamp", changed_sample))
+            relabeled_model = copy.deepcopy(record)
+            relabeled_model["model_label"] = "DMG-CPU-B hardware measurement."
+            mutants.append(("relabeled model", relabeled_model))
+            forged_pass = copy.deepcopy(record)
+            forged_pass["mooneye_outcomes"][0]["outcome"] = "pass"
+            mutants.append(("forged historical pass", forged_pass))
+            rebound_revision = copy.deepcopy(record)
+            rebound_revision["implementation_revision"] = git_run(
+                root, "rev-parse", f"{implementation_revision}^", env=fixture_env()
+            ).stdout.decode().strip()
+            mutants.append(("rebound implementation revision", rebound_revision))
+            for label, mutant in mutants:
+                with self.subTest(label=label), self.assertRaises(Reject):
+                    validate_phase26_evidence_payload(root, selected_revision, mutant, markdown)
 
 
 def self_test_fetch_evidence() -> int:
@@ -4291,6 +4698,7 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
     modes.add_argument("--check-evidence", action="store_true")
+    modes.add_argument("--check-fetch-evidence", action="store_true")
     modes.add_argument("--self-test-evidence", action="store_true")
     modes.add_argument("--self-test-fetch-evidence", action="store_true")
     modes.add_argument("--self-test-baseline-evidence", action="store_true")
@@ -4319,6 +4727,14 @@ def main(argv: list[str] | None = None) -> int:
                 args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
             parser.error("--self-test-fetch-evidence accepts no other options")
         return self_test_fetch_evidence()
+    if args.check_fetch_evidence:
+        if args.rev is None:
+            parser.error("--check-fetch-evidence requires --rev")
+        if any((args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--check-fetch-evidence accepts only --rev")
+        root = pathlib.Path.cwd().resolve(strict=True)
+        return check_fetch_evidence(root, args.rev)
     if args.self_test_evidence or args.self_test_baseline_evidence:
         if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or

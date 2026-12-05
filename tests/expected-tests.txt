@@ -213,6 +213,7 @@ ppu_fetch_window
 ppu_fetch_startup
 ppu_fetch_partition
 ppu_fetch_controls
+ppu_fetch_evidence_controls
 ppu_fetch_mutant_controls
 joypad_gameplay_tracer
 frame_composition_bg
