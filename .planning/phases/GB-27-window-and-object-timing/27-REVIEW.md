@@ -1,46 +1,50 @@
 ---
 phase: GB-27-window-and-object-timing
-reviewed: 2026-12-05T19:51:36Z
+reviewed: 2026-12-05T20:23:13Z
 depth: standard
-files_reviewed: 3
+files_reviewed: 13
 files_reviewed_list:
+  - docs/state-format.md
   - src/core/gabbaboy.c
-  - tests/test_state_codec.c
+  - src/core/gabbaboy_test.h
+  - tests/CMakeLists.txt
+  - tests/baseline/state-goldens-v1.json
+  - tests/data/state-compatibility.json
+  - tests/expected-tests.txt
   - tests/scripts/verify-ppu-fixtures.py
+  - tests/scripts/verify-state-contract.py
+  - tests/scripts/verify-state-pins.py
+  - tests/test_dma.c
+  - tests/test_ppu.c
+  - tests/test_state_codec.c
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 27: Code Review Report
 
-**Reviewed:** 2026-12-05T19:51:36Z
+**Reviewed:** 2026-12-05T20:23:13Z
 **Depth:** standard
-**Files Reviewed:** 3
-**Status:** issues_found
+**Files Reviewed:** 13
+**Status:** clean
 
 ## Summary
 
-This follow-up review inspected the three source files changed by the previous review fixes. The earlier frame-buffer bounds finding (CR-01) is fixed: the state validator ties terminal x=160 to the completion latch, and both transfer paths check x and line bounds before output. The earlier evidence finding (WR-01) is substantially addressed by capturing bounded configure, build, CTest and `LastTest.log` outputs and validating their hashes and parsed results.
-
-One workflow integration defect remains in the evidence checker: the required code-review disposition step can create an exact phase artifact that the checker currently rejects. No tests were run during this review.
+Reviewed the current Phase 27 source scope at exact HEAD `09ac42901024949ef3fb521ab1dd898e1d6650ff`. The three earlier findings are resolved: malformed DMG terminal transfer states are rejected before they can reach the output path, qualified gate evidence is captured from real configure/build/CTest runs and checked against committed outputs, and the evidence allowlist includes only the exact `27-REVIEW-DISPOSITION.md` path with controls for accepted and rejected paths. The fresh gate record binds the evidence to checker revision `72b066b9781103b166afd2267de5d34d69796671`; the checker bytes are unchanged at this reviewed head. No remaining correctness, security, or quality findings were identified. No tests were run for this review, as requested.
 
 This review makes no hardware, gameplay, historical ROM/Mealybug, or integrated Phase 28 claim. PPU-04/05/06 remain incomplete.
 
-## Warnings
+## Narrative Findings (AI reviewer)
 
-### WR-02: The evidence check rejects the required review disposition artifact
-
-**File:** `tests/scripts/verify-ppu-fixtures.py:3676-3688, 4594-4611`
-**Issue:** The Phase 27 evidence allowlist includes the review report, review-fix report, and UAT, but omits `27-REVIEW-DISPOSITION.md`; its self-test explicitly rejects that path. The phase verification workflow writes this disposition file whenever the current review has findings. Therefore, after the required disposition step, the immutable evidence check rejects the evidence commit as containing an undeclared path, preventing the phase from passing its registered evidence gate.
-**Fix:** Add this one exact path to the post-implementation bookkeeping allowlist, change the control to accept it while continuing to reject an unrelated phase artifact, then regenerate the exact-head focused gate because the evidence checker itself is source-bound.
+No remaining findings. CR-01, WR-01, and WR-02 are resolved by the current source and the exact-head evidence described above.
 
 ---
 
-_Reviewed: 2026-12-05T19:51:36Z_
+_Reviewed: 2026-12-05T20:23:13Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
