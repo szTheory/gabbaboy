@@ -1,15 +1,51 @@
 # Phase 28: Continuation, Performance, and Scope Qualification - Research
 
-**Researched:** 2026-12-03
+**Researched:** 2026-12-05
 **Domain:** Native C PPU continuation, state compatibility, CGB isolation, deterministic cost, and scoped evidence
 **Confidence:** MEDIUM
 
-## User Constraints
+<user_constraints>
+## User Constraints (from CONTEXT.md)
 
-No Phase 28 CONTEXT.md was supplied by `init.phase-op 28`; this research uses the current requirements, roadmap and D-297. This is forward research, not authorization to execute Phase 28 before its dependencies. [VERIFIED: OpenGSD init.phase-op 28 output; .planning/ROADMAP.md:82-95]
+### Locked Decisions
+
+### Continuation and native state
+- **D-01:** Preserve the adopted native-state format/behavior tokens at 2/2, the existing exact-base compatibility disposition, strict rejection before body application, and unchanged battery persistence. Do not add another state-format transition or migration without a newly demonstrated wire change.
+- **D-02:** Reuse the current 222-descriptor ledger, transactional loader, fork harness, field witnesses, and omission/mutation controls. The compatibility break and broad field census are already implemented; Phase 28 closes identified qualification gaps rather than redoing them.
+- **D-03:** Bind the PPU-07 proof to the four named categories: background fetch, FIFO push, DMG window restart, and object fetch. Add an explicit DMG window-restart save/load witness because current window-history and later fetch cuts do not establish that transition itself. Compare the restored branch with uninterrupted continuation through future pixels and timing.
+- **D-04:** Preserve the origin of each cut. Label guest-reached cuts separately from CRC-valid states seeded through the public loader; a seeded state can prove accepted-state continuation, but it does not prove that a guest naturally reached that boundary. Keep hostile CRC-valid semantic and omitted-field negatives, and verify rejection leaves the receiving instance unchanged.
+
+### CGB regression boundary
+- **D-05:** Keep CGB-native and DMG-on-CGB compatibility execution on the existing CGB transfer/render paths. Do not modify CGB timing. Cover the shared mode/STAT/HBlank/bus boundary with an immutable pre-change software snapshot, and exercise existing color, palette, priority, partition/HDMA, frame, and state controls for both relevant execution modes and speeds where applicable.
+- **D-06:** Record the exact immutable baseline revision and observed fields before making the comparison. Report this as software regression evidence only; it is not a CGB hardware-timing claim.
+
+### Cost evidence
+- **D-07:** Preserve the existing Cachegrind limit, all three workload identities, output/work pins, paired base/head procedure, and evaluator unchanged. A separate PPU-heavy measurement supplements that gate and does not add a new pass/fail ratio.
+- **D-08:** Use one fixed original project-owned DMG scene with active background, window, and object output. Freeze its generator/ROM identity, boot/profile/mode, finite work budget, and independent expected pixels/timing before measurement. Reject blank, early-stop, LCD-disabled, changed-output, or otherwise vacuous runs before accepting an Ir receipt.
+- **D-09:** Record the exact build/compiler/flags, executable and workload identities, host and Valgrind versions, requested and consumed emulated work, completed frames, pixel and timing digests, Cachegrind command/boundary, raw Ir files, repeated counts, and variation. Run real Ir measurement through the existing Linux CI Valgrind route; do not infer host real-time speed from Ir.
+
+### Support claims and final verification
+- **D-10:** Keep Phase 25's external corpus result historical and unchanged: four required Mooneye cases executed, zero passed, with their actual failure outcomes; preserve the five excluded Mealybug cases and their reasons. Do not rerun those ROMs or describe a final-head corpus outcome that was not observed.
+- **D-11:** Add a source-bound Phase 28 qualification report and connect it to the current support documentation and its automated checker. Distinguish historical corpus results, project-owned expectations, current software controls, CGB regression comparisons, and cost measurements. Correct the stale wording in `docs/ppu-corpus.md` that presents the Phase 25 run as the current implementation's result.
+- **D-12:** Preserve every accepted v0.4 gap, the unreplayed failed Acid2 comparison and its unproven cause, released/archive bytes, and all explicit hardware/gameplay limitations. Do not infer hardware equivalence, broad compatibility, or CGB mode-3 behavior from software controls.
+
+### Verification and owner involvement
+- **D-13:** Every new deliverable gets an automated positive check and a meaningful negative control. Use focused checks during implementation and reserve the full integrated suite for the exact Phase 28 final head, with the existing 600-second process limit. Do not use prior phase runs as final-head evidence.
+- **D-14:** No owner gameplay, image-reading, or physical-hardware action is planned. Source, rights, provenance, and test investigations are handled by the engineering team. Ask the owner for a hands-on observation only if a real perceptual or hardware requirement cannot be answered through available software evidence.
+- **D-15:** Stay within the roadmap's Phase 28 plan cap of eight, including its reserved gap slot. No new phase, fixture, dependency, external test, or CGB timing rewrite is added.
+
+### the agent's Discretion
+- Organize the bounded work into plans and choose exact CTest names and implementation seams that follow the existing project patterns.
+- Select the precise pre-change commit from repository history and bind it immutably before generating CGB comparison expectations.
+- Choose the smallest existing project-owned guest fixture/generator that can provide the fixed non-vacuous PPU cost workload and independent output checks.
+- Decide whether the missing window-restart cut can be added to an existing fork fixture or needs a narrowly scoped fixture row, while preserving its evidence origin and the phase cap.
+
+### Deferred Ideas (OUT OF SCOPE)
+No new ideas were added. Existing future requirements for physical DMG qualification, CGB mode-3 timing, and broad game compatibility remain deferred in `.planning/REQUIREMENTS.md`.
+</user_constraints>
 
 <!-- DATA_f4a39c1e_START -->
-The roadmap requires: “Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.” [VERIFIED: .planning/ROADMAP.md:27]
+The roadmap requires: “Decide the state-format/behavior compatibility policy before changing serialized meaning, and serialize/validate new in-flight fields when introduced. Phase 28 owns final continuation qualification, not permission to leave earlier phase states incomplete.” D-298 and the completed Phase 27 ledger satisfy the upstream compatibility and serialization work; Phase 28 preserves those controls while qualifying the completed pipeline. [VERIFIED: .planning/ROADMAP.md:27; .planning/context/DECISIONS.md:1142-1146; tests/scripts/verify-state-contract.py:1160-1163]
 
 D-297 fixes the external cases to `intr_2_mode3_timing.s`, `intr_2_mode0_timing.s`, `hblank_ly_scx_timing-GS.s`, and `intr_2_mode0_timing_sprites.s`; all four must be admitted and executed. The five Mealybug cases are excluded, never eligible/executed/passed, with their rights/model refusal history preserved. Evidence classes remain Mooneye author-attested expectations, independently authored project controls, and GabbaBoy software execution. [VERIFIED: .planning/context/DECISIONS.md:1132-1140]
 <!-- DATA_f4a39c1e_END -->
@@ -39,8 +75,8 @@ The following directives govern planning and execution; this document makes no i
 <!-- DATA_98ca317f_START -->
 | ID | Description, verbatim from REQUIREMENTS.md | Research Support |
 |---|---|---|
-| PPU-07 | A native state saved during a background fetch, FIFO push, window restart, or object fetch resumes with the same future pixels and timing as uninterrupted execution, and the state codec validates every new in-flight field before mutation. | Complete continuation census; witnessed fork cuts; hostile CRC-correct states and omitted-assignment controls. |
-| PPU-08 | The existing CGB rendering/timing path remains outside the DMG timing change and passes focused CGB regression controls at the final milestone head. | Explicit profile routing plus native/compatibility colour, live palette, priority, partition, HDMA and state controls. |
+| PPU-07 | A native state saved during a background fetch, FIFO push, window restart, or object fetch resumes with the same future pixels and timing as uninterrupted execution, and the state codec validates every new in-flight field before mutation. | Reuse the complete 222-descriptor census and existing cut/mutation controls; add the missing DMG window-restart save/load witness with origin labels. |
+| PPU-08 | The existing CGB rendering/timing path remains outside the DMG timing change and passes focused CGB regression controls at the final milestone head. | Preserve native/compatibility color, live palette, priority, partition, HDMA, frame and state controls; add the pinned pre-change shared-boundary software snapshot. |
 | PPU-09 | The existing deterministic Cachegrind instruction-count limit is unchanged, and a fixed representative DMG PPU-heavy workload records its build/model identity, emulated work, output digest, and Ir result. | Preserve immutable legacy gate; add one separately identified PPU workload measurement. |
 | PPU-10 | Published documentation identifies the exact admitted corpus and software model results, preserves the v0.4 accepted gaps and failed Acid2 disposition, and makes no physical-hardware, broad-compatibility, or CGB mode-3 claim without separate evidence. | Final source-bound corpus/evidence report and non-claim controls. |
 <!-- DATA_98ca317f_END -->
@@ -52,9 +88,9 @@ The following directives govern planning and execution; this document makes no i
 
 Phase 27 already introduced and serialized the DMG background/window fetch latches, object-fetch progress and pending pixels. The current native-state tokens are `#define GBB_STATE_FORMAT_VERSION 2u` and `#define GBB_STATE_BEHAVIOR_VERSION 2u`; the current contract has `"222 typed descriptors"`, a maximum admitted body of `320690 bytes`, and a maximum emitted state of `320754 bytes`. Phase 28 should audit that implemented census against continuation witnesses and close only identified coverage gaps; it should not plan another general latch/descriptor introduction. [VERIFIED: src/core/gabbaboy.c:828-829,645-678; tests/scripts/verify-state-contract.py:1160-1163; docs/state-format.md:136-138]
 
-Compatibility policy is already adopted and implemented: D-298 advances format/behavior together from 1/1 to 2/2, rejects version-1 states before body application, and keeps battery persistence unchanged. The exact-base pin disposition and 222-descriptor current contract are already present. Preserve the old CGB-native and compatibility paths behind the physical-profile boundary. Keep the legacy Cachegrind gate unchanged; Phase 27 did not provide the separate PPU-heavy cost receipt, which remains a Phase 28 deliverable. [VERIFIED: .planning/context/DECISIONS.md:1142-1146; src/core/gabbaboy.c:828-829,5760-5766; tests/scripts/verify-state-contract.py:1160-1163; tests/baseline/perf-gate-v1.txt:3-25,40-56]
+Compatibility policy is already adopted and implemented: D-298 advances format/behavior together from 1/1 to 2/2, rejects version-1 states before body application, and keeps battery persistence unchanged. The exact-base pin disposition and 222-descriptor current contract are already present. Preserve the old CGB-native and compatibility paths behind the physical-profile boundary. Keep the legacy Cachegrind gate unchanged; Phase 28's supplemental PPU-heavy receipt is separate because the legacy workload digest covers WRAM/HRAM and its workloads barely exercise the PPU. [VERIFIED: .planning/context/DECISIONS.md:1142-1146; src/core/gabbaboy.c:828-829,5760-5766; tests/scripts/verify-state-contract.py:1160-1163; tests/baseline/perf-gate-v1.txt:3-25,40-56; tests/measure_core.c:41-47,128-144; .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:27-29]
 
-**Primary recommendation:** reuse the implemented 2/2 state contract and fork matrix, add the missing DMG window-restart save/load cut, the pinned pre-change CGB timing comparison and a separate PPU-heavy Ir receipt, then publish only source-bound support claims. Keep existing hostile-state controls and the legacy cost gate intact. This is a planning recommendation, not a pass claim. [VERIFIED: .planning/ROADMAP.md:89-95; tests/data/state-forks.json:548-1165,3156-; tests/scripts/verify-state-contract.py:1160-1163]
+**Primary recommendation:** within the context's quoted “roadmap's Phase 28 plan cap of eight,” reuse the implemented 2/2 state contract and fork matrix; add the missing DMG window-restart save/load witness, a pinned pre-change CGB timing comparison, and a separate PPU-heavy Ir receipt; then connect a source-bound report to current support docs and its automated checker. Keep existing hostile-state controls and the legacy cost gate intact. This is a planning recommendation, not a pass claim. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:39; .planning/ROADMAP.md:82-95; tests/data/state-forks.json:548-1165,3156-; tests/scripts/verify-state-contract.py:1160-1163]
 
 ## Architectural Responsibility Map
 
@@ -108,7 +144,7 @@ This is the recommended composition of the existing public fork and loader seams
 | State contract and pin readers | D-298's exact-base 1/1→2/2 format-change disposition, current 222-descriptor census and new maximum-size expectations are already recorded. Preserve pin/contract controls and historical evidence; do not plan another transition without a newly evidenced wire change. [VERIFIED: .planning/context/DECISIONS.md:1142-1146; tests/scripts/verify-state-contract.py:1160-1163; docs/state-format.md:136-138] |
 | Colour/HDMA/partition C harnesses | Use existing model-specific cases and causal mutants; supplement missing old-path timing observations rather than broadening the model claim. [VERIFIED: tests/CMakeLists.txt:3373-3459,4982-5023; tests/test_cgb_hdma_partition.c:629-637] |
 | Legacy performance driver/evaluator | Keep limits, three workloads, consumed-work and output pins unchanged. Add PPU-heavy collection without replacing legacy inputs. [VERIFIED: tests/scripts/run-perf-gate.sh:23-34,89-101,144-162; tests/scripts/verify-perf-gate.py:270-287] |
-| PPU inventory/report and support surfaces | The active checker already fixes four admitted Mooneye IDs and five excluded Mealybug IDs; the nine-case manifest is history only. The retained 2026-12-03 Phase 25 run is 4/4 executed, 0/4 passed (two timeouts, two source-signature failures), and Phase 26–27 did not rerun it. Bind support wording to final source and retain this failed historical baseline without claiming a current-source corpus result. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:70-90; docs/ppu-corpus.md; .planning/context/DECISIONS.md:1132-1140; Phase 27 evidence]
+| PPU inventory/report and support surfaces | The active checker already fixes four admitted Mooneye IDs and five excluded Mealybug IDs; the nine-case manifest is history only. Phase 27 binds the historical Phase 25 baseline to source `9e7458fdf93b458786cc3b2abf35aa74cb0f75f1` and states `4/4 executed, 0/4 passed`; the report records two timeouts and two source assertion-failure signatures. The Phase 27 report says the Phase 28 exact-final-head integrated qualification has not run. Preserve the historical result and make no current-source corpus claim. [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md:70-72,179; docs/ppu-corpus.md:20-26; tests/scripts/verify-ppu-fixtures.py:70-90]
 
 ### Exact current continuation fields
 
@@ -192,9 +228,9 @@ The current strict expectations include `"222 typed descriptors"`, `"maximum adm
 The existing output dispatch is `if (model_is_dmg(m))`, then `else if (model_is_cgb(m) && m->exec_mode == GBB_MODE_CGB)`, then `else if (model_is_cgb(m))`. The compatibility mode is `GBB_MODE_CGB_DMG_COMPAT`; its allowed physical profile is `GBB_PROFILE_CGB_CPU_E`, while the DMG profile is `GBB_PROFILE_DMG_CPU_B`. [VERIFIED: src/core/gabbaboy.c:3667-3676,4590-4595]
 <!-- DATA_0a2dc8f5_END -->
 
-The current transfer code already branches to `ppu_transfer_dot_dmg` only for `model_is_dmg(m)`; CGB-native and CGB-compatibility continue through the pre-existing transfer path. Preserve that separation. The remaining Phase 28 CGB evidence gap is a focused old-path timing snapshot compared with a pinned pre-change source, covering shared mode/STAT/HBlank/bus boundaries; existing color and HDMA partition tests do not alone establish this temporal comparison. No CGB mode-3 rewrite is in scope. [VERIFIED: src/core/gabbaboy.c:4144-4203,4206-4212; tests/test_cgb_hdma_partition.c:629-637; .planning/context/DECISIONS.md:1132-1140]
+The current transfer code already branches to `ppu_transfer_dot_dmg` only for `model_is_dmg(m)`; CGB-native and CGB-compatibility continue through the pre-existing transfer path. Preserve that separation. The remaining Phase 28 CGB evidence gap is a focused old-path timing snapshot compared with a pinned pre-change source, covering shared mode/STAT/HBlank/bus boundaries. Record the exact baseline revision and observed fields before generating/comparing expectations. Existing color and HDMA partition tests do not alone establish this temporal comparison. No CGB mode-3 rewrite is in scope. [VERIFIED: src/core/gabbaboy.c:4144-4203,4206-4212; tests/test_cgb_hdma_partition.c:629-637; .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:23-24,39]
 
-Reuse the native and compatibility colour/priority/palette cases plus HDMA partition and canonical state controls. Add the focused old-path timing snapshot against an explicitly pinned pre-change source, including only the changed/shared boundaries and reporting the comparison as software regression evidence, not hardware timing qualification. [ASSUMED: A3; supporting seams: tests/CMakeLists.txt:3373-3459,4982-5023; tests/test_cgb_hdma_partition.c:629-637]
+Reuse native and compatibility color/palette/priority, speed, partition/HDMA, frame, and state controls where applicable. Add the focused old-path timing snapshot against the explicitly pinned pre-change source, covering shared boundaries in both relevant execution modes and speeds where applicable. Report only software regression evidence, not hardware timing qualification. The precise snapshot fields remain a bounded planning choice. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:23-24; supporting seams: tests/CMakeLists.txt:3373-3459,4982-5023; tests/test_cgb_hdma_partition.c:629-637]
 
 ### Deterministic cost and PPU-heavy workload
 
@@ -206,11 +242,11 @@ The existing driver uses a same-job v0.2.0 build, one base Ir run and two head I
 
 The old measurement digest covers WRAM/HRAM, not frame pixels. Its own limitation note says the three ROMs barely exercise PPU/sprite/DMA/banking paths. A legacy gate pass therefore does not establish correctness or representative cost of the new PPU pipeline. [VERIFIED: tests/measure_core.c:41-47,128-144; tests/baseline/perf-gate-v1.txt:20-25]
 
-**Remaining supplemental workload:** Phase 27 established project-owned guest-generation, expected-output and continuation helpers, but did not produce a separate PPU-heavy Cachegrind receipt. Reuse these helpers for one fixed, non-vacuous DMG scene; bind the frame/pixel and timing outputs, exact finite emulated work, build/model identity and repeated Ir receipt. Freeze the workload before measurement, do not introduce third-party fixtures, and do not add an Ir pass/fail threshold. [ASSUMED: A4]
+**Remaining supplemental workload:** Reuse the smallest suitable existing project-owned DMG scene with active background, window, and object output. Before measurement, freeze its generator/ROM identity, boot/profile/mode, finite emulated work budget, and independent expected pixels/timing. Reject blank, early-stop, LCD-disabled, changed-output, or otherwise vacuous output. Do not add external fixtures or an Ir pass/fail threshold. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:28,41-45; tests/CMakeLists.txt:928-935]
 
-Record source revision/tree, exact executable digest, compiler/flags/optimization, Valgrind version and host architecture, physical profile/execution mode, ROM/generator digest, requested/consumed half-dots, completed frames, pixel digest and frame/timing metadata digest, exact Cachegrind command/measurement boundary, raw Ir files and repeated counts. Retain raw values and repeat variation; do not claim host realtime from Ir. The official manual identifies Ir as executed instructions and recommends optimized profiling; counts are reproducible for fixed programs/inputs, while cache/branch simulation is separate. [CITED: https://valgrind.org/docs/manual/cg-manual.html]
+Record the exact source/build/compiler/flags, executable and workload identities, host and Valgrind versions, profile/mode, requested and consumed emulated work, completed frames, pixel and timing digests, Cachegrind command/measurement boundary, raw Ir files, repeated counts and variation. Run the real measurement through Linux CI's existing Valgrind route. Retain raw values; do not infer host real-time speed from Ir. The official manual identifies Ir as executed instructions and recommends optimized profiling; counts are reproducible for fixed programs/inputs, while cache/branch simulation is separate. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:29; CITED: https://valgrind.org/docs/manual/cg-manual.html]
 
-For the supplemental workload, measure the whole fixed harness consistently, including any output validation/digest work, and label that boundary. Do not compare it numerically with a core-only interval. A workload with LCD disabled, early stop, blank output or changed digest must fail its correctness/non-vacuity check before its cost is accepted. This is the recommended evidence design, not an existing harness feature. [ASSUMED: A4]
+For the supplemental workload, measure the whole fixed harness consistently, including any output validation/digest work, and label that boundary. Do not compare it numerically with a core-only interval. A workload with LCD disabled, early stop, blank output or changed digest must fail its correctness/non-vacuity check before its cost is accepted. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:28-29]
 
 ## Don't Hand-Roll
 
@@ -220,7 +256,7 @@ For the supplemental workload, measure the whole fixed harness consistently, inc
 | Continuation proof | Existing poisoned-target fork and omitted-assignment source seam | A simple save/load/resave can pass when both sides omit a field; nondefault witnesses and a live divergent target discriminate omission. [VERIFIED: tests/test_state_fork.c:787-805,981-1068] |
 | Performance judgment | Existing immutable limit ratchet and evaluator | Preserves workload/digest/work-count policy and real paired measurement. [VERIFIED: tests/scripts/verify-perf-gate.py:270-287; tests/scripts/run-perf-gate.sh:144-162] |
 | New scene assets | Existing project-owned PPU guest helpers | Avoids reopening excluded external asset/model questions. [VERIFIED: .planning/context/DECISIONS.md:1132-1140; tests/CMakeLists.txt:928-935] |
-| Claim acceptance | Extend source-bound PPU reporting and existing managed support validation | Keep executed results distinct from eligibility, oracle provenance and historical claims. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:37-73; docs/support/unreleased.md:1-7] |
+| Claim acceptance | Add the Phase 28 source-bound report to current support documentation and connect its automated checker | Distinguish historical corpus results, project expectations, current software controls, CGB comparisons and cost receipts. Correct the stale Phase 25-current wording without changing Phase 25 evidence. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:32-33; tests/scripts/verify-ppu-fixtures.py:37-73; tests/scripts/verify-support-ledger.py; docs/ppu-corpus.md; docs/support/unreleased.md:1-7] |
 
 ## Runtime State Inventory
 
@@ -282,7 +318,7 @@ Existing CMake test arguments are `--rev "${GBB_STATE_SOURCE_REV}" --base "${GBB
 
 ## Final Support and Evidence Wording
 
-The active fixture checker already pins exactly four admitted Mooneye identities and five excluded Mealybug identities. The retained Phase 25 report records 4/4 executed and 0/4 passed (two timeouts, two source assertion signatures); Phase 26–27 did not rerun those external ROMs. `docs/ppu-corpus.md` still calls that run the current implementation's bounded run, so Phase 28 should relabel it as the historical Phase 25 source result and add only the final source-bound support statement to the pending/current evidence surface. Report no current-source corpus outcome. The locked scope forbids rerunning the external corpus. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:70-90; docs/ppu-corpus.md; docs/support/unreleased.md:1-7; .planning/ROADMAP.md:89-95; .planning/context/DECISIONS.md:1132-1140; Phase 27 evidence]
+The active fixture checker pins exactly four admitted Mooneye identities and five excluded Mealybug identities. The historical Phase 25 report states that all four ran, two timed out and two returned source assertion-failure signatures; Phase 27 binds this result to the older implementation. `docs/ppu-corpus.md` still calls that run the current implementation's bounded run, so Phase 28 should relabel it as the historical Phase 25 source result and add only the final source-bound support statement to the pending/current evidence surface. Report no current-source corpus outcome. The locked scope forbids rerunning the external corpus. [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md:70-72; docs/ppu-corpus.md:20-26; tests/scripts/verify-ppu-fixtures.py:70-90; docs/support/unreleased.md:1-7; .planning/context/DECISIONS.md:1132-1140]
 
 Required limitations: Mooneye is author-attested suite evidence; project controls are independent software expectations; GabbaBoy observations are software execution under the declared bootless model. No new physical-console observation, hardware-equivalent boot claim, broad game compatibility, or CGB mode-3 qualification follows. Excluded Mealybug images retain their exact refusal reasons outside active totals. [VERIFIED: .planning/context/DECISIONS.md:1132-1140; .planning/REQUIREMENTS.md:26-40]
 
@@ -329,14 +365,15 @@ The existing preset is `phase1`, with `binaryDir` `${sourceDir}/build`; build an
 | PPU-09 | PPU-heavy cost binds correct finite work/output | Integration + source-bound receipt check | New supplemental workload/receipt required; adopt A4 parameters first. No existing command claims this coverage. [ASSUMED: A4] |
 | PPU-10 | Exact report rows, denominators, limitations and retained gaps | Contract: immutable final PPU report and claim controls | Reuse the active four/five admission authority and retain the historical 0/4 report accurately; add the final Phase 28 source-bound support result and claim checks without rerunning external fixtures. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:70-90; docs/ppu-corpus.md; .planning/context/DECISIONS.md:1132-1140; ASSUMED: A5] |
 
-**Sampling:** run cheap local field/codec/report controls per task; run the relevant CGB/fork/negative controls per implementation wave; run the final integrated qualification once at the final implementation head, then satisfy separate fresh protected PR contexts. New quick checks should target under 30 seconds, while existing explicitly bounded shard/full suites retain their honest budgets. No manual UAT is necessary for these machine-observable contracts. [VERIFIED: AGENTS.md, Workflow contract; tests/CMakeLists.txt:5414-5441]
+**Sampling:** give each new deliverable an automated positive check and meaningful negative control; run cheap field/codec/report controls during implementation and relevant CGB/fork controls per wave. Reserve the full integrated suite for the exact Phase 28 final head under the existing 600-second process limit. Phase 27 runs are not final-head evidence. Keep separate protected PR contexts fresh; do not invent manual UAT for these machine-observable contracts. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:37; AGENTS.md, Workflow contract; tests/CMakeLists.txt:5414-5441]
 
 ### Wave 0 gaps
 
 - Audit the existing 222-descriptor field/fork matrix and add the missing DMG window-restart save cut; no new test framework or fixture corpus. [VERIFIED: tests/scripts/verify-state-contract.py:1160-1163; tests/data/state-forks.json:548-1165,3156-]
 - Preserve the already completed D-298 1/1→2/2 compatibility disposition and its negative controls; no second transition is pending. [VERIFIED: .planning/context/DECISIONS.md:1142-1146; tests/data/state-compatibility.json:138-182]
+- Keep plan count at no more than eight, including the reserved gap slot; do not add a phase, external test or dependency. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:39]
 - Pin the focused CGB old-path timing snapshot to the pre-change source, without adopting hardware expectations. [ASSUMED: A3]
-- Freeze the separate PPU-heavy workload, output/timing digest and receipt validation; use the existing Linux Valgrind gate environment. Local Valgrind is unavailable, and the Phase 27 evidence does not claim this measurement. [VERIFIED: availability probe; .github/workflows/ci.yml:635-656; Phase 27 evidence]
+- Freeze the separate PPU-heavy workload, output/timing digest and receipt validation; use the existing Linux Valgrind gate environment. The legacy gate remains unchanged and does not replace this separate receipt. [VERIFIED: availability probe; .github/workflows/ci.yml:635-656; .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:27-29]
 - Reuse the active four/five fixture authority and publish a final source-bound support result while preserving the historical Phase 25 0/4 report; do not rerun the external corpus under the locked scope. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:70-90; docs/ppu-corpus.md; .planning/context/DECISIONS.md:1132-1140]
 
 ## Security Domain
@@ -364,25 +401,25 @@ Category names and unmanaged-code/deserialization guidance are from the official
 
 ## Assumptions Log
 
-These are unresolved implementation choices/checkpoint inputs, not newly locked user requirements. The implementation owner should resolve them in the relevant phase decision record under existing authorization; request owner input only if the consequence exceeds that authorization. [VERIFIED: AGENTS.md, Working preferences]
+These are remaining implementation details within the discretion explicitly recorded in CONTEXT.md, not owner-approval gates. Choose them in the plan using existing project patterns and keep the locked scope and plan cap. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:41-45]
 
 | ID | Claim/recommendation | Where | Risk if wrong |
 |---|---|---|---|
 | A3 | Exact focused CGB timing snapshot fields and observation boundary against a pinned pre-change source. | CGB/validation | Colour pass could conceal a shared timing change. |
 | A4 | One project-owned PPU scene, fixed finite budget, harness-bounded repeated Ir and pixel/timing digest receipt; no new threshold. | Performance/validation | Vacuous workload or incomparable counts. |
-| A5 | Final source-bound support report destination and checker wiring; active admission inventory is already four/five. | Evidence/validation | Stale report wording or unsubstantiated current-source corpus claims. |
+| A5 | Exact report artifact path and minimal checker integration for the source-bound result. The requirement to link the report to current support documentation and an automated checker is locked. | Evidence/validation | Stale report wording or unsubstantiated current-source corpus claims. |
 
 ## Open Questions
 
 1. **What exact timing fields form the narrow old-path CGB snapshot?** Bind only shared boundaries affected by the DMG work to the pinned pre-change source; keep this a software regression comparison. [ASSUMED: A3]
 2. **Which fixed PPU-heavy scene and harness boundary provide representative finite Ir?** Reuse the project's generated guest scene and digest helpers, then record actual consumed work and exact measured boundary. No local Valgrind is available; Linux CI is the existing measurement environment. [VERIFIED: tests/measure_core.c:41-47; .github/workflows/ci.yml:635-656; ASSUMED: A4]
-3. **Where should the final source-bound PPU result be rendered?** The active four/five inventory is settled and the historical Phase 25 run remains 0/4. Use a pending support/evidence surface; do not rewrite the prior report or imply a rerun/current-source result. [VERIFIED: tests/scripts/verify-ppu-fixtures.py:70-90; docs/ppu-corpus.md; docs/support/unreleased.md:1-7; ASSUMED: A5]
+3. **Where should the source-bound qualification artifact live, and how should its checker bind into current support docs?** Connect the report to `docs/ppu-corpus.md`, current pending support documentation, and the existing support-ledger validator. Keep the four/five inventory and historical Phase 25 0/4 result distinct; do not rewrite the prior report or imply a rerun/current-source corpus result. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:32-33; tests/scripts/verify-ppu-fixtures.py:70-90; docs/ppu-corpus.md; docs/support/unreleased.md:1-7; tests/scripts/verify-support-ledger.py]
 
 ## Sources
 
 ### Primary local source — verified this session
 
-- Active AGENTS.md, state/project/roadmap/requirements/config, D-297, v0.5 summary/architecture and v0.4 retained-limit sections; current source governs over earlier nine-candidate research. [VERIFIED: files opened during this session]
+- Active AGENTS.md, state/project/roadmap/requirements/config, D-297, D-298, current Phase 28 CONTEXT, v0.5 summary/architecture and v0.4 retained-limit sections; current source governs over earlier nine-candidate research. [VERIFIED: files opened during this session; .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:16-45]
 - Core instance, transfer/output dispatch, descriptor ledger, scalar/relation validation and public loader; exact line citations appear beside claims. [VERIFIED: src/core/gabbaboy.c:519-549,754-758,854-877,3517-3678,4337-4360,4557-4649,4908-4945]
 - State format, compatibility data, codec/fork C tests, immutable pin/fork/contract readers, CMake registration, CGB colour/HDMA/partition tests, performance limits/driver/evaluator and Linux workflow. [VERIFIED: source excerpts cited above]
 
@@ -398,8 +435,8 @@ Research-plan seam selected Context7 for Valgrind and websearch for ASVS. Contex
 | Area | Confidence | Reason |
 |---|---|---|
 | Existing stack and codec/test seams | HIGH for directly read local facts | Source and test definitions opened this session; no execution pass inferred. |
-| Final field inventory and CGB coverage subset | MEDIUM | Acceptance is fixed; concrete 26–27 fields and shared-code changes have not yet been implemented/qualified. |
+| Final field inventory and CGB coverage subset | MEDIUM | Fields and state contract are implemented; Phase 28 still needs the restart witness and final-head CGB snapshot qualification. |
 | Performance policy | HIGH for local policy; MEDIUM for official tool interpretation | Exact limits and paired driver read; no local Valgrind measurement available or attempted. |
 | Final evidence wording | HIGH for adopted constraints; MEDIUM for report interface | D-297/requirements fix allowed claims; actual corpus outputs remain future evidence. |
 
-**Research date:** 2026-12-03. Recheck against the immutable Phase 27 output before Phase 28 planning; do not spend effort refreshing unchanged upstream background or old qualification matrices. No source/test implementation, build, test execution, commit, PR, service or native app was performed by this research agent. [VERIFIED: task scope and command record]
+**Research date:** 2026-12-05. Reconciled the existing research against the committed Phase 28 CONTEXT and immutable Phase 27 evidence; do not refresh unchanged upstream background or old qualification matrices. No source/test implementation, build or test execution was performed by this research agent. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:3-4; task scope and command record]
