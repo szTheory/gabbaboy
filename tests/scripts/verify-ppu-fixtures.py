@@ -3268,13 +3268,20 @@ class Phase26EvidenceControls(unittest.TestCase):
             if clone.returncode != 0:
                 raise Reject(f"synthetic Phase 26 repository clone failed: {clone.stderr.decode('utf-8', 'replace')[:160]}")
             git_run(root, "checkout", "--quiet", "--detach", source_head, env=fixture_env())
-            for relative in PHASE26_BOUND_SOURCE_FILES:
-                source = source_root.joinpath(*pathlib.PurePosixPath(relative).parts)
-                target = root.joinpath(*pathlib.PurePosixPath(relative).parts)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, target)
-            git_run(root, "add", "--", *PHASE26_BOUND_SOURCE_FILES, env=fixture_env())
-            git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 implementation", env=fixture_env())
+            source_changes = subprocess.run(
+                ["git", "diff", "--quiet", "HEAD", "--", *PHASE26_BOUND_SOURCE_FILES],
+                cwd=source_root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=GIT_TIMEOUT_SECONDS, check=False)
+            if source_changes.returncode not in (0, 1):
+                raise Reject("could not determine whether synthetic source needs a local implementation commit")
+            if source_changes.returncode == 1:
+                for relative in PHASE26_BOUND_SOURCE_FILES:
+                    source = source_root.joinpath(*pathlib.PurePosixPath(relative).parts)
+                    target = root.joinpath(*pathlib.PurePosixPath(relative).parts)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, target)
+                git_run(root, "add", "--", *PHASE26_BOUND_SOURCE_FILES, env=fixture_env())
+                git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 implementation", env=fixture_env())
             implementation_revision = git_run(root, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
             record = build_phase26_evidence_record(root, implementation_revision, implementation_revision)
             markdown = phase26_render_evidence_markdown(record)
