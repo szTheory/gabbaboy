@@ -178,3 +178,9 @@ Phase 27 remains active. Plan 27-03 can continue from the current object fetch/c
 ---
 *Phase: GB-27-window-and-object-timing*
 *Completed: 2026-12-05*
+
+## Self-Check: PASSED
+
+- Summary file exists at the phase path.
+- Task commits `7ddf1bda` and `7ba0f932` are ancestors of the current branch head.
+- Initial summary commit `f0bec41a` is present.
