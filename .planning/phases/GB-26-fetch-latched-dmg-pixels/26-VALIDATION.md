@@ -64,5 +64,5 @@ The DMG-CPU-B netlist/simulation model is declared software guidance. Stable fin
 - [x] Actual focused latency recorded.
 - [x] Exact-base disposition/current evidence and historical evidence checks pass.
 - [ ] Required ordinary/CI/review/protected-merge gates completed by orchestrator.
-- [ ] No task-owned processes or obsolete scratch remain.
+- [x] No task-owned processes or obsolete scratch remain.
 - [ ] nyquist_compliant updated only from actual validation.
