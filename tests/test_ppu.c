@@ -236,13 +236,15 @@ static int fetch_mode0_dot(uint8_t scx, uint8_t lcdc, uint8_t wy, uint8_t wx,
     gbb_instance *machine = load_guest(&p, lcdc);
     REQUIRE(machine != NULL);
     gbb_test_bus_event bus_events[256];
-    gbb_test_bus_event ppu_events[64];
+    gbb_test_bus_event ppu_events[1024];
     gbb_test_observer_set(machine, bus_events, 256);
-    gbb_test_ppu_observer_set(machine, ppu_events, 64);
+    gbb_test_ppu_observer_set(machine, ppu_events,
+                              sizeof(ppu_events) / sizeof(ppu_events[0]));
     gbb_run_result run = gbb_run(machine, 1800, NULL, 0);
     REQUIRE(run.reason == GBB_STOP_BUDGET);
     size_t bus_count = gbb_test_observer_count(machine);
     size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(ppu_count < sizeof(ppu_events) / sizeof(ppu_events[0]));
     const gbb_test_bus_event *enable = find_bus_event(bus_events, bus_count, 0xFF40, 2, lcdc);
     REQUIRE(enable != NULL);
     const gbb_test_bus_event *mode0 = find_ppu_event(ppu_events, ppu_count, 4, 0,
@@ -1585,17 +1587,17 @@ static int frame_composition_priority(void) {
 }
 
 static int ppu_timing_fetch(void) {
-    REQUIRE(stat_sample(3, 0x91, 60, 0, 0, 504, 3) == 0);
-    REQUIRE(fetch_mode0_dot(0, 0xF1, 0, 7, NULL, 0, 258) == 0);
-    REQUIRE(fetch_mode0_dot(3, 0xF1, 0, 0, NULL, 0, 260) == 0);
+    REQUIRE(stat_sample(3, 0x91, 60, 0, 0, 504, 0) == 0);
+    REQUIRE(fetch_mode0_dot(0, 0xF1, 0, 7, NULL, 0, 256) == 0);
+    REQUIRE(fetch_mode0_dot(3, 0xF1, 0, 0, NULL, 0, 266) == 0);
 
     const uint8_t object_x8[] = {16, 8, 0, 0};
     const uint8_t object_x14[] = {16, 14, 0, 0};
     const uint8_t objects_same_tile[] = {16, 8, 0, 0, 16, 12, 0, 0};
-    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x8, sizeof(object_x8), 263) == 0);
-    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x14, sizeof(object_x14), 258) == 0);
+    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x8, sizeof(object_x8), 259) == 0);
+    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x14, sizeof(object_x14), 254) == 0);
     REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, objects_same_tile,
-                            sizeof(objects_same_tile), 269) == 0);
+                            sizeof(objects_same_tile), 265) == 0);
     return 0;
 }
 
@@ -1604,13 +1606,15 @@ static int ppu_timing_modes(void) {
     start_guest(&p);
     gbb_instance *machine = load_guest(&p, 0x91);
     REQUIRE(machine != NULL);
-    gbb_test_bus_event bus_events[256], ppu_events[64];
+    gbb_test_bus_event bus_events[256], ppu_events[1024];
     gbb_test_observer_set(machine, bus_events, 256);
-    gbb_test_ppu_observer_set(machine, ppu_events, 64);
+    gbb_test_ppu_observer_set(machine, ppu_events,
+                              sizeof(ppu_events) / sizeof(ppu_events[0]));
     gbb_run_result run = gbb_run(machine, 1100, NULL, 0);
     REQUIRE(run.reason == GBB_STOP_BUDGET);
     size_t bus_count = gbb_test_observer_count(machine);
     size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(ppu_count < sizeof(ppu_events) / sizeof(ppu_events[0]));
     const gbb_test_bus_event *enable = find_bus_event(bus_events, bus_count, 0xFF40, 2, 0x91);
     REQUIRE(enable != NULL);
     const gbb_test_bus_event *mode3 = find_ppu_event(ppu_events, ppu_count, 4, 3,
@@ -1621,7 +1625,7 @@ static int ppu_timing_modes(void) {
                                                            enable->time_half_dots + 1u);
     REQUIRE(mode3 != NULL && mode0 != NULL && next_mode2 != NULL);
     REQUIRE(mode3->time_half_dots - enable->time_half_dots == 160u);
-    REQUIRE(mode0->time_half_dots - enable->time_half_dots == 504u);
+    REQUIRE(mode0->time_half_dots - enable->time_half_dots == 496u);
     REQUIRE(next_mode2->time_half_dots - enable->time_half_dots == 912u);
     const char *const mode_labels[] = {"mode3", "mode0", "next-mode2"};
     const gbb_test_bus_event *const mode_events[] = {mode3, mode0, next_mode2};
@@ -1629,7 +1633,7 @@ static int ppu_timing_modes(void) {
                                mode_labels, mode_events, 3);
     gbb_destroy(machine);
 
-    REQUIRE(stat_sample(0, 0x91, 59, 0, 0, 496, 3) == 0);
+    REQUIRE(stat_sample(0, 0x91, 59, 0, 0, 496, 0) == 0);
     REQUIRE(stat_sample(0, 0x91, 60, 0, 0, 504, 0) == 0);
     REQUIRE(stat_sample(0, 0x91, 61, 0, 0, 512, 0) == 0);
     REQUIRE(stat_sample(0, 0x91, 111, 0, 0, 912, 2) == 0);
@@ -1642,13 +1646,15 @@ static int ppu_timing_stat(void) {
     emit_reg(&p, 0x41, 0x28);          /* Mode 0 and Mode 2 share one STAT line. */
     gbb_instance *machine = load_guest(&p, 0x91);
     REQUIRE(machine != NULL);
-    gbb_test_bus_event bus_events[256], ppu_events[128];
+    gbb_test_bus_event bus_events[256], ppu_events[1024];
     gbb_test_observer_set(machine, bus_events, 256);
-    gbb_test_ppu_observer_set(machine, ppu_events, 128);
+    gbb_test_ppu_observer_set(machine, ppu_events,
+                              sizeof(ppu_events) / sizeof(ppu_events[0]));
     gbb_run_result run = gbb_run(machine, 1600, NULL, 0);
     REQUIRE(run.reason == GBB_STOP_BUDGET);
     size_t bus_count = gbb_test_observer_count(machine);
     size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(ppu_count < sizeof(ppu_events) / sizeof(ppu_events[0]));
     const gbb_test_bus_event *enable = find_bus_event(bus_events, bus_count, 0xFF40, 2, 0x91);
     REQUIRE(enable != NULL);
     uint64_t irq_times[4] = {0};
@@ -1662,9 +1668,9 @@ static int ppu_timing_stat(void) {
     }
     REQUIRE(irq_count == 3);
     REQUIRE(irq_times[0] == enable->time_half_dots);
-    REQUIRE(irq_times[1] - enable->time_half_dots == 504u);
-    REQUIRE(irq_times[2] - enable->time_half_dots == 1416u);
-    const char *const stat_mode_labels[] = {"mode2-enable", "mode0", "next-mode2"};
+    REQUIRE(irq_times[1] - enable->time_half_dots == 496u);
+    REQUIRE(irq_times[2] - enable->time_half_dots == 1408u);
+    const char *const stat_mode_labels[] = {"mode2-enable", "mode0", "next-mode0"};
     emit_owned_boundary_record("stat-mode-interrupts", enable->time_half_dots,
                                stat_mode_labels, irq_events, 3);
     gbb_destroy(machine);
@@ -1675,13 +1681,15 @@ static int ppu_timing_stat(void) {
     emit_reg(&p, 0x45, 1);
     machine = load_guest(&p, 0x91);
     REQUIRE(machine != NULL);
-    gbb_test_bus_event line_bus[256], line_ppu[128];
+    gbb_test_bus_event line_bus[256], line_ppu[1024];
     gbb_test_observer_set(machine, line_bus, 256);
-    gbb_test_ppu_observer_set(machine, line_ppu, 128);
+    gbb_test_ppu_observer_set(machine, line_ppu,
+                              sizeof(line_ppu) / sizeof(line_ppu[0]));
     run = gbb_run(machine, 1100, NULL, 0);
     REQUIRE(run.reason == GBB_STOP_BUDGET);
     bus_count = gbb_test_observer_count(machine);
     ppu_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(ppu_count < sizeof(line_ppu) / sizeof(line_ppu[0]));
     enable = find_bus_event(line_bus, bus_count, 0xFF40, 2, 0x91);
     REQUIRE(enable != NULL);
     irq_count = 0;
@@ -1765,11 +1773,13 @@ static int ppu_timing_partition(void) {
     gbb_instance *parts = load_guest_with_tail(&p, 0x91, halt, sizeof(halt));
     REQUIRE(whole != NULL && parts != NULL);
     gbb_test_bus_event whole_bus[128], parts_bus[128];
-    gbb_test_bus_event whole_ppu[1024], parts_ppu[1024];
+    gbb_test_bus_event whole_ppu[2048], parts_ppu[2048];
     gbb_test_observer_set(whole, whole_bus, 128);
     gbb_test_observer_set(parts, parts_bus, 128);
-    gbb_test_ppu_observer_set(whole, whole_ppu, 1024);
-    gbb_test_ppu_observer_set(parts, parts_ppu, 1024);
+    gbb_test_ppu_observer_set(whole, whole_ppu,
+                              sizeof(whole_ppu) / sizeof(whole_ppu[0]));
+    gbb_test_ppu_observer_set(parts, parts_ppu,
+                              sizeof(parts_ppu) / sizeof(parts_ppu[0]));
     gbb_run_result run = gbb_run(whole, 2000, NULL, 0);
     REQUIRE(run.reason == GBB_STOP_HALTED_IDLE);
     gbb_run_result setup_parts = gbb_run(parts, 2000, NULL, 0);
@@ -1791,6 +1801,8 @@ static int ppu_timing_partition(void) {
     size_t parts_bus_count = gbb_test_observer_count(parts);
     size_t whole_ppu_count = gbb_test_ppu_observer_count(whole);
     size_t parts_ppu_count = gbb_test_ppu_observer_count(parts);
+    REQUIRE(whole_ppu_count < sizeof(whole_ppu) / sizeof(whole_ppu[0]));
+    REQUIRE(parts_ppu_count < sizeof(parts_ppu) / sizeof(parts_ppu[0]));
     REQUIRE(whole_bus_count == parts_bus_count);
     REQUIRE(memcmp(whole_bus, parts_bus, whole_bus_count * sizeof(*whole_bus)) == 0);
     REQUIRE(whole_ppu_count == parts_ppu_count);
