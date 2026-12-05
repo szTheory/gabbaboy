@@ -2907,6 +2907,7 @@ PHASE26_MODEL_LABEL = (
 )
 PHASE26_CLAIM_SCOPE = "software-only"
 PHASE26_BOUND_SOURCE_FILES = (
+    "docs/state-format.md",
     "src/core/gabbaboy.c",
     "tests/test_ppu.c",
     "tests/test_state_fork.c",
