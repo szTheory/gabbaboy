@@ -3921,7 +3921,7 @@ PHASE27_GATE_NORMALIZATION = (
 PHASE27_CTEST_RESULT_RE = re.compile(
     r"^(\d+)/(\d+) Testing: ([A-Za-z0-9_.+-]+)\s*$", re.MULTILINE)
 PHASE27_CTEST_SUMMARY_RE = re.compile(
-    r"^\s*100% tests passed, 0 tests failed out of (\d+)\s*$")
+    r"^\s*100% tests passed out of (\d+)\s*$")
 PHASE27_PERSONAL_PATH_RE = re.compile(
     rb"(?:/(?:Users|home)/[^/\s]+/|[A-Za-z]:[/\\]Users[/\\][^/\\\s]+[/\\])")
 
@@ -4626,7 +4626,7 @@ class Phase27EvidenceControls(unittest.TestCase):
         parsed = phase27_parse_ctest_log(log.encode("utf-8"), expected)
         self.assertEqual(parsed["selected_tests"], expected)
         self.assertEqual(parsed["passed_tests"], expected)
-        output = b"100% tests passed, 0 tests failed out of 2\n"
+        output = b"100% tests passed out of 2\n"
         self.assertEqual(phase27_parse_ctest_output(output, len(expected)),
                          "100% tests passed out of 2")
         with self.assertRaisesRegex(Reject, "does not show every selected test passing"):
@@ -4634,7 +4634,7 @@ class Phase27EvidenceControls(unittest.TestCase):
                                      entry(402, "control_beta", "Failed") +
                                      "End testing: Dec 05 14:08 EST\n").encode("utf-8"), expected)
         with self.assertRaisesRegex(Reject, "success summary does not match the selected count"):
-            phase27_parse_ctest_output(b"100% tests passed, 0 tests failed out of 0\n", len(expected))
+            phase27_parse_ctest_output(b"100% tests passed out of 0\n", len(expected))
         with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
             phase27_parse_ctest_log(log.replace("control_beta", "control_forged").encode("utf-8"), expected)
         with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
