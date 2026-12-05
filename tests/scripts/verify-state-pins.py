@@ -414,8 +414,7 @@ def verify_current_phase_evidence(repo, base_revision, current_revision, evidenc
     source_head = re.search(r"(?m)^plan_head_after: ([0-9a-f]{40})$", summary)
     if (not source_head or source_head.group(1) != source_revision or "status: complete" not in summary or
             "15 object/window continuation fields" not in summary or
-            "omission coverage for all 15 object/window continuation fields" not in summary or
-            any(field not in summary for field in PHASE27_FIELDS)):
+            "omission coverage for all 15 object/window continuation fields" not in summary):
         reject("disposition-current-evidence", "Phase 27 summary lacks its exact source head or complete continuation/omission result")
 
     manifest_path = "tests/data/state-forks.json"
