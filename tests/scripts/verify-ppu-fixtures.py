@@ -3502,6 +3502,25 @@ def self_test_fetch_evidence() -> int:
     return 0 if result.wasSuccessful() else 1
 
 
+def require_phase27_source_blob_identity(path: str, expected: object, actual: object) -> None:
+    """Phase 27 source-blob identity gate; implemented after its RED control."""
+    return
+
+
+class Phase27EvidenceControls(unittest.TestCase):
+    def test_changed_source_blob_is_rejected_with_path_diagnostic(self):
+        with self.assertRaisesRegex(
+                Reject, "Phase 27 source blob identity differs: src/core/gabbaboy.c"):
+            require_phase27_source_blob_identity(
+                "src/core/gabbaboy.c", "a" * 64, "b" * 64)
+
+
+def self_test_object_evidence() -> int:
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Phase27EvidenceControls)
+    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
 def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
     source_root = source_root.resolve(strict=True)
     evidence_path = source_root.joinpath(*pathlib.PurePosixPath(PHASE25_EVIDENCE_PATH).parts)
@@ -5351,6 +5370,7 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-fetch-evidence", action="store_true")
     modes.add_argument("--self-test-evidence", action="store_true")
     modes.add_argument("--self-test-fetch-evidence", action="store_true")
+    modes.add_argument("--self-test-object-evidence", action="store_true")
     modes.add_argument("--self-test-baseline-evidence", action="store_true")
     modes.add_argument("--self-test-runner-tracer", action="store_true")
     modes.add_argument("--self-test-outcomes", action="store_true")
@@ -5374,6 +5394,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary", "shared-boundary", "cadence"))
     args = parser.parse_args(argv)
+    if args.self_test_object_evidence:
+        if any((args.rev, args.build_dir, args.install_prefix, args.report, args.runner,
+                args.ppu_runner, args.repo, args.candidate_root, args.stage,
+                args.protocol_scope, args.owned_scope)):
+            parser.error("--self-test-object-evidence accepts no additional options")
+        return self_test_object_evidence()
     mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_window_restart_mutants or
                          args.self_test_window_object_mutants or args.self_test_object_progress_mutants or
                          args.self_test_output_160_mutants)
