@@ -3514,6 +3514,19 @@ PHASE27_SLUG = "GB-27-window-and-object-timing"
 PHASE27_EVIDENCE_REF = f"phase:{PHASE27_SLUG}/27-EVIDENCE.md"
 PHASE27_EXPECTATIONS_REF = f"phase:{PHASE27_SLUG}/27-EXPECTATIONS.md"
 PHASE27_PLAN_REF = f"phase:{PHASE27_SLUG}/27-08-PLAN.md"
+PHASE27_GATE_TRANSCRIPT_PATH = (
+    f".planning/phases/{PHASE27_SLUG}/27-GATE-TRANSCRIPT-v1.json")
+PHASE27_GATE_TRANSCRIPT_VERSION = 1
+PHASE27_GATE_ROOT_TOKEN = "@PROJECT_ROOT@"
+PHASE27_GATE_OUTPUT_LIMIT = 128 * 1024
+PHASE27_GATE_OUTPUT_TOTAL_LIMIT = 256 * 1024
+PHASE27_GATE_CAPTURE_TIMEOUT_SECONDS = 240
+PHASE27_GATE_OUTPUT_PATHS = {
+    f"{command}.{channel}":
+        f".planning/phases/{PHASE27_SLUG}/27-gate-transcript-v1/{command}.{channel}.txt"
+    for command in ("configure", "build", "ctest")
+    for channel in ("stdout", "stderr")
+}
 PHASE27_SUMMARY_REFS = tuple(f"phase:{PHASE27_SLUG}/27-{number:02d}-SUMMARY.md"
                              for number in range(1, 8))
 PHASE27_BOUND_FILES = (
@@ -3547,6 +3560,14 @@ PHASE27_REQUIRED_CTEST_PATTERN = (
     r"state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|"
     r"state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$"
 )
+PHASE27_CONFIGURE_COMMAND = (
+    "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=" + PHASE26_D298_BASE_REVISION)
+PHASE27_BUILD_COMMAND = (
+    "cmake --build --preset phase1 --target test_ppu test_dma test_state_codec "
+    "test_state_fork test_state_fork_mutant")
+PHASE27_CTEST_COMMAND = (
+    "ctest --preset phase1 --output-on-failure --no-tests=error -R '" +
+    PHASE27_REQUIRED_CTEST_PATTERN + "'")
 PHASE27_CONTROL_FAMILIES = {
     "pixels": [
         "ppu_object_tracer", "ppu_object_composition", "ppu_object_palette",
@@ -3649,6 +3670,7 @@ PHASE27_EVIDENCE_ONLY_PATHS = {
     ".planning/phases/GB-27-window-and-object-timing/27-VALIDATION.md",
     ".planning/phases/GB-27-window-and-object-timing/27-SOURCE-AUDIT.md",
     ".planning/phases/GB-27-window-and-object-timing/27-08-SUMMARY.md",
+    PHASE27_GATE_TRANSCRIPT_PATH, *PHASE27_GATE_OUTPUT_PATHS.values(),
     ".planning/STATE.md", ".planning/ROADMAP.md", ".planning/state.json",
 }
 
@@ -3891,39 +3913,153 @@ def validate_phase27_registered_control(root: pathlib.Path, rev: str) -> None:
         raise Reject("Phase 27 object-evidence checker lacks its bounded CTest registration")
 
 
+PHASE27_GATE_NORMALIZATION = (
+    "replace only the exact checkout-root bytes with @PROJECT_ROOT@ before hashing each output channel")
+PHASE27_CTEST_RESULT_RE = re.compile(
+    r"^\s*(\d+)/(\d+)\s+Test\s+#\d+:\s+([A-Za-z0-9_.+-]+)\s+.*\s+"
+    r"(Passed|Failed|Not Run|Skipped)(?:\s+.*)?$")
+PHASE27_CTEST_SUMMARY_RE = re.compile(
+    r"^\s*100% tests passed, 0 tests failed out of (\d+)\s*$")
+PHASE27_PERSONAL_PATH_RE = re.compile(
+    rb"(?:/(?:Users|home)/[^/\s]+/|[A-Za-z]:[/\\]Users[/\\][^/\\\s]+[/\\])")
+
+
+def phase27_parse_ctest_output(raw: bytes, expected_tests: list[str]) -> dict[str, Any]:
+    try:
+        output = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest stdout is not UTF-8") from None
+    rows = []
+    denominators = set()
+    for line in output.splitlines():
+        match = PHASE27_CTEST_RESULT_RE.fullmatch(line)
+        if match is None:
+            continue
+        position, denominator, name, outcome = match.groups()
+        rows.append((int(position), name, outcome))
+        denominators.add(int(denominator))
+    names = [name for _position, name, _outcome in rows]
+    if (len(rows) != len(expected_tests) or len(names) != len(set(names)) or
+            denominators != {len(expected_tests)} or
+            sorted(names) != sorted(expected_tests)):
+        raise Reject("Phase 27 CTest selected results differ from the planned inventory")
+    if sorted(position for position, _name, _outcome in rows) != list(range(1, len(rows) + 1)):
+        raise Reject("Phase 27 CTest output has a missing or duplicate result position")
+    passed = sorted(name for _position, name, outcome in rows if outcome == "Passed")
+    failed = sorted(name for _position, name, outcome in rows if outcome != "Passed")
+    summaries = [int(match.group(1)) for line in output.splitlines()
+                 if (match := PHASE27_CTEST_SUMMARY_RE.fullmatch(line)) is not None]
+    if passed != sorted(expected_tests) or failed or summaries != [len(expected_tests)]:
+        raise Reject("Phase 27 CTest output does not show every selected test passing")
+    return {
+        "selected_tests": sorted(names),
+        "passed_tests": passed,
+        "failed_tests": failed,
+        "summary": f"100% tests passed out of {len(expected_tests)}",
+    }
+
+
+def validate_phase27_gate_transcript(transcript: object, outputs: dict[str, bytes],
+                                     expected_tests: list[str],
+                                     implementation_revision: str) -> dict[str, Any]:
+    fields = {"schema_version", "tested_revision", "root_normalization",
+              "configure", "build", "ctest"}
+    transcript = keys(transcript, fields, "Phase 27 gate transcript")
+    if type(transcript["schema_version"]) is not int or \
+            transcript["schema_version"] != PHASE27_GATE_TRANSCRIPT_VERSION:
+        raise Reject("unsupported Phase 27 gate transcript version")
+    if (not isinstance(transcript["tested_revision"], str) or
+            not HEX40.fullmatch(transcript["tested_revision"]) or
+            transcript["tested_revision"] != implementation_revision):
+        raise Reject("Phase 27 focused gate was not run at the exact bound implementation head")
+    if transcript["root_normalization"] != {
+            "token": PHASE27_GATE_ROOT_TOKEN, "rule": PHASE27_GATE_NORMALIZATION}:
+        raise Reject("Phase 27 gate transcript path-normalization rule changed")
+
+    expected_commands = {
+        "configure": PHASE27_CONFIGURE_COMMAND,
+        "build": PHASE27_BUILD_COMMAND,
+        "ctest": PHASE27_CTEST_COMMAND,
+    }
+    required_result_keys = {"command", "exit_code", "elapsed_seconds", "stdout", "stderr"}
+    total_output_bytes = 0
+    loaded_outputs: dict[tuple[str, str], bytes] = {}
+    for label, command in expected_commands.items():
+        result_keys = required_result_keys | ({"selected_tests", "passed_tests", "failed_tests", "summary"}
+                                               if label == "ctest" else set())
+        result = keys(transcript[label], result_keys, f"{label} result")
+        if result["command"] != command:
+            raise Reject("Phase 27 final focused commands differ from the planned verification gate")
+        if type(result["exit_code"]) is not int or result["exit_code"] != 0:
+            raise Reject(f"Phase 27 focused {label} command did not pass")
+        elapsed = result["elapsed_seconds"]
+        if (type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0):
+            raise Reject(f"Phase 27 focused {label} runtime observation is invalid")
+        for channel in ("stdout", "stderr"):
+            output_record = keys(result[channel], {"path", "size_bytes", "sha256"},
+                                 f"{label} {channel} artifact")
+            path = output_record["path"]
+            expected_path = PHASE27_GATE_OUTPUT_PATHS[f"{label}.{channel}"]
+            if path != expected_path or path not in outputs:
+                raise Reject(f"Phase 27 {label} {channel} artifact path is unsupported")
+            content = outputs[path]
+            byte_count = bounded_nonnegative_int(
+                output_record["size_bytes"], f"{label}.{channel} output size",
+                PHASE27_GATE_OUTPUT_LIMIT)
+            total_output_bytes += byte_count
+            if byte_count != len(content):
+                raise Reject(f"Phase 27 {label} {channel} size differs from its committed artifact")
+            expected_sha = digest(output_record["sha256"], f"{label}.{channel} output SHA-256")
+            if expected_sha != sha256_bytes(content):
+                raise Reject(f"Phase 27 {label} {channel} hash differs from its committed artifact")
+            if PHASE27_PERSONAL_PATH_RE.search(content):
+                raise Reject(f"Phase 27 {label} {channel} output contains a personal home path")
+            try:
+                content.decode("utf-8", errors="strict")
+            except UnicodeDecodeError:
+                raise Reject(f"Phase 27 {label} {channel} output is not UTF-8") from None
+            loaded_outputs[(label, channel)] = content
+    if total_output_bytes > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
+        raise Reject("Phase 27 gate transcript outputs exceed the total byte bound")
+
+    configure_output = loaded_outputs[("configure", "stdout")]
+    if (b"-- Configuring done" not in configure_output or
+            b"-- Generating done" not in configure_output):
+        raise Reject("Phase 27 configure output lacks successful CMake generation markers")
+    ctest_result = keys(transcript["ctest"], required_result_keys | {
+        "selected_tests", "passed_tests", "failed_tests", "summary"
+    }, "CTest result")
+    parsed = phase27_parse_ctest_output(loaded_outputs[("ctest", "stdout")], expected_tests)
+    if any(ctest_result[field] != parsed[field] for field in
+           ("selected_tests", "passed_tests", "failed_tests", "summary")):
+        raise Reject("Phase 27 CTest transcript fields differ from parsed output")
+    return transcript
+
+
 def validate_phase27_gate(root: pathlib.Path, rev: str, gate: object,
-                          expected_tests: list[str], implementation_revision: str) -> None:
-    if not isinstance(gate, dict):
-        raise Reject("Phase 27 focused gate result is missing")
-    gate = keys(gate, {"tested_revision", "configure", "build", "ctest"}, "Phase 27 focused gate")
+                           expected_tests: list[str], implementation_revision: str) -> None:
+    gate_fields = {"transcript_path", "transcript_sha256", "schema_version", "tested_revision",
+                   "root_normalization", "configure", "build", "ctest"}
+    gate = keys(gate, gate_fields, "Phase 27 focused gate")
     tested = revision(root, gate["tested_revision"])
     if tested != implementation_revision:
         raise Reject("Phase 27 focused gate was not run at the exact bound implementation head")
-    configure = keys(gate["configure"], {"command", "exit_code", "elapsed_seconds"}, "configure result")
-    build = keys(gate["build"], {"command", "exit_code", "elapsed_seconds"}, "build result")
-    ctest = keys(gate["ctest"], {"command", "exit_code", "elapsed_seconds", "selected_tests",
-                                 "passed_tests", "failed_tests", "output_sha256", "summary"}, "CTest result")
-    expected_configure = "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=" + PHASE26_D298_BASE_REVISION
-    expected_build = ("cmake --build --preset phase1 --target test_ppu test_dma test_state_codec "
-                      "test_state_fork test_state_fork_mutant")
-    expected_ctest = ("ctest --preset phase1 --output-on-failure --no-tests=error -R '" +
-                      PHASE27_REQUIRED_CTEST_PATTERN + "'")
-    if (configure["command"] != expected_configure or build["command"] != expected_build or
-            ctest["command"] != expected_ctest):
-        raise Reject("Phase 27 final focused commands differ from the planned verification gate")
-    for label, result in (("configure", configure), ("build", build), ("CTest", ctest)):
-        if type(result["exit_code"]) is not int or result["exit_code"] != 0:
-            raise Reject(f"Phase 27 focused {label} command did not pass")
-        if (type(result["elapsed_seconds"]) not in (int, float) or
-                not math.isfinite(result["elapsed_seconds"]) or result["elapsed_seconds"] < 0):
-            raise Reject(f"Phase 27 focused {label} runtime observation is invalid")
-    if (ctest["selected_tests"] != expected_tests or ctest["passed_tests"] != expected_tests or
-            ctest["failed_tests"] != []):
-        raise Reject("Phase 27 focused positives, causal negatives, or new-state tests did not all pass")
-    digest(ctest["output_sha256"], "Phase 27 CTest output SHA-256")
-    expected_summary = f"100% tests passed out of {len(expected_tests)}"
-    if ctest["summary"] != expected_summary:
-        raise Reject("Phase 27 CTest output summary contradicts its selected tests")
+    if gate["transcript_path"] != PHASE27_GATE_TRANSCRIPT_PATH:
+        raise Reject("Phase 27 gate transcript reference is unsupported")
+    transcript_raw = bounded_git_blob(root, rev, PHASE27_GATE_TRANSCRIPT_PATH,
+                                      MAX_EVIDENCE_BYTES)
+    if digest(gate["transcript_sha256"], "Phase 27 gate transcript SHA-256") != sha256_bytes(transcript_raw):
+        raise Reject("Phase 27 gate transcript SHA-256 differs from its committed bytes")
+    transcript = strict_json(transcript_raw, "Phase 27 gate transcript")
+    embedded = {key: value for key, value in gate.items()
+                if key not in ("transcript_path", "transcript_sha256")}
+    if embedded != transcript:
+        raise Reject("Phase 27 focused gate record differs from its versioned transcript")
+    outputs = {
+        path: bounded_git_blob(root, rev, path, PHASE27_GATE_OUTPUT_LIMIT)
+        for path in PHASE27_GATE_OUTPUT_PATHS.values()
+    }
+    validate_phase27_gate_transcript(transcript, outputs, expected_tests, implementation_revision)
     validate_phase27_registered_control(root, rev)
 
 
@@ -3997,7 +4133,9 @@ def phase27_render_evidence_markdown(record: dict[str, Any]) -> str:
             f"CTest: `{ctest['command']}` — exit {ctest['exit_code']} "
             f"({ctest['elapsed_seconds']} seconds).\n\n"
             f"Observed CTest summary: `{ctest['summary']}`. The exact selected and passing test list "
-            f"is recorded below; output SHA-256 is `{ctest['output_sha256']}`."
+            f"is parsed from the versioned transcript at `{gate['transcript_path']}` "
+            f"(SHA-256 `{gate['transcript_sha256']}`). CTest stdout artifact SHA-256 is "
+            f"`{ctest['stdout']['sha256']}`."
         )
     gate_tests = "No final focused CTest selection was recorded yet."
     if record["focused_gate"] is not None:
@@ -4030,6 +4168,129 @@ def phase27_render_evidence_markdown(record: dict[str, Any]) -> str:
         "## Machine-checkable Phase 27 evidence record\n\n```json\n"
         + json.dumps(record, indent=2, sort_keys=True) + "\n```\n"
     )
+
+
+def capture_phase27_gate(root: pathlib.Path, requested_revision: str) -> int:
+    scratch = None
+    try:
+        root = root.resolve(strict=True)
+        selected = revision(root, requested_revision)
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=GIT_TIMEOUT_SECONDS, check=False)
+        if head.returncode != 0 or head.stdout.decode("ascii", "strict").strip() != selected:
+            raise Reject("Phase 27 gate capture revision must be the current implementation HEAD")
+        changed = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 timeout=GIT_TIMEOUT_SECONDS, check=False)
+        staged = subprocess.run(["git", "diff", "--cached", "--quiet", "--"], cwd=root,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                timeout=GIT_TIMEOUT_SECONDS, check=False)
+        if changed.returncode != 0 or staged.returncode != 0:
+            raise Reject("Phase 27 gate capture requires a clean tracked implementation tree")
+        for relative in (PHASE27_GATE_TRANSCRIPT_PATH, *PHASE27_GATE_OUTPUT_PATHS.values()):
+            destination = root.joinpath(*pathlib.PurePosixPath(relative).parts)
+            if destination.exists() or destination.is_symlink():
+                raise Reject("Phase 27 versioned gate transcript already exists")
+        scratch = tempfile.TemporaryDirectory(prefix="gabbaboy-phase27-gate-")
+        scratch_root = pathlib.Path(scratch.name)
+
+        commands = [
+            ("configure", ["cmake", "--preset", "phase1",
+                            f"-DGBB_STATE_PIN_BASE_REV={PHASE26_D298_BASE_REVISION}"],
+             PHASE27_CONFIGURE_COMMAND),
+            ("build", ["cmake", "--build", "--preset", "phase1", "--target",
+                        "test_ppu", "test_dma", "test_state_codec", "test_state_fork",
+                        "test_state_fork_mutant"], PHASE27_BUILD_COMMAND),
+            ("ctest", ["ctest", "--preset", "phase1", "--output-on-failure",
+                        "--no-tests=error", "-R", PHASE27_REQUIRED_CTEST_PATTERN],
+             PHASE27_CTEST_COMMAND),
+        ]
+        root_bytes = os.fsencode(str(root))
+        token_bytes = PHASE27_GATE_ROOT_TOKEN.encode("ascii")
+        outputs: dict[str, bytes] = {}
+        transcript: dict[str, Any] = {
+            "schema_version": PHASE27_GATE_TRANSCRIPT_VERSION,
+            "tested_revision": selected,
+            "root_normalization": {
+                "token": PHASE27_GATE_ROOT_TOKEN,
+                "rule": PHASE27_GATE_NORMALIZATION,
+            },
+        }
+        for label, argv, display in commands:
+            started = time.monotonic()
+            result = bounded_fetch_process(
+                argv, root, PHASE27_GATE_CAPTURE_TIMEOUT_SECONDS,
+                output_cap=PHASE27_GATE_OUTPUT_TOTAL_LIMIT)
+            elapsed = round(time.monotonic() - started, 3)
+            if result["error"] is not None:
+                raise Reject(f"Phase 27 {label} command could not launch: {result['error']}")
+            if result["timed_out"]:
+                raise Reject(f"Phase 27 {label} command exceeded its fixed timeout")
+            if result["overflow"]:
+                raise Reject("Phase 27 focused command output exceeded its bounded capture")
+            if result["returncode"] != 0:
+                raise Reject(f"Phase 27 focused {label} command failed with exit {result['returncode']}")
+            entry: dict[str, Any] = {
+                "command": display,
+                "exit_code": result["returncode"],
+                "elapsed_seconds": elapsed,
+            }
+            for channel in ("stdout", "stderr"):
+                raw_path = scratch_root / f"{label}.{channel}.raw"
+                raw_path.write_bytes(result[channel])
+                raw_output = raw_path.read_bytes()
+                sanitized = raw_output.replace(root_bytes, token_bytes)
+                result[channel] = b""
+                if len(sanitized) > PHASE27_GATE_OUTPUT_LIMIT:
+                    raise Reject(f"Phase 27 {label} {channel} output exceeds its size bound")
+                path = PHASE27_GATE_OUTPUT_PATHS[f"{label}.{channel}"]
+                outputs[path] = sanitized
+                entry[channel] = {
+                    "path": path,
+                    "size_bytes": len(sanitized),
+                    "sha256": sha256_bytes(sanitized),
+                }
+            transcript[label] = entry
+        if sum(map(len, outputs.values())) > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
+            raise Reject("Phase 27 gate output artifacts exceed their total size bound")
+        expected_tests = phase27_expected_test_names(root, selected)
+        transcript["ctest"].update(
+            phase27_parse_ctest_output(outputs[PHASE27_GATE_OUTPUT_PATHS["ctest.stdout"]],
+                                       expected_tests))
+        validate_phase27_gate_transcript(transcript, outputs, expected_tests, selected)
+
+        transcript_raw = (json.dumps(transcript, sort_keys=True, indent=2) + "\n").encode("utf-8")
+        if len(transcript_raw) > MAX_EVIDENCE_BYTES:
+            raise Reject("Phase 27 gate transcript exceeds its byte bound")
+        gate = {
+            **transcript,
+            "transcript_path": PHASE27_GATE_TRANSCRIPT_PATH,
+            "transcript_sha256": sha256_bytes(transcript_raw),
+        }
+        record = build_phase27_evidence_record(
+            root, selected, selected, stage="qualified", focused_gate=gate)
+        evidence_raw = phase27_render_evidence_markdown(record).encode("utf-8")
+        if len(evidence_raw) > PHASE27_EVIDENCE_FILE_LIMIT:
+            raise Reject("Phase 27 evidence Markdown exceeds its size bound")
+
+        for path, raw in outputs.items():
+            atomic_json_bytes(root.joinpath(*pathlib.PurePosixPath(path).parts), raw)
+        atomic_json_bytes(root.joinpath(*pathlib.PurePosixPath(PHASE27_GATE_TRANSCRIPT_PATH).parts),
+                          transcript_raw)
+        evidence_path = root.joinpath(*pathlib.PurePosixPath(
+            phase27_relative_path(PHASE27_EVIDENCE_REF)).parts)
+        atomic_json_bytes(evidence_path, evidence_raw)
+        print(f"PASS: Phase 27 gate captured at implementation {selected}; "
+              f"CTest {len(expected_tests)}/{len(expected_tests)} passed; "
+              f"transcript={PHASE27_GATE_TRANSCRIPT_PATH} sha256={sha256_bytes(transcript_raw)}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
+        print(f"Phase 27 gate capture failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+    finally:
+        if scratch is not None:
+            scratch.cleanup()
 
 
 def phase27_evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
@@ -4168,6 +4429,27 @@ class Phase27EvidenceControls(unittest.TestCase):
         cls.revision = revision(cls.root, head.stdout.decode("ascii", "strict").strip())
         cls.record = build_phase27_evidence_record(cls.root, cls.revision, cls.revision)
         cls.markdown = phase27_render_evidence_markdown(cls.record)
+        cls.committed_record = None
+        cls.committed_transcript = None
+        cls.committed_outputs = None
+        evidence_path = phase27_relative_path(PHASE27_EVIDENCE_REF)
+        committed_raw = bounded_git_blob(cls.root, cls.revision, evidence_path,
+                                         PHASE27_EVIDENCE_FILE_LIMIT)
+        committed_record, committed_markdown = phase27_evidence_record(committed_raw)
+        current_sources = phase27_source_files(cls.root, cls.revision)
+        if (committed_record["stage"] == "qualified" and
+                committed_record["source_files"] == current_sources):
+            validate_phase27_evidence_payload(
+                cls.root, cls.revision, committed_record, committed_markdown)
+            cls.committed_record = committed_record
+            cls.committed_markdown = committed_markdown
+            cls.committed_transcript = strict_json(
+                bounded_git_blob(cls.root, cls.revision, PHASE27_GATE_TRANSCRIPT_PATH,
+                                 MAX_EVIDENCE_BYTES), "Phase 27 gate transcript")
+            cls.committed_outputs = {
+                path: bounded_git_blob(cls.root, cls.revision, path, PHASE27_GATE_OUTPUT_LIMIT)
+                for path in PHASE27_GATE_OUTPUT_PATHS.values()
+            }
 
     def assert_mutation_rejected(self, record: dict[str, Any], diagnostic: str):
         with self.assertRaisesRegex(Reject, re.escape(diagnostic)):
@@ -4247,38 +4529,48 @@ class Phase27EvidenceControls(unittest.TestCase):
             self.root, self.revision, record, markdown)
         self.assertEqual(result["stage"], "implementation")
 
-    def test_qualified_gate_accepts_ctest_success_summary(self):
-        record = copy.deepcopy(self.record)
-        record["stage"] = "qualified"
-        expected_tests = phase27_expected_test_names(self.root, self.revision)
-        record["focused_gate"] = {
-            "tested_revision": self.revision,
-            "configure": {
-                "command": "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=" + PHASE26_D298_BASE_REVISION,
-                "exit_code": 0,
-                "elapsed_seconds": 0.0,
-            },
-            "build": {
-                "command": "cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant",
-                "exit_code": 0,
-                "elapsed_seconds": 0.0,
-            },
-            "ctest": {
-                "command": "ctest --preset phase1 --output-on-failure --no-tests=error -R '" +
-                           PHASE27_REQUIRED_CTEST_PATTERN + "'",
-                "exit_code": 0,
-                "elapsed_seconds": 0.0,
-                "selected_tests": expected_tests,
-                "passed_tests": expected_tests,
-                "failed_tests": [],
-                "output_sha256": "0" * 64,
-                "summary": f"100% tests passed out of {len(expected_tests)}",
-            },
-        }
-        markdown = phase27_render_evidence_markdown(record)
-        record, markdown = phase27_evidence_record(markdown.encode("utf-8"))
-        result = validate_phase27_evidence_payload(self.root, self.revision, record, markdown)
-        self.assertEqual(result["stage"], "qualified")
+    def test_ctest_parser_rejects_fabricated_summary_and_names(self):
+        expected = ["control_alpha", "control_beta"]
+        output = (
+            "1/2 Test #1: control_alpha ...............   Passed    0.01 sec\n"
+            "2/2 Test #2: control_beta ................   Passed    0.02 sec\n"
+            "100% tests passed, 0 tests failed out of 2\n"
+        ).encode("utf-8")
+        parsed = phase27_parse_ctest_output(output, expected)
+        self.assertEqual(parsed["selected_tests"], expected)
+        self.assertEqual(parsed["passed_tests"], expected)
+        with self.assertRaisesRegex(Reject, "does not show every selected test passing"):
+            phase27_parse_ctest_output(output.replace(b"of 2", b"of 0"), expected)
+        forged_name = output.replace(b"control_beta", b"control_forged")
+        with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
+            phase27_parse_ctest_output(forged_name, expected)
+
+    def test_real_qualified_transcript_passes_and_forged_fields_fail(self):
+        if self.committed_record is None:
+            self.skipTest("no qualified transcript is committed at this implementation head")
+        gate = self.committed_record["focused_gate"]
+        expected = phase27_expected_test_names(self.root, self.revision)
+        validate_phase27_gate_transcript(
+            self.committed_transcript, self.committed_outputs, expected,
+            gate["tested_revision"])
+
+        forged_digest = copy.deepcopy(self.committed_transcript)
+        forged_digest["ctest"]["stdout"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(Reject, "ctest stdout hash differs from its committed artifact"):
+            validate_phase27_gate_transcript(
+                forged_digest, self.committed_outputs, expected, gate["tested_revision"])
+
+        forged_summary = copy.deepcopy(self.committed_transcript)
+        forged_summary["ctest"]["summary"] = "100% tests passed out of 0"
+        with self.assertRaisesRegex(Reject, "transcript fields differ from parsed output"):
+            validate_phase27_gate_transcript(
+                forged_summary, self.committed_outputs, expected, gate["tested_revision"])
+
+        forged_name = copy.deepcopy(self.committed_transcript)
+        forged_name["ctest"]["passed_tests"][0] = "fabricated_test"
+        with self.assertRaisesRegex(Reject, "transcript fields differ from parsed output"):
+            validate_phase27_gate_transcript(
+                forged_name, self.committed_outputs, expected, gate["tested_revision"])
 
 
 def self_test_object_evidence() -> int:
@@ -6148,6 +6440,7 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--check-evidence", action="store_true")
     modes.add_argument("--check-fetch-evidence", action="store_true")
     modes.add_argument("--check-object-evidence", action="store_true")
+    modes.add_argument("--capture-phase27-gate", action="store_true")
     modes.add_argument("--self-test-evidence", action="store_true")
     modes.add_argument("--self-test-fetch-evidence", action="store_true")
     modes.add_argument("--self-test-object-evidence", action="store_true")
@@ -6188,6 +6481,14 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--check-object-evidence accepts only --rev")
         root = pathlib.Path.cwd().resolve(strict=True)
         return check_object_evidence(root, args.rev)
+    if args.capture_phase27_gate:
+        if args.rev is None:
+            parser.error("--capture-phase27-gate requires --rev")
+        if any((args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--capture-phase27-gate accepts only --rev and optional --repo")
+        root = (args.repo or pathlib.Path.cwd()).resolve(strict=True)
+        return capture_phase27_gate(root, args.rev)
     mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_window_restart_mutants or
                          args.self_test_window_object_mutants or args.self_test_object_progress_mutants or
                          args.self_test_output_160_mutants)
