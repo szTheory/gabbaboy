@@ -3668,11 +3668,17 @@ PHASE27_EVIDENCE_KEYS = {
     "summaries", "control_families", "causal_negatives", "scope", "history", "focused_gate",
 }
 PHASE27_EVIDENCE_FILE_LIMIT = MAX_EVIDENCE_BYTES
+PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS = frozenset({
+    ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
+    ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
+    ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
+})
 PHASE27_EVIDENCE_ONLY_PATHS = {
     ".planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md",
     ".planning/phases/GB-27-window-and-object-timing/27-VALIDATION.md",
     ".planning/phases/GB-27-window-and-object-timing/27-SOURCE-AUDIT.md",
     ".planning/phases/GB-27-window-and-object-timing/27-08-SUMMARY.md",
+    *PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS,
     PHASE27_GATE_TRANSCRIPT_PATH, *PHASE27_GATE_OUTPUT_PATHS.values(),
     ".planning/STATE.md", ".planning/ROADMAP.md", ".planning/state.json",
 }
@@ -4381,6 +4387,12 @@ def phase27_evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
     return record, markdown
 
 
+def phase27_validate_evidence_only_paths(changed: set[str]) -> None:
+    if not changed.issubset(PHASE27_EVIDENCE_ONLY_PATHS):
+        unexpected = sorted(changed - PHASE27_EVIDENCE_ONLY_PATHS)
+        raise Reject(f"Phase 27 evidence revision changes undeclared non-evidence path: {unexpected[0]}")
+
+
 def phase27_evidence_only_diff(root: pathlib.Path, implementation_revision: str,
                                evidence_revision: str) -> None:
     result = subprocess.run(
@@ -4394,9 +4406,7 @@ def phase27_evidence_only_diff(root: pathlib.Path, implementation_revision: str,
         changed = {line.decode("utf-8", errors="strict") for line in result.stdout.splitlines() if line}
     except UnicodeDecodeError:
         raise Reject("Phase 27 evidence tree contains a non-UTF-8 changed path") from None
-    if not changed.issubset(PHASE27_EVIDENCE_ONLY_PATHS):
-        unexpected = sorted(changed - PHASE27_EVIDENCE_ONLY_PATHS)
-        raise Reject(f"Phase 27 evidence revision changes undeclared non-evidence path: {unexpected[0]}")
+    phase27_validate_evidence_only_paths(changed)
 
 
 def validate_phase27_requirements(root: pathlib.Path, rev: str) -> None:
@@ -4570,6 +4580,23 @@ class Phase27EvidenceControls(unittest.TestCase):
         record["scope"]["supported"].append("complex WX toggles are hardware-qualified")
         self.assert_mutation_rejected(
             record, "Phase 27 ordinary-window/object scope is broadened or altered")
+
+    def test_exact_post_implementation_bookkeeping_paths_are_allowlisted(self):
+        expected_paths = {
+            ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
+            ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
+            ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
+        }
+        self.assertEqual(PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS, expected_paths)
+        for path in sorted(expected_paths):
+            with self.subTest(path=path):
+                phase27_validate_evidence_only_paths({path})
+        for path in ("src/core/gabbaboy.c",
+                     ".planning/phases/GB-27-window-and-object-timing/27-08-PLAN.md",
+                     ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md"):
+            with self.subTest(path=path), self.assertRaisesRegex(
+                    Reject, "undeclared non-evidence path"):
+                phase27_validate_evidence_only_paths({path})
 
     def test_changed_historical_denominator_is_rejected(self):
         record = copy.deepcopy(self.record)
