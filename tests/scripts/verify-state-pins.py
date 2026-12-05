@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import unittest
 
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -526,6 +527,51 @@ def initial_disposition(base_revision, golden, evidence_revision, tokens_before=
     }
 
 
+class Phase26StateTokenTests(unittest.TestCase):
+    def test_format_change_requires_both_state_tokens_to_advance(self):
+        with tempfile.TemporaryDirectory(prefix="state-pins-phase26-pair-") as scratch:
+            repo = os.path.join(scratch, "repo")
+            os.makedirs(repo)
+            subprocess.run(["git", "-C", repo, "init", "-q", "-b", "main"], check=True)
+            write_git_file(repo, "baseline.txt", "exact compatibility base\n")
+            base_revision = commit_fixture(repo, "synthetic exact state base")
+            before = fixture_pin_document()
+            after = json.loads(json.dumps(before))
+            after["format_version"] = 2
+            tokens_before = document_tokens(before)
+            tokens_after = document_tokens(after)
+            row = {
+                "id": "d298-unpaired-format-change",
+                "kind": "format-change",
+                "accepted": True,
+                "approved_by": "phase-owner",
+                "approval_basis": "D-298 adopts the incompatible native-state break.",
+                "decision_refs": [OWNER_RULES_FILE + "#Workflow-contract"],
+                "decision": "Advance both state compatibility tokens together.",
+                "rationale": "This fixture deliberately leaves behavior_version unchanged.",
+                "base_revision": base_revision,
+                "old_golden_sha256": digest_json(before),
+                "new_golden_sha256": digest_json(after),
+                "tokens_before": tokens_before,
+                "tokens_after": tokens_after,
+                "affected_semantics": ["portable state bytes"],
+                "required_token": "format_version",
+                "evidence": {"revision": base_revision, "summary_path": EVIDENCE_REF,
+                             "description": "synthetic compatibility evidence"},
+            }
+            with self.assertRaises(Rejected):
+                validate_compatibility(
+                    repo, base_revision, base_revision, before, after,
+                    tokens_before, tokens_after,
+                    {"schema": "state-compatibility-v1", "dispositions": [row]},
+                    validate_planning_evidence=False)
+
+
+def run_phase26_tests(stream=None):
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Phase26StateTokenTests)
+    return unittest.TextTestRunner(stream=stream or sys.stdout, verbosity=2).run(suite)
+
+
 def self_test():
     from unittest import mock
 
@@ -809,6 +855,10 @@ set_tests_properties(state_portable_pins PROPERTIES FIXTURES_REQUIRED gbb_state_
             reject("self-test-failed", "invalid receipt platform was accepted")
         controls += 1
 
+    phase26_result = run_phase26_tests()
+    if not phase26_result.wasSuccessful():
+        reject("self-test-failed", "Phase 26 compatibility controls failed")
+    controls += phase26_result.testsRun
     print("state-pin-controls pass controls=%d" % controls)
 
 
@@ -821,9 +871,13 @@ def main(argv):
     parser.add_argument("--platform")
     parser.add_argument("--planning-check", action="store_true")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--self-test-phase26", action="store_true")
     parser.add_argument("--repo", default=ROOT)
     options = parser.parse_args(argv)
     try:
+        if options.self_test_phase26:
+            result = run_phase26_tests()
+            return 0 if result.wasSuccessful() else 1
         if options.self_test:
             self_test()
             return 0
