@@ -4147,6 +4147,7 @@ static void ppu_transfer_dot_dmg(gbb_instance *m) {
         ppu_set_mode(m, 0u);
         return;
     }
+    if (m->ppu_output_x >= GBB_FRAME_WIDTH || m->ly >= GBB_FRAME_HEIGHT) return;
     /* The low SCX bits stay live until their count-N callback. After that
      * callback, age is strictly greater than the retained fine-scroll value,
      * so later writes cannot alter startup timing or the first source column. */
@@ -4211,6 +4212,7 @@ static void ppu_transfer_dot(gbb_instance *m) {
         ppu_set_mode(m, 0);
         return;
     }
+    if (m->ppu_output_x >= GBB_FRAME_WIDTH || m->ly >= GBB_FRAME_HEIGHT) return;
     ppu_fetcher_step(m);
     /* MODEL: UNKNOWN GATE-49 research:14 -- mode 3 start-up and window stall timing; CGB mode-3 length, WX and window-range differences are not claimed and are deferred by D-09/D-12 */
     if (m->ppu_transfer_age < 12u) {
@@ -5223,6 +5225,7 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t ppu_fetch_high_data = 0u, ppu_fetch_source = 0u;
     uint64_t ppu_fetch_source_cursor = 0u, ppu_fetch_stage = 0u;
     uint64_t ppu_transfer = 0u, ppu_output = 0u, ppu_stall = 0u;
+    uint64_t ppu_transfer_complete = 0u;
     uint64_t ppu_window_started = 0u, ppu_window_line = 0u;
     uint64_t ppu_window_line_drawn = 0u, ppu_window_y_triggered = 0u;
     uint64_t ppu_ly = 0u, lcdc = 0u;
@@ -5242,6 +5245,7 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("ppu_fine_scroll", ppu_fine_scroll);
     STATE_RELATION_READ("ppu_transfer_age", ppu_transfer);
     STATE_RELATION_READ("ppu_output_x", ppu_output);
+    STATE_RELATION_READ("ppu_transfer_complete", ppu_transfer_complete);
     STATE_RELATION_READ("ppu_mode3_stall", ppu_stall);
     STATE_RELATION_READ("ppu_fetch_map_address", ppu_fetch_map_address);
     STATE_RELATION_READ("ppu_fetch_map_row", ppu_fetch_map_row);
@@ -5302,6 +5306,11 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("ppu_dmg_object_progress", dmg_object_progress);
 #undef STATE_RELATION_READ
     if (model_is_dmg(instance)) {
+        /* DMG mode 3 remains active after its last output dot until the next
+         * PPU dot observes completion. The terminal x=160 cut is saveable only
+         * with the completion latch set. */
+        if (ppu_mode == 3u &&
+            ((ppu_output == GBB_FRAME_WIDTH) != (ppu_transfer_complete != 0u))) return 0;
         if (dmg_fetch_owner > PPU_DMG_OWNER_OBJECT || dmg_object_wait > 7u ||
             dmg_object_progress > 5u) return 0;
         if ((ppu_window_started != 0u && ppu_window_y_triggered == 0u) ||

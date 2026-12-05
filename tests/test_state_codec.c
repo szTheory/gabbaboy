@@ -482,6 +482,77 @@ static int test_make_state(gbb_profile profile, uint8_t cgb_flag, uint8_t cartri
     return 1;
 }
 
+static int test_seek_dmg_terminal_fifo(gbb_instance *machine) {
+    for (unsigned slice = 0u; slice < 2000u; ++slice) {
+        if (machine->ppu_mode == 3u && machine->ppu_transfer_complete == 0u &&
+            machine->ppu_fetch_enqueued == GBB_FRAME_WIDTH &&
+            machine->ppu_fifo_count != 0u) return 1;
+        const gbb_run_result run = gbb_run(machine, 32u, NULL, 0u);
+        if (run.reason != GBB_STOP_BUDGET || run.consumed_half_dots == 0u ||
+            run.consumed_half_dots > 32u) return 0;
+    }
+    return 0;
+}
+
+static int test_dmg_transfer_terminal_state(void) {
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
+    size_t size = 0u;
+    int ok = test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x00u,
+                             &source, &target, &saved, &size);
+    if (ok) ok = test_seek_dmg_terminal_fifo(source) && source->ly < GBB_FRAME_HEIGHT &&
+                 source->ppu_output_x < GBB_FRAME_WIDTH &&
+                 gbb_save_state(source, saved, size) == GBB_OK &&
+                 gbb_load_state(target, saved, size) == GBB_OK;
+    if (ok) {
+        const test_state_edit malformed = {"ppu_output_x", 0u, GBB_FRAME_WIDTH};
+        ok = test_load_rejects_mutations(target, saved, size, &malformed, 1u);
+    }
+    uint8_t *terminal = ok ? malloc(size) : NULL;
+    if (ok) ok = terminal != NULL;
+    if (ok) {
+        memcpy(terminal, saved, size);
+        const test_state_edit valid_terminal[] = {
+            {"ppu_output_x", 0u, GBB_FRAME_WIDTH},
+            {"ppu_transfer_complete", 0u, 1u}
+        };
+        for (size_t i = 0u; i < sizeof(valid_terminal) / sizeof(valid_terminal[0]); ++i)
+            if (!test_write_body_field(source, terminal, valid_terminal[i].path, 0u,
+                                       valid_terminal[i].value)) ok = 0;
+        if (ok) test_rechecksum(terminal, size);
+        if (ok) ok = gbb_load_state(source, terminal, size) == GBB_OK &&
+                     gbb_load_state(target, terminal, size) == GBB_OK;
+    }
+    resaved = ok ? malloc(size) : NULL;
+    if (ok) ok = resaved != NULL && gbb_save_state(target, resaved, size) == GBB_OK &&
+                 memcmp(terminal, resaved, size) == 0;
+    if (ok) {
+        const gbb_run_result source_next = gbb_run(source, 32u, NULL, 0u);
+        const gbb_run_result target_next = gbb_run(target, 32u, NULL, 0u);
+        ok = same_run_result(source_next, target_next) &&
+             source->ppu_mode == 0u && target->ppu_mode == 0u &&
+             gbb_save_state(source, saved, size) == GBB_OK &&
+             gbb_save_state(target, resaved, size) == GBB_OK &&
+             memcmp(saved, resaved, size) == 0;
+    }
+    free(terminal);
+    if (!ok) {
+        fprintf(stderr, "FAIL state_semantic_bounds: DMG mode-3 terminal state x=%u complete=%u enqueued=%u fifo=%u mode=%u dot=%u time=%llu\n",
+                source == NULL ? 0u : (unsigned)source->ppu_output_x,
+                source == NULL ? 0u : (unsigned)source->ppu_transfer_complete,
+                source == NULL ? 0u : (unsigned)source->ppu_fetch_enqueued,
+                source == NULL ? 0u : (unsigned)source->ppu_fifo_count,
+                source == NULL ? 0u : (unsigned)source->ppu_mode,
+                source == NULL ? 0u : (unsigned)source->ppu_dot,
+                (unsigned long long)(source == NULL ? 0u : source->time_half_dots));
+    }
+    free(resaved);
+    free(saved);
+    if (source != NULL) gbb_destroy(source);
+    if (target != NULL) gbb_destroy(target);
+    return ok;
+}
+
 /* Explicit seeded public-load witness: the object substage is arranged as a
  * reachable mode-3 cut, then serialized and restored only through public APIs.
  * The cut selects slot 1 after an off-screen slot 0 so identity and slot bounds
@@ -2080,6 +2151,7 @@ static int state_semantic_bounds(void) {
     gbb_instance *source = NULL, *target = NULL;
     uint8_t *saved = NULL;
     size_t size = 0u;
+    REQUIRE_CASE("state_semantic_bounds", test_dmg_transfer_terminal_state());
     REQUIRE_CASE("state_semantic_bounds", test_make_state(GBB_PROFILE_CGB_CPU_E, 0x80u, 0x00u,
                                                             &source, &target, &saved, &size));
     REQUIRE_CASE("state_semantic_bounds", gbb_save_state(source, saved, size) == GBB_OK);
