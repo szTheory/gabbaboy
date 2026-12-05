@@ -22,7 +22,7 @@ status: all_fixed
 
 The prior iteration's CR-01 and WR-01 fixes remain recorded below.
 
-## Iteration 1: Fixed Issues
+## Fixed Issues
 
 ### CR-01: A crafted state can read and write past frame buffers
 
@@ -52,7 +52,7 @@ The immutable-diff check now explicitly permits only `27-REVIEW.md`, `27-REVIEW-
 
 **Checks:** The final gate passed at implementation revision `dde38907043cc3daf5b1d7aceb9e61487ea8adc2` (64/64 CTests). The immutable check passed at evidence commit `98b54f92`; `ppu_object_evidence_controls` passed 1/1 and all 15 checker tests passed without skips. `27-UAT.md` was regenerated only through `verify-uat-closure.py` and now names that final implementation revision; the closure check passed for 25 automated deliverables and the UAT self-test passed with 21 controls.
 
-## Iteration 2: Fixed Issues
+## Fixed Issues
 
 ### WR-02: The evidence check rejects the required review disposition artifact
 
@@ -64,7 +64,7 @@ The immutable-diff check now explicitly permits only `27-REVIEW.md`, `27-REVIEW-
 
 **Checks:** Python AST parse and `git diff --check` passed. `--check-object-evidence --rev f2a3313c9c126dff68374476c0413da84baa9a61` passed with the working checker. `--self-test-object-evidence` passed 15/15 with no skips.
 
-## Skipped Issues (Iteration 2)
+## Skipped Issues
 
 None.
 
