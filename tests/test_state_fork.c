@@ -613,6 +613,8 @@ static int verify_generated_boundary_predicates(const char *case_id,
         const int high_address = strcmp(case_id, "generated:dmg_fetch_high_address:dmg") == 0;
         const int latched_window = strcmp(case_id, "generated:dmg_fetch_latched_window:dmg") == 0;
         const int wrapped_ring = strcmp(case_id, "generated:dmg_fetch_wrapped_ring:dmg") == 0;
+        const int wrapped_ring_current = strcmp(case_id,
+            "generated:dmg_fetch_wrapped_ring_current:dmg") == 0;
         const int drain = strcmp(case_id, "generated:dmg_fetch_drain:dmg") == 0;
         const int seeded_push = strcmp(case_id, "generated:dmg_fetch_seeded_push:dmg") == 0;
         int passed = source->ppu_mode == 3u;
@@ -660,6 +662,17 @@ static int verify_generated_boundary_predicates(const char *case_id,
                 source->ppu_fetch_high_data == 0u && source->ppu_fetch_source == 1u &&
                 source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_head == 6u &&
                 source->ppu_fifo_count == 2u && source->ppu_output_x == 6u &&
+                source->ppu_window_started == 1u;
+        } else if (wrapped_ring_current) {
+            passed = passed && source->ppu_fetch_stage == 4u &&
+                source->ppu_fetch_map_address == 0x9807u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0u &&
+                source->ppu_fetch_high_data == 0u && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 7u && source->ppu_fifo_head == 13u &&
+                source->ppu_fifo_count == 11u && source->ppu_output_x == 45u &&
                 source->ppu_window_started == 1u;
         } else if (drain) {
             passed = passed && source->ppu_fetch_stage == 6u &&

@@ -789,6 +789,36 @@
       "required_categories": ["ppu_fifo_window"]
     },
     {
+      "id": "dmg_fetch_wrapped_ring_current",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "A current guest cut after object timing is accounted for reaches the next wrapped window FIFO interval; the prior wrapped-ring values remain recorded unchanged as historical evidence.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 3072},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, window low-data stage 4, map address 0x9807, source cursor 7, FIFO head 13/count 11 and output x 45",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 4,
+        "ppu_fetch_map_address": 38919,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 0,
+        "ppu_fetch_high_data": 0,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 7,
+        "ppu_fifo_head": 13,
+        "ppu_fifo_count": 11,
+        "ppu_output_x": 45,
+        "ppu_window_started": 1
+      },
+      "required_fields": ["ppu_fetch_stage", "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile", "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_source", "ppu_fetch_source_cursor", "ppu_fifo_head", "ppu_fifo_count", "ppu_window_started"],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
       "id": "dmg_fetch_seeded_push",
       "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
       "size_bytes": 32768,
