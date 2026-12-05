@@ -2043,12 +2043,12 @@ static int ppu_timing_fetch(void) {
     const uint8_t object_x8[] = {16, 8, 0, 0};
     const uint8_t object_x14[] = {16, 14, 0, 0};
     const uint8_t objects_same_tile[] = {16, 8, 0, 0, 16, 12, 0, 0};
-    /* These are software-transfer boundaries after replacing the previous
-     * computed object delay with the named six-substep object row path. */
-    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x8, sizeof(object_x8), 254) == 0);
-    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x14, sizeof(object_x14), 254) == 0);
+    /* These boundaries follow the preauthored progress rows: visible X0 has
+     * seven BG wait dots; visible X6 has one. Mode 3 starts 80 dots after LCDC. */
+    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x8, sizeof(object_x8), 261) == 0);
+    REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, object_x14, sizeof(object_x14), 255) == 0);
     REQUIRE(fetch_mode0_dot(0, 0x93, 0, 0, objects_same_tile,
-                            sizeof(objects_same_tile), 260) == 0);
+                            sizeof(objects_same_tile), 270) == 0);
     return 0;
 }
 

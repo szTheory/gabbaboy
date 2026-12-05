@@ -4767,7 +4767,12 @@ def self_test_object_progress_mutants(rev: str, repo: pathlib.Path) -> int:
                 "        ppu_object_fetch_clear(m);",
                 "        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_MERGE,\n"
                 "                           (uint16_t)(left < 0 ? 0 : left), first_raw);\n"
-                "        m->ppu_objects_stalled &= (uint16_t)~(1u << slot);\n"
+                "        static uint16_t gbb_mutant_repeated_slots;\n"
+                "        const uint16_t slot_bit = (uint16_t)(1u << slot);\n"
+                "        if ((gbb_mutant_repeated_slots & slot_bit) == 0u) {\n"
+                "            m->ppu_objects_stalled &= (uint16_t)~slot_bit;\n"
+                "            gbb_mutant_repeated_slots |= slot_bit;\n"
+                "        }\n"
                 "        ppu_object_fetch_clear(m);", "duplicate-same-x-fetch")
             wrong_clipping = fetch_replace_once(core,
                 "            if (left <= -8 || left >= (int)GBB_FRAME_WIDTH ||\n"
