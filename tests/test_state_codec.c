@@ -501,6 +501,7 @@ static void test_seed_object_state(gbb_instance *m, uint8_t stage) {
     ppu_set_mode(m, 3u);
     m->ppu_window_line = 0u;
     m->ppu_window_line_drawn = 0u;
+    m->ppu_window_y_triggered = 1u;
     m->ppu_fifo_head = 0u;
     m->ppu_fifo_count = 8u;
     memset(m->ppu_fifo, 0, sizeof(m->ppu_fifo));
@@ -581,6 +582,7 @@ static void test_seed_window_history(gbb_instance *m) {
     m->ppu_window_line = 1u;
     m->ppu_window_line_drawn = 0u;
     m->ppu_window_started = 0u;
+    m->ppu_window_y_triggered = 1u;
     m->ppu_mode3_stall = 0u;
     m->ppu_transfer_complete = 0u;
     m->ppu_transfer_age = 8u;
@@ -606,7 +608,10 @@ static void test_seed_window_history(gbb_instance *m) {
     memset(m->ppu_selected_attributes, 0u, sizeof(m->ppu_selected_attributes));
     ppu_object_pipeline_clear(m);
     memset(m->vram[0], 0u, sizeof(m->vram[0]));
+    m->vram[0][0x1800u] = 0u; /* background selects the all-zero tile */
     m->vram[0][0x1C00u] = 1u; /* window map selects tile 1 */
+    m->vram[0][0x0010u] = 0xFFu; /* row 0: raw color 3 */
+    m->vram[0][0x0011u] = 0xFFu;
     m->vram[0][0x0012u] = 0xFFu; /* row 1: raw color 3 */
     m->vram[0][0x0013u] = 0xFFu;
     memset(m->frame_working, 0u, sizeof(m->frame_working));
@@ -686,9 +691,9 @@ static int test_window_history_continuation(void) {
      * still select the authored tile row, even though live LY < WY now. */
     source->wy = 100u;
     target->wy = 100u;
-    gbb_test_bus_event source_events[128], target_events[128];
-    gbb_test_ppu_observer_set(source, source_events, 128u);
-    gbb_test_ppu_observer_set(target, target_events, 128u);
+    gbb_test_bus_event source_events[2048], target_events[2048];
+    gbb_test_ppu_observer_set(source, source_events, 2048u);
+    gbb_test_ppu_observer_set(target, target_events, 2048u);
     const gbb_run_result source_run = gbb_run(source, 400u, NULL, 0u);
     const gbb_run_result target_run = gbb_run(target, 400u, NULL, 0u);
     const size_t source_count = gbb_test_ppu_observer_count(source);
@@ -716,8 +721,75 @@ static int test_window_history_continuation(void) {
     return 0;
 }
 
+static int test_window_condition_omission(void) {
+    gbb_instance *source = NULL, *target = NULL;
+    uint8_t *saved = NULL, *resaved = NULL;
+    size_t size = 0u;
+    if (!test_make_state(GBB_PROFILE_DMG_CPU_B, 0u, 0x10u,
+                         &source, &target, &saved, &size)) return 1;
+    resaved = malloc(size);
+    if (resaved == NULL) {
+        gbb_destroy(source); gbb_destroy(target); free(saved);
+        return 1;
+    }
+    test_seed_window_history(source);
+    source->ly = 0u;
+    source->ppu_window_line = 0u;
+    if (!test_object_state_loads_identically(source, target, saved, resaved, size,
+                                             "window-condition omission cut") ||
+        !test_write_body_field(source, saved, "ppu_window_y_triggered", 0u, 0u)) {
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    test_rechecksum(saved, size);
+    if (gbb_load_state(target, saved, size) != GBB_OK) {
+        fprintf(stderr, "FAIL state_object_tracer: valid window-condition omission refused\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    source->wy = 100u;
+    target->wy = 100u;
+    gbb_test_bus_event source_events[2048], target_events[2048];
+    gbb_test_ppu_observer_set(source, source_events, 2048u);
+    gbb_test_ppu_observer_set(target, target_events, 2048u);
+    const gbb_run_result source_run = gbb_run(source, 400u, NULL, 0u);
+    const gbb_run_result target_run = gbb_run(target, 400u, NULL, 0u);
+    const size_t source_count = gbb_test_ppu_observer_count(source);
+    const size_t target_count = gbb_test_ppu_observer_count(target);
+    const gbb_test_bus_event *source_hblank = NULL, *target_hblank = NULL;
+    if (!same_run_result(source_run, target_run) ||
+        test_mode_edge_count(source_events, source_count, 0u, &source_hblank) != 1u ||
+        test_mode_edge_count(target_events, target_count, 0u, &target_hblank) != 1u ||
+        source_hblank == NULL || target_hblank == NULL ||
+        source->frame_working[0] != 3u || target->frame_working[0] != 0u ||
+        source_hblank->time_half_dots == target_hblank->time_half_dots) {
+        fprintf(stderr,
+                "FAIL state_object_tracer: window-condition omission had no causal effect "
+                "latch=%u/%u started=%u/%u ly=%u/%u row=%u/%u pixel=%u/%u mode=%u/%u "
+                "hblank=%llu/%llu events=%zu/%zu run=%d/%d\n",
+                (unsigned)source->ppu_window_y_triggered,
+                (unsigned)target->ppu_window_y_triggered,
+                (unsigned)source->ppu_window_started,
+                (unsigned)target->ppu_window_started,
+                (unsigned)source->ly, (unsigned)target->ly,
+                (unsigned)source->ppu_window_line, (unsigned)target->ppu_window_line,
+                (unsigned)source->frame_working[0],
+                (unsigned)target->frame_working[0],
+                (unsigned)source->ppu_mode, (unsigned)target->ppu_mode,
+                source_hblank != NULL ? (unsigned long long)source_hblank->time_half_dots : 0ull,
+                target_hblank != NULL ? (unsigned long long)target_hblank->time_half_dots : 0ull,
+                source_count, target_count,
+                (int)source_run.reason, (int)target_run.reason);
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
+    gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+    return 0;
+}
+
 static int state_object_tracer(void) {
-    if (test_window_history_continuation() != 0) return 1;
+    if (test_window_history_continuation() != 0 ||
+        test_window_condition_omission() != 0) return 1;
     static const uint8_t expected_row[8] = {1u, 2u, 3u, 1u, 2u, 2u, 1u, 0u};
     static const uint8_t low_omitted_row[8] = {0u, 2u, 2u, 0u, 2u, 2u, 0u, 0u};
     gbb_instance *source = NULL, *target = NULL;
@@ -882,7 +954,8 @@ static int test_object_pipeline_empty(const gbb_instance *m) {
         if (m->ppu_object_pending_raw[i] != 0u ||
             m->ppu_object_pending_attributes[i] != 0u ||
             m->ppu_object_pending_index[i] != 0u) return 0;
-    return m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
+    return m->ppu_window_y_triggered == 0u &&
+        m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
         m->ppu_dmg_fetch_owner == PPU_DMG_OWNER_BACKGROUND &&
         m->ppu_dmg_object_wait == 0u && m->ppu_dmg_object_progress == 0u &&
         m->ppu_object_fetch_slot == 0u && m->ppu_object_fetch_row == 0u &&
@@ -910,6 +983,7 @@ static int state_object_bounds(void) {
     }
     static const test_state_edit active_invalid[] = {
         {"ppu_object_fetch_stage", 0u, 6u},
+        {"ppu_window_y_triggered", 0u, 2u},
         {"ppu_dmg_fetch_owner", 0u, PPU_DMG_OWNER_BACKGROUND},
         {"ppu_dmg_object_wait", 0u, 1u},
         {"ppu_dmg_object_progress", 0u, 0u},
@@ -1115,6 +1189,7 @@ static int test_fetch_pipeline_empty(const gbb_instance *m) {
         m->ppu_transfer_age == 0u && m->ppu_output_x == 0u &&
         m->ppu_scroll_discard == 0u && m->ppu_fine_scroll == 0u &&
         m->ppu_mode3_stall == 0u && m->ppu_window_started == 0u &&
+        m->ppu_window_y_triggered == 0u &&
         m->ppu_transfer_complete == 0u && m->ppu_fetch_source_cursor == 0u &&
         m->ppu_fetch_map_address == 0u && m->ppu_fetch_map_row == 0u &&
         m->ppu_fetch_tile == 0u && m->ppu_fetch_low_address == 0u &&
@@ -1137,6 +1212,7 @@ static void test_seed_fetch_pipeline(gbb_instance *m) {
     m->ppu_fine_scroll = 0u;
     m->ppu_mode3_stall = 1u;
     m->ppu_window_started = 1u;
+    m->ppu_window_y_triggered = 1u;
     m->ppu_transfer_complete = 0u;
     m->ppu_fetch_map_address = 0x9802u;
     m->ppu_fetch_map_row = 0u;
@@ -1166,6 +1242,7 @@ static int test_fetch_fifo_wrap_progress(gbb_instance *m) {
     m->ppu_fine_scroll = 0u;
     m->ppu_mode3_stall = 0u;
     m->ppu_window_started = 0u;
+    m->ppu_window_y_triggered = 0u;
     m->ppu_transfer_complete = 0u;
     m->ppu_selected_object_count = 0u;
     m->ppu_objects_stalled = 0u;
@@ -1300,6 +1377,7 @@ static void test_seed_fetch_latch_machine(gbb_instance *m,
     m->ppu_fine_scroll = 0u;
     m->ppu_mode3_stall = 0u;
     m->ppu_window_started = 0u;
+    m->ppu_window_y_triggered = 0u;
     m->ppu_transfer_complete = 0u;
     m->ppu_fetch_map_address = 0x9800u;
     m->ppu_fetch_map_row = 0u;
@@ -1612,6 +1690,7 @@ static int state_fetch_tracer(void) {
     }
     static const test_state_edit invalid_window_source_relations[] = {
         {"ppu_window_started", 0u, 0u},
+        {"ppu_window_y_triggered", 0u, 0u},
         {"ppu_fetch_source_cursor", 0u, 1u}
     };
     for (size_t i = 0u; i < sizeof(invalid_window_source_relations) /
@@ -1935,6 +2014,7 @@ static int state_semantic_bounds(void) {
         {"dma_index", 0u, GBB_OAM_BYTES + 1u},
         {"dma_phase", 0u, GBB_T_PER_M},
         {"ppu_selected_objects", 0u, 40u},
+        {"ppu_window_y_triggered", 0u, 1u},
         {"timer_reload_remaining", 0u, 5u},
         {"serial_edge_remaining", 0u, 513u},
         {"joypad_select", 0u, 0x80u},

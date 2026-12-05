@@ -566,6 +566,7 @@ struct gbb_instance {
     uint8_t ppu_scan_index;
     uint8_t ppu_window_line;
     uint8_t ppu_window_line_drawn;
+    uint8_t ppu_window_y_triggered;
     uint8_t dma_register, dma_page, dma_pending_page, dma_index, dma_phase;
     int dma_active, dma_start_pending, dma_cpu_blocked;
     hdma_state hdma;
@@ -1093,6 +1094,7 @@ static const state_field_descriptor STATE_FIELDS[] = {
     { 218u, "ppu_dmg_fetch_owner", 1u, 1u, offsetof(gbb_instance, ppu_dmg_fetch_owner), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
     { 219u, "ppu_dmg_object_wait", 1u, 1u, offsetof(gbb_instance, ppu_dmg_object_wait), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
     { 220u, "ppu_dmg_object_progress", 1u, 1u, offsetof(gbb_instance, ppu_dmg_object_progress), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
+    { 221u, "ppu_window_y_triggered", 1u, 1u, offsetof(gbb_instance, ppu_window_y_triggered), sizeof(uint8_t), STATE_VALUE_U8, STATE_STORAGE_INSTANCE },
 };
 
 /* MODEL: BOTH GATE-00 basis="state descriptor bounds are profile-neutral metadata checks" */
@@ -2321,6 +2323,7 @@ static void reset_state(gbb_instance *m) {
     m->ppu_selected_object_count = 0;
     m->ppu_window_line = 0;
     m->ppu_window_line_drawn = 0;
+    m->ppu_window_y_triggered = 0u;
     m->time_half_dots = 0;
     m->input_event_count = 0;
     m->lockup_pc = 0;
@@ -3003,6 +3006,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_objects_stalled = 0; /* cleared with the selection; see ppu_begin_object_scan */
             m->ppu_window_line = 0;
             m->ppu_window_line_drawn = 0;
+            m->ppu_window_y_triggered = 0u;
             m->ppu_transfer_complete = 0;
             m->ppu_mode3_stall = 0u;
             m->ppu_window_started = 0u;
@@ -3047,6 +3051,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
             m->ppu_selected_object_count = 0;
             m->ppu_window_line = 0;
             m->ppu_window_line_drawn = 0;
+            m->ppu_window_y_triggered = 0u;
             m->ppu_mode3_stall = 0u;
             m->ppu_window_started = 0u;
             ppu_begin_object_scan(m);
@@ -3453,6 +3458,11 @@ static void ppu_begin_object_scan(gbb_instance *m) {
     m->ppu_objects_stalled = 0;
     m->ppu_scan_index = 0;
     ppu_object_pipeline_clear(m);
+    /* Capture the first visible line on which LY has reached WY. Preserve this
+     * condition for the rest of the frame so a later WY write cannot recreate
+     * or erase an already-observed window event after state restore. */
+    if (model_is_dmg(m) && m->ly < GBB_FRAME_HEIGHT && m->ly >= m->wy)
+        m->ppu_window_y_triggered = 1u;
 }
 
 /* Sample one OAM entry every two modeled mode-2 dots. If DMA overlaps that
@@ -3901,8 +3911,10 @@ static void ppu_fetcher_step(gbb_instance *m) {
 static int ppu_window_should_start(const gbb_instance *m) {
     /* MODEL: CGB_ONLY GATE-81 GUARD=model_is_cgb -- CGB mode enables the window by LCDC bit 5 alone, so with LCDC bit 0 clear the window start stall now occurs; CGB mode-3 timing is not claimed (D-09) */
     const unsigned enable_mask = (model_is_cgb(m) && m->exec_mode == GBB_MODE_CGB) ? 0x20u : 0x21u;
+    const int y_triggered = model_is_dmg(m)
+        ? m->ppu_window_y_triggered != 0u : m->ly >= m->wy;
     if (m->ppu_window_started || (m->lcdc & enable_mask) != enable_mask ||
-        m->ly < m->wy || m->wx > 166u) return 0;
+        !y_triggered || m->wx > 166u) return 0;
     unsigned start_x = m->wx < 7u ? 0u : (unsigned)m->wx - 7u;
     return m->ppu_output_x == start_x;
 }
@@ -4258,6 +4270,8 @@ static void ppu_advance_dot(gbb_instance *m) {
         if (m->ly == GBB_LINES_PER_FRAME) {
             m->ly = 0;
             m->ppu_window_line = 0;
+            m->ppu_window_y_triggered = 0u;
+            m->ppu_window_started = 0u;
         }
         observe_ppu(m, 0xFF44, 6, m->ly);
         m->ppu_window_line_drawn = 0;
@@ -4922,6 +4936,8 @@ static int state_field_value_valid(const gbb_instance *instance,
     if (STATE_PATH("ppu_half_phase") || STATE_PATH("ppu_stat_line") ||
         STATE_PATH("ppu_window_started") ||
         STATE_PATH("ppu_transfer_complete")) return raw <= 1u;
+    if (STATE_PATH("ppu_window_y_triggered"))
+        return model_is_dmg(instance) ? raw <= 1u : raw == 0u;
     if (STATE_PATH("ppu_mode")) return raw <= 3u;
     if (STATE_PATH("ppu_fifo_head")) return raw < GBB_PPU_FIFO_CAPACITY;
     if (STATE_PATH("ppu_fifo_count")) return raw <= GBB_PPU_FIFO_CAPACITY;
@@ -4956,6 +4972,7 @@ static int state_field_value_valid(const gbb_instance *instance,
     if (STATE_PATH("ppu_object_pending_raw")) return raw <= 3u;
     if (STATE_PATH("ppu_object_pending_index")) return raw <= 40u;
     if (STATE_PATH("ppu_window_line")) return raw <= GBB_FRAME_HEIGHT;
+    if (STATE_PATH("ppu_window_line_drawn")) return raw <= 1u;
     if (STATE_PATH("dma_active") || STATE_PATH("dma_start_pending") ||
         STATE_PATH("dma_cpu_blocked")) return raw <= 1u;
     if (STATE_PATH("dma_index")) return raw <= GBB_OAM_BYTES;
@@ -5200,7 +5217,9 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t ppu_fetch_high_data = 0u, ppu_fetch_source = 0u;
     uint64_t ppu_fetch_source_cursor = 0u, ppu_fetch_stage = 0u;
     uint64_t ppu_transfer = 0u, ppu_output = 0u, ppu_stall = 0u;
-    uint64_t ppu_window_started = 0u, ppu_ly = 0u, lcdc = 0u;
+    uint64_t ppu_window_started = 0u, ppu_window_line = 0u;
+    uint64_t ppu_window_line_drawn = 0u, ppu_window_y_triggered = 0u;
+    uint64_t ppu_ly = 0u, lcdc = 0u;
     uint64_t div = 0u, divider_counter = 0u;
     uint64_t tac = 0u, timer_signal = 0u, timer_pending = 0u, timer_remaining = 0u;
     uint64_t serial_active = 0u, serial_control = 0u, serial_remaining = 0u, serial_bits = 0u;
@@ -5228,6 +5247,9 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("ppu_fetch_source", ppu_fetch_source);
     STATE_RELATION_READ("ppu_fetch_source_cursor", ppu_fetch_source_cursor);
     STATE_RELATION_READ("ppu_window_started", ppu_window_started);
+    STATE_RELATION_READ("ppu_window_line", ppu_window_line);
+    STATE_RELATION_READ("ppu_window_line_drawn", ppu_window_line_drawn);
+    STATE_RELATION_READ("ppu_window_y_triggered", ppu_window_y_triggered);
     STATE_RELATION_READ("ly", ppu_ly);
     STATE_RELATION_READ("lcdc", lcdc);
     STATE_RELATION_READ("div", div);
@@ -5276,6 +5298,10 @@ static int state_validate_relations(const gbb_instance *instance,
     if (model_is_dmg(instance)) {
         if (dmg_fetch_owner > PPU_DMG_OWNER_OBJECT || dmg_object_wait > 7u ||
             dmg_object_progress > 5u) return 0;
+        if ((ppu_window_started != 0u && ppu_window_y_triggered == 0u) ||
+            (ppu_window_line_drawn != 0u &&
+             (ppu_window_started == 0u || ppu_window_y_triggered == 0u)) ||
+            (ppu_window_line != 0u && ppu_window_y_triggered == 0u)) return 0;
         if (ppu_enqueued > GBB_FRAME_WIDTH || ppu_fetch_source_cursor > 21u ||
             (ppu_fetch_stage == PPU_FETCH_STAGE_MAP_ADDRESS &&
              (ppu_fetch_map_address != 0u || ppu_fetch_map_row != 0u ||

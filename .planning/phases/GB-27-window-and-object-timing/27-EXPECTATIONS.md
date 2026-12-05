@@ -445,3 +445,31 @@ cut before the next entry must reproduce the same first output and HBlank event
 after that register change. Complex mid-line WX/LCDC toggles, WX<7 behavior, and
 unsettled restart ordering remain unsupported and are not inferred from these
 rows.
+
+### Plan 27-04 public continuation and state-field proof
+
+Task 1 focused command:
+
+```sh
+cmake --preset phase1 && cmake --build --preset phase1 --target test_ppu test_state_codec && build/tests/test_ppu ppu_window_restart && build/tests/test_ppu ppu_window_object && build/tests/test_state_codec state_object_tracer && build/tests/test_state_codec state_object_bounds
+```
+
+Result: exit 0. The source-backed WX=7/10/166 rows each emitted 160 ordered
+pixels and mode 0 at mode-3 plus 352 half-dots. The same-X WX=10/object case
+retained object coverage and resumed at window map column 1, with mode 0 at
+mode-3 plus 378 half-dots. This is deterministic software-model evidence only.
+
+The new state field is descriptor 221, `ppu_window_y_triggered`, appended to
+`STATE_FIELDS` in `src/core/gabbaboy.c`. Exact tested source bytes:
+`3ab3995453242818e407e1314d8055cfac20c8208b1c1e548b07998119a8083e`;
+exact state-test bytes:
+`356a4230ac1c017af5ea2de5a395f068e03ced4b5c77d3a20a3ce9532531091c`.
+The explicitly seeded public-load cut is at LY=1, window row 1, before the
+ordinary WX=7 entry. Both loaded instances retain row 1 after WY changes to
+100, emit the authored window pixel, reach the same HBlank time, and serialize
+to identical canonical state. The valid CRC-recomputed omission control zeroes
+descriptor 221 in the receiver: the first pixel changes from raw color 3 to 0
+and its HBlank time changes, demonstrating the field's causal effect. Separate
+CRC-valid refusal controls reject an active window start with the trigger
+omitted, a non-Boolean DMG value, and a nonzero value on CGB before apply;
+receiver-state comparisons remain unchanged.
