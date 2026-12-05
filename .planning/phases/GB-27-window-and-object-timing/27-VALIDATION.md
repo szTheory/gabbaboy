@@ -77,7 +77,9 @@ Only occurrences of the exact resolved checkout-root bytes were replaced with `@
 | Build | 0 | 0.409 | All five requested test targets built. |
 | CTest | 0 | 59.459 | `100% tests passed out of 64`; 64 selected, 64 passed, 0 failed. |
 
-Transcript SHA-256: `adea760a9b92cafe3caff61604fdc7298e88be4842dd7f1618432a285ab0315d`. The CTest `LastTest.log` artifact is 54,947 bytes; its SHA-256 is `c9d6c9d4ebcf7f5b40efead2ca3321463b616ea81397491743ccbd7f800ccfb2`. The post-commit immutable evidence check and its transcript tamper controls are recorded after the artifact commit.
+Transcript SHA-256: `adea760a9b92cafe3caff61604fdc7298e88be4842dd7f1618432a285ab0315d`. The CTest `LastTest.log` artifact is 54,947 bytes; its SHA-256 is `c9d6c9d4ebcf7f5b40efead2ca3321463b616ea81397491743ccbd7f800ccfb2`.
+
+After the transcript and report were committed at `e9450f53`, `--check-object-evidence` accepted the immutable Phase 27 evidence. The registered `ppu_object_evidence_controls` CTest passed, and its 14 self-tests all passed, including a genuine transcript positive and rejection of forged digest, summary and passed-name fields.
 
 ## Wave 0 Requirements
 
