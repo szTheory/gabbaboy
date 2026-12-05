@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 26
 current_phase_name: Fetch-Latched DMG Pixels
 status: executing
-stopped_at: Completed 26-06-PLAN.md; next Plan 26-07
-last_updated: "2026-12-05T03:43:33.014Z"
-last_activity: 2026-12-04
-last_activity_desc: Completed Phase GB-26 Plan 26-06; ready for Plan 26-07
-state_head: 459c953c05a64096735bc727d8fb3609cd18fa80
+stopped_at: Completed GB-26-07-PLAN.md; Phase 26 gates pending
+last_updated: "2026-12-05T05:43:48.280Z"
+last_activity: 2026-12-05
+last_activity_desc: Completed Phase GB-26 Plan 26-07; Phase 26 gates pending
+state_head: 12a4a295b4ff4aedb96d2a88a07259949cca1e50
 progress:
   total_phases: 4
   completed_phases: 1
   total_plans: 13
-  completed_plans: 12
+  completed_plans: 13
   percent: 25
 ---
 
@@ -32,7 +32,7 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: GB-26 (Fetch-Latched DMG Pixels) — EXECUTING
 Plan: 7 of 7
 Status: Executing Phase GB-26
-Last activity: 2026-12-04 — Completed Phase GB-26 Plan 26-06; Plan 26-07 is next
+Last activity: 2026-12-05 — Completed Phase GB-26 Plan 26-07; Phase 26 gates pending
 
 Progress: [███░░░░░░░] 25%
 
@@ -123,6 +123,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 26 P04 | 70 min | 2 tasks | 12 files |
 | Phase 26 P05 | 55 min | 2 tasks | 8 files |
 | Phase 26 P06 | 85 min | 2 tasks | 6 files |
+| Phase GB-26 P26-07 | 103min | 3 tasks | 12 files |
 
 ## Decisions
 
@@ -197,17 +198,20 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase GB-26]: Keep guest-reached fetch cuts separate from CRC-valid public-load cuts and name their respective boundary origins.
 - [Phase GB-26]: Use a distinct legal receiver value for address and cursor omissions where the accepted state permits it, so canonical-byte differences are not invalid-state false positives.
 - [Phase GB-26]: Keep Phase 26 continuation as software-only evidence; PPU-03 stays pending until Plan 26-07 and the Phase 26 gates, with Phase 28 final qualification separate.
+- [Phase GB-26]: D-298: accept only the exact base-bound native-state 1/1 to 2/2 compatibility disposition; reject older states without migration.
+- [Phase GB-26]: Plan 26-07: permit only the exact gabbaboy.c and gabbaboy_test.h blobs from 26-06 source 459c953c in the current Phase 25 boundary check; preserve every other boundary path.
+- [Phase GB-26]: Plan 26-07: preserve the four historical Mooneye non-pass outcomes and five Mealybug exclusions; make software-only claims and leave PPU-03 pending for phase gates.
 
 ## Session
 
-**Last session:** 2026-12-05T03:43:32.925Z
-**Stopped at:** Completed 26-06-PLAN.md; next Plan 26-07
-**Current stage:** Phase 26 Plan 26-06 is complete: nine DMG fetch latches have witnessed cuts, clean public continuations, and named omission controls at committed revision 459c953c. PPU-03 remains pending until Plan 26-07 and the Phase 26 gates. Preserve Phase 25's historical Plan 25-01 halt and actual renderer timing result of 4/4 executed, 0/4 passed.
-**Next step:** Execute Plan 26-07, then complete the Phase 26 gates before continuing to Phase 27 — Window and Object Timing.
-**Next command:** `$gsd-execute-phase 26 --wave 7`.
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — execution, with Plan 26-07 next.
-**Resume file:** .planning/phases/GB-26-fetch-latched-dmg-pixels/26-07-PLAN.md
+**Last session:** 2026-12-05T05:43:48.029Z
+**Stopped at:** Completed GB-26-07-PLAN.md; Phase 26 gates pending
+**Current stage:** Phase 25 is complete after protected PR #161 merged. Phase 26 Plans 26-01 through 26-07 are complete. Plan 26-06 adds exact public save/load cuts and committed-source omission controls for nine DMG fetch latches at revision `459c953c`. Plan 26-07 records the exact 1/1-to-2/2 state policy and Phase 26 software evidence. Its boundary exception accepts only the two exact source blobs from `459c953c`; every other boundary path remains pinned, with negative controls for a wrong blob and an unlisted core path. PPU-03 remains pending until the Phase 26 gates finish. Preserve Phase 25's historical Plan 25-01 halt and actual renderer timing result of 4/4 executed, 0/4 passed.
+**Next step:** Complete Phase 26's required verification and review gates. If they pass, continue the authorized v0.5 route to Phase 27 — Window and Object Timing.
+**Next command:** `$gsd-verify-work 26`.
+**Next phase:** Phase 27 — Window and Object Timing — after Phase 26 gates pass.
+**Resume file:** None
 
 ### Blockers
 
-- No owner action or gameplay check is pending. Phase 25's protected PR #161 is merged. Preserve its historical Plan 25-01 halt, the actual 4/4 executed and 0/4 passed timing result, and the native transition warning documented in the phase continuation record.
+- No owner action or gameplay check is pending. The Phase 26 orchestrator runs the remaining gates. Preserve Phase 25's historical Plan 25-01 halt, the actual 4/4 executed and 0/4 passed timing result, and the native transition warning documented in the phase continuation record.
