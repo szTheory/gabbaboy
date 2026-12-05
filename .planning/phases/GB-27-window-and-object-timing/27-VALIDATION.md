@@ -19,8 +19,8 @@ updated: "2026-12-05"
 | **Framework** | Existing C17 test executables, CTest and Python standard library |
 | **Config file** | `tests/CMakeLists.txt`, inventory `tests/expected-tests.txt`, preset `CMakePresets.json` |
 | **Quick run command** | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_(tracer|composition|palette|progress|evidence_controls)|ppu_window_(restart|object)|ppu_shared_boundary|state_object_(tracer|bounds))$'` |
-| **Phase gate command** | Run the exact configure, build and CTest commands below at the implementation revision. After the qualified evidence report is committed, run `python3 -I tests/scripts/verify-ppu-fixtures.py --check-object-evidence --rev "$(git rev-parse HEAD)"`. |
-| **Observed CTest runtime** | 64.555 seconds on the final Phase 27 implementation revision; timing is operational context, not correctness evidence. |
+| **Phase gate command** | At the final implementation revision, run `python3 -I tests/scripts/verify-ppu-fixtures.py --capture-phase27-gate --rev "$(git rev-parse HEAD)"` to execute and capture the exact configure, build and CTest commands below. Commit the generated transcript, output artifacts and evidence report, then run `python3 -I tests/scripts/verify-ppu-fixtures.py --check-object-evidence --rev "$(git rev-parse HEAD)"`. |
+| **Observed CTest runtime** | 59.459 seconds on the final review-fix implementation revision; timing is operational context, not correctness evidence. |
 
 ## Per-Plan Verification Map
 
@@ -37,9 +37,9 @@ The threat IDs below are the unique mitigations listed in each owning plan. Posi
 | 27-07 Tasks 1–2, Wave 7 | PPU-04, PPU-05, PPU-06 | T-27-17, T-27-18 | `state_field_census`, `state_field_census_controls`, `state_codec_mutant_controls`, `state_pin_planning`, `state_portable_pins`, `state_pin_controls`, `state_format_contract`, `state_canonical` | Wrong descriptor order/width, leaked test-only fields, stale/mixed pins and invalid wire bytes must fail. | PASS |
 | 27-08 Tasks 1–2, Wave 8 | PPU-04, PPU-05, PPU-06 | T-27-19, T-27-20 | `ppu_object_evidence_controls`, all four required families, immutable `--check-object-evidence` | Wrong source/expectation, missing or ineffective negative, broadened/hardware/image claim, changed historical identity, missing new-state control and stale CTest selection must reject with the declared diagnostics. | PASS |
 
-All 64 selected CTests passed. The exact selected and passing name lists, report digest and command observations are in `27-EVIDENCE.md`. The evidence self-test exercises 12 targeted corruption controls plus a qualified-record positive round trip (13 tests total).
+All 64 selected CTests passed. The exact selected and passing name lists, output artifacts, transcript digest and command observations are in `27-EVIDENCE.md`.
 
-## Exact Focused Gate
+## Initial Exact Focused Gate (Historical Record)
 
 The implementation and test-registration commit is `2b5dba27dcf1a33cc2803df1e78b91187b0754a0`. Configuration was run after that commit so immutable CTest helpers captured the exact implementation revision.
 
@@ -64,6 +64,20 @@ CTest output SHA-256: `21663ab732312ab384093b495d7d4027aa5dc60753774836491487b91
 The first prescribed CTest run selected 64 tests and exposed two stale mutation-seed anchors: `ppu_fetch_mutant_controls` still targeted the pre-window-restart source block, and `state_codec_mutant_controls` still targeted the old 206-field census. The intended cursor-reset and test-only-wire-leak negatives were unchanged. The seeds were retargeted to the current committed window branch and the final 221-field descriptor, and `verify-state-mutants.py` was added to the immutable source identity set.
 
 The two affected tests then passed together in 14.60 seconds. The final exact-head run passed all 64 tests. A separate evidence-format issue found while validating the result was also corrected: the evidence checker now expects CTest’s actual success line, and its synthetic qualified-record test proves the same format is accepted.
+
+## Final Review-fix Gate Capture
+
+The final review-fix implementation and checker revision is `16f7941298fd499a028c040fab7904bedd928328`. The capture command ran the fixed configure, build and 64-test CTest commands above sequentially, then stored their bounded output and CTest's generated `LastTest.log` in the versioned Phase 27 transcript artifact set.
+
+Only occurrences of the exact resolved checkout-root bytes were replaced with `@PROJECT_ROOT@` before output hashing. The version 1 transcript records this rule, exact commands, exit statuses, test names and result lists. The checker validates the committed artifact hashes, the CTest summary and the selected/pass rows parsed from `LastTest.log`.
+
+| Command | Exit | Observed seconds | Result |
+|---------|------|------------------|--------|
+| Configure | 0 | 15.721 | Required Phase 26 baseline pin configured. |
+| Build | 0 | 0.409 | All five requested test targets built. |
+| CTest | 0 | 59.459 | `100% tests passed out of 64`; 64 selected, 64 passed, 0 failed. |
+
+Transcript SHA-256: `adea760a9b92cafe3caff61604fdc7298e88be4842dd7f1618432a285ab0315d`. The CTest `LastTest.log` artifact is 54,947 bytes; its SHA-256 is `c9d6c9d4ebcf7f5b40efead2ca3321463b616ea81397491743ccbd7f800ccfb2`. The post-commit immutable evidence check and its transcript tamper controls are recorded after the artifact commit.
 
 ## Wave 0 Requirements
 
