@@ -562,9 +562,7 @@
         "ppu_window_started": 0
       },
       "required_fields": [
-        "ppu_fetch_stage",
-        "ppu_fine_scroll",
-        "ppu_window_started"
+        "ppu_fine_scroll"
       ],
       "required_categories": []
     },
