@@ -3527,6 +3527,9 @@ PHASE27_GATE_OUTPUT_PATHS = {
     for command in ("configure", "build", "ctest")
     for channel in ("stdout", "stderr")
 }
+PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"] = (
+    f".planning/phases/{PHASE27_SLUG}/27-gate-transcript-v1/ctest.last-test-log.txt")
+PHASE27_CTEST_LASTTEST_LOG = "build/Testing/Temporary/LastTest.log"
 PHASE27_SUMMARY_REFS = tuple(f"phase:{PHASE27_SLUG}/27-{number:02d}-SUMMARY.md"
                              for number in range(1, 8))
 PHASE27_BOUND_FILES = (
@@ -3916,46 +3919,65 @@ def validate_phase27_registered_control(root: pathlib.Path, rev: str) -> None:
 PHASE27_GATE_NORMALIZATION = (
     "replace only the exact checkout-root bytes with @PROJECT_ROOT@ before hashing each output channel")
 PHASE27_CTEST_RESULT_RE = re.compile(
-    r"^\s*(\d+)/(\d+)\s+Test\s+#\d+:\s+([A-Za-z0-9_.+-]+)\s+.*\s+"
-    r"(Passed|Failed|Not Run|Skipped)(?:\s+.*)?$")
+    r"^(\d+)/(\d+) Testing: ([A-Za-z0-9_.+-]+)\s*$", re.MULTILINE)
 PHASE27_CTEST_SUMMARY_RE = re.compile(
     r"^\s*100% tests passed, 0 tests failed out of (\d+)\s*$")
 PHASE27_PERSONAL_PATH_RE = re.compile(
     rb"(?:/(?:Users|home)/[^/\s]+/|[A-Za-z]:[/\\]Users[/\\][^/\\\s]+[/\\])")
 
 
-def phase27_parse_ctest_output(raw: bytes, expected_tests: list[str]) -> dict[str, Any]:
+def phase27_parse_ctest_output(raw: bytes, expected_count: int) -> str:
     try:
         output = raw.decode("utf-8", errors="strict")
     except UnicodeDecodeError:
         raise Reject("Phase 27 CTest stdout is not UTF-8") from None
-    rows = []
-    denominators = set()
-    for line in output.splitlines():
-        match = PHASE27_CTEST_RESULT_RE.fullmatch(line)
-        if match is None:
-            continue
-        position, denominator, name, outcome = match.groups()
-        rows.append((int(position), name, outcome))
-        denominators.add(int(denominator))
-    names = [name for _position, name, _outcome in rows]
-    if (len(rows) != len(expected_tests) or len(names) != len(set(names)) or
-            denominators != {len(expected_tests)} or
-            sorted(names) != sorted(expected_tests)):
-        raise Reject("Phase 27 CTest selected results differ from the planned inventory")
-    if sorted(position for position, _name, _outcome in rows) != list(range(1, len(rows) + 1)):
-        raise Reject("Phase 27 CTest output has a missing or duplicate result position")
-    passed = sorted(name for _position, name, outcome in rows if outcome == "Passed")
-    failed = sorted(name for _position, name, outcome in rows if outcome != "Passed")
     summaries = [int(match.group(1)) for line in output.splitlines()
                  if (match := PHASE27_CTEST_SUMMARY_RE.fullmatch(line)) is not None]
-    if passed != sorted(expected_tests) or failed or summaries != [len(expected_tests)]:
-        raise Reject("Phase 27 CTest output does not show every selected test passing")
+    if summaries != [expected_count]:
+        raise Reject("Phase 27 CTest stdout success summary does not match the selected count")
+    return f"100% tests passed out of {expected_count}"
+
+
+def phase27_parse_ctest_log(raw: bytes, expected_tests: list[str]) -> dict[str, Any]:
+    try:
+        output = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest LastTest.log is not UTF-8") from None
+    matches = list(PHASE27_CTEST_RESULT_RE.finditer(output))
+    if not matches or len(re.findall(r"(?m)^End testing:", output)) != 1:
+        raise Reject("Phase 27 CTest LastTest.log lacks a complete execution record")
+    rows = []
+    denominators = set()
+    for index, match in enumerate(matches):
+        position, denominator, name = match.groups()
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else output.find("End testing:", start)
+        if end < 0:
+            raise Reject("Phase 27 CTest LastTest.log ends before the final test record")
+        section = output[start:end]
+        marker = section.rfind("<end of output>")
+        if marker < 0:
+            raise Reject("Phase 27 CTest LastTest.log has an incomplete test output section")
+        result_lines = re.findall(r"(?m)^Test (Passed|Failed|Not Run|Skipped)\.$",
+                                  section[marker + len("<end of output>"):])
+        if len(result_lines) != 1:
+            raise Reject("Phase 27 CTest LastTest.log has a missing or duplicate test result")
+        rows.append((int(position), name, result_lines[0]))
+        denominators.add(int(denominator))
+    names = [name for _position, name, _outcome in rows]
+    positions = [position for position, _name, _outcome in rows]
+    if (len(rows) != len(expected_tests) or len(names) != len(set(names)) or
+            len(positions) != len(set(positions)) or len(denominators) != 1 or
+            sorted(names) != sorted(expected_tests)):
+        raise Reject("Phase 27 CTest LastTest.log selected results differ from the planned inventory")
+    passed = sorted(name for _position, name, outcome in rows if outcome == "Passed")
+    failed = sorted(name for _position, name, outcome in rows if outcome != "Passed")
+    if passed != sorted(expected_tests) or failed:
+        raise Reject("Phase 27 CTest LastTest.log does not show every selected test passing")
     return {
         "selected_tests": sorted(names),
         "passed_tests": passed,
         "failed_tests": failed,
-        "summary": f"100% tests passed out of {len(expected_tests)}",
     }
 
 
@@ -3981,12 +4003,14 @@ def validate_phase27_gate_transcript(transcript: object, outputs: dict[str, byte
         "build": PHASE27_BUILD_COMMAND,
         "ctest": PHASE27_CTEST_COMMAND,
     }
+    if set(outputs) != set(PHASE27_GATE_OUTPUT_PATHS.values()):
+        raise Reject("Phase 27 gate transcript artifact inventory is incomplete or unexpected")
     required_result_keys = {"command", "exit_code", "elapsed_seconds", "stdout", "stderr"}
     total_output_bytes = 0
     loaded_outputs: dict[tuple[str, str], bytes] = {}
     for label, command in expected_commands.items():
-        result_keys = required_result_keys | ({"selected_tests", "passed_tests", "failed_tests", "summary"}
-                                               if label == "ctest" else set())
+        ctest_fields = {"selected_tests", "passed_tests", "failed_tests", "summary", "last_test_log"}
+        result_keys = required_result_keys | (ctest_fields if label == "ctest" else set())
         result = keys(transcript[label], result_keys, f"{label} result")
         if result["command"] != command:
             raise Reject("Phase 27 final focused commands differ from the planned verification gate")
@@ -4027,12 +4051,35 @@ def validate_phase27_gate_transcript(transcript: object, outputs: dict[str, byte
             b"-- Generating done" not in configure_output):
         raise Reject("Phase 27 configure output lacks successful CMake generation markers")
     ctest_result = keys(transcript["ctest"], required_result_keys | {
-        "selected_tests", "passed_tests", "failed_tests", "summary"
+        "selected_tests", "passed_tests", "failed_tests", "summary", "last_test_log"
     }, "CTest result")
-    parsed = phase27_parse_ctest_output(loaded_outputs[("ctest", "stdout")], expected_tests)
+    log_record = keys(ctest_result["last_test_log"], {"path", "size_bytes", "sha256"},
+                      "CTest LastTest.log artifact")
+    log_path = PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"]
+    if log_record["path"] != log_path or log_path not in outputs:
+        raise Reject("Phase 27 CTest LastTest.log artifact path is unsupported")
+    test_log = outputs[log_path]
+    log_size = bounded_nonnegative_int(log_record["size_bytes"], "CTest LastTest.log size",
+                                       PHASE27_GATE_OUTPUT_LIMIT)
+    total_output_bytes += log_size
+    if log_size != len(test_log):
+        raise Reject("Phase 27 CTest LastTest.log size differs from its committed artifact")
+    if digest(log_record["sha256"], "CTest LastTest.log SHA-256") != sha256_bytes(test_log):
+        raise Reject("Phase 27 CTest LastTest.log hash differs from its committed artifact")
+    if PHASE27_PERSONAL_PATH_RE.search(test_log):
+        raise Reject("Phase 27 CTest LastTest.log contains a personal home path")
+    try:
+        test_log.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest LastTest.log is not UTF-8") from None
+    parsed = phase27_parse_ctest_log(test_log, expected_tests)
+    parsed["summary"] = phase27_parse_ctest_output(
+        loaded_outputs[("ctest", "stdout")], len(expected_tests))
     if any(ctest_result[field] != parsed[field] for field in
            ("selected_tests", "passed_tests", "failed_tests", "summary")):
         raise Reject("Phase 27 CTest transcript fields differ from parsed output")
+    if total_output_bytes > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
+        raise Reject("Phase 27 gate transcript outputs exceed the total byte bound")
     return transcript
 
 
@@ -4133,7 +4180,9 @@ def phase27_render_evidence_markdown(record: dict[str, Any]) -> str:
             f"CTest: `{ctest['command']}` — exit {ctest['exit_code']} "
             f"({ctest['elapsed_seconds']} seconds).\n\n"
             f"Observed CTest summary: `{ctest['summary']}`. The exact selected and passing test list "
-            f"is parsed from the versioned transcript at `{gate['transcript_path']}` "
+            f"is parsed from the committed CTest `LastTest.log` artifact at "
+            f"`{ctest['last_test_log']['path']}` (SHA-256 `{ctest['last_test_log']['sha256']}`), "
+            f"bound by the versioned transcript at `{gate['transcript_path']}` "
             f"(SHA-256 `{gate['transcript_sha256']}`). CTest stdout artifact SHA-256 is "
             f"`{ctest['stdout']['sha256']}`."
         )
@@ -4219,6 +4268,7 @@ def capture_phase27_gate(root: pathlib.Path, requested_revision: str) -> int:
         }
         for label, argv, display in commands:
             started = time.monotonic()
+            ctest_started_ns = time.time_ns() if label == "ctest" else None
             result = bounded_fetch_process(
                 argv, root, PHASE27_GATE_CAPTURE_TIMEOUT_SECONDS,
                 output_cap=PHASE27_GATE_OUTPUT_TOTAL_LIMIT)
@@ -4251,13 +4301,36 @@ def capture_phase27_gate(root: pathlib.Path, requested_revision: str) -> int:
                     "size_bytes": len(sanitized),
                     "sha256": sha256_bytes(sanitized),
                 }
+            if label == "ctest":
+                log_source = root.joinpath(*pathlib.PurePosixPath(
+                    PHASE27_CTEST_LASTTEST_LOG).parts)
+                if log_source.is_symlink() or not log_source.is_file():
+                    raise Reject("Phase 27 CTest did not produce its LastTest.log file")
+                log_stat = log_source.stat()
+                if ctest_started_ns is None or log_stat.st_mtime_ns < ctest_started_ns:
+                    raise Reject("Phase 27 CTest LastTest.log is stale relative to this invocation")
+                if log_stat.st_size > PHASE27_GATE_OUTPUT_LIMIT:
+                    raise Reject("Phase 27 CTest LastTest.log exceeds its size bound")
+                raw_log_path = scratch_root / "ctest.last_test_log.raw"
+                raw_log_path.write_bytes(log_source.read_bytes())
+                raw_log = raw_log_path.read_bytes()
+                sanitized_log = raw_log.replace(root_bytes, token_bytes)
+                log_artifact_path = PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"]
+                outputs[log_artifact_path] = sanitized_log
+                entry["last_test_log"] = {
+                    "path": log_artifact_path,
+                    "size_bytes": len(sanitized_log),
+                    "sha256": sha256_bytes(sanitized_log),
+                }
             transcript[label] = entry
         if sum(map(len, outputs.values())) > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
             raise Reject("Phase 27 gate output artifacts exceed their total size bound")
         expected_tests = phase27_expected_test_names(root, selected)
-        transcript["ctest"].update(
-            phase27_parse_ctest_output(outputs[PHASE27_GATE_OUTPUT_PATHS["ctest.stdout"]],
-                                       expected_tests))
+        ctest_results = phase27_parse_ctest_log(
+            outputs[PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"]], expected_tests)
+        ctest_results["summary"] = phase27_parse_ctest_output(
+            outputs[PHASE27_GATE_OUTPUT_PATHS["ctest.stdout"]], len(expected_tests))
+        transcript["ctest"].update(ctest_results)
         validate_phase27_gate_transcript(transcript, outputs, expected_tests, selected)
 
         transcript_raw = (json.dumps(transcript, sort_keys=True, indent=2) + "\n").encode("utf-8")
@@ -4531,19 +4604,44 @@ class Phase27EvidenceControls(unittest.TestCase):
 
     def test_ctest_parser_rejects_fabricated_summary_and_names(self):
         expected = ["control_alpha", "control_beta"]
-        output = (
-            "1/2 Test #1: control_alpha ...............   Passed    0.01 sec\n"
-            "2/2 Test #2: control_beta ................   Passed    0.02 sec\n"
-            "100% tests passed, 0 tests failed out of 2\n"
-        ).encode("utf-8")
-        parsed = phase27_parse_ctest_output(output, expected)
+        def entry(position: int, name: str, result: str = "Passed") -> str:
+            return (
+                f"{position}/1993 Testing: {name}\n"
+                f"{position}/1993 Test: {name}\n"
+                f"Command: \"@PROJECT_ROOT@/build/tests/test_control\"\n"
+                "Directory: @PROJECT_ROOT@/build/tests\n"
+                f"\"{name}\" start time: Dec 05 14:08 EST\n"
+                "Output:\n----------------------------------------------------------\n"
+                "<end of output>\nTest time =   0.01 sec\n"
+                "----------------------------------------------------------\n"
+                f"Test {result}.\n\"{name}\" end time: Dec 05 14:08 EST\n"
+                f"\"{name}\" time elapsed: 00:00:00\n"
+                "----------------------------------------------------------\n"
+            )
+
+        first = entry(401, "control_alpha")
+        second = entry(402, "control_beta")
+        log = ("Start testing: Dec 05 14:08 EST\n----------------------------------------------------------\n" +
+               first + second + "End testing: Dec 05 14:08 EST\n")
+        parsed = phase27_parse_ctest_log(log.encode("utf-8"), expected)
         self.assertEqual(parsed["selected_tests"], expected)
         self.assertEqual(parsed["passed_tests"], expected)
+        output = b"100% tests passed, 0 tests failed out of 2\n"
+        self.assertEqual(phase27_parse_ctest_output(output, len(expected)),
+                         "100% tests passed out of 2")
         with self.assertRaisesRegex(Reject, "does not show every selected test passing"):
-            phase27_parse_ctest_output(output.replace(b"of 2", b"of 0"), expected)
-        forged_name = output.replace(b"control_beta", b"control_forged")
+            phase27_parse_ctest_log(("Start testing: Dec 05 14:08 EST\n" + first +
+                                     entry(402, "control_beta", "Failed") +
+                                     "End testing: Dec 05 14:08 EST\n").encode("utf-8"), expected)
+        with self.assertRaisesRegex(Reject, "success summary does not match the selected count"):
+            phase27_parse_ctest_output(b"100% tests passed, 0 tests failed out of 0\n", len(expected))
         with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
-            phase27_parse_ctest_output(forged_name, expected)
+            phase27_parse_ctest_log(log.replace("control_beta", "control_forged").encode("utf-8"), expected)
+        with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
+            phase27_parse_ctest_log(("Start testing: Dec 05 14:08 EST\n" + first +
+                                     "End testing: Dec 05 14:08 EST\n").encode("utf-8"), expected)
+        with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
+            phase27_parse_ctest_log(log.replace("402/1993", "401/1993").encode("utf-8"), expected)
 
     def test_real_qualified_transcript_passes_and_forged_fields_fail(self):
         if self.committed_record is None:
@@ -4555,8 +4653,8 @@ class Phase27EvidenceControls(unittest.TestCase):
             gate["tested_revision"])
 
         forged_digest = copy.deepcopy(self.committed_transcript)
-        forged_digest["ctest"]["stdout"]["sha256"] = "0" * 64
-        with self.assertRaisesRegex(Reject, "ctest stdout hash differs from its committed artifact"):
+        forged_digest["ctest"]["last_test_log"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(Reject, "LastTest.log hash differs from its committed artifact"):
             validate_phase27_gate_transcript(
                 forged_digest, self.committed_outputs, expected, gate["tested_revision"])
 
