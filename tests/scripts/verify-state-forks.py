@@ -118,21 +118,21 @@ FETCH_OMISSION_CONTRACT = {
     "ppu_fetch_high_data": ("generated:dmg_fetch_drain:dmg", "post-load-canonical-state-bytes"),
     "ppu_fetch_source": ("generated:dmg_fetch_map_address:dmg", "post-load-canonical-save-rejected"),
     "ppu_fetch_source_cursor": ("generated:dmg_fetch_wrapped_ring_current:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_fetch_stage": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_fetch_slot": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_fetch_row": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_fetch_tile": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_fetch_low_address": ("generated:dmg_object_low_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_stage": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_slot": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_row": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_tile": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_low_address": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
     "ppu_object_fetch_low_data": ("generated:dmg_object_high_address:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_fetch_high_address": ("generated:dmg_object_high_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_high_address": ("generated:dmg_object_high_data:dmg", "post-load-canonical-save-rejected"),
     "ppu_object_fetch_high_data": ("generated:dmg_object_merge:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_pending_raw": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_pending_attributes": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
-    "ppu_object_pending_index": ("generated:dmg_object_overlap:dmg", "post-load-canonical-state-bytes"),
-    "ppu_dmg_fetch_owner": ("generated:dmg_object_low_address:dmg", "post-load-canonical-state-bytes"),
-    "ppu_dmg_object_wait": ("generated:dmg_object_wait:dmg", "post-load-canonical-state-bytes"),
-    "ppu_dmg_object_progress": ("generated:dmg_object_wait:dmg", "post-load-canonical-state-bytes"),
-    "ppu_window_y_triggered": ("generated:dmg_window_history:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_pending_raw": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_pending_attributes": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_pending_index": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_dmg_fetch_owner": ("generated:dmg_object_low_address:dmg", "post-load-canonical-save-rejected"),
+    "ppu_dmg_object_wait": ("generated:dmg_object_wait:dmg", "post-load-canonical-save-rejected"),
+    "ppu_dmg_object_progress": ("generated:dmg_object_wait:dmg", "post-load-canonical-save-rejected"),
+    "ppu_window_y_triggered": ("generated:dmg_window_history:dmg", "post-load-canonical-save-rejected"),
 }
 
 
@@ -1459,6 +1459,32 @@ MALFORMED_TARGET_REASONS = {
         "At the native_pipeline CGB cut, wram_bank is greater than one and the accepted-state invariant requires it to equal SVBK; raw SVBK zero only aliases effective bank one, so no distinct valid SVBK value exists and canonical save rejects the omitted target.",
     ("ppu_fetch_source", "generated:dmg_fetch_map_address:dmg"):
         "At the DMG map-address cut, the active fetch source is the window and ppu_window_started is set; the accepted-state invariant requires ppu_fetch_source and ppu_window_started to agree, so omitting the source latch rejects the target at canonical save.",
+    ("ppu_object_fetch_stage", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, LOW_DATA is active with a captured low-plane address, object ownership and four stages remaining; omitting the stage leaves the target IDLE while these active bytes remain, violating the idle-object invariant and causing canonical save rejection.",
+    ("ppu_object_fetch_slot", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, active slot 1 is the selected object whose left edge matches ppu_output_x and whose processed bit is set; omitting the slot leaves the target's poisoned slot, whose selected geometry does not match the active merge position, so canonical save rejects it.",
+    ("ppu_object_fetch_row", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, row 1 is derived from LY and the selected object's Y coordinate; omitting the row leaves the poisoned row, which differs from the derived row and violates the object-fetch relation.",
+    ("ppu_object_fetch_tile", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, selected OAM entry 1 supplies tile 1; omitting the tile leaves the poisoned tile, which differs from the selected object's derived tile and violates the object-fetch relation.",
+    ("ppu_object_fetch_low_address", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, tile 1 row 1 requires low-plane address 0x8012; omitting the address leaves the poisoned value and violates the stage's exact address relation.",
+    ("ppu_object_fetch_high_address", "generated:dmg_object_high_data:dmg"):
+        "At the dmg_object_high_data cut, the high-plane address must equal the latched low-plane address plus one (0x8013); omitting it violates the exact stage address relation.",
+    ("ppu_object_pending_raw", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, each pending raw color must agree with its object attributes and selected-object identity; omitting the raw plane leaves poisoned colors that make those pending arrays inconsistent, so canonical save rejects the state.",
+    ("ppu_object_pending_attributes", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, pending attributes must match the selected object named by each nonzero pending index; omitting attributes leaves poisoned values that violate that relation, so canonical save rejects the state.",
+    ("ppu_object_pending_index", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, every nonzero pending raw color must name its selected OAM object with a valid one-based identity; omitting indices leaves zero or unrelated poisoned identities and canonical save rejects the state.",
+    ("ppu_dmg_fetch_owner", "generated:dmg_object_low_address:dmg"):
+        "At the dmg_object_low_address cut, the non-idle LOW_ADDRESS stage requires OBJECT ownership; omitting ppu_dmg_fetch_owner leaves the target's BACKGROUND owner and violates the fetch-owner relation, so canonical save rejects it.",
+    ("ppu_dmg_object_wait", "generated:dmg_object_wait:dmg"):
+        "At the dmg_object_wait cut, the WAIT stage requires the exact six-half-dot handoff wait; omitting ppu_dmg_object_wait leaves a different value and violates the wait-stage relation, so canonical save rejects it.",
+    ("ppu_dmg_object_progress", "generated:dmg_object_wait:dmg"):
+        "At the dmg_object_wait cut, the WAIT stage requires five remaining object-fetch stages; omitting ppu_dmg_object_progress leaves a different value and violates the wait-stage relation, so canonical save rejects it.",
+    ("ppu_window_y_triggered", "generated:dmg_window_history:dmg"):
+        "At the dmg_window_history cut, the retained window line is 1 and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-history relation, so canonical save rejects it.",
 }
 
 

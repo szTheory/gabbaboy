@@ -3195,28 +3195,33 @@
     },
     {
       "case": "generated:dmg_object_low_data:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_fetch_stage"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_stage",
+      "malformed_target_reason": "At the dmg_object_low_data cut, LOW_DATA is active with a captured low-plane address, object ownership and four stages remaining; omitting the stage leaves the target IDLE while these active bytes remain, violating the idle-object invariant and causing canonical save rejection."
     },
     {
       "case": "generated:dmg_object_overlap:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_fetch_slot"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_slot",
+      "malformed_target_reason": "At the dmg_object_overlap cut, active slot 1 is the selected object whose left edge matches ppu_output_x and whose processed bit is set; omitting the slot leaves the target's poisoned slot, whose selected geometry does not match the active merge position, so canonical save rejects it."
     },
     {
       "case": "generated:dmg_object_low_data:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_fetch_row"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_row",
+      "malformed_target_reason": "At the dmg_object_low_data cut, row 1 is derived from LY and the selected object's Y coordinate; omitting the row leaves the poisoned row, which differs from the derived row and violates the object-fetch relation."
     },
     {
       "case": "generated:dmg_object_low_data:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_fetch_tile"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_tile",
+      "malformed_target_reason": "At the dmg_object_low_data cut, selected OAM entry 1 supplies tile 1; omitting the tile leaves the poisoned tile, which differs from the selected object's derived tile and violates the object-fetch relation."
     },
     {
       "case": "generated:dmg_object_low_data:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_fetch_low_address"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_low_address",
+      "malformed_target_reason": "At the dmg_object_low_data cut, tile 1 row 1 requires low-plane address 0x8012; omitting the address leaves the poisoned value and violates the stage's exact address relation."
     },
     {
       "case": "generated:dmg_object_high_address:dmg",
@@ -3225,8 +3230,9 @@
     },
     {
       "case": "generated:dmg_object_high_data:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_fetch_high_address"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_high_address",
+      "malformed_target_reason": "At the dmg_object_high_data cut, the high-plane address must equal the latched low-plane address plus one (0x8013); omitting it violates the exact stage address relation."
     },
     {
       "case": "generated:dmg_object_merge:dmg",
@@ -3235,38 +3241,45 @@
     },
     {
       "case": "generated:dmg_object_overlap:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_pending_raw"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_pending_raw",
+      "malformed_target_reason": "At the dmg_object_overlap cut, each pending raw color must agree with its object attributes and selected-object identity; omitting the raw plane leaves poisoned colors that make those pending arrays inconsistent, so canonical save rejects the state."
     },
     {
       "case": "generated:dmg_object_overlap:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_pending_attributes"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_pending_attributes",
+      "malformed_target_reason": "At the dmg_object_overlap cut, pending attributes must match the selected object named by each nonzero pending index; omitting attributes leaves poisoned values that violate that relation, so canonical save rejects the state."
     },
     {
       "case": "generated:dmg_object_overlap:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_object_pending_index"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_pending_index",
+      "malformed_target_reason": "At the dmg_object_overlap cut, every nonzero pending raw color must name its selected OAM object with a valid one-based identity; omitting indices leaves zero or unrelated poisoned identities and canonical save rejects the state."
     },
     {
       "case": "generated:dmg_object_low_address:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_dmg_fetch_owner"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_dmg_fetch_owner",
+      "malformed_target_reason": "At the dmg_object_low_address cut, the non-idle LOW_ADDRESS stage requires OBJECT ownership; omitting ppu_dmg_fetch_owner leaves the target's BACKGROUND owner and violates the fetch-owner relation, so canonical save rejects it."
     },
     {
       "case": "generated:dmg_object_wait:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_dmg_object_wait"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_dmg_object_wait",
+      "malformed_target_reason": "At the dmg_object_wait cut, the WAIT stage requires the exact six-half-dot handoff wait; omitting ppu_dmg_object_wait leaves a different value and violates the wait-stage relation, so canonical save rejects it."
     },
     {
       "case": "generated:dmg_object_wait:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_dmg_object_progress"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_dmg_object_progress",
+      "malformed_target_reason": "At the dmg_object_wait cut, the WAIT stage requires five remaining object-fetch stages; omitting ppu_dmg_object_progress leaves a different value and violates the wait-stage relation, so canonical save rejects it."
     },
     {
       "case": "generated:dmg_window_history:dmg",
-      "expected_observations": ["post-load-canonical-state-bytes"],
-      "field": "ppu_window_y_triggered"
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_window_y_triggered",
+      "malformed_target_reason": "At the dmg_window_history cut, the retained window line is 1 and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-history relation, so canonical save rejects it."
     }
   ]
 }
