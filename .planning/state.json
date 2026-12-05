@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 27",
-    "label": "Discuss Phase 27 scope",
-    "reason": "Phase 26 passed local verification and is complete; after its protected PR merge and clean-main readback, use the existing Phase 27 research to set implementation context."
+    "command": "$gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 3 of 4 · 50% · executing"
   },
-  "updated_at": "2026-12-05T06:30:30.306Z"
+  "updated_at": "2026-12-05T08:22:34.410Z"
 }

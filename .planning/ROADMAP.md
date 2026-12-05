@@ -95,7 +95,15 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 26
 **Requirements**: PPU-04, PPU-05, PPU-06
 **Plan cap**: 10
-**Plans**: TBD
+**Plans**: 0/8 plans executed
+- [ ] 27-01-PLAN.md
+- [ ] 27-02-PLAN.md
+- [ ] 27-03-PLAN.md
+- [ ] 27-04-PLAN.md
+- [ ] 27-05-PLAN.md
+- [ ] 27-06-PLAN.md
+- [ ] 27-07-PLAN.md
+- [ ] 27-08-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Independent project-owned window/object/register-write cases match the declared transparency, palette, and priority rules using fetched background/object data. No Mealybug screenshot is treated as admitted evidence.
   2. Fine-scroll discard, window restart, and supported object fetch stalls produce the expected variable mode-3 duration, and HBlank starts after exactly 160 visible outputs. Negative controls reject fixed-duration or constant per-object substitutes.
@@ -123,7 +131,7 @@ Phases execute in numeric order, with an owner boundary after each phase.
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
-| 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
+| 27. Window and Object Timing | v0.5 | 0/TBD | Planned     | — |
 | 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
 
 ## Next

@@ -19,3 +19,7 @@ The Plan 26-06 executor reported a state-lock ownership warning during plan-poin
 ## Preserved boundaries
 
 Keep the fetch-latched path and its claims scoped to supported DMG. Do not infer hardware equivalence from software expectations, change CGB scope, rerun the external timing corpus, or enable automatic phase advance or auto-chain. Phase 27 begins only after the protected Phase 26 handoff is merged and read back from clean `main`.
+
+## Superseding continuation — 2026-12-05
+
+The owner subsequently authorized autonomous completion of the remaining v0.5 milestone and directed the assistant to unblock the route. That explicit authorization supersedes the merge-before-start timing above; protected review, required checks, merge, and clean-main readback remain required at the milestone handoff. Phase 27 planning is complete and passed independent review. Continue with `$gsd-execute-phase 27` on the existing `gsd/phase-26-fetch-latched-dmg-pixels` branch: no Phase 27 branch exists, and creating one from `origin/main` would omit the required Phase 26 commits. Do not create a new Phase 27 branch. The full integrated suite remains reserved for Phase 28 at the exact final head. Automatic phase-advance and auto-chain remain disabled. No gameplay or hardware check is needed from the owner.

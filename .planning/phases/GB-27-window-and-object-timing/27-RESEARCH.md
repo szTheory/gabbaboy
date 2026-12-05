@@ -301,11 +301,13 @@ Pan Docs penalty ambiguity remains open. Prose totals are not a complete executa
 
 Previous complex-edge and state-version questions are settled by conservative exclusion and combined 2/2 policy. [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:23,34,75-76] [VERIFIED: src/core/gabbaboy.c:797-798]
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Supported object handoff:** author independent stage/event tables before edits; static guidance does not settle every internal dot. No historical replay. [CITED: https://raw.githubusercontent.com/gbdev/pandocs/master/src/pixel_fifo.md] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:18,29-30,39]
-2. **Minimum continuation facts:** identify unreconstructible pending OBJ/window facts and add each with omission evidence; apply the settled compatibility policy without a new approval gate. [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:24,33-34,38]
-3. **Ordinary restart timing:** add independent source-reset/first-window-output/moved-HBlank tables beyond existing byte-retention tests. Complex edges stay unsupported. [VERIFIED: tests/test_ppu.c:1378-1380] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:22-24]
+These planning questions are resolved at the supported-software-contract level. Their independent event/pixel tables remain required deliverables before renderer edits; they do not assert an exact hardware-dot trace. The separate spec-less edge-probe rows in `27-SOURCE-AUDIT.md` remain unresolved and explicitly flagged.
+
+1. **Supported object handoff — RESOLVED:** Plan 27-01 authors the single-object stage/pixel/event table before renderer changes; Plan 27-03 extends it only for independently specified overlap, alignment, and clipped cases. The accepted source material guides the model but does not establish unmeasured hardware dots. No historical ROM replay is required. [CITED: https://raw.githubusercontent.com/gbdev/pandocs/master/src/pixel_fifo.md] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:18,29-30,39] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-01-PLAN.md; .planning/phases/GB-27-window-and-object-timing/27-03-PLAN.md]
+2. **Minimum continuation facts — RESOLVED:** Add only fields required by the independent object/window stage and public-cut tables; each introduced field gets a descriptor, scalar/relational validation and a causal omission/refusal check. Plan 27-06 completes the public fork inventory and Plan 27-07 pins the final combined 2/2 schema under D-298. No second format break or new owner policy decision is needed. [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:24,33-34,38] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-06-PLAN.md; .planning/phases/GB-27-window-and-object-timing/27-07-PLAN.md]
+3. **Ordinary restart timing — RESOLVED:** Support the ordinary window source reset only through an independently authored table that records restart origin, first window output, preserved output X/object metadata and the moved HBlank boundary. Complex WX/toggle edges without independent source-backed controls remain unsupported. [VERIFIED: tests/test_ppu.c:1378-1380] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md:22-24] [VERIFIED: .planning/phases/GB-27-window-and-object-timing/27-04-PLAN.md]
 
 ## Environment Availability
 
