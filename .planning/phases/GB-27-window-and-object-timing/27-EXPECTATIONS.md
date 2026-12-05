@@ -490,7 +490,7 @@ receiver-state comparisons remain unchanged.
 ### Plan 27-04 causal restart and coexistence controls
 
 The immutable control source is commit
-`63960981b3f0a4050b5db62176f2423dc346a1d7`. The new CTest entries are
+`5dfbc2b2856b70b4b26ab33c1a28cbfa1ead2fde`. The new CTest entries are
 `ppu_window_restart`, `ppu_window_object`, `ppu_window_restart_controls`, and
 `ppu_window_object_controls`; each has a 60-second timeout and appears in
 `tests/expected-tests.txt`.
@@ -502,8 +502,9 @@ reported dirty latch state at restart; resetting output X changed WX=10 pixel
 0 (3 instead of 1); retaining the BG cursor changed the first WX=7 pixel; and
 recomputing WY history from the live register failed the public continuation
 after WY changed. The object control compiled and launched successfully, then
-dropping selected object entries changed WX=10/X=3 from object color 2 to
-window color 3. These are causal ordinary-DMG software-model controls.
+dropped selected objects and already-merged pending object entries. Its
+before-entry WX=10/X=3 witness changed from object color 2 to window color 3.
+These are causal ordinary-DMG software-model controls.
 
 Task 2's planned command was run exactly. Configuration, focused targets,
 `ppu_fetch_window`, `frame_composition_window`, and `state_fetch_tracer` passed.

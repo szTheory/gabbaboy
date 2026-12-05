@@ -1189,7 +1189,6 @@ static int test_fetch_pipeline_empty(const gbb_instance *m) {
         m->ppu_transfer_age == 0u && m->ppu_output_x == 0u &&
         m->ppu_scroll_discard == 0u && m->ppu_fine_scroll == 0u &&
         m->ppu_mode3_stall == 0u && m->ppu_window_started == 0u &&
-        m->ppu_window_y_triggered == 0u &&
         m->ppu_transfer_complete == 0u && m->ppu_fetch_source_cursor == 0u &&
         m->ppu_fetch_map_address == 0u && m->ppu_fetch_map_row == 0u &&
         m->ppu_fetch_tile == 0u && m->ppu_fetch_low_address == 0u &&
@@ -1313,7 +1312,7 @@ static int test_fetch_lifecycle(gbb_instance *m) {
     if (m->ly != 1u || m->ppu_dot != 0u) return 0;
     for (unsigned dot = 0u; dot < 80u; ++dot) ppu_advance_dot(m);
     if (m->ly != 1u || m->ppu_dot != 80u || m->ppu_mode != 3u ||
-        !test_fetch_pipeline_empty(m)) {
+        !test_fetch_pipeline_empty(m) || m->ppu_window_y_triggered != 1u) {
         fprintf(stderr, "line clear ly=%u dot=%u mode=%u fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
                 m->ly, m->ppu_dot, m->ppu_mode, m->ppu_fifo_head, m->ppu_fifo_count,
                 m->ppu_fetch_stage, m->ppu_fetch_source_cursor, m->ppu_transfer_age,
@@ -1323,7 +1322,8 @@ static int test_fetch_lifecycle(gbb_instance *m) {
 
     test_seed_fetch_pipeline(m);
     write8(m, 0xFF40u, 0x11u);
-    if ((m->lcdc & 0x80u) != 0u || !test_fetch_pipeline_empty(m)) {
+    if ((m->lcdc & 0x80u) != 0u || !test_fetch_pipeline_empty(m) ||
+        m->ppu_window_y_triggered != 0u) {
         fprintf(stderr, "LCD off clear lcdc=%02x fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
                 m->lcdc, m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
                 m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
@@ -1331,7 +1331,8 @@ static int test_fetch_lifecycle(gbb_instance *m) {
     }
     test_seed_fetch_pipeline(m);
     write8(m, 0xFF40u, 0x91u);
-    if ((m->lcdc & 0x80u) == 0u || !test_fetch_pipeline_empty(m)) {
+    if ((m->lcdc & 0x80u) == 0u || !test_fetch_pipeline_empty(m) ||
+        m->ppu_window_y_triggered != 1u) {
         fprintf(stderr, "LCD on clear lcdc=%02x fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
                 m->lcdc, m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
                 m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
@@ -1339,7 +1340,7 @@ static int test_fetch_lifecycle(gbb_instance *m) {
     }
     test_seed_fetch_pipeline(m);
     reset_state(m);
-    if (!test_fetch_pipeline_empty(m)) {
+    if (!test_fetch_pipeline_empty(m) || m->ppu_window_y_triggered != 0u) {
         fprintf(stderr, "reset clear fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
                 m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
                 m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);
@@ -1347,7 +1348,7 @@ static int test_fetch_lifecycle(gbb_instance *m) {
     }
     test_seed_fetch_pipeline(m);
     reset_state(m);
-    if (!test_fetch_pipeline_empty(m))
+    if (!test_fetch_pipeline_empty(m) || m->ppu_window_y_triggered != 0u)
         fprintf(stderr, "repeated reset clear fifo=%u/%u stage=%u source=%u age=%u output=%u\n",
                 m->ppu_fifo_head, m->ppu_fifo_count, m->ppu_fetch_stage,
                 m->ppu_fetch_source_cursor, m->ppu_transfer_age, m->ppu_output_x);

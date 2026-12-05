@@ -4710,6 +4710,154 @@ def check_named_ppu_case_mutant(exe: pathlib.Path, label: str, case_id: str,
                 if marker in line and failure_fragment in line)
 
 
+def self_test_window_restart_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        state_test = fetch_git_show(repo, rev, "tests/test_state_codec.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for window restart mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-window-restart-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers, state_test)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            for case_id in ("ppu_window_restart", "ppu_window_object"):
+                result = bounded_fetch_process([str(baseline_exe), case_id], baseline_root, 30)
+                if (result["error"] is not None or result["timed_out"] or result["overflow"] or
+                        result["returncode"] != 0):
+                    raise Reject(f"clean immutable window baseline failed for {case_id}")
+            baseline_state_exe = compile_fetch_state_source(baseline_root, compiler)
+            baseline_state = bounded_fetch_process([str(baseline_state_exe), "state_object_tracer"],
+                                                   baseline_root, 30)
+            if (baseline_state["error"] is not None or baseline_state["timed_out"] or
+                    baseline_state["overflow"] or baseline_state["returncode"] != 0):
+                raise Reject("clean immutable window-history state baseline failed")
+
+            mutants: list[tuple[str, str, str, str]] = []
+            mutants.append(("skip-window-bg-flush", fetch_replace_once(
+                core,
+                "        m->ppu_fifo_head = 0u;\n"
+                "        m->ppu_fifo_count = 0u;\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "        m->ppu_fifo_head = 0u;\n"
+                "        /* mutant retains queued BG pixels */\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "skip-window-bg-flush"), "ppu_window_restart", "FAIL ppu_window_restart", "WX=7 x=0"))
+            mutants.append(("retain-window-bg-latches", fetch_replace_once(
+                core,
+                "        ppu_fetch_latches_clear(m);\n"
+                "        const uint8_t stale_latches = (uint8_t)(",
+                "        /* mutant retains pending BG latches */\n"
+                "        const uint8_t stale_latches = (uint8_t)(",
+                "retain-window-bg-latches"), "ppu_window_restart", "FAIL ppu_window_restart",
+                "restart events"))
+            mutants.append(("reset-window-output-x", fetch_replace_once(
+                core,
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;",
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;\n"
+                "        m->ppu_output_x = 0u; /* mutant resets visible X */",
+                "reset-window-output-x"), "ppu_window_restart", "FAIL ppu_window_restart", "WX=10 x=0"))
+            mutants.append(("retain-window-bg-cursor", fetch_replace_once(
+                core,
+                "        m->ppu_fetch_phase = 0u;\n"
+                "        m->ppu_fetch_source_cursor = 0u;\n"
+                "        ppu_fetch_latches_clear(m);",
+                "        m->ppu_fetch_phase = 0u;\n"
+                "        /* mutant retains the BG source cursor */\n"
+                "        ppu_fetch_latches_clear(m);",
+                "retain-window-bg-cursor"), "ppu_window_restart", "FAIL ppu_window_restart",
+                "WX=7 x=0"))
+            for label, mutant_source, case_id, marker, failure_fragment in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_named_ppu_case_mutant(
+                    exe, label, case_id, marker, failure_fragment)
+                print(f"window restart mutant killed name={label} evidence={evidence}")
+
+            history_source = fetch_replace_once(
+                core,
+                "    const int y_triggered = model_is_dmg(m)\n"
+                "        ? m->ppu_window_y_triggered != 0u : m->ly >= m->wy;",
+                "    const int y_triggered = m->ly >= m->wy; /* mutant rebuilds history from live WY */",
+                "recompute-window-y-history")
+            history_root = scratch / "recompute-window-y-history"
+            history_root.mkdir()
+            materialize_fetch_source(history_root, history_source, test, headers, state_test)
+            history_exe = compile_fetch_state_source(history_root, compiler)
+            history_evidence = check_named_ppu_case_mutant(
+                history_exe, "recompute-window-y-history", "state_object_tracer",
+                "FAIL state_object_tracer", "retained window condition after WY change")
+            print(f"window restart mutant killed name=recompute-window-y-history "
+                  f"evidence={history_evidence}")
+        print(f"PASS: GB-27-04 DMG software-model expectations from "
+              f"27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; "
+              f"immutable restart mutants killed source={rev} mutants=5")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU window restart mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
+def self_test_window_object_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for window object mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-window-object-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline = bounded_fetch_process([str(baseline_exe), "ppu_window_object"],
+                                             baseline_root, 30)
+            if (baseline["error"] is not None or baseline["timed_out"] or
+                    baseline["overflow"] or baseline["returncode"] != 0):
+                raise Reject("clean immutable window/object baseline failed")
+
+            mutant_source = fetch_replace_once(
+                core,
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;",
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;\n"
+                "        m->ppu_selected_object_count = 0u;\n"
+                "        ppu_object_pipeline_clear(m); /* mutant drops selected and pending object entries */",
+                "drop-window-object-entries")
+            mutant_root = scratch / "drop-window-object-entries"
+            mutant_root.mkdir()
+            materialize_fetch_source(mutant_root, mutant_source, test, headers)
+            exe = compile_fetch_source(mutant_root, compiler)
+            evidence = check_named_ppu_case_mutant(
+                exe, "drop-window-object-entries", "ppu_window_object",
+                "FAIL ppu_window_object", "WX=10 x=3")
+            print(f"window object mutant killed name=drop-window-object-entries evidence={evidence}")
+        print(f"PASS: GB-27-04 DMG software-model expectations from "
+              f"27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; "
+              f"immutable object-coincidence mutant killed source={rev} mutants=1")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU window object mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
 def self_test_object_progress_mutants(rev: str, repo: pathlib.Path) -> int:
     try:
         core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
@@ -5131,6 +5279,8 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--self-test-owned-controls", action="store_true")
     modes.add_argument("--self-test-fetch-controls", action="store_true")
     modes.add_argument("--self-test-fetch-mutants", action="store_true")
+    modes.add_argument("--self-test-window-restart-mutants", action="store_true")
+    modes.add_argument("--self-test-window-object-mutants", action="store_true")
     modes.add_argument("--self-test-object-progress-mutants", action="store_true")
     modes.add_argument("--self-test-output-160-mutants", action="store_true")
     parser.add_argument("--rev")
@@ -5145,7 +5295,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
     args = parser.parse_args(argv)
-    mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_object_progress_mutants or
+    mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_window_restart_mutants or
+                         args.self_test_window_object_mutants or args.self_test_object_progress_mutants or
                          args.self_test_output_160_mutants)
     if args.repo is not None and not mutant_repo_modes:
         parser.error("--repo applies only to immutable source-copy mutant self-tests")
@@ -5243,6 +5394,16 @@ def main(argv: list[str] | None = None) -> int:
                 args.protocol_scope is not None or args.owned_scope is not None):
             parser.error("--self-test-fetch-mutants requires --rev and optional --repo")
         return self_test_fetch_mutants(args.rev, (args.repo or pathlib.Path.cwd()).resolve(strict=True))
+    if args.self_test_window_restart_mutants or args.self_test_window_object_mutants:
+        if (args.rev is None or args.build_dir is not None or args.install_prefix is not None or
+                args.report is not None or args.runner is not None or args.ppu_runner is not None or
+                args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("window restart/object mutant controls require --rev and optional --repo")
+        repo = (args.repo or pathlib.Path.cwd()).resolve(strict=True)
+        if args.self_test_window_restart_mutants:
+            return self_test_window_restart_mutants(args.rev, repo)
+        return self_test_window_object_mutants(args.rev, repo)
     if args.self_test_object_progress_mutants or args.self_test_output_160_mutants:
         if (args.rev is None or args.ppu_runner is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or

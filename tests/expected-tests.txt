@@ -1986,3 +1986,7 @@ contract_rev_default_head
 contract_rev_unreadable_ref_control
 ci_floor_relocated_suite_contract
 player_sdl_download
+ppu_window_restart
+ppu_window_object
+ppu_window_restart_controls
+ppu_window_object_controls
