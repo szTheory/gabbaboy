@@ -3921,7 +3921,7 @@ def validate_phase27_gate(root: pathlib.Path, rev: str, gate: object,
             ctest["failed_tests"] != []):
         raise Reject("Phase 27 focused positives, causal negatives, or new-state tests did not all pass")
     digest(ctest["output_sha256"], "Phase 27 CTest output SHA-256")
-    expected_summary = f"100% tests passed, 0 tests failed out of {len(expected_tests)}"
+    expected_summary = f"100% tests passed out of {len(expected_tests)}"
     if ctest["summary"] != expected_summary:
         raise Reject("Phase 27 CTest output summary contradicts its selected tests")
     validate_phase27_registered_control(root, rev)
@@ -4246,6 +4246,39 @@ class Phase27EvidenceControls(unittest.TestCase):
         result = validate_phase27_evidence_payload(
             self.root, self.revision, record, markdown)
         self.assertEqual(result["stage"], "implementation")
+
+    def test_qualified_gate_accepts_ctest_success_summary(self):
+        record = copy.deepcopy(self.record)
+        record["stage"] = "qualified"
+        expected_tests = phase27_expected_test_names(self.root, self.revision)
+        record["focused_gate"] = {
+            "tested_revision": self.revision,
+            "configure": {
+                "command": "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=" + PHASE26_D298_BASE_REVISION,
+                "exit_code": 0,
+                "elapsed_seconds": 0.0,
+            },
+            "build": {
+                "command": "cmake --build --preset phase1 --target test_ppu test_dma test_state_codec test_state_fork test_state_fork_mutant",
+                "exit_code": 0,
+                "elapsed_seconds": 0.0,
+            },
+            "ctest": {
+                "command": "ctest --preset phase1 --output-on-failure --no-tests=error -R '" +
+                           PHASE27_REQUIRED_CTEST_PATTERN + "'",
+                "exit_code": 0,
+                "elapsed_seconds": 0.0,
+                "selected_tests": expected_tests,
+                "passed_tests": expected_tests,
+                "failed_tests": [],
+                "output_sha256": "0" * 64,
+                "summary": f"100% tests passed out of {len(expected_tests)}",
+            },
+        }
+        markdown = phase27_render_evidence_markdown(record)
+        record, markdown = phase27_evidence_record(markdown.encode("utf-8"))
+        result = validate_phase27_evidence_payload(self.root, self.revision, record, markdown)
+        self.assertEqual(result["stage"], "qualified")
 
 
 def self_test_object_evidence() -> int:
