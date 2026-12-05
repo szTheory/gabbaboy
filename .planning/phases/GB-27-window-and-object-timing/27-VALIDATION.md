@@ -20,7 +20,7 @@ updated: "2026-12-05"
 | **Config file** | `tests/CMakeLists.txt`, inventory `tests/expected-tests.txt`, preset `CMakePresets.json` |
 | **Quick run command** | `ctest --preset phase1 --output-on-failure --no-tests=error -R '^(ppu_object_(tracer|composition|palette|progress|evidence_controls)|ppu_window_(restart|object)|ppu_shared_boundary|state_object_(tracer|bounds))$'` |
 | **Phase gate command** | At the final implementation revision, run `python3 -I tests/scripts/verify-ppu-fixtures.py --capture-phase27-gate --rev "$(git rev-parse HEAD)"` to execute and capture the exact configure, build and CTest commands below. Commit the generated transcript, output artifacts and evidence report, then run `python3 -I tests/scripts/verify-ppu-fixtures.py --check-object-evidence --rev "$(git rev-parse HEAD)"`. |
-| **Observed CTest runtime** | 53.369 seconds on the final bookkeeping-allowlist implementation revision; timing is operational context, not correctness evidence. |
+| **Observed CTest runtime** | 51.774 seconds on the final review-disposition allowlist implementation revision; timing is operational context, not correctness evidence. |
 
 ## Per-Plan Verification Map
 
@@ -81,7 +81,7 @@ Transcript SHA-256: `adea760a9b92cafe3caff61604fdc7298e88be4842dd7f1618432a285ab
 
 After the transcript and report were committed at `e9450f53`, `--check-object-evidence` accepted the immutable Phase 27 evidence. The registered `ppu_object_evidence_controls` CTest passed, and its 14 self-tests all passed, including a genuine transcript positive and rejection of forged digest, summary and passed-name fields.
 
-## Final Bookkeeping-allowlist Gate Capture
+## Prior Bookkeeping-allowlist Gate Capture (before the disposition finding)
 
 The final checker implementation revision is `dde38907043cc3daf5b1d7aceb9e61487ea8adc2`. The capture command ran the fixed configure, build and 64-test CTest commands above sequentially, then refreshed the versioned transcript and bounded output artifacts from their unchanged committed predecessors.
 
@@ -96,6 +96,20 @@ Only occurrences of the exact resolved checkout-root bytes were replaced with `@
 Transcript SHA-256: `038e40e830357a005616e646799e391cc88f4d0d07bc06e6bac54952cd823d4d`. The CTest `LastTest.log` artifact is 55,119 bytes; its SHA-256 is `d53a8b0f72e909f334a888a024e867365cfc1ec6edd5ae014b57d39d52b70153`.
 
 At evidence commit `98b54f92`, the immutable evidence check passed and `ppu_object_evidence_controls` passed 1/1; its 15 checker tests passed with no skips. The automated UAT closure was regenerated through `verify-uat-closure.py` with implementation revision `dde38907043cc3daf5b1d7aceb9e61487ea8adc2`; its closure check passed for 25 automated deliverables, and its self-test passed with 21 controls.
+
+## Final Review-disposition Gate Capture
+
+The final checker implementation revision is `72b066b9781103b166afd2267de5d34d69796671`. It explicitly allows the exact `27-REVIEW-DISPOSITION.md` path and still rejects unrelated phase paperwork, plan paths, and source paths. The fresh configure, build, and focused CTest capture ran at that exact revision. The evidence-only commit was then integrated onto the existing Phase 26 branch at `4a693cce791955548ceeab32ca623f68341f82e4`, preserving the review and disposition history.
+
+| Command | Exit | Observed seconds | Result |
+|---------|------|------------------|--------|
+| Configure | 0 | 15.405 | Required Phase 26 baseline pin configured. |
+| Build | 0 | 0.363 | All five requested test targets built. |
+| CTest | 0 | 51.774 | `100% tests passed out of 64`; 64 selected, 64 passed, 0 failed. |
+
+Transcript SHA-256: `26c807efbc39024c1c9405e89a15ea7a95019b359cecb86b02b722d646e3741a`. The CTest `LastTest.log` artifact is 55,119 bytes; its SHA-256 is `4b0d8e22b755d78302c15f4066861b093ba84a1fcc4f7b5215f73d8d37432524`.
+
+At integrated evidence commit `4a693cce`, the immutable object-evidence check passed with 17 bound source/test blobs, seven prior summaries, and all 64 focused tests recorded. The registered `ppu_object_evidence_controls` CTest passed 1/1; all 15 checker controls passed with no skips. The automated UAT closure was regenerated through `verify-uat-closure.py` against implementation revision `72b066b9781103b166afd2267de5d34d69796671`; its closure check passed with 25 automated deliverables, zero human checkpoints and zero gaps, and its self-test passed with 21 controls.
 
 ## Wave 0 Requirements
 
@@ -124,3 +138,11 @@ At evidence commit `98b54f92`, the immutable evidence check passed and `ppu_obje
 - [x] Nyquist coverage is complete for this phase’s local software scope.
 
 **Approval:** The focused software gate and immutable evidence check passed; protected PR review/check/merge conditions remain downstream.
+
+## Validation Audit 2026-12-05
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
