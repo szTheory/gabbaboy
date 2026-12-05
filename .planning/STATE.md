@@ -4,17 +4,17 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 27
 current_phase_name: Window and Object Timing
-status: executing
-stopped_at: Completed GB-27-07-PLAN.md
-last_updated: "2026-12-05T16:49:18.291Z"
+status: verifying
+stopped_at: Completed GB-27-08-PLAN.md; Phase 27 plans complete, phase verification is next
+last_updated: "2026-12-05T18:06:26.142Z"
 last_activity: 2026-12-05
-last_activity_desc: Completed Phase 27 Plan 27-07
-state_head: 34531d2443042f51cf00d18ae2efbf60bfc472ec
+last_activity_desc: Completed Phase 27 Plan 27-08
+state_head: 09f7b58a58ff3b49c99f56744b49ce30adab7f76
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 21
-  completed_plans: 20
+  completed_plans: 21
   percent: 50
 ---
 
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 27 (Window and Object Timing) — EXECUTING
+Phase: 27 (Window and Object Timing) — READY FOR VERIFICATION
 Plan: 8 of 8
-Status: Ready to execute
-Last activity: 2026-12-05 — Completed Phase 27 Plan 27-07
+Status: Phase complete — ready for verification
+Last activity: 2026-12-05 — Completed Phase 27 Plan 27-08
 
 Progress: [█████░░░░░] 50%
 
@@ -62,17 +62,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 Plan 27-07 (Wave 7 of 8) is complete. The combined 222-descriptor schema, final unreleased 2/2 pins, D-298 current evidence, lifecycle controls, and focused state/fork checks pass.
+**Current stage:** Phase 27 Plan 27-08 (Wave 8 of 8) is complete. Exact-source evidence and the focused 64-test local gate pass; PPU-04/05/06 remain incomplete, and Phase 28 retains integrated qualification.
 
-**Next plan:** Phase 27 Plan 27-08 (Wave 8) — Focused phase evidence, conservative scope and automated handoff.
+**Next plan:** None in Phase 27; all 8/8 plans are executed. Phase-level verification and the protected handoff remain.
 
-**Next route:** Continue Phase 27 sequentially on the existing gsd/phase-26-fetch-latched-dmg-pixels branch. Execute only Wave 8 next. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. PPU-04, PPU-05, and PPU-06 remain incomplete; native requirement readiness returned 0/3.
+**Next route:** Run native Phase 27 verification and required reviews on the current exact head, then follow the protected PR handoff. Keep the integrated cross-platform suite reserved for Phase 28 at the exact final head. Do not mark PPU-04, PPU-05, or PPU-06 complete based on this local plan.
 
 **Next phase after Phase 27:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Who acts next:** The orchestrator continues with Plan 27-08. No owner gameplay or hardware check is needed.
+**Who acts next:** The orchestrator proceeds with Phase 27 verification and review. No owner gameplay or hardware check is needed for this local plan.
 
-**Next command:** `$gsd-execute-phase 27 --wave 8` to select Plan 27-08 from its current Wave 8 metadata.
+**Next command:** `$gsd-verify-work 27` to begin the automated Phase 27 verification handoff after all eight plans.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -133,6 +133,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase GB-27 P05 | 67min | 2 tasks | 7 files |
 | Phase 27 P06 | 78 min | 2 tasks | 4 files |
 | Phase 27 P07 | 38min | 2 tasks | 6 files |
+| Phase GB-27 P08 | 55m | 2 tasks | 7 files |
 
 ## Decisions
 
@@ -224,18 +225,19 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 27]: Plan 27-06 establishes ordinary software-model continuation evidence only; final integrated qualification remains Phase 28.
 - [Phase 27]: PPU-04, PPU-05, and PPU-06 remain incomplete because GSD requirement readiness returned 0/3.
 - [Phase 27]: Continue D-298 with a current Phase 27 evidence binding while preserving the original Phase 26 pin and source identities. — The final combined state schema remains one unreleased 2/2 compatibility transition at the exact approved base.
+- [Phase GB-27]: Plan 27-08: Bind current local DMG timing evidence to exact source and expectation identities; preserve D-297/D-298 and the separate Phase 28 integrated qualification boundary.
 
 ## Session
 
-**Last session:** 2026-12-05T16:49:18.180Z
-**Stopped at:** Completed GB-27-07-PLAN.md
-**Current stage:** Phase 27 Plan 27-07 is complete (7 of 8). The final combined 222-descriptor 2/2 schema and focused continuation/lifecycle checks pass. Phase 27 remains open; Phase 28 retains integrated qualification.
-**Next step:** Execute Plan 27-08 to bind the scoped phase evidence and prepare the automated phase handoff.
-**Next command:** `$gsd-execute-phase 27 --wave 8` to select the Wave 8 Plan 27-08 from the current artifacts.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (after the remaining Phase 27 plans and phase gates).
-**Who acts next:** The orchestrator proceeds with Plan 27-08. No owner action or gameplay/hardware check is needed.
+**Last session:** 2026-12-05T18:06:25.929Z
+**Stopped at:** Completed GB-27-08-PLAN.md; Phase 27 plans complete, phase verification is next
+**Current stage:** Phase 27 Plan 27-08 is complete (8 of 8). Exact-source local evidence and the 64-test focused gate pass. Phase 27 remains open for verification and protected handoff; Phase 28 retains integrated qualification.
+**Next step:** Run automated Phase 27 verification and required reviews at the current exact head.
+**Next command:** `$gsd-verify-work 27` to begin the automated Phase 27 verification handoff.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification, after Phase 27 verification and the protected handoff.
+**Who acts next:** The orchestrator handles Phase 27 verification and review; no owner gameplay or hardware check is needed for this plan.
 **Resume file:** None
 
 ### Blockers
 
-- Plan 27-05 has no remaining blocker. PPU-04, PPU-05, and PPU-06 remain incomplete pending their later phase plans; preserve the software-only claims and keep the integrated suite for Phase 28.
+- No Phase 27 local implementation blocker remains. PPU-04, PPU-05, and PPU-06 remain incomplete pending later evidence gates; preserve the software-only claims and keep the integrated suite for Phase 28.

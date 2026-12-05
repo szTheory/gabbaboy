@@ -95,7 +95,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 26
 **Requirements**: PPU-04, PPU-05, PPU-06
 **Plan cap**: 10
-**Plans**: 7/8 plans executed
+**Plans**: 8/8 plans executed
 - [x] 27-01-PLAN.md
 - [x] 27-02-PLAN.md
 - [x] 27-03-PLAN.md
@@ -103,7 +103,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [x] 27-05-PLAN.md
 - [x] 27-06-PLAN.md
 - [x] 27-07-PLAN.md
-- [ ] 27-08-PLAN.md
+- [x] 27-08-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Independent project-owned window/object/register-write cases match the declared transparency, palette, and priority rules using fetched background/object data. No Mealybug screenshot is treated as admitted evidence.
   2. Fine-scroll discard, window restart, and supported object fetch stalls produce the expected variable mode-3 duration, and HBlank starts after exactly 160 visible outputs. Negative controls reject fixed-duration or constant per-object substitutes.
