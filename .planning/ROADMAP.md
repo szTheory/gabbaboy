@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is in progress: Plans 28-01 and 28-02 passed their continuation and immutable CGB software checks; cost, support-scope, and final qualification remain. No physical-hardware, broad compatibility, or gameplay claim is made.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is in progress: Plans 28-01 through 28-05 have scoped continuation, CGB software regression, cost controls, and source-bound support evidence; the exact-final-head integrated qualification remains. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -116,7 +116,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 4/6 plans executed; one gap slot reserved within the cap of 8
+**Plans**: 5/6 plans executed; one gap slot reserved within the cap of 8
 **Wave 1**
 - [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
@@ -128,7 +128,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [x] 28-04-PLAN.md — Bounded Linux legacy and supplemental cost receipts
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
+- [x] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification
@@ -147,18 +147,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 4/6 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 5/6 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 28 Plans 28-01 through 28-04 are complete. Plan 28-03 freezes the generated DMG workload and Plan 28-04 adds source-bound receipt controls and the Linux CI route while preserving legacy thresholds. Receipt/policy controls passed; no real Cachegrind qualification or hardware equivalence is claimed. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
+**Current stage:** Phase 28 Plans 28-01 through 28-05 are complete. Plan 28-05 binds the historical corpus result, current source/expectation inputs, and software-scope support wording; its contract and immutable support checks passed. The 1,993-test integrated suite and actual final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
 
-**Completed stage:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
+**Completed stage:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
 
-**Next plan:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
+**Next plan:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification.
 
 **Next route:** Continue with GSD Autonomous from Phase 28 across the remaining v0.5 work. Keep auto-advance and auto-chain false; the autonomous workflow manages the authorized phase transitions.
 
-**Next command:** `$gsd-autonomous --from 28`.
+**Next command:** `$gsd-execute-phase 28 --wave 5`.
 
-No owner gameplay or hardware test is needed. PPU-08, PPU-09, and PPU-10 remain pending their native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+No owner gameplay or hardware test is needed. PPU-07–PPU-10 remain pending the native requirement gate and exact-final-head receipt; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
