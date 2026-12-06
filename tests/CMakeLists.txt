@@ -5377,6 +5377,14 @@ add_test(NAME adoption_claim_boundaries_controls
 set_tests_properties(adoption_claim_boundaries_controls PROPERTIES TIMEOUT 60 LABELS v02
   PASS_REGULAR_EXPRESSION
     "adoption-claim-boundaries pass positives=[1-9][0-9]* controls=[1-9][0-9]* rev=[0-9a-f]+")
+# Phase 28 D-10–D-14: keep historical corpus/support claims bound to immutable
+# source, and keep contract-only validation distinct from final measured receipts.
+gbb_add_v02_contract(ppu_qualification_contract 60
+  [=[ppu-qualification contract-only pass historical=4/4-executed,0/4-passed source_paths=[1-9][0-9]* digest=[0-9a-f]+ final=not-qualified]=]
+  verify-ppu-qualification.py --check-contract --rev "${GBB_STATE_SOURCE_REV}")
+gbb_add_v02_contract(ppu_qualification_controls 60
+  [=[ppu-qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]* source_paths=[1-9][0-9]*]=]
+  verify-ppu-qualification.py --self-test)
 set(GBB_STATE_CONTRACT_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-state-contract.py")
 add_executable(test_state_api test_state_api.c)
 target_include_directories(test_state_api PRIVATE

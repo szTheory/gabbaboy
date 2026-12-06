@@ -1560,6 +1560,26 @@ def check_current(receipt_path: pathlib.Path) -> dict:
     return ledger
 
 
+def check_ppu_unreleased(rev: str, repo: pathlib.Path = ROOT) -> dict:
+    """Validate current PPU support claims through the immutable Phase 28 parser.
+
+    Versioned and released ledgers remain on their existing validation paths.
+    """
+    if not re.fullmatch(r"[0-9a-f]{40}", rev or ""):
+        fail("--check-ppu-unreleased requires a full immutable 40-character --rev")
+    repository = repo.resolve(strict=True)
+    checker_path = repository / "tests/scripts/verify-ppu-qualification.py"
+    if not checker_path.is_file():
+        fail("Phase 28 PPU qualification checker is missing")
+    spec = importlib.util.spec_from_file_location("ppu_qualification", checker_path)
+    if spec is None or spec.loader is None:
+        fail("could not load Phase 28 PPU qualification checker")
+    checker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    report, _markdown, _snapshot = checker.validate_contract(repository, rev, require_support=True)
+    return report
+
+
 def manifest_identity(raw: bytes, path: str) -> dict:
     try:
         manifest = json.loads(raw.decode("utf-8", errors="strict"), object_pairs_hook=unique_pairs)
@@ -4766,6 +4786,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--verify-sidecar", type=pathlib.Path)
     parser.add_argument("--check-current", action="store_true")
+    parser.add_argument("--check-ppu-unreleased", action="store_true",
+                        help="validate current unreleased PPU wording through its immutable Phase 28 report")
     parser.add_argument("--check-freeze", action="store_true",
                         help="the v0.2.0 ledger is the tag blob plus only the disclosed #93 block (D-29)")
     parser.add_argument("--self-test-freeze", action="store_true")
@@ -4874,6 +4896,14 @@ def main(argv: list[str] | None = None) -> int:
                   " passes=" + str(counts["observed_pass_cases"]) +
                   " matched-xfails=" + str(counts["matched_xfail_cases"]) +
                   " assertions=" + str(counts["assertions"]))
+            return 0
+        if args.check_ppu_unreleased:
+            if args.rev is None:
+                parser.error("--check-ppu-unreleased requires --rev FULL_SHA")
+            report = check_ppu_unreleased(args.rev, args.repo)
+            print("support-ledger PPU unreleased pass historical=4/4-executed,0/4-passed "
+                  "final=not-qualified rev=" + args.rev +
+                  " source_digest=" + report["source_tree_digest"])
             return 0
         if args.self_test_disclosure:
             positives, controls = self_test_disclosure()

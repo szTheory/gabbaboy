@@ -227,6 +227,8 @@ ppu_object_palette_controls
 ppu_fetch_controls
 ppu_fetch_evidence_controls
 ppu_object_evidence_controls
+ppu_qualification_contract
+ppu_qualification_controls
 ppu_fetch_mutant_controls
 joypad_gameplay_tracer
 frame_composition_bg
