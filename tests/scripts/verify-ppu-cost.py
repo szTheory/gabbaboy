@@ -488,6 +488,19 @@ class WorkloadContractTests(unittest.TestCase):
         self.assertRegex(data["pixel_digest"], r"^[0-9a-f]{16}$")
         self.assertRegex(data["timing_digest"], r"^[0-9a-f]{16}$")
 
+    def test_receipt_self_test_controls(self):
+        result = subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).resolve()), "--self-test-receipt"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("ppu-cost receipt controls pass", output)
+
 
 def main():
     parser = argparse.ArgumentParser()
