@@ -3391,9 +3391,15 @@ add_executable(test_cgb_ppu_boundary test_cgb_ppu_boundary.c)
 target_include_directories(test_cgb_ppu_boundary PRIVATE "${PROJECT_SOURCE_DIR}/include")
 target_compile_features(test_cgb_ppu_boundary PRIVATE c_std_17)
 target_compile_definitions(test_cgb_ppu_boundary PRIVATE
-  "GBB_CORE_SOURCE_PATH=\"${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c\"")
+  "GBB_CORE_SOURCE_PATH=\"${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c\""
+  GBB_BUILD_REVISION="${GABBABOY_BUILD_REVISION}"
+  GBB_BUILD_QUALIFIED=${GABBABOY_BUILD_QUALIFIED})
 set_target_properties(test_cgb_ppu_boundary PROPERTIES C_EXTENSIONS OFF)
-add_test(NAME cgb_ppu_boundary COMMAND test_cgb_ppu_boundary --controls)
+add_test(NAME cgb_ppu_boundary
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-ppu-boundary.py"
+    --check-current --test-exe "$<TARGET_FILE:test_cgb_ppu_boundary>"
+    --output "${PROJECT_BINARY_DIR}/cgb-ppu-current.json")
 add_test(NAME cgb_ppu_boundary_controls
   COMMAND "${Python3_EXECUTABLE}" -I
     "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-ppu-boundary.py" --self-test)

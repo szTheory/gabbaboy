@@ -7,6 +7,7 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASELINE_REVISION = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
+PHASE27_SOURCE_REVISION = "2e74c7455af72b88eaa0729d2c0b461d5ad2e405"
 BASELINE_PATH = "tests/data/cgb-ppu-baseline.json"
 HARNESS_PATH = "tests/test_cgb_ppu_boundary.c"
 CASE_MATRIX = (
@@ -29,6 +31,13 @@ SOURCE_PATHS = (
     "src/core/gabbaboy.c",
     "src/core/gabbaboy_test.h",
     "src/core/gbb_accept_input.h",
+)
+CANDIDATE_SOURCE_PATHS = (
+    "src/core/gabbaboy.c",
+    "src/core/gabbaboy_test.h",
+    "src/core/gbb_accept_input.h",
+    "include/gabbaboy/gabbaboy.h",
+    HARNESS_PATH,
 )
 BUS_ADDRESSES = (0x8000, 0xFE00)
 BUS_EXPECTED = {
@@ -74,10 +83,17 @@ def run(command, *, cwd=ROOT, timeout=120, text=True):
 
 
 def resolve_commit(revision):
-    full = run(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"])
-    resolved = full.stdout.strip()
+    resolved = resolve_full_commit(revision)
     if resolved != BASELINE_REVISION:
         raise SnapshotError(f"baseline must resolve to {BASELINE_REVISION}, got {resolved}")
+    return resolved
+
+
+def resolve_full_commit(revision):
+    full = run(["git", "rev-parse", "--verify", f"{revision}^{{commit}}"])
+    resolved = full.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", resolved):
+        raise SnapshotError("revision did not resolve to a full 40-character Git commit")
     return resolved
 
 
@@ -100,6 +116,214 @@ def compiler_path():
     if path is None:
         raise SnapshotError("no configured C compiler found in build/CMakeCache.txt or PATH")
     return str(pathlib.Path(path).resolve())
+
+
+def canonical_path(value):
+    return str(value).replace(str(ROOT / "build"), "<build>").replace(str(ROOT), "<repo>")
+
+
+def candidate_source_records(revision, snapshot):
+    revision = resolve_full_commit(revision)
+    records = {}
+    for path in CANDIDATE_SOURCE_PATHS:
+        record, committed = git_blob(revision, path)
+        if (ROOT / path).read_bytes() != committed:
+            raise SnapshotError(f"working source differs from candidate build revision: {path}")
+        records[path] = record
+    for path in CANDIDATE_SOURCE_PATHS[:-1]:
+        expected, _ = git_blob(PHASE27_SOURCE_REVISION, path)
+        if records[path] != expected:
+            raise SnapshotError(f"candidate source blob differs from final Phase 27 pin: {path}")
+    if records[HARNESS_PATH]["sha256"] != snapshot["harness_sha256"]:
+        raise SnapshotError("candidate harness differs from the frozen Task 1 harness")
+    return records
+
+
+def build_identity(test_exe):
+    build_dir = ROOT / "build"
+    ninja = shutil.which("ninja")
+    if ninja is None:
+        raise SnapshotError("Ninja is required to inspect the configured boundary target build")
+    commands = run([ninja, "-C", str(build_dir), "-t", "commands", "test_cgb_ppu_boundary"])
+    compile_line = next((line for line in commands.stdout.splitlines()
+                         if HARNESS_PATH in line and " -c " in f" {line} "), None)
+    if compile_line is None:
+        raise SnapshotError("configured Ninja target has no test_cgb_ppu_boundary compile command")
+    try:
+        tokens = shlex.split(compile_line)
+    except ValueError as exc:
+        raise SnapshotError(f"cannot parse configured target compile command: {exc}") from exc
+    if len(tokens) < 2:
+        raise SnapshotError("configured target compile command is incomplete")
+    compiler = str(pathlib.Path(tokens[0]).resolve())
+    definitions = {}
+    for token in tokens:
+        if token.startswith("-D") and "=" in token:
+            name, value = token[2:].split("=", 1)
+            definitions[name] = value.strip('"').replace('\\"', '"')
+    revision_text = definitions.get("GBB_BUILD_REVISION", "")
+    revision = resolve_full_commit(revision_text)
+    qualified_text = definitions.get("GBB_BUILD_QUALIFIED")
+    if qualified_text not in ("0", "1"):
+        raise SnapshotError("configured boundary target omits a valid GBB_BUILD_QUALIFIED definition")
+    core_path = definitions.get("GBB_CORE_SOURCE_PATH", "").strip('"')
+    if pathlib.Path(core_path).resolve() != (ROOT / "src/core/gabbaboy.c").resolve():
+        raise SnapshotError("configured boundary target does not include the pinned core source")
+
+    object_path = "tests/CMakeFiles/test_cgb_ppu_boundary.dir/test_cgb_ppu_boundary.c.o"
+    dependencies = run([ninja, "-C", str(build_dir), "-t", "deps", object_path]).stdout
+    dependency_lines = [line.strip().replace("\\ ", " ") for line in dependencies.splitlines()]
+    for path in CANDIDATE_SOURCE_PATHS:
+        if not any(line.endswith(path) for line in dependency_lines):
+            raise SnapshotError(f"compiled target dependency list omits candidate input: {path}")
+    source_records = {}
+    for path in CANDIDATE_SOURCE_PATHS:
+        source_records[path], committed = git_blob(revision, path)
+        if (ROOT / path).read_bytes() != committed:
+            raise SnapshotError(f"compiled candidate input differs from build revision: {path}")
+    version = run([compiler, "--version"]).stdout.splitlines()[0]
+    args = []
+    skip_next = False
+    for token in tokens[1:]:
+        if skip_next:
+            skip_next = False
+            continue
+        if token == "-o":
+            skip_next = True
+            continue
+        if token == "-c" or token.endswith(HARNESS_PATH):
+            continue
+        args.append(canonical_path(token))
+    cache = build_dir / "CMakeCache.txt"
+    cache_text = cache.read_text(encoding="utf-8", errors="replace")
+    config_match = re.search(r"^CMAKE_BUILD_TYPE:STRING=(.*)$", cache_text, re.MULTILINE)
+    executable = pathlib.Path(test_exe)
+    if not executable.is_absolute():
+        executable = ROOT / executable
+    if not executable.is_file():
+        raise SnapshotError(f"boundary test executable does not exist: {test_exe}")
+    return revision, {
+        "build_revision": revision,
+        "build_qualified": int(qualified_text),
+        "compiler": canonical_path(compiler),
+        "compiler_version": version,
+        "compiler_flags": args,
+        "cmake_build_type": config_match.group(1) if config_match else "",
+        "compiled_dependencies": sorted(canonical_path(line) for line in dependency_lines
+                                        if line.endswith(tuple(CANDIDATE_SOURCE_PATHS))),
+        "compiled_source_blobs": source_records,
+        "executable_sha256": sha256(executable.read_bytes()),
+    }
+
+
+def committed_snapshot(revision, *, require_clean_inputs):
+    snapshot_record, snapshot_bytes = git_blob(revision, BASELINE_PATH)
+    harness_record, harness_bytes = git_blob(revision, HARNESS_PATH)
+    if require_clean_inputs:
+        for path, content in ((BASELINE_PATH, snapshot_bytes), (HARNESS_PATH, harness_bytes)):
+            if (ROOT / path).read_bytes() != content:
+                raise SnapshotError(f"working tree differs from committed immutable input: {path}")
+    try:
+        snapshot = json.loads(snapshot_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise SnapshotError(f"committed CGB PPU baseline is malformed: {exc}") from exc
+    validate_snapshot(snapshot, sha256(harness_bytes))
+    if harness_record["sha256"] != snapshot["harness_sha256"]:
+        raise SnapshotError("committed harness blob differs from frozen snapshot identity")
+    return snapshot, snapshot_record
+
+
+def observe_candidate(snapshot, test_exe):
+    executable = pathlib.Path(test_exe)
+    if not executable.is_absolute():
+        executable = ROOT / executable
+    run([str(executable), "--controls"], timeout=60)
+    cases = []
+    for name, _, _ in CASE_MATRIX:
+        observed = run([str(executable), "--observe", name], timeout=180)
+        actual = parse_observation(observed.stdout, name)
+        validate_case(actual)
+        expected = next(case for case in snapshot["cases"] if case["case"] == name)
+        compare_case(expected, actual)
+        cases.append(actual)
+    return cases
+
+
+def output_path(path):
+    value = pathlib.Path(path)
+    return value if value.is_absolute() else ROOT / value
+
+
+def write_json_report(path, report):
+    destination = output_path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    temporary.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.replace(destination)
+
+
+def check_current(test_exe, report_path, revision_arg):
+    if revision_arg is not None:
+        raise SnapshotError("--check-current refuses --rev; it is a live focused comparison only")
+    head = resolve_full_commit("HEAD")
+    snapshot, snapshot_record = committed_snapshot(head, require_clean_inputs=True)
+    build_rev, build = build_identity(test_exe)
+    if build_rev != head:
+        raise SnapshotError("live focused build revision differs from current HEAD; reconfigure and rebuild")
+    sources = candidate_source_records(build_rev, snapshot)
+    cases = observe_candidate(snapshot, test_exe)
+    report = {
+        "schema": "cgb-ppu-comparison-v1",
+        "comparison_kind": "live-focused",
+        "baseline_revision": snapshot["baseline_revision"],
+        "baseline_blob": snapshot_record["git_blob"],
+        "candidate_build_revision": build_rev,
+        "candidate_source_blobs": sources,
+        "candidate_build_identity": build,
+        "candidate_executable_sha256": build["executable_sha256"],
+        "cases": cases,
+    }
+    write_json_report(report_path, report)
+    print(f"cgb-ppu live focused comparison pass cases={len(cases)} build={build_rev}")
+
+
+def check_committed(revision_arg, test_exe, report_path):
+    if revision_arg is None or not re.fullmatch(r"[0-9a-f]{40}", revision_arg):
+        raise SnapshotError("--check requires --rev with a full 40-character commit")
+    revision = resolve_full_commit(revision_arg)
+    head = resolve_full_commit("HEAD")
+    if revision != head:
+        raise SnapshotError(f"--check revision must be current committed HEAD ({head}), got {revision}")
+    snapshot, snapshot_record = committed_snapshot(revision, require_clean_inputs=True)
+    _, checker_bytes = git_blob(revision, "tests/scripts/verify-cgb-ppu-boundary.py")
+    if pathlib.Path(__file__).read_bytes() != checker_bytes:
+        raise SnapshotError("working checker differs from the committed immutable comparison tool")
+    report_file = output_path(report_path)
+    try:
+        report = json.loads(report_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SnapshotError(f"cannot read Task 2 live comparison receipt {report_file}: {exc}") from exc
+    if report.get("schema") != "cgb-ppu-comparison-v1" or report.get("comparison_kind") != "live-focused":
+        raise SnapshotError("Task 2 receipt is not a live-focused CGB comparison")
+    if report.get("baseline_revision") != BASELINE_REVISION or report.get("baseline_blob") != snapshot_record["git_blob"]:
+        raise SnapshotError("Task 2 receipt baseline source identity differs from the frozen committed baseline")
+    build_rev = resolve_full_commit(report.get("candidate_build_revision", ""))
+    run(["git", "merge-base", "--is-ancestor", build_rev, revision])
+    if report.get("candidate_build_identity", {}).get("build_revision") != build_rev:
+        raise SnapshotError("Task 2 receipt relabels its actual compiler build revision")
+    sources = candidate_source_records(revision, snapshot)
+    if report.get("candidate_source_blobs") != sources:
+        raise SnapshotError("Task 2 receipt candidate source identities differ from committed HEAD")
+    current_build_rev, current_build = build_identity(test_exe)
+    if current_build_rev != build_rev or report.get("candidate_build_identity") != current_build:
+        raise SnapshotError("Task 2 receipt compiler, flags or compiled inputs differ from the current executable")
+    if report.get("candidate_executable_sha256") != current_build["executable_sha256"]:
+        raise SnapshotError("Task 2 receipt executable hash differs from the current executable")
+    cases = observe_candidate(snapshot, test_exe)
+    if report.get("cases") != cases:
+        raise SnapshotError("committed candidate observations differ from the Task 2 receipt")
+    print(f"cgb-ppu immutable comparison pass cases={len(cases)} baseline={BASELINE_REVISION} "
+          f"candidate={revision} build={build_rev}")
 
 
 def derive_release_macros(scratch, cmake_lists, state_version):
@@ -279,7 +503,7 @@ def compare_case(expected, actual):
     if expected.get("case") != actual.get("case"):
         raise SnapshotError("case identity mismatch")
     for field in ("profile", "execution_mode", "speed", "origin", "origin_time_half_dots",
-                  "guest_sha256", "frame_digest", "rows_digest"):
+                  "guest_sha256"):
         if expected.get(field) != actual.get(field):
             raise SnapshotError(f"{expected['case']}: {field} changed")
     if expected.get("rows") != actual.get("rows"):
@@ -290,6 +514,9 @@ def compare_case(expected, actual):
                 keys = [key for key in sorted(set(left) | set(right)) if left.get(key) != right.get(key)]
                 raise SnapshotError(f"{expected['case']}: row {index} changed fields {keys}")
         raise SnapshotError(f"{expected['case']}: row count changed")
+    for field in ("frame_digest", "rows_digest"):
+        if expected.get(field) != actual.get(field):
+            raise SnapshotError(f"{expected['case']}: {field} changed")
 
 
 def capture_base(revision, output_path):
@@ -356,56 +583,81 @@ def self_test():
     for expected in cases:
         compare_case(expected, json.loads(json.dumps(expected)))
     mutants = []
+
+    def expect_rejection(name, callback, expected_text):
+        try:
+            callback()
+        except SnapshotError as exc:
+            if expected_text not in str(exc):
+                raise SnapshotError(f"{name}: rejected for the wrong reason: {exc}") from exc
+            mutants.append(name)
+            return
+        raise SnapshotError(f"{name}: mutation was accepted")
+
     missing = json.loads(json.dumps(snapshot))
-    missing["cases"][0]["rows"].pop()
-    try:
-        validate_snapshot(missing)
-    except SnapshotError:
-        mutants.append("missing-row")
+    missing["cases"].pop()
+    expect_rejection("mode-omission", lambda: validate_snapshot(missing), "matrix is incomplete")
     changed_identity = json.loads(json.dumps(snapshot))
     changed_identity["baseline_revision"] = "0" * 40
-    try:
-        validate_snapshot(changed_identity)
-    except SnapshotError:
-        mutants.append("wrong-identity")
+    expect_rejection("wrong-identity", lambda: validate_snapshot(changed_identity), "revision identity changed")
+    physical_profile = json.loads(json.dumps(cases[2]))
+    physical_profile["profile"] = "dmg"
+    expect_rejection("physical-profile", lambda: compare_case(cases[2], physical_profile), "profile changed")
     changed_bus = json.loads(json.dumps(cases[0]))
     bus_row = next(row for row in changed_bus["rows"] if row["bus_access"] != 0)
     bus_row["bus_value"] ^= 1
     changed_bus["rows_digest"] = sha256(json.dumps(changed_bus["rows"], sort_keys=True,
                                                       separators=(",", ":")).encode("utf-8"))
-    try:
-        validate_case(changed_bus)
-    except SnapshotError:
-        mutants.append("changed-bus")
-    shifted = json.loads(json.dumps(cases[0]))
-    shifted["rows"][0]["time_half_dots"] += 1
-    shifted["rows_digest"] = sha256(json.dumps(shifted["rows"], sort_keys=True,
-                                               separators=(",", ":")).encode("utf-8"))
-    try:
-        compare_case(cases[0], shifted)
-    except SnapshotError:
-        mutants.append("half-dot-shift")
-    if mutants != ["missing-row", "wrong-identity", "changed-bus", "half-dot-shift"]:
+    expect_rejection("changed-bus", lambda: validate_case(changed_bus), "wrong CPU bus result")
+    for name, field in (("mode-shift", "mode"), ("stat-shift", "stat"),
+                        ("hblank-shift", "hblank_edge"), ("ly-shift", "ly"),
+                        ("half-dot-shift", "time_half_dots")):
+        shifted = json.loads(json.dumps(cases[0]))
+        shifted["rows"][0][field] = not shifted["rows"][0][field] if field == "hblank_edge" else shifted["rows"][0][field] + 1
+        shifted["rows_digest"] = sha256(json.dumps(shifted["rows"], sort_keys=True,
+                                                   separators=(",", ":")).encode("utf-8"))
+        expect_rejection(name, lambda expected=cases[0], actual=shifted: compare_case(expected, actual),
+                         f"row 0 changed fields ['{field}']")
+    expect_rejection("candidate-as-baseline", lambda: resolve_commit(PHASE27_SOURCE_REVISION),
+                     "baseline must resolve to")
+    if mutants != ["mode-omission", "wrong-identity", "physical-profile", "changed-bus",
+                   "mode-shift", "stat-shift", "hblank-shift", "ly-shift", "half-dot-shift",
+                   "candidate-as-baseline"]:
         raise SnapshotError(f"production comparator controls failed: {mutants}")
-    print("cgb-ppu baseline self-test pass cases=3 controls=4 accepted_controls=1")
+    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=3")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--capture-base", action="store_true")
+    parser.add_argument("--check-current", action="store_true")
+    parser.add_argument("--check", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--base")
-    parser.add_argument("--output", default=BASELINE_PATH)
+    parser.add_argument("--rev")
+    parser.add_argument("--test-exe")
+    parser.add_argument("--output", default="build/cgb-ppu-current.json")
     args = parser.parse_args(argv)
     try:
+        selected = sum((args.capture_base, args.check_current, args.check, args.self_test))
+        if selected == 0:
+            parser.error("select --capture-base, --check-current, --check or --self-test")
+        if selected > 1:
+            raise SnapshotError("select only one checker mode")
         if args.capture_base:
             if args.base is None:
                 raise SnapshotError("--capture-base requires --base with the full immutable commit")
-            capture_base(args.base, args.output)
+            capture_base(args.base, BASELINE_PATH if args.output == "build/cgb-ppu-current.json" else args.output)
+        if args.check_current:
+            if args.test_exe is None:
+                raise SnapshotError("--check-current requires --test-exe")
+            check_current(args.test_exe, args.output, args.rev)
+        if args.check:
+            if args.test_exe is None:
+                raise SnapshotError("--check requires --test-exe")
+            check_committed(args.rev, args.test_exe, args.output)
         if args.self_test:
             self_test()
-        if not args.capture_base and not args.self_test:
-            parser.error("select --capture-base or --self-test")
     except SnapshotError as exc:
         print(f"cgb-ppu boundary rejected: {exc}", file=sys.stderr)
         return 1
