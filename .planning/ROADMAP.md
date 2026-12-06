@@ -117,11 +117,20 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
 **Plans**: 6 plans; one gap slot reserved within the cap of 8
+**Wave 1**
 - [ ] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [ ] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 28-03-PLAN.md — Fixed PPU workload with independent output and timing
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 28-04-PLAN.md — Bounded Linux legacy and supplemental cost receipts
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
