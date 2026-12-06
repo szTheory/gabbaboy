@@ -1257,6 +1257,16 @@ static int state_object_bounds(void) {
             return 1;
         }
     }
+    if (gbb_load_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK ||
+        !test_load_rejects_mutations_then_continues(source, target, saved, size,
+                                                     &pending_invalid[4], 1u) ||
+        gbb_load_state(source, saved, size) != GBB_OK ||
+        gbb_load_state(target, saved, size) != GBB_OK) {
+        fprintf(stderr, "FAIL state_object_bounds: pending identity refusal continuation\n");
+        gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
+        return 1;
+    }
     const test_state_edit wrong_raw = {"ppu_object_pending_raw", 8u, 2u};
     if (!test_load_accepts_mutations_keep(target, saved, size, &wrong_raw, 1u)) {
         gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);
@@ -1844,12 +1854,15 @@ static int state_fetch_tracer(void) {
     static const test_state_edit invalid_window_source_relations[] = {
         {"ppu_window_started", 0u, 0u},
         {"ppu_window_y_triggered", 0u, 0u},
-        {"ppu_fetch_source_cursor", 0u, 1u}
+        {"ppu_fetch_source_cursor", 0u, 1u},
+        {"ppu_fetch_enqueued", 0u, 1u}
     };
     for (size_t i = 0u; i < sizeof(invalid_window_source_relations) /
                                sizeof(invalid_window_source_relations[0]); ++i) {
-        if (!test_load_rejects_mutations(target, saved, size,
-                                         &invalid_window_source_relations[i], 1u)) {
+        if (gbb_load_state(source, saved, size) != GBB_OK ||
+            gbb_load_state(target, saved, size) != GBB_OK ||
+            !test_load_rejects_mutations_then_continues(source, target, saved, size,
+                &invalid_window_source_relations[i], 1u)) {
             fprintf(stderr, "FAIL state_fetch_tracer: accepted window relation mutation %s\n",
                     invalid_window_source_relations[i].path);
             gbb_destroy(source); gbb_destroy(target); free(saved); free(resaved);

@@ -478,6 +478,21 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     synthetic_report = {"cases": list(synthetic_cases.values())}
     validate_fetch_omission_manifest(spec, synthetic_report)
 
+    stale_restart = json.loads(json.dumps(spec))
+    restart_item = next((item for item in stale_restart["field_mutants"]
+                         if item.get("field") == "ppu_window_started"), None)
+    if restart_item is None:
+        raise ForkError("restart-specific omission negative control has no declared field")
+    restart_item["case"] = "generated:dmg_ppu_pipeline:dmg"
+    restart_item["expected_observations"] = ["post-load-canonical-state-bytes-or-save-status"]
+    try:
+        validate_fetch_omission_manifest(stale_restart, synthetic_report)
+    except ForkError as exc:
+        if "restart omission" not in str(exc):
+            raise ForkError(f"stale restart mapping control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted the generic pre-restart witness")
+
     missing = json.loads(json.dumps(spec))
     missing["field_mutants"] = [item for item in missing["field_mutants"]
                                 if item.get("field") != sorted(FETCH_CUT_SERIALIZED_FIELDS)[0]]
