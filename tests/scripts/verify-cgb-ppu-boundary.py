@@ -154,15 +154,33 @@ def command_tokens(command, *, windows=None):
         raise SnapshotError(f"cannot parse configured target compile command: {exc}") from exc
 
 
-def command_path_text(value):
-    return str(value).replace("\\", "/")
+def command_path_text(value, *, windows=None):
+    if windows is None:
+        windows = os.name == "nt"
+    text = str(value).replace("\\", "/")
+    return text.casefold() if windows else text
 
 
-def command_has_source(tokens, source_path):
-    expected = pathlib.PurePosixPath(command_path_text(source_path)).as_posix()
-    return any(command_path_text(token) == expected or
-               command_path_text(token).endswith("/" + expected)
+def command_has_source(tokens, source_path, *, windows=None):
+    expected = pathlib.PurePosixPath(command_path_text(source_path, windows=windows)).as_posix()
+    return any(command_path_text(token, windows=windows) == expected or
+               command_path_text(token, windows=windows).endswith("/" + expected)
                for token in tokens)
+
+
+def boundary_target_name(*, windows=None):
+    if windows is None:
+        windows = os.name == "nt"
+    return "tests/test_cgb_ppu_boundary.exe" if windows else "tests/test_cgb_ppu_boundary"
+
+
+def validate_boundary_target_query(query, target):
+    executable_name = target.rsplit("/", 1)[-1]
+    lines = query.splitlines()
+    if (not lines or lines[0].strip() != f"{target}:" or
+            "C_EXECUTABLE_LINKER__test_cgb_ppu_boundary" not in query or
+            executable_name not in query):
+        raise SnapshotError("nearest Ninja build does not register the configured boundary executable target")
 
 
 def run(command, *, cwd=ROOT, timeout=120, text=True):
@@ -274,17 +292,14 @@ def derive_build_context(test_exe):
     if not compiler.is_file() or not os.access(compiler, os.X_OK):
         raise SnapshotError("configured boundary cache has no executable C compiler")
 
-    executable_name = "test_cgb_ppu_boundary.exe" if os.name == "nt" else "test_cgb_ppu_boundary"
+    target = boundary_target_name()
+    executable_name = target.rsplit("/", 1)[-1]
     expected_executable = (build_root / "tests" / executable_name).resolve()
     if executable != expected_executable:
         raise SnapshotError("registered executable is not the configured test_cgb_ppu_boundary target")
 
-    target = f"tests/{executable_name}"
     query = run([str(make_program), "-C", str(build_root), "-t", "query", target]).stdout
-    if (not query.splitlines() or query.splitlines()[0].strip() != f"{target}:" or
-            "C_EXECUTABLE_LINKER__test_cgb_ppu_boundary" not in query or
-            executable_name not in query):
-        raise SnapshotError("nearest Ninja build does not register the configured boundary executable target")
+    validate_boundary_target_query(query, target)
     return build_root, cache_text, make_program, compiler, executable
 
 
@@ -333,7 +348,7 @@ def candidate_source_records(revision, snapshot):
 
 def build_identity(test_exe):
     build_dir, cache_text, ninja, configured_compiler, executable = derive_build_context(test_exe)
-    target = "tests/test_cgb_ppu_boundary.exe" if os.name == "nt" else "tests/test_cgb_ppu_boundary"
+    target = boundary_target_name()
     commands = run([str(ninja), "-C", str(build_dir), "-t", "commands", target])
     tokens = None
     for line in commands.stdout.splitlines():
@@ -814,6 +829,30 @@ def self_test():
             raise SnapshotError("retained Windows compile source mutation was accepted")
         mutants.append("windows-source-mutation")
 
+        windows_target = boundary_target_name(windows=True)
+        windows_query = (
+            f"{windows_target}:\n"
+            "  input: C_EXECUTABLE_LINKER__test_cgb_ppu_boundary\n"
+            f"  output: {windows_target}\n")
+        validate_boundary_target_query(windows_query, windows_target)
+        expect_rejection(
+            "windows-target-mismatch",
+            lambda: validate_boundary_target_query(
+                windows_query.replace(".exe:", ":", 1), windows_target),
+            "does not register the configured boundary executable target")
+        if not pathlib.PurePosixPath(windows_target).name.endswith(".exe"):
+            raise SnapshotError("Windows boundary target fixture lost its .exe suffix")
+        windows_boundary_compile = (
+            r'C:\mingw64\bin\cc.exe -DGBB_BUILD_QUALIFIED=0 '
+            r'-DGBB_CORE_SOURCE_PATH=\"D:/A/GabbaBoy/gabbaboy/src/core/gabbaboy.c\" '
+            r'-o tests/CMakeFiles/test_cgb_ppu_boundary.dir/test_cgb_ppu_boundary.c.obj '
+            r'-c D:/A/GabbaBoy/gabbaboy/tests/test_cgb_ppu_boundary.c')
+        boundary_tokens = command_tokens(windows_boundary_compile, windows=True)
+        if (not command_has_source(boundary_tokens, HARNESS_PATH, windows=True) or
+                boundary_tokens[boundary_tokens.index("-o") + 1] !=
+                "tests/CMakeFiles/test_cgb_ppu_boundary.dir/test_cgb_ppu_boundary.c.obj"):
+            raise SnapshotError("Windows CGB boundary command lost its .obj/source identity")
+
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb28-02-build-root-") as temp_name:
             temporary = pathlib.Path(temp_name)
             build_root = temporary / "configured-build"
@@ -896,7 +935,8 @@ def self_test():
                    "mode-shift", "stat-shift", "hblank-shift", "ly-shift", "half-dot-shift",
                    "candidate-as-baseline", "code-token-change", "code-token-addition",
                    "code-token-deletion",
-                   "windows-source-mutation", "unconfigured-build-root", "wrong-build-source-root"]:
+                   "windows-source-mutation", "windows-target-mismatch",
+                   "unconfigured-build-root", "wrong-build-source-root"]:
         raise SnapshotError(f"production comparator controls failed: {mutants}")
     print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=5")
 
