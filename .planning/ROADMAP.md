@@ -147,18 +147,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 3/6 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 4/6 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 28 Plans 28-01 through 28-03 are complete. Plan 28-03 freezes a generated DMG background/window/object workload with authored frame pixels, per-line timing, source-bound controls, and exact 999,992-half-dot consumption from a 1,000,000 request. This is software workload evidence only; no Ir measurement or hardware equivalence is claimed. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
+**Current stage:** Phase 28 Plans 28-01 through 28-04 are complete. Plan 28-03 freezes the generated DMG workload and Plan 28-04 adds source-bound receipt controls and the Linux CI route while preserving legacy thresholds. Receipt/policy controls passed; no real Cachegrind qualification or hardware equivalence is claimed. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
 
-**Completed stage:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
+**Completed stage:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
 
-**Next plan:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
+**Next plan:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
 
 **Next route:** Continue with GSD Autonomous from Phase 28 across the remaining v0.5 work. Keep auto-advance and auto-chain false; the autonomous workflow manages the authorized phase transitions.
 
 **Next command:** `$gsd-autonomous --from 28`.
 
-No owner gameplay or hardware test is needed. PPU-08 and PPU-09 remain pending their native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+No owner gameplay or hardware test is needed. PPU-08, PPU-09, and PPU-10 remain pending their native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.

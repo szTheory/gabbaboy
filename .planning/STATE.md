@@ -7,10 +7,10 @@ current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 5
 status: executing
 stopped_at: Completed GB-28-04-PLAN.md
-last_updated: "2026-12-06T16:31:12.255Z"
+last_updated: "2026-12-06T16:37:06.451Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 28 Plan 28-03 complete; fixed workload and controls passed
-state_head: 53935cea70b15fec7f2628551eead7b3c3e8804f
+last_activity_desc: Phase 28 Plan 28-04 complete; bounded collector and immutable CI controls passed
+state_head: 8a6cd95115cbeb72abf28e8592db9862c4669ea3
 progress:
   total_phases: 4
   completed_phases: 3
@@ -65,13 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 28 Plan 28-03 is complete. The generated DMG background/window/object workload passed its authored frame and timing expectations, and source-bound workload controls passed. It consumed 999,992 of 1,000,000 requested half-dots. This is software workload evidence; no Ir measurement, ROM qualification, or hardware claim was made.
+**Current stage:** Phase 28 Plan 28-04 is complete. The bounded collector and Linux CI route passed receipt, policy, and immutable-source controls. The legacy thresholds remain unchanged; no real Cachegrind qualification ran.
 
-**Next plan:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
+**Next plan:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
 
 **Next route:** Continue with GSD Autonomous from Phase 28 across the remaining v0.5 work. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`; the autonomous workflow manages the authorized phase transitions.
 
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Plan 28-05, Wave 4, is next).
 
 **Who acts next:** The orchestrator continues the already-authorized v0.5 route. No owner gameplay or hardware action is needed.
 
