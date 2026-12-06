@@ -1425,6 +1425,7 @@ size_t gbb_test_ppu_observer_count(const gbb_instance *m) {
     return m == NULL ? 0 : m->test_ppu_event_count;
 }
 
+/* MODEL: BOTH GATE-00 basis="private PPU test seam; profile refusal precedes mutation" */
 int gbb_test_ppu_inject_after_read(gbb_instance *m, uint8_t access,
                                    uint16_t address, uint8_t value) {
     if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B ||
