@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification]
 
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
     # labelled planning; required-native then needs this job to succeed and every heavy job to be skipped.
     name: planning-checks
     needs: changes
-    if: needs.changes.outputs.kind == 'planning'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
@@ -74,7 +74,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -229,7 +229,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 55
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -318,7 +318,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 75
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -424,7 +424,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     permissions:
       actions: read
       contents: read
@@ -509,7 +509,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       CC: clang-18
       CXX: clang++-18
@@ -544,7 +544,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       CC: clang-18
       CXX: clang++-18
@@ -576,7 +576,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Preserve the full floor suite and four-worker schedule; the 50-minute run stopped at 1923/1942 without a test failure.
       CTEST_PARALLEL_LEVEL: 4
@@ -595,7 +595,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 2
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     outputs:
       player_required: ${{ steps.decide.outputs.player_required }}
     steps:
@@ -608,7 +608,7 @@ jobs:
   macos-player-package:
     name: macos-player-package
     needs: [changes, player-gate]
-    if: needs.changes.outputs.kind == 'full' && needs.player-gate.outputs.player_required == 'true'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' && needs.player-gate.outputs.player_required == 'true' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -641,7 +641,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ needs.changes.outputs.kind == 'full' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification')) }}
     steps:
       - name: Check out source with full history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -698,7 +698,7 @@ jobs:
 
   required-native:
     name: required-native
-    if: always()
+    if: ${{ github.event_name == 'pull_request' && always() }}
     needs:
       - changes
       - planning-checks

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import copy
+import datetime as dt
 import hashlib
 import importlib.util
 import io
@@ -19,6 +20,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
+import tempfile
 from typing import Any
 import xml.etree.ElementTree as ET
 
@@ -26,7 +28,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 PHASE = ".planning/phases/GB-28-continuation-performance-and-scope-qualification"
 REPORT_PATH = f"{PHASE}/28-EVIDENCE.md"
-RECEIPT_PATH = f"{PHASE}/28-FINAL-RECEIPT.json"
+RECEIPT_PATH = "build/phase28/qualification/final-receipt.json"
 BASELINE_PATH = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json"
 BASELINE_EVIDENCE_PATH = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md"
 CORPUS_DOC_PATH = "docs/ppu-corpus.md"
@@ -36,6 +38,8 @@ SUPPORT_CHECKER_PATH = "tests/scripts/verify-support-ledger.py"
 MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 PRE_PHASE_REV = "2e74c7455af72b88eaa0729d2c0b461d5ad2e405"
+QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
+QUALIFICATION_BASE_REV = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
 PHASE25_SOURCE_REV = "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1"
 PHASE25_FIXTURE_SOURCE_REV = "31510e12eea6286d36eea060a6adde755e1067aa"
 MAX_BLOB_BYTES = 8 * 1024 * 1024
@@ -92,6 +96,7 @@ SOURCE_PATHS = tuple(sorted({
     "tests/measure_ppu.c",
     "tests/scripts/run-perf-gate.sh",
     "tests/scripts/run-ppu-cost.sh",
+    "tests/scripts/run-ppu-qualification.py",
     "tests/scripts/verify-cgb-ppu-boundary.py",
     "tests/scripts/verify-perf-gate.py",
     "tests/scripts/verify-ppu-cost.py",
@@ -123,6 +128,8 @@ REQUIRED_GROUPS = {
                MANIFEST_PATH, SOURCES_PATH, CORPUS_DOC_PATH},
     "support": {UNRELEASED_DOC_PATH, SUPPORT_CHECKER_PATH, "docs/support/v0.4.0.md"},
     "inventory": {"tests/CMakeLists.txt", "tests/expected-tests.txt"},
+    "qualification": {"tests/scripts/run-ppu-qualification.py", "tests/scripts/verify-ppu-qualification.py",
+                       "tests/CMakeLists.txt", "tests/expected-tests.txt"},
 }
 
 EXPECTED_CASES = (
@@ -179,7 +186,8 @@ FINAL_RECEIPT_CONTRACT = {
     "exact_final_head": True,
     "suite": "complete configured unfiltered CTest inventory; one pass and exit 0 for every entry",
     "suite_artifacts": ["suite-inventory.json", "suite-junit.xml"],
-    "suite_command": ["--preset", "phase1", "--output-on-failure", "--no-tests=error", "--parallel", "4"],
+    "suite_command": ["--preset", "phase1", "--output-on-failure", "--no-tests=error", "--parallel", "4",
+                      "--output-junit", "build/phase28/qualification/suite-junit.xml"],
     "continuation_cases": ["background_fetch", "fifo_push", "window_restart", "object_fetch"],
     "continuation_origins": ["guest_reached", "public_loader_seeded"],
     "cgb_modes": ["cgb_native", "dmg_compatibility"],
@@ -188,21 +196,50 @@ FINAL_RECEIPT_CONTRACT = {
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "supplemental_receipt": "path, SHA-256, run/attempt, and raw Ir files validated by verify-ppu-cost.py",
-    "process_statuses": "every collected process exits 0; timeout is not success",
+    "process_statuses": "every process exits 0 with no timeout or unexpected group survivor; one 600-second deadline",
     "cleanup_status": "owned processes and scratch resources verified clean",
     "contract_only_is_final_qualification": False,
-    "next_plan_source_updates": ["tests/scripts/run-ppu-qualification.py", "ppu_qualification_driver_controls"],
+    "next_plan_source_updates": [],
 }
 PROTECTED_V04_PREFIXES = (
     ".planning/milestones/v0.4",
     "docs/support/v0.4.0.md",
     "docs/release.md",
 )
-CONTRACT_TESTS = ("ppu_qualification_contract", "ppu_qualification_controls")
+CONTRACT_TESTS = ("ppu_qualification_contract", "ppu_qualification_controls", "ppu_qualification_driver_controls")
+REQUIRED_FINAL_TESTS = {
+    *CONTRACT_TESTS,
+    "state_fetch_forks", "state_fetch_omission_controls",
+    "cgb_ppu_boundary", "cgb_ppu_boundary_controls",
+}
+REQUIRED_FETCH_FIXTURES = {
+    "dmg_fetch_startup", "dmg_fetch_map_address", "dmg_fetch_low_address", "dmg_fetch_low_data",
+    "dmg_fetch_high_address", "dmg_fetch_latched_window", "dmg_fetch_wrapped_ring_current",
+    "dmg_fetch_seeded_push_current", "dmg_fetch_drain", "dmg_object_wait", "dmg_object_low_address",
+    "dmg_object_low_data", "dmg_object_high_address", "dmg_object_high_data", "dmg_object_merge",
+    "dmg_object_overlap", "dmg_window_history", "dmg_window_restart",
+}
 
 
 class Reject(ValueError):
     """A source, claim, or receipt contract failed closed."""
+
+
+def read_bounded_file(path: Path, maximum: int, label: str) -> bytes:
+    if path.is_symlink() or not path.is_file():
+        raise Reject(f"{label} is not a regular non-symlink file")
+    if any(parent.is_symlink() for parent in path.parents):
+        raise Reject(f"{label} path contains a symlinked directory")
+    if path.stat().st_size > maximum:
+        raise Reject(f"{label} exceeds its byte bound")
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(maximum + 1)
+    except OSError as error:
+        raise Reject(f"{label} could not be read: {error}") from None
+    if len(raw) > maximum:
+        raise Reject(f"{label} exceeds its byte bound")
+    return raw
 
 
 def git_bytes(root: Path, args: list[str], data: bytes | None = None,
@@ -309,9 +346,7 @@ def working_snapshot(root: Path, base_rev: str) -> dict[str, dict[str, Any]]:
         target = root.joinpath(*PurePosixPath(path).parts)
         if not target.is_file():
             raise Reject(f"live source input is missing: {path}")
-        raw = target.read_bytes()
-        if len(raw) > MAX_BLOB_BYTES:
-            raise Reject(f"live source input exceeds per-file bound: {path}")
+        raw = read_bounded_file(target, MAX_BLOB_BYTES, f"live source input {path}")
         mode = "100755" if os.access(target, os.X_OK) else "100644"
         oid = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
         snapshot[path] = {"mode": mode, "blob": oid, "raw": raw}
@@ -564,11 +599,23 @@ def validate_report(report: dict[str, Any], snapshot: dict[str, dict[str, Any]])
             raise Reject(f"historical case missing from checker-owned authority: {case_id}")
     for test_name in CONTRACT_TESTS:
         cmake_text = snapshot["tests/CMakeLists.txt"]["raw"].decode("utf-8", "strict")
-        pattern = (r"gbb_add_v02_contract\(\s*" + re.escape(test_name) +
-                   r"\s+60\b[\s\S]*?verify-ppu-qualification\.py\s+" +
-                   (r"--check-contract" if test_name == CONTRACT_TESTS[0] else r"--self-test"))
-        if not re.search(pattern, cmake_text):
-            raise Reject(f"contract CTest is not registered: {test_name}")
+        if test_name == "ppu_qualification_driver_controls":
+            registered = re.search(
+                r"add_test\(NAME\s+ppu_qualification_driver_controls(?P<body>[\s\S]*?)\)\s*"
+                r"set_tests_properties\(ppu_qualification_driver_controls\s+PROPERTIES(?P<properties>[\s\S]*?)\)",
+                cmake_text,
+            )
+            if (registered is None or "run-ppu-qualification.py" not in registered.group("body") or
+                    "--self-test" not in registered.group("body") or
+                    not re.search(r"\bTIMEOUT\s+60\b", registered.group("properties")) or
+                    "PASS_REGULAR_EXPRESSION" not in registered.group("properties")):
+                raise Reject(f"qualification driver CTest is missing its bounded production control registration: {test_name}")
+        else:
+            pattern = (r"gbb_add_v02_contract\(\s*" + re.escape(test_name) +
+                       r"\s+60\b[\s\S]*?verify-ppu-qualification\.py\s+" +
+                       (r"--check-contract" if test_name == CONTRACT_TESTS[0] else r"--self-test"))
+            if not re.search(pattern, cmake_text):
+                raise Reject(f"contract CTest is not registered: {test_name}")
         if test_name not in snapshot["tests/expected-tests.txt"]["raw"].decode("utf-8", "strict").splitlines():
             raise Reject(f"contract CTest is absent from expected inventory: {test_name}")
 
@@ -635,7 +682,7 @@ def validate_contract(root: Path, rev: str, *, require_support: bool = True) -> 
         target = root.joinpath(*PurePosixPath(executable_path).parts)
         if not target.is_file():
             raise Reject(f"running immutable checker is missing: {executable_path}")
-        live_raw = target.read_bytes()
+        live_raw = read_bounded_file(target, MAX_BLOB_BYTES, f"running checker {executable_path}")
         live_oid = hashlib.sha1(b"blob " + str(len(live_raw)).encode("ascii") + b"\0" + live_raw).hexdigest()
         if live_oid != snapshot[executable_path]["blob"]:
             raise Reject(f"running checker bytes differ from --rev: {executable_path}")
@@ -658,20 +705,115 @@ def artifact_file(root_dir: Path, relative_name: str, maximum: int = MAX_RAW_ART
     if relative.is_absolute() or ".." in relative.parts or not relative.parts:
         raise Reject("raw artifact path is not a safe artifact-dir-relative path")
     path = root_dir.joinpath(*relative.parts)
-    if path.is_symlink() or not path.is_file():
+    cursor = root_dir
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise Reject(f"retained raw artifact traverses a symlink: {relative_name}")
+    if not path.is_file():
         raise Reject(f"retained raw artifact is missing or is a symlink: {relative_name}")
     resolved = path.resolve(strict=True)
     if not resolved.is_relative_to(root_dir):
         raise Reject(f"retained raw artifact escapes --artifact-dir: {relative_name}")
-    size = path.stat().st_size
-    if size > maximum:
-        raise Reject(f"retained raw artifact is oversized: {relative_name}")
-    return path.read_bytes()
+    return read_bounded_file(path, maximum, f"retained raw artifact {relative_name}")
+
+
+def parse_utc_timestamp(value: Any, label: str) -> dt.datetime:
+    if not isinstance(value, str) or not value.endswith("Z"):
+        raise Reject(f"{label} is not a canonical UTC timestamp")
+    try:
+        return dt.datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        raise Reject(f"{label} is malformed") from None
+
+
+def validate_category_results(rows: object, expected_names: tuple[str, ...],
+                              expected_ctest_names: list[str], label: str) -> None:
+    if not isinstance(rows, list) or len(rows) != len(expected_names):
+        raise Reject(f"final receipt {label} categories are incomplete or duplicated")
+    if any(not isinstance(row, dict) or not isinstance(row.get("name"), str) for row in rows):
+        raise Reject(f"final receipt {label} categories contain a malformed row")
+    names = [row["name"] for row in rows]
+    if len(set(names)) != len(expected_names) or set(names) != set(expected_names):
+        raise Reject(f"final receipt {label} categories are incomplete or duplicated")
+    for row in rows:
+        if (row.get("status") not in ("pass", "passed") or
+                type(row.get("exit_status")) is not int or row.get("exit_status") != 0 or
+                row.get("ctest_names") != expected_ctest_names):
+            raise Reject(f"final receipt {label} categories are incomplete or non-passing")
+
+
+def validate_focused_reports(root: Path, rev: str, raw_hashes: dict[str, str],
+                             snapshot: dict[str, dict[str, Any]]) -> None:
+    required = {
+        "reports/state-fetch-forks.json", "reports/state-fetch-omission-controls.json",
+        "reports/cgb-ppu-current.json",
+    }
+    if not required.issubset(raw_hashes):
+        raise Reject("final receipt omits the continuation or CGB focused reports")
+    reports = {path: decode_json(artifact_file(root, path), path, MAX_RAW_ARTIFACT_BYTES)
+               for path in required}
+
+    state_checker = load_source_module(root, "tests/scripts/verify-state-forks.py", snapshot)
+    spec_raw = snapshot["tests/data/state-forks.json"]["raw"]
+    spec = decode_json(spec_raw, "pinned continuation specification", MAX_BLOB_BYTES)
+    source = snapshot["src/core/gabbaboy.c"]["raw"].decode("utf-8", "strict")
+    state_report = reports["reports/state-fetch-forks.json"]
+    try:
+        state_checker.validate_report(state_report, spec, source, rev)
+    except Exception as error:
+        raise Reject(f"final continuation report failed immutable validation: {error}") from None
+
+    omission_report = reports["reports/state-fetch-omission-controls.json"]
+    try:
+        state_checker.validate_fetch_report_identity(omission_report, rev, spec_raw, source)
+        manifest = state_checker.validate_fetch_omission_manifest(spec, omission_report)
+    except Exception as error:
+        raise Reject(f"final continuation refusal report failed immutable validation: {error}") from None
+    omission_rows = omission_report.get("omissions")
+    if (not isinstance(omission_rows, list) or len(omission_rows) != len(manifest) or
+            {row.get("field") for row in omission_rows if isinstance(row, dict)} !=
+            {row.get("field") for row in manifest if isinstance(row, dict)}):
+        raise Reject("final continuation refusal report omits or duplicates a declared refusal")
+    for row in omission_rows:
+        if (not isinstance(row, dict) or not isinstance(row.get("expected_observations"), list) or
+                not isinstance(row.get("observed_observations"), list) or
+                row.get("expected_observations") != row.get("observed_observations") or
+                any(not isinstance(row.get(key), str) or not HEX64.fullmatch(row[key])
+                    for key in ("baseline_stdout_sha256", "mutant_stdout_sha256", "mutant_runner_sha256"))):
+            raise Reject("final continuation refusal report has incomplete raw or negative-control evidence")
+
+    cgb_checker = load_source_module(root, "tests/scripts/verify-cgb-ppu-boundary.py", snapshot)
+    cgb_report = reports["reports/cgb-ppu-current.json"]
+    if (cgb_report.get("schema") != "cgb-ppu-comparison-v1" or
+            cgb_report.get("comparison_kind") != "live-focused" or
+            cgb_report.get("baseline_revision") != cgb_checker.BASELINE_REVISION or
+            cgb_report.get("candidate_build_revision") != rev or
+            cgb_report.get("candidate_build_identity", {}).get("build_revision") != rev):
+        raise Reject("final CGB report is stale or differs from the immutable software boundary")
+    baseline = decode_json(snapshot["tests/data/cgb-ppu-baseline.json"]["raw"],
+                           "pinned CGB baseline", MAX_BLOB_BYTES)
+    expected_cases = baseline.get("cases")
+    actual_cases = cgb_report.get("cases")
+    matrix = cgb_checker.CASE_MATRIX
+    if (not isinstance(expected_cases, list) or not isinstance(actual_cases, list) or
+            [row.get("case") for row in actual_cases if isinstance(row, dict)] != [row[0] for row in matrix] or
+            len(actual_cases) != len(matrix)):
+        raise Reject("final CGB report does not cover the complete declared mode/speed matrix")
+    expected_by_name = {row.get("case"): row for row in expected_cases if isinstance(row, dict)}
+    for actual in actual_cases:
+        if not isinstance(actual, dict):
+            raise Reject("final CGB report contains a malformed case")
+        try:
+            cgb_checker.validate_case(actual)
+            cgb_checker.compare_case(expected_by_name[actual["case"]], actual)
+        except Exception as error:
+            raise Reject(f"final CGB case differs from the pinned software baseline: {error}") from None
 
 
 def load_source_module(root: Path, path: str, snapshot: dict[str, dict[str, Any]]):
     target = root.joinpath(*PurePosixPath(path).parts)
-    raw = target.read_bytes()
+    raw = read_bounded_file(target, MAX_BLOB_BYTES, f"immutable receipt validator {path}")
     oid = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
     if oid != snapshot[path]["blob"]:
         raise Reject(f"receipt validator bytes differ from immutable --rev: {path}")
@@ -700,13 +842,54 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     if not isinstance(identity, dict) or not identity or any(value in (None, "", [], {}) for value in identity.values()):
         raise Reject("final receipt build identity is missing measured fields")
     tree_oid = git_bytes(root, ["rev-parse", "--verify", f"{rev}^{{tree}}"], limit=128).decode("ascii").strip()
-    if identity.get("source_revision") != rev or identity.get("source_tree_digest") != tree_oid:
+    identity_fields = {
+        "source_revision", "source_tree_digest", "report_blob", "cmake_version", "generator",
+        "compiler", "compiler_id", "compiler_version", "compiler_flags", "build_type",
+        "python_version", "host_class", "suite_command", "inventory_command", "processes",
+        "attempt", "retry_policy", "deadline_seconds", "run_started_at", "run_finished_at",
+        "suite_receipt_sha256", "synthetic",
+    }
+    if (set(identity_fields) - set(identity) or identity.get("source_revision") != rev or
+            identity.get("source_tree_digest") != tree_oid or identity.get("report_blob") != report_blob):
         raise Reject("final build identity is not bound to the exact final source tree")
+    if (identity.get("synthetic") is not False or identity.get("attempt") != 1 or
+            identity.get("retry_policy") != "none" or identity.get("deadline_seconds") != 600 or
+            not isinstance(identity.get("host_class"), dict)):
+        raise Reject("final build identity is synthetic, retried, or outside its 600-second boundary")
+    started = parse_utc_timestamp(identity.get("run_started_at"), "suite start")
+    finished = parse_utc_timestamp(identity.get("run_finished_at"), "suite finish")
+    if finished < started or (finished - started).total_seconds() > 600:
+        raise Reject("final suite receipt exceeds or violates its single 600-second deadline")
     suite_command = identity.get("suite_command")
     expected_command = ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]]
     if (not isinstance(suite_command, list) or suite_command != expected_command or
             any(value in suite_command for value in ("-R", "-E", "--tests-regex", "--exclude-regex"))):
         raise Reject("final suite command is filtered or differs from the full phase1 command")
+    if identity.get("inventory_command") != ["ctest", "--preset", "phase1", "--show-only=json-v1"]:
+        raise Reject("final CTest inventory command differs from the complete unfiltered configuration query")
+    processes = identity.get("processes")
+    expected_processes = {"qualification-check", "configure", "build", "inventory", "suite"}
+    if not isinstance(processes, dict) or set(processes) != expected_processes:
+        raise Reject("final receipt process groups are incomplete")
+    expected_commands = {
+        "qualification-check": ["python3", "-I", "tests/scripts/verify-ppu-qualification.py",
+                                "--check-contract", "--rev", rev],
+        "configure": ["cmake", "--preset", "phase1",
+                      f"-DGBB_STATE_PIN_BASE_REV={QUALIFICATION_BASE_REV}",
+                      f"-DGBB_STATE_SOURCE_REV={rev}"],
+        "build": ["cmake", "--build", "--preset", "phase1", "--parallel", "4"],
+        "inventory": ["ctest", "--preset", "phase1", "--show-only=json-v1"],
+        "suite": expected_command,
+    }
+    for name, process in processes.items():
+        if (not isinstance(process, dict) or process.get("exit_status") != 0 or
+                process.get("timed_out") is not False or process.get("cleanup_verified") is not True or
+                process.get("unexpected_process_group_survivor") is not False or
+                process.get("command") != expected_commands[name] or
+                process.get("log") != f"build/phase28/qualification/{name if name not in ('qualification-check',) else 'qualification-check'}.log" or
+                not isinstance(process.get("elapsed_seconds"), (int, float)) or
+                process.get("elapsed_seconds", -1) < 0):
+            raise Reject(f"final {name} process failed, timed out, or was not cleaned up")
     inventory = receipt["suite_inventory"]
     results = receipt["suite_results"]
     valid_suite_status = lambda row: (row.get("status") in ("pass", "passed") and
@@ -718,32 +901,37 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
             {row.get("name") for row in results if isinstance(row, dict)} != set(inventory) or
             any(not isinstance(row, dict) or not valid_suite_status(row) for row in results)):
         raise Reject("final suite inventory is partial, reordered, or contains a non-pass")
-    if not set(CONTRACT_TESTS).issubset(inventory):
-        raise Reject("final suite inventory omits the Phase 28 report contract/controls")
-    continuation = receipt["continuation_results"]
-    if (not isinstance(continuation, list) or
-            {row.get("name") for row in continuation if isinstance(row, dict)} !=
-            set(FINAL_RECEIPT_CONTRACT["continuation_cases"]) or
-            any(not isinstance(row, dict) or not valid_suite_status(row) for row in continuation)):
-        raise Reject("final receipt continuation categories are incomplete or non-passing")
-    cgb = receipt["cgb_results"]
-    if (not isinstance(cgb, list) or
-            {row.get("name") for row in cgb if isinstance(row, dict)} != set(FINAL_RECEIPT_CONTRACT["cgb_modes"]) or
-            any(not isinstance(row, dict) or not valid_suite_status(row) for row in cgb)):
-        raise Reject("final receipt CGB software modes are incomplete or non-passing")
+    if not REQUIRED_FINAL_TESTS.issubset(inventory):
+        raise Reject("final suite inventory omits a Phase 28, continuation, or CGB control")
+    validate_category_results(receipt["continuation_results"],
+                              tuple(FINAL_RECEIPT_CONTRACT["continuation_cases"]),
+                              ["state_fetch_forks", "state_fetch_omission_controls"], "continuation")
+    validate_category_results(receipt["cgb_results"], tuple(FINAL_RECEIPT_CONTRACT["cgb_modes"]),
+                              ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"], "CGB software")
     raw_hashes = receipt["raw_artifact_hashes"]
     statuses = receipt["process_statuses"]
     if (not isinstance(raw_hashes, dict) or not raw_hashes or
             any(not isinstance(value, str) or not HEX64.fullmatch(value) for value in raw_hashes.values())):
         raise Reject("final receipt lacks SHA-256 identities for raw artifacts")
-    if (not isinstance(statuses, dict) or not {"configure", "build", "suite"}.issubset(statuses) or
+    if (not isinstance(statuses, dict) or set(statuses) != expected_processes or
             any(type(value) is not int or value != 0 for value in statuses.values())):
         raise Reject("final receipt process statuses are incomplete or nonzero")
+    if identity.get("suite_receipt_sha256") not in raw_hashes.values():
+        raise Reject("final receipt omits its suite receipt digest")
     if receipt["cleanup_status"] not in (True, "clean", "verified-clean"):
         raise Reject("final receipt does not record verified cleanup")
     if artifact_dir is None:
         raise Reject("--check-final requires --artifact-dir for retained raw artifacts")
-    root_dir = artifact_dir.resolve(strict=True)
+    candidate_dir = artifact_dir if artifact_dir.is_absolute() else root / artifact_dir
+    candidate_dir = Path(os.path.abspath(str(candidate_dir)))
+    if candidate_dir != root and root not in candidate_dir.parents:
+        raise Reject("--artifact-dir must remain inside the repository")
+    cursor = root
+    for part in candidate_dir.relative_to(root).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise Reject("--artifact-dir path contains a symlink")
+    root_dir = candidate_dir.resolve(strict=True)
     if not root_dir.is_dir():
         raise Reject("--artifact-dir is not a directory")
     for name, digest in raw_hashes.items():
@@ -760,16 +948,65 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     actual_inventory = [item.get("name") if isinstance(item, dict) else None for item in tests] if isinstance(tests, list) else []
     if actual_inventory != inventory:
         raise Reject("final CTest inventory artifact differs from the receipt's complete inventory")
+    junit_raw = artifact_file(root_dir, junit_artifacts[0])
+    if b"<!DOCTYPE" in junit_raw.upper() or b"<!ENTITY" in junit_raw.upper():
+        raise Reject("final suite JUnit artifact contains a forbidden DTD/entity declaration")
     try:
-        junit = ET.fromstring(artifact_file(root_dir, junit_artifacts[0]))
+        junit = ET.fromstring(junit_raw)
     except (ET.ParseError, UnicodeDecodeError):
         raise Reject("final suite JUnit artifact is malformed") from None
     junit_cases = junit.findall(".//testcase")
     junit_names = [case.attrib.get("name") for case in junit_cases]
+    junit_by_name = {case.attrib.get("name"): case for case in junit_cases}
     if (len(junit_names) != len(inventory) or set(junit_names) != set(inventory) or
             any(case.find("failure") is not None or case.find("error") is not None or
                 case.find("skipped") is not None for case in junit_cases)):
         raise Reject("final JUnit results are partial, skipped, or contain failures")
+    for row in results:
+        case = junit_by_name.get(row["name"])
+        try:
+            elapsed = float(case.attrib.get("time", "nan")) if case is not None else float("nan")
+            recorded = float(row.get("elapsed_seconds", "nan"))
+        except (TypeError, ValueError):
+            raise Reject("final suite result duration is missing or malformed") from None
+        if elapsed < 0 or elapsed != elapsed or elapsed != recorded or row.get("status") != "pass":
+            raise Reject("final suite result status/duration differs from the executed JUnit row")
+
+    suite_receipt_raw = artifact_file(root_dir, "suite-receipt.json", MAX_RECEIPT_BYTES)
+    suite_receipt = decode_json(suite_receipt_raw, "suite receipt", MAX_RECEIPT_BYTES)
+    expected_suite_raw = {
+        "suite-inventory.json", "suite-junit.xml", "qualification-check.log", "configure.log",
+        "build.log", "inventory.log", "suite.log", "reports/state-fetch-forks.json",
+        "reports/state-fetch-omission-controls.json", "reports/cgb-ppu-current.json",
+    }
+    suite_hashes = suite_receipt.get("raw_artifact_hashes")
+    if (not isinstance(suite_hashes, dict) or set(suite_hashes) != expected_suite_raw or
+            any(raw_hashes.get(name) != digest for name, digest in suite_hashes.items())):
+        raise Reject("retained suite artifact hashes differ from the exact final receipt inputs")
+    suite_identity = suite_receipt.get("build_identity")
+    expected_suite_identity = {key: value for key, value in identity.items() if key != "suite_receipt_sha256"}
+    if (hashlib.sha256(suite_receipt_raw).hexdigest() != identity.get("suite_receipt_sha256") or
+            suite_receipt.get("schema") != "gabbaboy.ppu-qualification-suite.v1" or
+            suite_receipt.get("status") != "pass" or suite_receipt.get("revision") != rev or
+            suite_receipt.get("report_blob") != report_blob or
+            suite_receipt.get("suite_inventory") != inventory or suite_receipt.get("suite_results") != results or
+            suite_receipt.get("process_statuses") != statuses or suite_receipt.get("cleanup_status") is not True):
+        raise Reject("retained suite receipt differs from the final frozen suite evidence")
+    if suite_identity != expected_suite_identity:
+        raise Reject("retained suite build identity differs from the exact final suite process evidence")
+
+    mandatory_raw = {
+        "suite-receipt.json", "suite-inventory.json", "suite-junit.xml",
+        "qualification-check.log", "configure.log", "build.log", "inventory.log", "suite.log",
+        "reports/state-fetch-forks.json", "reports/state-fetch-omission-controls.json",
+        "reports/cgb-ppu-current.json", "perf/workflow-run.json", "perf/perf-gate-receipt.json",
+        "perf/phase28/perf/legacy-perf-gate-receipt.json", "perf/phase28/perf/ppu-cost-receipt.json",
+        "perf/phase28/perf/cachegrind.ir.1.out", "perf/phase28/perf/cachegrind.ir.2.out",
+        "perf/phase28/perf/probe-validate.stdout.txt", "perf/phase28/perf/probe-measure.1.stdout.txt",
+        "perf/phase28/perf/probe-measure.2.stdout.txt",
+    }
+    if not mandatory_raw.issubset(raw_hashes):
+        raise Reject("final receipt omits raw suite, workflow, cost, or focused source artifacts")
 
     legacy = receipt["legacy_perf_receipt"]
     supplemental = receipt["supplemental_perf_receipt"]
@@ -784,6 +1021,28 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     if (legacy["run_id"] != supplemental["workflow_run_id"] or
             str(legacy["attempt"]) != str(supplemental["workflow_attempt"])):
         raise Reject("legacy and supplemental receipts refer to different workflow runs/attempts")
+    workflow = decode_json(artifact_file(root_dir, "perf/workflow-run.json"), "GitHub workflow provenance")
+    if (workflow.get("provenance") != "github-actions-api" or workflow.get("synthetic") is not False or
+            workflow.get("head_sha") != rev or workflow.get("event") != "push" or
+            workflow.get("head_branch") != QUALIFICATION_BRANCH or
+            workflow.get("path") != ".github/workflows/ci.yml" or
+            workflow.get("status") != "completed" or workflow.get("conclusion") != "success" or
+            not str(workflow.get("run_id", "")).isdigit() or
+            not str(workflow.get("run_attempt", "")).isdigit() or
+            workflow.get("artifact_name") != f"perf-gate-{workflow.get('run_id')}-{workflow.get('run_attempt')}" or
+            not str(workflow.get("artifact_id", "")).isdigit()):
+        raise Reject("final Linux workflow evidence is synthetic, stale, or unsuccessful")
+    checks = workflow.get("checks")
+    jobs = workflow.get("jobs")
+    if (not isinstance(checks, list) or not checks or not isinstance(jobs, list) or not jobs or
+            any(not isinstance(row, dict) or row.get("status") != "completed" or
+                row.get("conclusion") != "success" or row.get("head_sha") != rev
+                for row in checks + jobs) or
+            not any(row.get("name") == "perf-gate" for row in jobs if isinstance(row, dict))):
+        raise Reject("final GitHub checks/jobs do not prove the exact-head Linux perf-gate and required CI")
+    if (legacy["run_id"] != str(workflow.get("run_id")) or
+            str(legacy["attempt"]) != str(workflow.get("run_attempt"))):
+        raise Reject("Linux legacy receipt does not match the retained GitHub run/attempt")
     for path_key, hash_key, item in (("path", "sha256", legacy), ("workflow_run", None, legacy), ("path", "sha256", supplemental)):
         name = item[path_key]
         if not isinstance(name, str) or name not in raw_hashes:
@@ -800,6 +1059,9 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     if (supplemental["workflow_run_id"] != cost_receipt.get("workflow_run_id") or
             str(supplemental["workflow_attempt"]) != str(cost_receipt.get("workflow_attempt"))):
         raise Reject("supplemental PPU receipt run/attempt differs from its wrapper")
+    if (str(supplemental["workflow_run_id"]) != str(workflow.get("run_id")) or
+            str(supplemental["workflow_attempt"]) != str(workflow.get("run_attempt"))):
+        raise Reject("supplemental PPU receipt does not match the retained GitHub run/attempt")
     raw_dir_relative = PurePosixPath(supplemental["path"]).parent
     raw_dir = root_dir.joinpath(*raw_dir_relative.parts)
     cost_validator = load_source_module(root, "tests/scripts/verify-ppu-cost.py", snapshot)
@@ -821,6 +1083,7 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
             )
     except Exception as error:
         raise Reject(f"legacy performance receipt failed independent validation: {error}") from None
+    validate_focused_reports(root_dir, rev, raw_hashes, snapshot)
 
 
 def render_report(report: dict[str, Any]) -> bytes:
@@ -890,7 +1153,7 @@ def check_final(root: Path, rev: str, receipt_path: Path | None,
     report_blob = tree_entries(root, selected, (REPORT_PATH,))[REPORT_PATH]["blob"]
     if receipt_path is None:
         validate_final_receipt(root, selected, report, None, artifact_dir, report_blob, snapshot)
-    raw = receipt_path.read_bytes()
+    raw = read_bounded_file(receipt_path, MAX_RECEIPT_BYTES, "final receipt")
     receipt = decode_json(raw, "final receipt", MAX_RECEIPT_BYTES)
     validate_final_receipt(root, selected, report, receipt, artifact_dir, report_blob, snapshot)
     print(f"ppu-qualification final pass rev={selected} source_paths={len(SOURCE_PATHS)} "
@@ -914,7 +1177,7 @@ def self_test(root: Path) -> int:
     report_path = root.joinpath(*PurePosixPath(REPORT_PATH).parts)
     if not report_path.is_file():
         raise Reject("live Phase 28 report is missing; render it before self-test")
-    report, markdown = parse_report(report_path.read_bytes())
+    report, markdown = parse_report(read_bounded_file(report_path, MAX_REPORT_BYTES, "Phase 28 report"))
     validate_report(report, snapshot)
     positives = 1
     controls = 0
@@ -951,6 +1214,12 @@ def self_test(root: Path) -> int:
     expect_reject("changed-source-input", lambda: validate_report(report, alternate_snapshot),
                   "source blob identities differ")
     controls += 1
+    with tempfile.TemporaryDirectory(prefix="gbb-ppu-qualification-", dir=root / "build") as temporary:
+        oversized = Path(temporary) / "oversized.json"
+        oversized.write_bytes(b"12345")
+        expect_reject("oversized-source-file", lambda: read_bounded_file(oversized, 4, "self-test source"),
+                      "byte bound")
+        controls += 1
 
     final_blob = "a" * 40
     expect_reject("missing-final-receipt", lambda: validate_final_receipt(
@@ -958,23 +1227,61 @@ def self_test(root: Path) -> int:
     controls += 1
     tree_oid = git_bytes(root, ["rev-parse", "--verify", f"{head}^{{tree}}"], limit=128).decode("ascii").strip()
     passing_rows = lambda names: [{"name": name, "status": "pass", "exit_status": 0} for name in names]
+    process_names = {"qualification-check", "configure", "build", "inventory", "suite"}
+    process_commands = {
+        "qualification-check": ["python3", "-I", "tests/scripts/verify-ppu-qualification.py",
+                                "--check-contract", "--rev", head],
+        "configure": ["cmake", "--preset", "phase1",
+                      f"-DGBB_STATE_PIN_BASE_REV={QUALIFICATION_BASE_REV}",
+                      f"-DGBB_STATE_SOURCE_REV={head}"],
+        "build": ["cmake", "--build", "--preset", "phase1", "--parallel", "4"],
+        "inventory": ["ctest", "--preset", "phase1", "--show-only=json-v1"],
+        "suite": ["ctest", *["--preset", "phase1", "--output-on-failure", "--no-tests=error",
+                              "--parallel", "4", "--output-junit",
+                              "build/phase28/qualification/suite-junit.xml"]],
+    }
+    process_rows = {name: {"exit_status": 0, "timed_out": False, "cleanup_verified": True,
+                           "unexpected_process_group_survivor": False, "elapsed_seconds": 0.0,
+                           "command": process_commands[name],
+                           "log": f"build/phase28/qualification/{name}.log"}
+                    for name in process_names}
+    process_rows["suite"]["log"] = "build/phase28/qualification/suite.log"
+    passing_inventory = sorted(REQUIRED_FINAL_TESTS)
     minimal = {
         "final_revision": head,
         "report_blob": final_blob,
         "source_tree_digest": report["source_tree_digest"],
-        "build_identity": {"compiler": "synthetic", "flags": "synthetic", "source_revision": head,
-                           "source_tree_digest": tree_oid,
-                           "suite_command": ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]]},
-        "suite_inventory": list(CONTRACT_TESTS),
-        "suite_results": passing_rows(CONTRACT_TESTS),
-        "continuation_results": passing_rows(FINAL_RECEIPT_CONTRACT["continuation_cases"]),
-        "cgb_results": passing_rows(FINAL_RECEIPT_CONTRACT["cgb_modes"]),
+        "build_identity": {
+            "source_revision": head, "source_tree_digest": tree_oid, "report_blob": final_blob,
+            "cmake_version": "3.25", "generator": "Ninja", "compiler": "synthetic",
+            "compiler_id": "GNU", "compiler_version": "1.0", "compiler_flags": "-O2",
+            "build_type": "RelWithDebInfo", "python_version": "3.11",
+            "host_class": {"system": "Linux", "machine": "x86_64"},
+            "suite_command": ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]],
+            "inventory_command": ["ctest", "--preset", "phase1", "--show-only=json-v1"],
+            "processes": process_rows, "attempt": 1, "retry_policy": "none",
+            "deadline_seconds": 600, "run_started_at": "2026-01-01T00:00:00Z",
+            "run_finished_at": "2026-01-01T00:00:01Z", "suite_receipt_sha256": "0" * 64,
+            "synthetic": False,
+        },
+        "suite_inventory": passing_inventory,
+        "suite_results": passing_rows(passing_inventory),
+        "continuation_results": [
+            {"name": name, "status": "pass", "exit_status": 0,
+             "ctest_names": ["state_fetch_forks", "state_fetch_omission_controls"]}
+            for name in FINAL_RECEIPT_CONTRACT["continuation_cases"]
+        ],
+        "cgb_results": [
+            {"name": name, "status": "pass", "exit_status": 0,
+             "ctest_names": ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"]}
+            for name in FINAL_RECEIPT_CONTRACT["cgb_modes"]
+        ],
         "legacy_perf_receipt": {"status": "pass", "path": "legacy.json", "sha256": "0" * 64,
                                  "workflow_run": "workflow.json", "run_id": "1", "attempt": "1"},
         "supplemental_perf_receipt": {"status": "pass", "path": "supplemental.json", "sha256": "0" * 64,
                                       "workflow_run_id": "1", "workflow_attempt": "1"},
         "raw_artifact_hashes": {"raw.bin": "0" * 64},
-        "process_statuses": {"configure": 0, "build": 0, "suite": 0},
+        "process_statuses": {name: 0 for name in process_names},
         "cleanup_status": "clean",
     }
     for label, mutate, diagnostic in (
@@ -986,6 +1293,21 @@ def self_test(root: Path) -> int:
         mutate(candidate)
         expect_reject(label, lambda candidate=candidate:
                       validate_final_receipt(root, head, report, candidate, Path("."), final_blob, snapshot), diagnostic)
+        controls += 1
+
+    for label, rows, expected_names, ctest_names in (
+        ("duplicate-continuation-category", minimal["continuation_results"],
+         tuple(FINAL_RECEIPT_CONTRACT["continuation_cases"]),
+         ["state_fetch_forks", "state_fetch_omission_controls"]),
+        ("duplicate-cgb-category", minimal["cgb_results"], tuple(FINAL_RECEIPT_CONTRACT["cgb_modes"]),
+         ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"]),
+    ):
+        candidate_rows = copy.deepcopy(rows)
+        candidate_rows.append(copy.deepcopy(candidate_rows[0]))
+        expect_reject(label, lambda candidate_rows=candidate_rows, expected_names=expected_names,
+                      ctest_names=ctest_names: validate_category_results(
+                          candidate_rows, expected_names, ctest_names, "category"),
+                      "incomplete or duplicated")
         controls += 1
 
     corpus = snapshot[CORPUS_DOC_PATH]["raw"].decode("utf-8", "strict")

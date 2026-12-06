@@ -1967,6 +1967,12 @@ CI_BUDGET_BASE_PINS = (
 CI_HEAVY_JOBS = ("native-linux", "native-macos", "native-windows", "linux-sanitizers", "linux-sanitizers-tests",
                  "linux-sanitizers-acceptance", "cmake-floor-3-25-3", "perf-gate", "player-gate", "macos-player-package")
 CI_FULL_CONDITION = "needs.changes.outputs.kind == 'full'"
+CI_QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
+CI_PULL_REQUEST_FULL_CONDITION = f"github.event_name == 'pull_request' && {CI_FULL_CONDITION}"
+CI_PERF_GATE_CONDITION = (
+    f"{CI_FULL_CONDITION} && (github.event_name == 'pull_request' || "
+    f"(github.event_name == 'push' && github.ref == 'refs/heads/{CI_QUALIFICATION_BRANCH}'))"
+)
 CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
 # The classifier is the copy stored at the base commit, so a change cannot loosen the rule that judges it. A base
 # that has no copy, cannot be resolved or has an all-zero parent classifies as full (D-21).
@@ -2572,8 +2578,8 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     triggers = tree.get("on")
     if not isinstance(triggers, dict) or set(triggers) != {"pull_request", "push"} \
             or triggers.get("pull_request") != {"types": ["opened", "synchronize", "reopened"]} \
-            or triggers.get("push") != {"branches": ["main"]}:
-        raise Reject("workflow-trigger", f"{workflow} must run on PR updates and pushes to main only")
+            or triggers.get("push") != {"branches": ["main", CI_QUALIFICATION_BRANCH]}:
+        raise Reject("workflow-trigger", f"{workflow} must run on PR updates and pushes to main plus the exact Phase 28 qualification branch")
     changes = _require_job(workflow, tree, "changes")
     if _permissions(changes, tree["permissions"]) != {"contents": "read"}:
         raise Reject("producer-write-authority", "ci.changes must hold only contents: read")
@@ -2588,17 +2594,23 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     if len(checkout) != 1 or str(checkout[0].get("with", {}).get("fetch-depth")) != "0":
         raise Reject("planning-lane", "ci.changes must check out the full history so the base commit can be read")
     lane = _require_job(workflow, tree, "planning-checks")
-    if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != "needs.changes.outputs.kind == 'planning'":
-        raise Reject("planning-lane", "ci.planning-checks must need changes and run only for kind == 'planning'")
+    if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != \
+            "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning'":
+        raise Reject("planning-lane", "ci.planning-checks must need changes and run only for pull-request planning changes")
     if _permissions(lane, tree["permissions"]) != {"contents": "read"}:
         raise Reject("producer-write-authority", "ci.planning-checks must hold only contents: read")
     for command in CI_PLANNING_COMMANDS:
         require_call(workflow, "planning-checks", lane, command)
     for job_id in CI_HEAVY_JOBS:
         job = _require_job(workflow, tree, job_id)
-        clauses = [clause.strip() for clause in _normalise_if(job.get("if", "")).split("&&")]
-        if "changes" not in _needs(job) or CI_FULL_CONDITION not in clauses:
-            raise Reject("planning-lane-condition", f"ci.{job_id} must need changes and run only if {CI_FULL_CONDITION}")
+        if job_id == "perf-gate":
+            expected_condition = CI_PERF_GATE_CONDITION
+        elif job_id == "macos-player-package":
+            expected_condition = f"{CI_PULL_REQUEST_FULL_CONDITION} && needs.player-gate.outputs.player_required == 'true'"
+        else:
+            expected_condition = CI_PULL_REQUEST_FULL_CONDITION
+        if "changes" not in _needs(job) or _normalise_if(job.get("if", "")) != expected_condition:
+            raise Reject("planning-lane-condition", f"ci.{job_id} must need changes and use its exact approved PR/push guard")
 
 
 def check_ci(root: Path) -> None:
@@ -2621,8 +2633,8 @@ def check_ci(root: Path) -> None:
         raise Reject("producer-write-authority", "ci must not grant write authority to any job")
     gate = _require_job(name, tree, "required-native")
     _require_needs(name, "required-native", gate, CI_REQUIRED_NATIVE_NEEDS, "workflow-dependency")
-    if str(gate.get("if", "")).strip() != "always()":
-        raise Reject("workflow-dependency", "ci.required-native must run always() so skipped or failed lanes are rejected, not skipped")
+    if _normalise_if(gate.get("if", "")) != "github.event_name == 'pull_request' && always()":
+        raise Reject("workflow-dependency", "ci.required-native must run always() for PRs and stay skipped on the qualification push")
     for var, lane in (("LINUX_SANITIZERS", "linux-sanitizers"), ("LINUX_SANITIZER_TESTS", "linux-sanitizers-tests"),
                        ("LINUX_SANITIZER_ACCEPTANCE", "linux-sanitizers-acceptance"),
                        ("NATIVE_LINUX", "native-linux"), ("CMAKE_FLOOR", "cmake-floor-3-25-3"),
@@ -4875,8 +4887,8 @@ def _mutations():
            "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
            "uses: actions/download-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", "artifact-flow"),
         ("CI perf gate receipt upload is delayed until after the seeded control", "ci.yml", [
-            ("  perf-gate:\n", "      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: always()\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: build/perf-gate-receipt.json\n          if-no-files-found: error\n          retention-days: 7\n", ""),
-            ("  perf-gate:\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: always()\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: build/perf-gate-receipt.json\n          if-no-files-found: error\n          retention-days: 7\n")], "artifact-flow"),
+            ("  perf-gate:\n", "      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: always()\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: |\n            build/perf-gate-receipt.json\n            build/phase28/perf/ppu-cost-receipt.json\n            build/phase28/perf/legacy-perf-gate-receipt.json\n            build/phase28/perf/cachegrind.ir.1.out\n            build/phase28/perf/cachegrind.ir.2.out\n            build/phase28/perf/probe-validate.stdout.txt\n            build/phase28/perf/probe-measure.1.stdout.txt\n            build/phase28/perf/probe-measure.2.stdout.txt\n          if-no-files-found: error\n          retention-days: 7\n", ""),
+            ("  perf-gate:\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: always()\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: |\n            build/perf-gate-receipt.json\n            build/phase28/perf/ppu-cost-receipt.json\n            build/phase28/perf/legacy-perf-gate-receipt.json\n            build/phase28/perf/cachegrind.ir.1.out\n            build/phase28/perf/cachegrind.ir.2.out\n            build/phase28/perf/probe-validate.stdout.txt\n            build/phase28/perf/probe-measure.1.stdout.txt\n            build/phase28/perf/probe-measure.2.stdout.txt\n          if-no-files-found: error\n          retention-days: 7\n")], "artifact-flow"),
         _m("release attacher takes attached evidence on every run", rel, "  attach-v02-evidence:\n",
            ATTACH_REUSE_GUARD, "if true; then", "attach-reuse-unguarded"),
         _m("release attacher retry flag is a constant", rel, "  attach-v02-evidence:\n",
@@ -4918,9 +4930,12 @@ def _mutations():
            'cat .github/scripts/classify-changes.py > "$RUNNER_TEMP/classify-changes.py"', "classifier-source"),
         _m("classifier step runs the head's own copy", "ci.yml", "  changes:\n",
            'python3 -I "$RUNNER_TEMP/classify-changes.py"', 'python3 -I .github/scripts/classify-changes.py', "classifier-source"),
-        _m("heavy job loses the kind condition", "ci.yml", "  perf-gate:\n", "    if: needs.changes.outputs.kind == 'full'\n", "",
-           "planning-lane-condition"),
-        _m("heavy job runs for kind planning", "ci.yml", "  native-windows:\n", "kind == 'full'", "kind == 'planning'", "planning-lane-condition"),
+        _m("heavy job loses the kind condition", "ci.yml", "  perf-gate:\n",
+           "needs.changes.outputs.kind == 'full' && (github.event_name == 'pull_request' ||",
+           "github.event_name == 'pull_request' ||", "planning-lane-condition"),
+        _m("heavy job runs for kind planning", "ci.yml", "  native-windows:\n",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'",
+           "needs.changes.outputs.kind == 'full'", "planning-lane-condition"),
         _m("heavy job stops needing changes", "ci.yml", "  cmake-floor-3-25-3:\n", "    needs: changes\n", "", "planning-lane-condition"),
         _m("native macOS state pin lane is missing", "ci.yml", "", "  native-macos:\n", "  native-macos-disabled:\n", "workflow-job-missing"),
         _m("native state pin ratchet uses its own source as the base", "ci.yml", "  native-linux:\n",
@@ -4944,7 +4959,8 @@ def _mutations():
            "state_portable_pins", "state_pin_controls", "state-pin-target"),
         _m("native installed consumer route drops its inventory gate", "ci.yml", "  native-linux:\n",
            "--installed", "", "required-command-not-executed"),
-        _m("required-native loses if: always()", "ci.yml", "  required-native:\n", "    if: always()\n", "", "workflow-dependency"),
+        _m("required-native loses if: always()", "ci.yml", "  required-native:\n",
+           "github.event_name == 'pull_request' && always()", "always()", "workflow-dependency"),
         _m("required-native stops waiting for planning-checks", "ci.yml", "  required-native:\n", "      - planning-checks\n", "", "workflow-dependency"),
         _m("required-native stops reading the classification", "ci.yml", "  required-native:\n",
            "          KIND: ${{ needs.changes.outputs.kind }}\n", "", "workflow-dependency"),
@@ -4956,17 +4972,20 @@ def _mutations():
            "    permissions:\n      contents: write\n", "producer-write-authority"),
         _m("planning-checks stops running the planning label", "ci.yml", "  planning-checks:\n", "-L planning", "-L unit",
            "required-command-not-executed"),
-        _m("planning-checks runs for every kind", "ci.yml", "  planning-checks:\n", "    if: needs.changes.outputs.kind == 'planning'\n", "",
-           "planning-lane"),
-        _m("ci gains pull_request_target", "ci.yml", "", "  push:\n    branches: [main]\n",
-           "  pull_request_target:\n  push:\n    branches: [main]\n", "workflow-trigger"),
-        _m("ci push trigger runs on every branch", "ci.yml", "", "  push:\n    branches: [main]\n", "  push:\n",
-           "workflow-trigger"),
+        _m("planning-checks runs for every kind", "ci.yml", "  planning-checks:\n",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning'",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'", "planning-lane"),
+        _m("ci gains pull_request_target", "ci.yml", "", f"  push:\n    branches: [main, {CI_QUALIFICATION_BRANCH}]\n",
+           f"  pull_request_target:\n  push:\n    branches: [main, {CI_QUALIFICATION_BRANCH}]\n", "workflow-trigger"),
+        _m("ci push trigger runs on every branch", "ci.yml", "",
+           f"branches: [main, {CI_QUALIFICATION_BRANCH}]",
+           "branches: [main, other-phase-branch]", "workflow-trigger"),
         _m("required-native stops waiting for perf-gate", "ci.yml", "  required-native:\n", "      - perf-gate\n", "", "workflow-dependency"),
         _m("required-native ignores the perf-gate result", "ci.yml", "  required-native:\n",
            "          PERF_GATE: ${{ needs.perf-gate.result }}\n", "", "workflow-dependency"),
         _m("ci perf-gate gate command replaced by echo", "ci.yml", "  perf-gate:\n",
-           "run: bash tests/scripts/run-perf-gate.sh --gate", "run: echo bash tests/scripts/run-perf-gate.sh --gate",
+           'run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf',
+           'run: echo bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf',
            "required-command-not-executed"),
         _m("ci budget ratchet drops --base", "ci.yml", "  native-linux:\n",
            'python3 -I "$RUNNER_TEMP/verify-test-budget.py" --build-dir build --base "$BUDGET_BASE" --repo "$GITHUB_WORKSPACE"',
@@ -5558,9 +5577,10 @@ def _mutations():
            "release-gate-wiring"),
         _m("CR-C01-2 approval bound to a repository the caller chose", "perfgate", "", '--repository "${GITHUB_REPOSITORY:-szTheory/gabbaboy}"',
            '--repository "${GBB_REVIEW_REPOSITORY:-szTheory/gabbaboy}"', "release-gate-wiring"),
-        _m("CR-C01-3 ci perf-gate step sets the approval comment", "ci.yml", "  perf-gate:\n", "        run: bash tests/scripts/run-perf-gate.sh --gate\n",
+        _m("CR-C01-3 ci perf-gate step sets the approval comment", "ci.yml", "  perf-gate:\n",
+           '        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n',
            "        env:\n          GBB_IR_EXCEPTION_COMMENT_JSON: tests/data/approval-comment.json\n"
-           "          GBB_IR_EXCEPTION_DECISION: tests/data/approval-decision.json\n        run: bash tests/scripts/run-perf-gate.sh --gate\n", "ir-exception-env"),
+           '          GBB_IR_EXCEPTION_DECISION: tests/data/approval-decision.json\n        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n', "ir-exception-env"),
         _m("CR-C01-4 rehearsal perf-gate job sets the approval decision", "release-rehearsal.yml", "  perf-gate:\n", "    timeout-minutes: 40\n",
            "    timeout-minutes: 40\n    env:\n      GBB_IR_EXCEPTION_DECISION: tests/data/approval-decision.json\n", "ir-exception-env"),
         _m("CR-C01-5 ci workflow-level env sets the approval inputs", "ci.yml", "", "permissions:\n  contents: read\n",
@@ -5572,8 +5592,8 @@ def _mutations():
         _m("CR-C01-8 perf-attribution sets a lower-case approval name", "perf-attribution.yml", "", "permissions:\n",
            "env:\n  gbb_ir_exception_decision: d.json\npermissions:\n", "ir-exception-env"),
         _m("CR-C01-9 ci perf-gate step redefines the expected review repository", "ci.yml", "  perf-gate:\n",
-           "        run: bash tests/scripts/run-perf-gate.sh --gate\n",
-           "        env:\n          GITHUB_REPOSITORY: example-owner/example-repo\n        run: bash tests/scripts/run-perf-gate.sh --gate\n", "ir-exception-env"),
+           '        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n',
+           '        env:\n          GITHUB_REPOSITORY: example-owner/example-repo\n        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n', "ir-exception-env"),
         _m("G17-14 evaluator never receives the derived receipt", "perfgate", "", 'args+=(--exception-receipt "$WORK/exception-receipt.json")', "true", "release-gate-wiring"),
         _m("G17-15 evaluator stops writing the measurement", "perfgate", "", '--emit-exception-measurement "$WORK/exception-measurement.json"', "", "release-gate-wiring"),
         _m("G17-16 approval bound to another head", "perfgate", "", '--rev "$head_revision" --output', '--rev "$V020_EXPECTED" --output', "release-gate-wiring"),

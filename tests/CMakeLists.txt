@@ -5385,6 +5385,12 @@ gbb_add_v02_contract(ppu_qualification_contract 60
 gbb_add_v02_contract(ppu_qualification_controls 60
   [=[ppu-qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]* source_paths=[1-9][0-9]*]=]
   verify-ppu-qualification.py --self-test)
+add_test(NAME ppu_qualification_driver_controls
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/run-ppu-qualification.py" --self-test)
+set_tests_properties(ppu_qualification_driver_controls PROPERTIES TIMEOUT 60
+  LABELS "ppu;qualification;controls"
+  PASS_REGULAR_EXPRESSION "qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*")
 set(GBB_STATE_CONTRACT_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-state-contract.py")
 add_executable(test_state_api test_state_api.c)
 target_include_directories(test_state_api PRIVATE

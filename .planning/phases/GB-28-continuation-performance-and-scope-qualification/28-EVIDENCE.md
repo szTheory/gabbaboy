@@ -98,13 +98,10 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "exact_final_head": true,
     "legacy_cost": "actual unchanged legacy evaluator receipt with pass verdict",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
-    "next_plan_source_updates": [
-      "tests/scripts/run-ppu-qualification.py",
-      "ppu_qualification_driver_controls"
-    ],
-    "process_statuses": "every collected process exits 0; timeout is not success",
+    "next_plan_source_updates": [],
+    "process_statuses": "every process exits 0 with no timeout or unexpected group survivor; one 600-second deadline",
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
-    "receipt_path": ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-FINAL-RECEIPT.json",
+    "receipt_path": "build/phase28/qualification/final-receipt.json",
     "required_fields": [
       "build_identity",
       "cgb_results",
@@ -132,7 +129,9 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "--output-on-failure",
       "--no-tests=error",
       "--parallel",
-      "4"
+      "4",
+      "--output-junit",
+      "build/phase28/qualification/suite-junit.xml"
     ],
     "supplemental_cost": "two actual raw Cachegrind Ir observations; evidence only, no new threshold",
     "supplemental_receipt": "path, SHA-256, run/attempt, and raw Ir files validated by verify-ppu-cost.py"
@@ -219,11 +218,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "d9d76f1c5f28ca359af14d598d6fce28454c74b7",
+      "blob": "7712d73401f13796828e28609edb6d82558c0f69",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "1f8e65604403d0b3ea30dd264d6b34a6be7683e6",
+      "blob": "32030a497089714d3818ebc859b87e4f77a4195b",
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
@@ -279,7 +278,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "d87cb7c8b98799ad8605d632b1c49e4d36813499",
+      "blob": "e397bb075db3252e6f8d08f0a96936db20f8aa1b",
       "mode": "100644"
     },
     "docs/ppu-corpus.md": {
@@ -323,7 +322,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/CMakeLists.txt": {
-      "blob": "2aa0f3d5c7728bfe5b843428719b1b6709ed4c75",
+      "blob": "5c8072751c84d3faa49e32c398697502da0d06b0",
       "mode": "100644"
     },
     "tests/baseline/perf-gate-v1.txt": {
@@ -347,7 +346,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/expected-tests.txt": {
-      "blob": "d991d1dd58034dbc6101b3798f101c5f57cb0f6b",
+      "blob": "a33b4e1e6b7126634b6b99b69b0696ea046d7703",
       "mode": "100644"
     },
     "tests/measure_core.c": {
@@ -364,6 +363,10 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     },
     "tests/scripts/run-ppu-cost.sh": {
       "blob": "4cef66a8406091144dae8d3c8964876cbb731c33",
+      "mode": "100644"
+    },
+    "tests/scripts/run-ppu-qualification.py": {
+      "blob": "6459201574b53940330f082c58f13116a8780284",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
@@ -383,7 +386,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "2292c3974905fccf1ca39eee42bf91d76218824e",
+      "blob": "61182b1f5b45c8a158b330aea4b0482103ad0629",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -462,6 +465,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/measure_ppu.c",
     "tests/scripts/run-perf-gate.sh",
     "tests/scripts/run-ppu-cost.sh",
+    "tests/scripts/run-ppu-qualification.py",
     "tests/scripts/verify-cgb-ppu-boundary.py",
     "tests/scripts/verify-perf-gate.py",
     "tests/scripts/verify-ppu-cost.py",
@@ -477,6 +481,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "3964aeefad73b787b74d4387b272ac73b7683ffa9e7dc86c8221802fc1dc9d09"
+  "source_tree_digest": "45c313c046bb17daf2be5f5c54c38529b516ca17a34e3d5acd33f5437848cbd5"
 }
 ```
