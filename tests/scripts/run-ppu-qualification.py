@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
@@ -344,7 +345,22 @@ def git_text(*args: str) -> str:
                                 stderr=subprocess.PIPE, timeout=10, check=True)
     except (OSError, subprocess.SubprocessError) as error:
         raise QualificationError(f"git identity query failed: {error}") from None
-    return result.stdout.decode("ascii", "strict").strip()
+    return result.stdout.decode("ascii", "strict").rstrip("\r\n")
+
+
+def unexpected_dirty_paths(status: str) -> list[str]:
+    allowed_dirty = {".planning/config.json", ".planning/state.json"}
+    unexpected: list[str] = []
+    for line in status.splitlines():
+        if len(line) < 4:
+            unexpected.append(line)
+            continue
+        path = line[3:]
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1]
+        if path not in allowed_dirty:
+            unexpected.append(path)
+    return unexpected
 
 
 def validate_revision(rev: str, *, require_head: bool = True) -> str:
@@ -360,17 +376,7 @@ def validate_revision(rev: str, *, require_head: bool = True) -> str:
 
 def verify_inputs_clean(rev: str) -> None:
     status = git_text("status", "--porcelain", "--untracked-files=all")
-    allowed_dirty = {".planning/config.json", ".planning/state.json"}
-    unexpected: list[str] = []
-    for line in status.splitlines():
-        if len(line) < 4:
-            unexpected.append(line)
-            continue
-        path = line[3:]
-        if " -> " in path:
-            path = path.split(" -> ", 1)[1]
-        if path not in allowed_dirty:
-            unexpected.append(path)
+    unexpected = unexpected_dirty_paths(status)
     if unexpected:
         raise QualificationError("measurement inputs are not clean: " + ", ".join(unexpected[:8]))
     if git_text("rev-parse", "HEAD") != rev:
@@ -799,6 +805,18 @@ def assemble(rev: str, artifact_dir: Path, performance_dir: Path) -> int:
 
 
 class QualificationDriverTests(unittest.TestCase):
+    def test_git_porcelain_keeps_leading_dot_in_allowed_paths(self):
+        outputs = (
+            b" M .planning/config.json\n M .planning/state.json\n",
+            b" M .planning/config.json\n M .planning/state.json\n M tests/source.c\n",
+        )
+        completed = [subprocess.CompletedProcess(["git"], 0, stdout=raw, stderr=b"") for raw in outputs]
+        with patch("subprocess.run", side_effect=completed):
+            allowed = git_text("status", "--porcelain", "--untracked-files=all")
+            unapproved = git_text("status", "--porcelain", "--untracked-files=all")
+        self.assertEqual(unexpected_dirty_paths(allowed), [])
+        self.assertEqual(unexpected_dirty_paths(unapproved), ["tests/source.c"])
+
     def test_nonempty_inventory_is_accepted(self):
         payload = {"tests": [{"name": name} for name in REQUIRED_TESTS]}
         self.assertEqual(set(validate_inventory(payload)), REQUIRED_TESTS)

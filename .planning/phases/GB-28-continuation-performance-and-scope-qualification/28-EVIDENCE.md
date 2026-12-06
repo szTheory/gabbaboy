@@ -278,7 +278,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "e397bb075db3252e6f8d08f0a96936db20f8aa1b",
+      "blob": "f0282d40151349fe51f268c695a512b2607904fd",
       "mode": "100644"
     },
     "docs/ppu-corpus.md": {
@@ -366,7 +366,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "6459201574b53940330f082c58f13116a8780284",
+      "blob": "1a8beaccbdf348ab68b2c1d8f4d2483d840f0a11",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
@@ -481,6 +481,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "45c313c046bb17daf2be5f5c54c38529b516ca17a34e3d5acd33f5437848cbd5"
+  "source_tree_digest": "d9bb8c3b3b1cf844bc564ad6111454ea30626b3c4faad1e37b92b8b04d5cd59b"
 }
 ```
