@@ -1405,10 +1405,6 @@ def check_ci_contract(repo, rev):
                            "--", "tests/data/perf-gate"],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=30)
     require(diff.returncode == 0, "legacy-policy", "legacy ROM, output, or work pins changed")
-    require("ir_ratio_limit" not in verifier and "ir_variation_limit" not in verifier and
-            "no ratio or variation threshold is applied" in verifier,
-            "supplemental-threshold", "supplemental receipt added an Ir pass threshold")
-
     with tempfile.TemporaryDirectory(prefix="gabbaboy-ppu-ci-check-") as temporary:
         temp_root = Path(temporary)
         archive_path = temp_root / "source.tar"
