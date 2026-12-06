@@ -1035,7 +1035,7 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
             require(re.fullmatch(r"valgrind-[0-9]+(?:\.[0-9]+)+", valgrind) is not None,
                     "profiler-identity", "valgrind --version returned an invalid version")
             receipt["valgrind_version"] = valgrind
-            receipt["host_class"] = _host_class()
+            receipt["host_class"] = "linux-x86_64-github-hosted" if synthetic else _host_class()
 
             validate_stdout, validate_stderr = run_stage(
                 "probe_validate", [str(binary), "--validate"],
