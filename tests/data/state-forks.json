@@ -3331,10 +3331,10 @@
       "malformed_target_reason": "At the dmg_object_wait cut, the WAIT stage requires five remaining object-fetch stages; omitting ppu_dmg_object_progress leaves a different value and violates the wait-stage relation, so canonical save rejects it."
     },
     {
-      "case": "generated:dmg_window_history:dmg",
+      "case": "generated:dmg_window_restart:dmg",
       "expected_observations": ["post-load-canonical-save-rejected"],
       "field": "ppu_window_y_triggered",
-      "malformed_target_reason": "At the dmg_window_history cut, the retained window line is 1 and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-history relation, so canonical save rejects it."
+      "malformed_target_reason": "At the dmg_window_restart cut, the retained line-1 restart state has ppu_window_started set and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-restart relation, so canonical save rejects it."
     }
   ]
 }

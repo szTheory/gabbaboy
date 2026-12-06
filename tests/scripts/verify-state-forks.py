@@ -137,7 +137,7 @@ FETCH_OMISSION_CONTRACT = {
     "ppu_dmg_fetch_owner": ("generated:dmg_object_low_address:dmg", "post-load-canonical-save-rejected"),
     "ppu_dmg_object_wait": ("generated:dmg_object_wait:dmg", "post-load-canonical-save-rejected"),
     "ppu_dmg_object_progress": ("generated:dmg_object_wait:dmg", "post-load-canonical-save-rejected"),
-    "ppu_window_y_triggered": ("generated:dmg_window_history:dmg", "post-load-canonical-save-rejected"),
+    "ppu_window_y_triggered": ("generated:dmg_window_restart:dmg", "post-load-canonical-save-rejected"),
 }
 
 
@@ -399,6 +399,8 @@ def validate_fetch_omission_manifest(spec: dict, report: dict) -> list[dict]:
         expected_case, expected_observation = FETCH_OMISSION_CONTRACT[path]
         if (item.get("case") != expected_case or
                 item.get("expected_observations") != [expected_observation]):
+            if expected_case == "generated:dmg_window_restart:dmg":
+                raise ForkError(f"DMG restart omission differs from its exact semantic contract: {path}")
             raise ForkError(f"DMG fetch omission differs from its exact semantic contract: {path}")
         case = report_cases.get(item.get("case"))
         if case is None:
@@ -480,11 +482,11 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
 
     stale_restart = json.loads(json.dumps(spec))
     restart_item = next((item for item in stale_restart["field_mutants"]
-                         if item.get("field") == "ppu_window_started"), None)
+                         if item.get("field") == "ppu_window_y_triggered"), None)
     if restart_item is None:
         raise ForkError("restart-specific omission negative control has no declared field")
-    restart_item["case"] = "generated:dmg_ppu_pipeline:dmg"
-    restart_item["expected_observations"] = ["post-load-canonical-state-bytes-or-save-status"]
+    restart_item["case"] = "generated:dmg_window_history:dmg"
+    restart_item["expected_observations"] = ["post-load-canonical-save-rejected"]
     try:
         validate_fetch_omission_manifest(stale_restart, synthetic_report)
     except ForkError as exc:
@@ -1519,8 +1521,8 @@ MALFORMED_TARGET_REASONS = {
         "At the dmg_object_wait cut, the WAIT stage requires the exact six-half-dot handoff wait; omitting ppu_dmg_object_wait leaves a different value and violates the wait-stage relation, so canonical save rejects it.",
     ("ppu_dmg_object_progress", "generated:dmg_object_wait:dmg"):
         "At the dmg_object_wait cut, the WAIT stage requires five remaining object-fetch stages; omitting ppu_dmg_object_progress leaves a different value and violates the wait-stage relation, so canonical save rejects it.",
-    ("ppu_window_y_triggered", "generated:dmg_window_history:dmg"):
-        "At the dmg_window_history cut, the retained window line is 1 and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-history relation, so canonical save rejects it.",
+    ("ppu_window_y_triggered", "generated:dmg_window_restart:dmg"):
+        "At the dmg_window_restart cut, the retained line-1 restart state has ppu_window_started set and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-restart relation, so canonical save rejects it.",
 }
 
 
