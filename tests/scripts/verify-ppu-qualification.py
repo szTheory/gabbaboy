@@ -385,7 +385,11 @@ def exact_case_rows(baseline: dict[str, Any]) -> list[dict[str, str]]:
                 row.get("outcome") != outcome or row.get("reason") != reason or
                 row.get("eligible") is not True or row.get("executed") is not True):
             raise Reject("Phase 25 historical case identities/outcomes differ")
-        rows.append({"id": case_id, "outcome": outcome, "reason": reason})
+        consumed = row.get("consumed_half_dots")
+        if type(consumed) is not int or consumed <= 0:
+            raise Reject("Phase 25 historical consumed-work value is malformed")
+        rows.append({"id": case_id, "outcome": outcome,
+                     "consumed_half_dots": consumed, "reason": reason})
     if [row["outcome"] for row in rows].count("timeout") != 2 or [row["outcome"] for row in rows].count("fail") != 2:
         raise Reject("Phase 25 historical disposition is not two timeouts and two assertion failures")
     return rows
@@ -469,10 +473,30 @@ def default_report(snapshot: dict[str, dict[str, Any]]) -> dict[str, Any]:
         },
         "expectation_origins": copy.deepcopy(EXPECTED_ORIGINS),
         "requirement_evidence": {
-            "PPU-07": {"ref": "28-01-SUMMARY.md", "scope": "focused public save/load continuation; exact final-head qualification pending"},
-            "PPU-08": {"ref": "28-02-SUMMARY.md", "scope": "pinned CGB software regression; hardware timing unqualified"},
-            "PPU-09": {"ref": "28-04-SUMMARY.md", "scope": "bounded receipt controls passed; no real Cachegrind qualification run"},
-            "PPU-10": {"ref": "28-05-PLAN.md", "scope": "historical corpus and support limits; no new external ROM execution"},
+            "PPU-07": {
+                "ref": "28-01-SUMMARY.md",
+                "observed_check": "state_fetch_forks, state_fetch_omission_controls, and the dmg_window_restart runner passed; the restart seed remains public-loader-seeded",
+                "scope": "focused public save/load continuation; exact final-head qualification pending",
+                "final_receipt_fields": ["continuation_results"],
+            },
+            "PPU-08": {
+                "ref": "28-02-SUMMARY.md",
+                "observed_check": "verify-cgb-ppu-boundary.py --check compared the pinned candidate and pre-change software baseline",
+                "scope": "pinned CGB software regression; hardware timing unqualified",
+                "final_receipt_fields": ["cgb_results"],
+            },
+            "PPU-09": {
+                "ref": "28-04-SUMMARY.md",
+                "observed_check": "synthetic receipt and CI controls passed; no real Cachegrind qualification run",
+                "scope": "bounded receipt controls passed; no real Cachegrind qualification run",
+                "final_receipt_fields": ["legacy_perf_receipt", "supplemental_perf_receipt"],
+            },
+            "PPU-10": {
+                "ref": "28-05-PLAN.md",
+                "observed_check": "verify-ppu-qualification.py --self-test and immutable --check-contract; no new external ROM execution",
+                "scope": "historical corpus and support limits; no new external ROM execution",
+                "final_receipt_fields": ["report_blob", "suite_inventory", "suite_results"],
+            },
         },
         "historical_corpus": {
             "implementation_revision": PHASE25_SOURCE_REV,
@@ -563,9 +587,11 @@ def validate_support_documents(report: dict[str, Any], corpus: str, unreleased: 
              "current implementation result")
     if any(marker in corpus for marker in stale):
         raise Reject("corpus documentation still frames Phase 25 as a current-source run")
-    for case_id, outcome, reason in EXPECTED_CASES:
-        if case_id not in corpus or outcome not in corpus or reason not in corpus:
-            raise Reject(f"corpus documentation omits historical outcome/reason: {case_id}")
+    for row in report["historical_corpus"]["cases"]:
+        table_row = (f"| `{row['id']}` | `{row['outcome']}` | {row['consumed_half_dots']} | "
+                     f"{row['reason']} |")
+        if table_row not in corpus:
+            raise Reject(f"corpus documentation omits the exact historical outcome/work row: {row['id']}")
     for case_id in EXCLUDED_CASES:
         if case_id not in corpus:
             raise Reject(f"corpus documentation omits excluded Mealybug history: {case_id}")
@@ -677,8 +703,8 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     if identity.get("source_revision") != rev or identity.get("source_tree_digest") != tree_oid:
         raise Reject("final build identity is not bound to the exact final source tree")
     suite_command = identity.get("suite_command")
-    if (not isinstance(suite_command, list) or
-            any(value not in suite_command for value in FINAL_RECEIPT_CONTRACT["suite_command"]) or
+    expected_command = ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]]
+    if (not isinstance(suite_command, list) or suite_command != expected_command or
             any(value in suite_command for value in ("-R", "-E", "--tests-regex", "--exclude-regex"))):
         raise Reject("final suite command is filtered or differs from the full phase1 command")
     inventory = receipt["suite_inventory"]
@@ -805,13 +831,39 @@ def render_report(report: dict[str, Any]) -> bytes:
         "",
         "The Phase 25 corpus result below is historical: four cases executed and none passed. The five Mealybug cases remain excluded for the documented rights and model-provenance reasons. No external ROM was replayed for this report.",
         "",
+        "## Evidence origins and current software scope",
+        "",
+        "| Evidence | What it establishes | Limit |",
+        "|---|---|---|",
+        "| Mooneye expectations | Source headers attest DMG results and the README names a DMG-CPU-B test unit. | Author-attested expectation, not a per-case hardware log or a new hardware observation. |",
+        "| Phase 25 corpus | The pinned four-case DMG software run entered all cases and retained two timeouts and two assertion failures. | Historical result at the pinned Phase 25 implementation; it is not a current-source rerun. |",
+        "| Project-owned controls | Authored pixels, timestamps, state continuation and mutation controls exercise GabbaBoy software contracts. | A passing control validates its software contract, not an external ROM pass or silicon behavior. |",
+        "| CGB regression | Phase 28 compares the candidate software boundary with a pinned pre-change baseline. | Software regression only; no CGB mode-3 timing qualification. |",
+        "| Performance evidence | Phase 28-04 receipt and CI controls were exercised with synthetic data. | No real Cachegrind qualification run has been performed; Ir is separate from host real-time speed. |",
+        "",
+        "The Phase 27 implementation evidence covers its declared DMG software scope. Phase 28 continuation includes a CRC-valid public-loader-seeded restart cut; that proves accepted-state continuation, not that normal guest execution reached that exact cut. No physical-console, gameplay, perceptual-output, or broad-compatibility claim follows.",
+        "",
+        "## Requirement evidence and final receipt mapping",
+        "",
+        "| Requirement | Existing scoped evidence | Observed check | Required final receipt fields |",
+        "|---|---|---|---|",
+    ]
+    for requirement, evidence in report["requirement_evidence"].items():
+        fields = ", ".join(f"`{field}`" for field in evidence["final_receipt_fields"])
+        lines.append(f"| {requirement} | `{evidence['ref']}` — {evidence['scope']} | {evidence['observed_check']} | {fields} |")
+    lines.extend([
+        "",
         "## Machine-checkable report record",
+        "",
+        "The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.",
+        "",
+        "The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.",
         "",
         "```json",
         json.dumps(report, sort_keys=True, indent=2),
         "```",
         "",
-    ]
+    ])
     return "\n".join(lines).encode("utf-8")
 
 
@@ -912,7 +964,7 @@ def self_test(root: Path) -> int:
         "source_tree_digest": report["source_tree_digest"],
         "build_identity": {"compiler": "synthetic", "flags": "synthetic", "source_revision": head,
                            "source_tree_digest": tree_oid,
-                           "suite_command": FINAL_RECEIPT_CONTRACT["suite_command"]},
+                           "suite_command": ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]]},
         "suite_inventory": list(CONTRACT_TESTS),
         "suite_results": passing_rows(CONTRACT_TESTS),
         "continuation_results": passing_rows(FINAL_RECEIPT_CONTRACT["continuation_cases"]),

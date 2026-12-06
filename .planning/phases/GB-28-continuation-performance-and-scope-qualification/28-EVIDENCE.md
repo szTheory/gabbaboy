@@ -4,7 +4,32 @@ This report records historical and source-bound software evidence. A contract pa
 
 The Phase 25 corpus result below is historical: four cases executed and none passed. The five Mealybug cases remain excluded for the documented rights and model-provenance reasons. No external ROM was replayed for this report.
 
+## Evidence origins and current software scope
+
+| Evidence | What it establishes | Limit |
+|---|---|---|
+| Mooneye expectations | Source headers attest DMG results and the README names a DMG-CPU-B test unit. | Author-attested expectation, not a per-case hardware log or a new hardware observation. |
+| Phase 25 corpus | The pinned four-case DMG software run entered all cases and retained two timeouts and two assertion failures. | Historical result at the pinned Phase 25 implementation; it is not a current-source rerun. |
+| Project-owned controls | Authored pixels, timestamps, state continuation and mutation controls exercise GabbaBoy software contracts. | A passing control validates its software contract, not an external ROM pass or silicon behavior. |
+| CGB regression | Phase 28 compares the candidate software boundary with a pinned pre-change baseline. | Software regression only; no CGB mode-3 timing qualification. |
+| Performance evidence | Phase 28-04 receipt and CI controls were exercised with synthetic data. | No real Cachegrind qualification run has been performed; Ir is separate from host real-time speed. |
+
+The Phase 27 implementation evidence covers its declared DMG software scope. Phase 28 continuation includes a CRC-valid public-loader-seeded restart cut; that proves accepted-state continuation, not that normal guest execution reached that exact cut. No physical-console, gameplay, perceptual-output, or broad-compatibility claim follows.
+
+## Requirement evidence and final receipt mapping
+
+| Requirement | Existing scoped evidence | Observed check | Required final receipt fields |
+|---|---|---|---|
+| PPU-07 | `28-01-SUMMARY.md` — focused public save/load continuation; exact final-head qualification pending | state_fetch_forks, state_fetch_omission_controls, and the dmg_window_restart runner passed; the restart seed remains public-loader-seeded | `continuation_results` |
+| PPU-08 | `28-02-SUMMARY.md` — pinned CGB software regression; hardware timing unqualified | verify-cgb-ppu-boundary.py --check compared the pinned candidate and pre-change software baseline | `cgb_results` |
+| PPU-09 | `28-04-SUMMARY.md` — bounded receipt controls passed; no real Cachegrind qualification run | synthetic receipt and CI controls passed; no real Cachegrind qualification run | `legacy_perf_receipt`, `supplemental_perf_receipt` |
+| PPU-10 | `28-05-PLAN.md` — historical corpus and support limits; no new external ROM execution | verify-ppu-qualification.py --self-test and immutable --check-contract; no new external ROM execution | `report_blob`, `suite_inventory`, `suite_results` |
+
 ## Machine-checkable report record
+
+The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.
+
+The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.
 
 ```json
 {
@@ -115,21 +140,25 @@ The Phase 25 corpus result below is historical: four cases executed and none pas
   "historical_corpus": {
     "cases": [
       {
+        "consumed_half_dots": 1123576,
         "id": "mooneye:acceptance/ppu/intr_2_mode3_timing.s",
         "outcome": "timeout",
         "reason": "first result marker was absent within the half-dot cap"
       },
       {
+        "consumed_half_dots": 1123576,
         "id": "mooneye:acceptance/ppu/intr_2_mode0_timing.s",
         "outcome": "timeout",
         "reason": "first result marker was absent within the half-dot cap"
       },
       {
+        "consumed_half_dots": 1731088,
         "id": "mooneye:acceptance/ppu/hblank_ly_scx_timing-GS.s",
         "outcome": "fail",
         "reason": "first LD B,B marker reported the source failure signature"
       },
       {
+        "consumed_half_dots": 2892160,
         "id": "mooneye:acceptance/ppu/intr_2_mode0_timing_sprites.s",
         "outcome": "fail",
         "reason": "first LD B,B marker reported the source failure signature"
@@ -148,18 +177,37 @@ The Phase 25 corpus result below is historical: four cases executed and none pas
   },
   "requirement_evidence": {
     "PPU-07": {
+      "final_receipt_fields": [
+        "continuation_results"
+      ],
+      "observed_check": "state_fetch_forks, state_fetch_omission_controls, and the dmg_window_restart runner passed; the restart seed remains public-loader-seeded",
       "ref": "28-01-SUMMARY.md",
       "scope": "focused public save/load continuation; exact final-head qualification pending"
     },
     "PPU-08": {
+      "final_receipt_fields": [
+        "cgb_results"
+      ],
+      "observed_check": "verify-cgb-ppu-boundary.py --check compared the pinned candidate and pre-change software baseline",
       "ref": "28-02-SUMMARY.md",
       "scope": "pinned CGB software regression; hardware timing unqualified"
     },
     "PPU-09": {
+      "final_receipt_fields": [
+        "legacy_perf_receipt",
+        "supplemental_perf_receipt"
+      ],
+      "observed_check": "synthetic receipt and CI controls passed; no real Cachegrind qualification run",
       "ref": "28-04-SUMMARY.md",
       "scope": "bounded receipt controls passed; no real Cachegrind qualification run"
     },
     "PPU-10": {
+      "final_receipt_fields": [
+        "report_blob",
+        "suite_inventory",
+        "suite_results"
+      ],
+      "observed_check": "verify-ppu-qualification.py --self-test and immutable --check-contract; no new external ROM execution",
       "ref": "28-05-PLAN.md",
       "scope": "historical corpus and support limits; no new external ROM execution"
     }
@@ -235,7 +283,7 @@ The Phase 25 corpus result below is historical: four cases executed and none pas
       "mode": "100644"
     },
     "docs/ppu-corpus.md": {
-      "blob": "a3a5fbaa101857f5783fda1d76df09c8d68cb969",
+      "blob": "8398eceb79d84633c336d699bedeaaf3e8c4cffc",
       "mode": "100644"
     },
     "docs/state-format.md": {
@@ -243,7 +291,7 @@ The Phase 25 corpus result below is historical: four cases executed and none pas
       "mode": "100644"
     },
     "docs/support/unreleased.md": {
-      "blob": "8b663de06be12043a496f7d0df9ca2183cea0bce",
+      "blob": "de6832242b10300c54313621e078d15e9cfe5635",
       "mode": "100644"
     },
     "docs/support/v0.4.0.md": {
@@ -335,7 +383,7 @@ The Phase 25 corpus result below is historical: four cases executed and none pas
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "d5315d725aec72c8dcea5e87a01cdfc20cad417b",
+      "blob": "2292c3974905fccf1ca39eee42bf91d76218824e",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -429,6 +477,6 @@ The Phase 25 corpus result below is historical: four cases executed and none pas
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "b9a9b59cf5812bae7675a051c9ca4f2a85ceb72d1e99ae69db569b84e920bd8d"
+  "source_tree_digest": "3964aeefad73b787b74d4387b272ac73b7683ffa9e7dc86c8221802fc1dc9d09"
 }
 ```
