@@ -116,7 +116,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 5/6 plans executed; one gap slot reserved within the cap of 8
+**Plans**: 5/7 plans executed; Plan 28-07 uses the single gap slot within the cap of 8
 **Wave 1**
 - [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
@@ -130,8 +130,12 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
 
-**Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification
+**Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
+- [ ] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
+
+**Wave 6** *(blocked on 28-07 completion)*
+- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Task 1 committed; Tasks 2 and 3 resume under D-309)
+
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
   2. Focused CGB regression controls pass at the final milestone head and show the DMG implementation did not alter the existing CGB rendering/timing path.
@@ -140,25 +144,25 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 
 ## Progress
 
-Phases execute in numeric order, with an owner boundary after each phase.
+Phases execute in numeric order. The 2026-12-06 owner correction authorizes the remaining v0.5 route through its actual verification, protected handoff and milestone gates without routine phase pauses.
 
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 5/6 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 5/7 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 28 Plans 28-01 through 28-05 are complete. Plan 28-05 binds the historical corpus result, current source/expectation inputs, and software-scope support wording; its contract and immutable support checks passed. The 1,993-test integrated suite and actual final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
+**Current stage:** Plan 28-06 Task 1 is committed. Its local qualification stopped at the 600-second cap with observed failures. D-309 authorizes one gap plan and one final hosted qualification.
 
-**Completed stage:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05 and Plan 28-06 Task 1.
 
-**Next plan:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification.
+**Next plan:** Phase 28 Plan 28-07 — Repair retained suite failures and prepare the hosted qualification path.
 
-**Next route:** Continue with GSD Autonomous from Phase 28 across the remaining v0.5 work. Keep auto-advance and auto-chain false; the autonomous workflow manages the authorized phase transitions.
+**Next route:** Execute the reserved gap plan, then resume Plan 28-06 Tasks 2 and 3. Continue the authorized v0.5 autonomous route through its verification and protected handoff gates. Keep both automatic advance flags false.
 
-**Next command:** `$gsd-execute-phase 28 --wave 5`.
+**Next command:** `$gsd-execute-phase 28 --gaps-only`.
 
-No owner gameplay or hardware test is needed. PPU-07–PPU-10 remain pending the native requirement gate and exact-final-head receipt; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.

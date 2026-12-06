@@ -4,17 +4,17 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
-current_plan: 6
+current_plan: 7
 status: executing
-stopped_at: Completed GB-28-05-PLAN.md
-last_updated: "2026-12-06T17:16:02.697Z"
+stopped_at: Plan 28-06 local qualification stopped; D-309 gap plan ready
+last_updated: "2026-12-06T19:22:00Z"
 last_activity: 2026-12-06
-last_activity_desc: Phase 28 Plan 28-05 complete; source-bound corpus/support contract passed; no corpus rerun or final qualification was performed
-state_head: 37652ae173c7149fb45476d55effd2e22f8d6d85
+last_activity_desc: Plan 28-06 local run stopped at its limit; owner approved Plan 28-07 and one hosted qualification
+state_head: 5e09a26eb268038b00a7f66edd9c92c8d7f6d6aa
 progress:
   total_phases: 4
   completed_phases: 3
-  total_plans: 27
+  total_plans: 28
   completed_plans: 26
   percent: 75
 ---
@@ -31,11 +31,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: GB-28 (Continuation, Performance, and Scope Qualification) — EXECUTING
-Current Plan: 6
-Total Plans in Phase: 6
-Plan: 6 of 6
-Status: Executing Phase GB-28
-Last activity: 2026-12-06 — Phase 28 Plan 28-05 complete; source-bound corpus/support contract passed; no corpus rerun or final qualification was performed
+Current Plan: 7
+Total Plans in Phase: 7
+Plan: 7 of 7 (reserved gap; Plan 28-06 resumes after this one)
+Status: D-309 gap execution next
+Last activity: 2026-12-06 — Owner approved the bounded gap plan and one hosted qualification
 
 Progress: [████████░░] 75%
 
@@ -65,19 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 28 Plan 28-05 is complete. The source-bound report and current support wording passed production-parser and immutable-source checks; the historical corpus was not rerun and final qualification remains pending.
+**Completed stage:** Phase 28 Plan 28-05 and Plan 28-06 Task 1. The local qualification stopped at the approved limit and remains failed.
+**Next plan:** Phase 28 Plan 28-07 — Repair retained suite failures and prepare the hosted qualification path.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress).
+**Who acts next:** The orchestrator runs the gap plan, then resumes Plan 28-06 Tasks 2 and 3 under D-309. No routine confirmation or gameplay/hardware action is needed.
+**Next command:** `$gsd-execute-phase 28 --gaps-only`.
 
-**Next plan:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification.
-
-**Next route:** Continue the already-authorized GSD Autonomous route with the exact final-head qualification plan. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`.
-
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Plan 28-06, Wave 5, is next).
-
-**Who acts next:** The orchestrator continues the already-authorized v0.5 route. No owner gameplay or hardware action is needed.
-
-**Next command:** `$gsd-execute-phase 28 --wave 5`.
-
-D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
+D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
 ## Accumulated Context
 
@@ -244,16 +238,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-06T17:16:02.459Z
-**Stopped at:** Completed GB-28-05-PLAN.md
-**Current stage:** Plan 28-05 added an immutable source-bound report, exact historical corpus/support wording, and final-receipt checks; its production-parser and immutable support checks passed. The four Phase 25 cases were not rerun, real Cachegrind was not run, and final qualification remains pending.
-**Completed stage:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
-**Next step:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification.
-**Next command:** `$gsd-execute-phase 28 --wave 5`.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Plan 28-06, Wave 5, is next).
-**Who acts next:** The orchestrator continues the already-authorized route; no owner gameplay or hardware action is needed.
-**Resume file:** None
+**Last session:** 2026-12-06T19:22:00Z
+**Stopped at:** Plan 28-06 local qualification stopped at its limit.
+**Next command:** `$gsd-execute-phase 28 --gaps-only`.
+**Resume file:** [.continue-here.md](.continue-here.md)
 
 ### Blockers
 
-- PPU-07–PPU-10 remain pending their native requirement gate and exact-final-head qualification. Plan 28-05 validates the report/support contract only; no full suite, corpus rerun, real Cachegrind, hardware, gameplay, or final qualification claim was made.
+- PPU-07–PPU-10 require the repaired revision's complete suite and real cost receipts, then their native requirement gate. The retained local run failed. D-309 authorizes the one gap plan and the existing hosted route.
