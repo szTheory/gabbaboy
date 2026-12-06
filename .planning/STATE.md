@@ -5,16 +5,16 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 status: executing
-stopped_at: Phase GB-28 context gathered
-last_updated: "2026-12-06T00:32:57.192Z"
+stopped_at: Phase GB-28 Plan 28-01 complete
+last_updated: "2026-12-06T02:31:29Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase GB-27 complete, transitioned to Phase 28
-state_head: 2da0c9155469d55570a5e1e1174478f98ea00af1
+last_activity_desc: Phase 28 Plan 28-01 complete; restart and exact-base pin checks passed
+state_head: 045d17c89e380bef0dced6da01008e8ee038febe
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 27
-  completed_plans: 21
+  completed_plans: 22
   percent: 75
 ---
 
@@ -29,10 +29,10 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-05 — Phase GB-27 complete, transitioned to Phase 28
+Phase: 28 (Continuation, Performance, and Scope Qualification) — IN PROGRESS
+Plan: 28-01 of 6 complete; 28-02 is next
+Status: In progress
+Last activity: 2026-12-05 — Plan 28-01 restart continuation and compatibility controls passed
 
 Progress: [████████░░] 75%
 
@@ -230,14 +230,15 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-05T23:12:14.159Z
-**Stopped at:** Phase GB-28 context gathered
-**Current stage:** Phase 27's eight plans are complete, the fresh verifier passed 28/28 truths, its 25-row automated UAT closure passed, and PPU-04/05/06 are complete for the declared software scope. The exact captured gate passed 64/64 and the scoped cross-phase gate passed 66/66. Full integrated qualification remains for Phase 28.
-**Next step:** Reuse the existing Phase 28 research and capture its context before planning.
-**Next command:** `$gsd-discuss-phase 28`.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
-**Who acts next:** The orchestrator continues the authorized v0.5 route; no owner gameplay or hardware action is needed.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md
+**Last session:** 2026-12-06T02:31:29Z
+**Stopped at:** Phase GB-28 Plan 28-01 complete
+**Current stage:** Plan 28-01's direct restart runner, focused fork/omission/codec checks, and exact-base compatibility pin selection passed. The restart boundary is CRC-valid public-load-seeded software evidence, not a guest-reached or hardware claim. Final CGB, cost, support-scope, and integrated qualification remain for later Phase 28 plans.
+**Completed stage:** Phase 28 Plan 28-01 — Public window-restart continuation and causal state controls.
+**Next step:** Execute Phase 28 Wave 1's remaining plan, 28-02 — Immutable pre-change CGB shared-boundary regression.
+**Next command:** `$gsd-execute-phase 28 --wave 1`.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress).
+**Who acts next:** The assistant continues the authorized Phase 28 route; no owner gameplay or hardware action is needed.
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-02-PLAN.md
 
 ### Blockers
 

@@ -9,7 +9,7 @@ created: "2026-12-05"
 
 # Phase 28 — Validation Strategy
 
-> Draft validation contract for continuation, CGB regression, measured cost, and evidence limits. No Phase 28 implementation checks have run yet. The 1,993-test integrated suite and actual cost qualification remain reserved for the exact final Phase 28 head.
+> Validation contract for continuation, CGB regression, measured cost, and evidence limits. Plan 28-01's focused continuation, omission, codec, and pin checks passed. The 1,993-test integrated suite and actual cost qualification remain reserved for the exact final Phase 28 head.
 
 ## Test Infrastructure
 
@@ -33,8 +33,8 @@ created: "2026-12-05"
 
 | Task | Wave | Requirement | Threat ref | Secure / observable behavior | Automated command | File status | Result |
 |---|---:|---|---|---|---|---|---|
-| 28-01 Task 1 | 1 | PPU-07 | T-28-01, T-28-02 | A guest reaches the DMG window-restart predicate, saves, and resumes with the same future observations. | `cmake --preset phase1 && cmake --build --preset phase1 --target test_state_fork && build/tests/test_state_fork generated_fields dmg_window_restart dmg --budget 1000000` | Existing harness; new cut pending | pending |
-| 28-01 Task 2 | 1 | PPU-07 | T-28-01, T-28-02 | Omitted fields, hostile state, wrong origin labels, and incompatible state fail before receiver mutation; 2/2 remains unchanged. | See exact state-fork, omission, codec, and pin commands in `28-01-PLAN.md` Task 2. | Existing controls plus new cut; pending | pending |
+| 28-01 Task 1 | 1 | PPU-07 | T-28-01, T-28-02 | A public-load-seeded DMG window-restart cut saves and resumes with the same future observations. | `cmake --preset phase1 && cmake --build --preset phase1 --target test_state_fork && build/tests/test_state_fork generated_fields dmg_window_restart dmg --budget 1000000` | Restart cut and witness committed | pass |
+| 28-01 Task 2 | 1 | PPU-07 | T-28-01, T-28-02 | Omitted fields, hostile state, stale source, and incompatible state fail before receiver mutation; 2/2 remains unchanged. | See exact state-fork, omission, codec, and pin commands in `28-01-PLAN.md` Task 2. | Restart controls and Phase 28 source pin committed | pass |
 | 28-02 Task 1 | 1 | PPU-08 | T-28-03, T-28-04 | The pinned pre-change source produces the complete native normal/double-speed and DMG-compatibility snapshot; local controls reject incomplete or mutated evidence. | `python3 -I tests/scripts/verify-cgb-ppu-boundary.py --capture-base --base cd722b8e9b8fccdef1e4e196f0ceef12b020abbd --output tests/data/cgb-ppu-baseline.json && python3 -I tests/scripts/verify-cgb-ppu-boundary.py --self-test` | New harness, baseline, checker pending | pending |
 | 28-02 Task 2 | 1 | PPU-08 | T-28-03, T-28-04 | Native CGB and DMG compatibility candidate paths keep the pinned software observations across applicable speed/state cases. | See CGB boundary and regression CTest command in `28-02-PLAN.md` Task 2. | New CTests pending; existing regression tests present | pending |
 | 28-02 Task 3 | 1 | PPU-08 | T-28-03, T-28-04 | The immutable comparison reads the committed candidate and frozen baseline only after all checker inputs are committed. | `python3 -I tests/scripts/verify-cgb-ppu-boundary.py --check --rev "$(git rev-parse HEAD)" --test-exe build/tests/test_cgb_ppu_boundary` | New checker and baseline pending | pending |

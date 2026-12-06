@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 remains unstarted and owns final-head continuation, CGB regression, cost, and scope qualification. No physical-hardware, broad compatibility, or gameplay claim is made.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is in progress: Plan 28-01's restart continuation and exact-base state-pin checks passed; CGB regression, cost, and final scope qualification remain. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -116,9 +116,9 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 6 plans; one gap slot reserved within the cap of 8
+**Plans**: 1/6 plans executed; one gap slot reserved within the cap of 8
 **Wave 1**
-- [ ] 28-01-PLAN.md — Public window-restart continuation and causal state controls
+- [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [ ] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -147,16 +147,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/6 | Not started | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 1/6 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 27 is complete locally. Its verifier passed all 28 goal truths; PPU-04/05/06 are complete for the supported DMG software contract. The exact Phase 27 evidence capture passed 64/64 and the scoped cross-phase regression gate passed 66/66. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed. The full 1,993-test integrated suite and final-head cost/model qualification remain reserved for Phase 28. No physical-hardware or broad gameplay claim is made.
+**Current stage:** Phase 28 Plan 28-01 is complete. The direct restart runner and focused fork, omission, codec, and exact-base pin checks passed. The restart origin is a CRC-valid public-load seed; this is software continuation evidence and does not claim guest reachability or hardware equivalence. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
 
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
+**Completed stage:** Phase 28 Plan 28-01 — Public window-restart continuation and causal state controls.
 
-**Next route:** Reuse the existing Phase 28 research, capture its phase context, then plan and execute the final continuation, CGB, cost, and support-scope qualification under the authorized v0.5 route. Keep auto-advance and auto-chain false; the orchestrator starts the next phase explicitly.
+**Next plan:** Phase 28 Plan 28-02 — Immutable pre-change CGB shared-boundary regression.
 
-**Next command:** `$gsd-discuss-phase 28`.
+**Next route:** Execute Wave 1 only; 28-01 is summarized, leaving 28-02 as the Wave 1 plan. Keep auto-advance and auto-chain false.
 
-No owner gameplay or hardware test is needed for this handoff. Phase 27 establishes only its supported DMG software contract; it does not establish hardware equivalence. Do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+**Next command:** `$gsd-execute-phase 28 --wave 1`.
+
+No owner gameplay or hardware test is needed. PPU-07 remains incomplete until final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
