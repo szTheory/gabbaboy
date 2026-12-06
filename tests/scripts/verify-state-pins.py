@@ -26,6 +26,7 @@ PHASE27_SUMMARY_REF = "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md"
 PHASE27_EXPECTATIONS_REVISION = "d023fcef6639a18843433260d7cee4cccdb845d1"
 PHASE27_SOURCE_REVISION = "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425"
 PHASE27_SUMMARY_REVISION = "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
+PHASE28_SOURCE_REVISION = "715ee068b64bc89efea5bf02e2f2919f51c0e870"
 PLANNING_COMPONENT = "." + "planning"
 PHASES_COMPONENT = "ph" + "ases"
 PHASE26_DIRECTORY = PLANNING_COMPONENT + "/" + PHASES_COMPONENT + "/GB-26-fetch-latched-dmg-pixels"
@@ -360,7 +361,7 @@ def verify_evidence(repo, base_revision, evidence, current_revision=None, initia
 
 
 def verify_current_phase_evidence(repo, base_revision, current_revision, evidence):
-    required = {"expectations", "fork_source_revision", "summary"}
+    required = {"expectations", "fork_source_revision", "current_fork_source_revision", "summary"}
     if not isinstance(evidence, dict) or set(evidence) != required:
         reject("disposition-current-evidence", "current continuation binding has unknown or missing fields")
     expectations = evidence["expectations"]
@@ -373,12 +374,14 @@ def verify_current_phase_evidence(repo, base_revision, current_revision, evidenc
 
     expectations_revision = immutable_revision(repo, expectations["revision"])
     source_revision = immutable_revision(repo, evidence["fork_source_revision"])
+    current_source_revision = immutable_revision(repo, evidence["current_fork_source_revision"])
     summary_revision = immutable_revision(repo, summary_record["revision"])
     current_revision = immutable_revision(repo, current_revision)
     if (expectations_revision != PHASE27_EXPECTATIONS_REVISION or
             source_revision != PHASE27_SOURCE_REVISION or
+            current_source_revision != PHASE28_SOURCE_REVISION or
             summary_revision != PHASE27_SUMMARY_REVISION):
-        reject("disposition-current-evidence-stale", "Phase 27 continuation evidence does not use the pinned expectations, fork source and completed summary revisions")
+        reject("disposition-current-evidence-stale", "current continuation evidence does not use the pinned Phase 27 records and Phase 28 fork-source revision")
 
     ancestry_pairs = (
         (base_revision, expectations_revision, "Phase 27 expectations do not descend from the exact pre-change base"),
@@ -387,6 +390,8 @@ def verify_current_phase_evidence(repo, base_revision, current_revision, evidenc
         (expectations_revision, summary_revision, "Phase 27 expectations are not present by the summary revision"),
         (source_revision, summary_revision, "Phase 27 fork source is not present by the summary revision"),
         (summary_revision, current_revision, "Phase 27 summary is not an ancestor of the selected current revision"),
+        (summary_revision, current_source_revision, "Phase 28 fork source does not descend from the completed Phase 27 evidence"),
+        (current_source_revision, current_revision, "Phase 28 fork source is not an ancestor of the selected current revision"),
     )
     for ancestor_revision, descendant_revision, message in ancestry_pairs:
         result = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor",
@@ -421,11 +426,12 @@ def verify_current_phase_evidence(repo, base_revision, current_revision, evidenc
     checker_path = "tests/scripts/verify-state-forks.py"
     source_manifest = parse_json_text(source_file(repo, source_revision, manifest_path), "Phase 27 fork manifest")
     source_checker = source_file(repo, source_revision, checker_path)
-    if (source_file(repo, source_revision, "tests/test_state_fork.c") !=
-            source_file(repo, current_revision, "tests/test_state_fork.c") or
-            source_file(repo, source_revision, manifest_path) != source_file(repo, current_revision, manifest_path) or
-            source_checker != source_file(repo, current_revision, checker_path)):
-        reject("disposition-current-evidence-stale", "Phase 27 fork implementation, manifest or checker changed after its pinned source revision")
+    if any(source_file(repo, source_revision, path) != source_file(repo, summary_revision, path)
+           for path in PHASE27_SOURCE_FILES):
+        reject("disposition-current-evidence-stale", "Phase 27 fork implementation, manifest or checker changed before its completed summary")
+    if any(source_file(repo, current_source_revision, path) != source_file(repo, current_revision, path)
+           for path in PHASE27_SOURCE_FILES):
+        reject("disposition-current-evidence-stale", "Phase 28 fork implementation, manifest or checker changed after its pinned source revision")
     mutants = source_manifest.get("field_mutants")
     if not isinstance(mutants, list):
         reject("disposition-current-evidence", "Phase 27 fork manifest has no field-mutant inventory")
@@ -881,6 +887,17 @@ class Phase26StateTokenTests(unittest.TestCase):
             )
             write_git_file(repo, PHASE27_DIRECTORY + "/27-06-SUMMARY.md", phase27_summary)
             phase27_summary_revision = commit_fixture(repo, "synthetic Phase 27 fork summary")
+            for path, content in zip(PHASE27_SOURCE_FILES, (
+                    "int phase28_window_restart_cut = 1;\n",
+                    json.dumps({"generated_field_fixtures": [{"id": "dmg_window_restart"}],
+                                "field_mutants": [
+                                    {"field": field, "case": case}
+                                    for field, case in PHASE27_MUTANT_CASES.items()
+                                ] + [{"field": "ppu_window_y_triggered",
+                                      "case": "generated:dmg_window_restart:dmg"}]}),
+                    "FETCH_CUT_SERIALIZED_FIELDS = " + " ".join(PHASE27_FIELDS) + " dmg_window_restart\n")):
+                write_git_file(repo, path, content)
+            phase28_source_revision = commit_fixture(repo, "synthetic Phase 28 restart fork source")
             write_git_file(repo, "current-marker.txt", "current source after evidence\n")
             current_revision = commit_fixture(repo, "synthetic selected current source")
 
@@ -897,9 +914,9 @@ class Phase26StateTokenTests(unittest.TestCase):
                            expectations + "rewritten after the pin\n")
             stale_expectations_revision = commit_fixture(repo, "stale Phase 27 expectations")
             subprocess.run(["git", "-C", repo, "checkout", "-q", "main"], check=True)
-            subprocess.run(["git", "-C", repo, "checkout", "-qb", "stale-phase27-manifest", current_revision], check=True)
+            subprocess.run(["git", "-C", repo, "checkout", "-qb", "stale-phase28-manifest", current_revision], check=True)
             write_git_file(repo, PHASE27_SOURCE_FILES[1], "{\"field_mutants\": []}\n")
-            stale_manifest_revision = commit_fixture(repo, "stale Phase 27 fork manifest")
+            stale_phase28_manifest_revision = commit_fixture(repo, "stale Phase 28 fork manifest")
             subprocess.run(["git", "-C", repo, "checkout", "-q", "main"], check=True)
             subprocess.run(["git", "-C", repo, "checkout", "-qb", "stale-phase27-summary", current_revision], check=True)
             write_git_file(repo, PHASE27_DIRECTORY + "/27-06-SUMMARY.md",
@@ -951,6 +968,7 @@ class Phase26StateTokenTests(unittest.TestCase):
                     "expectations": {"revision": expectations_revision,
                                      "reference": PHASE27_EXPECTATIONS_REF},
                     "fork_source_revision": phase27_source_revision,
+                    "current_fork_source_revision": phase28_source_revision,
                     "summary": {"revision": phase27_summary_revision,
                                 "reference": PHASE27_SUMMARY_REF},
                 },
@@ -965,7 +983,8 @@ class Phase26StateTokenTests(unittest.TestCase):
                         mock.patch.object(module, "PHASE26_EVIDENCE_REVISION", evidence), \
                         mock.patch.object(module, "PHASE27_EXPECTATIONS_REVISION", expectations_revision), \
                         mock.patch.object(module, "PHASE27_SOURCE_REVISION", phase27_source_revision), \
-                        mock.patch.object(module, "PHASE27_SUMMARY_REVISION", phase27_summary_revision):
+                        mock.patch.object(module, "PHASE27_SUMMARY_REVISION", phase27_summary_revision), \
+                        mock.patch.object(module, "PHASE28_SOURCE_REVISION", phase28_source_revision):
                     return validate_compatibility(
                         repo, base, current, base_golden, current_golden,
                         base_tokens, current_tokens, candidate)
@@ -1029,14 +1048,18 @@ class Phase26StateTokenTests(unittest.TestCase):
             bad_fork_source["dispositions"][0]["current_phase_evidence"]["fork_source_revision"] = source_revision
             rejected("wrong Phase 27 fork source", "disposition-current-evidence-stale",
                      lambda: validate(bad_fork_source))
+            bad_current_fork_source = json.loads(json.dumps(compatibility))
+            bad_current_fork_source["dispositions"][0]["current_phase_evidence"]["current_fork_source_revision"] = phase27_source_revision
+            rejected("wrong Phase 28 fork source", "disposition-current-evidence-stale",
+                     lambda: validate(bad_current_fork_source))
             bad_summary_revision = json.loads(json.dumps(compatibility))
             bad_summary_revision["dispositions"][0]["current_phase_evidence"]["summary"]["revision"] = current_revision
             rejected("wrong Phase 27 summary revision", "disposition-current-evidence-stale",
                      lambda: validate(bad_summary_revision))
             rejected("rewritten Phase 27 expectations", "disposition-current-evidence-stale",
                      lambda: validate(current=stale_expectations_revision))
-            rejected("rewritten Phase 27 manifest", "disposition-current-evidence-stale",
-                     lambda: validate(current=stale_manifest_revision))
+            rejected("rewritten Phase 28 manifest", "disposition-current-evidence-stale",
+                     lambda: validate(current=stale_phase28_manifest_revision))
             rejected("rewritten Phase 27 summary", "disposition-current-evidence-stale",
                      lambda: validate(current=stale_phase27_summary_revision))
             future_evidence = json.loads(json.dumps(compatibility))

@@ -206,6 +206,7 @@
           "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
         },
         "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
+        "current_fork_source_revision": "715ee068b64bc89efea5bf02e2f2919f51c0e870",
         "summary": {
           "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
           "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
