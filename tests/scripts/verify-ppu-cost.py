@@ -523,7 +523,7 @@ def validate_receipt_data(data, repo, rev, raw_dir, allow_synthetic=False,
             "build-identity", "compiler version is missing or malformed")
     require(re.fullmatch(r"[0-9a-f]{64}", data.get("executable_sha256", "")) is not None,
             "build-identity", "executable SHA-256 is malformed")
-    require(re.fullmatch(r"[0-9a-f]{64}", data.get("pixel_digest", "")) is not None and
+    require(re.fullmatch(r"[0-9a-f]{16}", data.get("pixel_digest", "")) is not None and
             re.fullmatch(r"[0-9a-f]{16}", data.get("timing_digest", "")) is not None,
             "workload-identity", "pixel or timing digest is malformed")
     require(isinstance(data.get("build_command"), list) and len(data["build_command"]) >= 10 and
