@@ -69,3 +69,7 @@ The owner had already authorized autonomous v0.5 completion, asked the engineeri
 ## Deferred Ideas
 
 - Physical DMG qualification, CGB mode-3 timing, new external fixtures, and broad game-compatibility claims remain outside this phase.
+
+## Execution correction — D-298 current-source pin
+
+The final Plan 28-01 pin check found that the D-298 guard required the current fork files to remain byte-for-byte equal to Phase 27, even after the authorized Phase 28 restart witness extended those same files. Preserve the exact D-298 base, 2/2 disposition, and all Phase 27 expectation, fork-source, and summary references. Bind the current Phase 28 fork files to immutable source revision `715ee068b64bc89efea5bf02e2f2919f51c0e870`, verify its ancestry from the completed Phase 27 evidence, and reject any later change to those pinned files. This is a source-evidence correction within Plan 28-01; it changes no serialized meaning, compatibility token, operation budget, or phase scope.
