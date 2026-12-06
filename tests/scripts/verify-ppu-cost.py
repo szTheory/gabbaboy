@@ -1107,8 +1107,9 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
 
 
 class _SyntheticRunner:
-    def __init__(self, repo, manifest, harness_source, legacy_path):
+    def __init__(self, repo, rev, manifest, harness_source, legacy_path):
         self.repo = Path(repo)
+        self.rev = rev
         self.manifest = manifest
         self.harness_source = harness_source
         self.legacy_path = Path(legacy_path)
@@ -1128,9 +1129,10 @@ class _SyntheticRunner:
         elif argv[:2] == ["cmake", "-S"]:
             configure = Path(argv[argv.index("-B") + 1])
             configure.mkdir(parents=True, exist_ok=True)
-            (configure / "CMakeCache.txt").write_text("CMAKE_PROJECT_VERSION:STATIC=0.5.0\n", encoding="utf-8")
+            version = ".".join(str(part) for part in _project_release_triplet(self.repo, self.rev))
+            (configure / "CMakeCache.txt").write_text(f"CMAKE_PROJECT_VERSION:STATIC={version}\n", encoding="utf-8")
         elif "--state-release-from-cache" in argv:
-            stdout = "0.5.0\n"
+            stdout = ".".join(str(part) for part in _project_release_triplet(self.repo, self.rev)) + "\n"
         elif argv[:2] == ["cc", "--version"]:
             stdout = "cc (synthetic) 1.0\n"
         elif argv[:2] == ["valgrind", "--version"]:
@@ -1161,7 +1163,7 @@ def self_test_driver(repo, rev, scratch_parent=None):
         root = Path(temporary)
         output_dir = root / "output"
         legacy = root / "build/perf-gate-receipt.json"
-        fake = _SyntheticRunner(repo, manifest, sources["tests/measure_ppu.c"], legacy)
+        fake = _SyntheticRunner(repo, rev, manifest, sources["tests/measure_ppu.c"], legacy)
         env = {
             "GITHUB_ACTIONS": "true", "GITHUB_SHA": rev,
             "GITHUB_RUN_ID": "987654321", "GITHUB_RUN_ATTEMPT": "2",
