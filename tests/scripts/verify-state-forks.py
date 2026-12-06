@@ -338,7 +338,7 @@ def run_fetch_forks(args: argparse.Namespace) -> None:
         expected_seeded = fixture.get("seeded_wire_fields", [])
         if expected_seeded:
             if (len(public_seeds) != 1 or public_seeds[0].get("case") != f"generated:{fixture['id']}:{profile}" or
-                    public_seeds[0].get("origin") != "crc-valid-public-load" or
+                    public_seeds[0].get("origin") != fixture.get("seed_origin", "crc-valid-public-load") or
                     public_seeds[0].get("fields", "").split(",") != expected_seeded):
                 raise ForkError(f"fetch cut public-load seed differs from its exact inventory: {fixture['id']}")
         elif public_seeds:
@@ -1260,7 +1260,7 @@ def validate_report(report: dict, spec: dict, source: str, rev: str) -> list[str
         public_seeds = case.get("public_state_seeds", [])
         if expected_seeded:
             if (len(public_seeds) != 1 or public_seeds[0].get("case") != case.get("id") or
-                public_seeds[0].get("origin") != "crc-valid-public-load" or
+                public_seeds[0].get("origin") != fixture.get("seed_origin", "crc-valid-public-load") or
                 public_seeds[0].get("fields", "").split(",") != expected_seeded):
                 raise ForkError(f"generated accepted-state load witness differs from fixture contract: {case.get('id')}")
         elif public_seeds:
