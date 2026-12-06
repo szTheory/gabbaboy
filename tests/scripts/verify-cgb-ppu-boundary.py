@@ -2,6 +2,7 @@
 """Capture and validate a source-pinned CGB shared-boundary software trace."""
 
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -17,8 +18,10 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BASELINE_REVISION = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
 PHASE27_SOURCE_REVISION = "2e74c7455af72b88eaa0729d2c0b461d5ad2e405"
+PHASE28_CORE_SOURCE_REVISION = "e6882981e2be749efd8c6bbf78fa06e06f778c04"
 BASELINE_PATH = "tests/data/cgb-ppu-baseline.json"
 HARNESS_PATH = "tests/test_cgb_ppu_boundary.c"
+CORE_PATH = "src/core/gabbaboy.c"
 CASE_MATRIX = (
     ("cgb_native_normal", "cgb_native", "normal"),
     ("cgb_native_double", "cgb_native", "double"),
@@ -64,6 +67,102 @@ class SnapshotError(Exception):
 
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def require_comment_only_core_successor(old_source, new_source, expected_comments=15):
+    if old_source == new_source:
+        raise SnapshotError("Phase 28 tagged core successor is not a distinct source blob")
+    try:
+        old_lines = old_source.decode("ascii").splitlines(keepends=True)
+        new_lines = new_source.decode("ascii").splitlines(keepends=True)
+    except UnicodeDecodeError as exc:
+        raise SnapshotError("Phase 28 tagged core successor is not ASCII source") from exc
+
+    additions = []
+    removals = []
+    diff = difflib.unified_diff(old_lines, new_lines, fromfile="phase27", tofile="phase28")
+    for line in diff:
+        if line.startswith(("--- ", "+++ ", "@@")):
+            continue
+        if line.startswith("+"):
+            additions.append(line[1:].rstrip("\r\n"))
+        elif line.startswith("-"):
+            removals.append(line[1:].rstrip("\r\n"))
+
+    if (removals or len(additions) != expected_comments or
+            any(not line.startswith("/* MODEL: ") or not line.endswith(" */")
+                for line in additions)):
+        raise SnapshotError(
+            "Phase 28 tagged core successor must add only the exact standalone MODEL comment lines")
+
+
+def windows_command_tokens(command):
+    """Parse a Windows CRT command line without treating path backslashes as escapes."""
+    tokens = []
+    token = []
+    quoted = False
+    index = 0
+    while index < len(command):
+        char = command[index]
+        if char in " \t" and not quoted:
+            if token:
+                tokens.append("".join(token))
+                token = []
+            index += 1
+            continue
+        if char == "\\":
+            start = index
+            while index < len(command) and command[index] == "\\":
+                index += 1
+            count = index - start
+            if index < len(command) and command[index] == '"':
+                token.extend("\\" * (count // 2))
+                if count % 2:
+                    token.append('"')
+                    index += 1
+                else:
+                    quoted = not quoted
+                    index += 1
+                continue
+            token.extend("\\" * count)
+            continue
+        if char == '"':
+            if quoted and index + 1 < len(command) and command[index + 1] == '"':
+                token.append('"')
+                index += 2
+                continue
+            quoted = not quoted
+            index += 1
+            continue
+        token.append(char)
+        index += 1
+    if quoted:
+        raise SnapshotError("configured Windows compile command has an unterminated quote")
+    if token:
+        tokens.append("".join(token))
+    return tokens
+
+
+def command_tokens(command, *, windows=None):
+    if windows is None:
+        windows = os.name == "nt"
+    if windows:
+        return windows_command_tokens(command)
+    try:
+        return shlex.split(command)
+    except ValueError as exc:
+        raise SnapshotError(f"cannot parse configured target compile command: {exc}") from exc
+
+
+def command_path_text(value):
+    return str(value).replace("\\", "/")
+
+
+def command_has_source(tokens, source_path):
+    expected = pathlib.PurePosixPath(command_path_text(source_path)).as_posix()
+    return any(command_path_text(token) == expected or
+               command_path_text(token).endswith("/" + expected)
+               for token in tokens)
 
 
 def run(command, *, cwd=ROOT, timeout=120, text=True):
@@ -118,12 +217,102 @@ def compiler_path():
     return str(pathlib.Path(path).resolve())
 
 
-def canonical_path(value):
-    return str(value).replace(str(ROOT / "build"), "<build>").replace(str(ROOT), "<repo>")
+def cache_value(cache_text, key):
+    values = re.findall(rf"^{re.escape(key)}:[^=\r\n]+=([^\r\n]*)$", cache_text, re.MULTILINE)
+    if len(values) != 1 or not values[0]:
+        raise SnapshotError(f"configured boundary build has missing or ambiguous {key}")
+    return values[0]
+
+
+def nearest_cmake_cache(executable):
+    for ancestor in pathlib.Path(executable).parents:
+        candidate = ancestor / "CMakeCache.txt"
+        if candidate.is_file():
+            return ancestor.resolve(), candidate
+    raise SnapshotError("registered boundary executable has no ancestor CMakeCache.txt")
+
+
+def validate_cache_roots(build_root, cache_text):
+    try:
+        source_root = pathlib.Path(cache_value(cache_text, "CMAKE_HOME_DIRECTORY")).resolve(strict=True)
+        cached_build_root = pathlib.Path(cache_value(cache_text, "CMAKE_CACHEFILE_DIR")).resolve(strict=True)
+    except OSError as exc:
+        raise SnapshotError(f"configured boundary cache contains an invalid source/build path: {exc}") from exc
+    if source_root != ROOT.resolve():
+        raise SnapshotError(f"nearest CMake cache source root differs from repository ROOT: {source_root}")
+    if cached_build_root != pathlib.Path(build_root).resolve():
+        raise SnapshotError("nearest CMake cache directory differs from its executable ancestor")
+    return source_root
+
+
+def derive_build_context(test_exe):
+    supplied_exe = pathlib.Path(test_exe)
+    if not supplied_exe.is_absolute():
+        raise SnapshotError("registered boundary test executable must be an absolute path")
+    try:
+        executable = supplied_exe.resolve(strict=True)
+    except OSError as exc:
+        raise SnapshotError(f"boundary test executable cannot be resolved: {test_exe}") from exc
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise SnapshotError(f"boundary test executable is absent or not executable: {test_exe}")
+
+    build_root, cache_path = nearest_cmake_cache(executable)
+    try:
+        cache_text = cache_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SnapshotError(f"cannot read nearest CMake cache {cache_path}: {exc}") from exc
+
+    validate_cache_roots(build_root, cache_text)
+    if cache_value(cache_text, "CMAKE_GENERATOR") != "Ninja":
+        raise SnapshotError("configured boundary build must use the Ninja generator")
+
+    make_program = pathlib.Path(cache_value(cache_text, "CMAKE_MAKE_PROGRAM")).resolve()
+    if not make_program.is_file() or not os.access(make_program, os.X_OK) or \
+            make_program.name.lower() not in ("ninja", "ninja.exe"):
+        raise SnapshotError("configured boundary cache has no executable Ninja program")
+    compiler = pathlib.Path(cache_value(cache_text, "CMAKE_C_COMPILER")).resolve()
+    if not compiler.is_file() or not os.access(compiler, os.X_OK):
+        raise SnapshotError("configured boundary cache has no executable C compiler")
+
+    executable_name = "test_cgb_ppu_boundary.exe" if os.name == "nt" else "test_cgb_ppu_boundary"
+    expected_executable = (build_root / "tests" / executable_name).resolve()
+    if executable != expected_executable:
+        raise SnapshotError("registered executable is not the configured test_cgb_ppu_boundary target")
+
+    target = f"tests/{executable_name}"
+    query = run([str(make_program), "-C", str(build_root), "-t", "query", target]).stdout
+    if (not query.splitlines() or query.splitlines()[0].strip() != f"{target}:" or
+            "C_EXECUTABLE_LINKER__test_cgb_ppu_boundary" not in query or
+            executable_name not in query):
+        raise SnapshotError("nearest Ninja build does not register the configured boundary executable target")
+    return build_root, cache_text, make_program, compiler, executable
+
+
+def canonical_path(value, build_root):
+    text = command_path_text(value)
+    return (text.replace(command_path_text(build_root), "<build>")
+            .replace(command_path_text(ROOT.resolve()), "<repo>"))
+
+
+def require_phase28_core_pin(record):
+    expected, _ = git_blob(PHASE28_CORE_SOURCE_REVISION, CORE_PATH)
+    if record != expected:
+        raise SnapshotError("candidate core differs from the exact tagged Phase 28 successor blob")
+
+
+def validate_phase28_core_successor():
+    old_revision = resolve_full_commit(PHASE27_SOURCE_REVISION)
+    new_revision = resolve_full_commit(PHASE28_CORE_SOURCE_REVISION)
+    run(["git", "merge-base", "--is-ancestor", old_revision, new_revision])
+    _, old_source = git_blob(old_revision, CORE_PATH)
+    successor_record, successor_source = git_blob(new_revision, CORE_PATH)
+    require_comment_only_core_successor(old_source, successor_source)
+    require_phase28_core_pin(successor_record)
 
 
 def candidate_source_records(revision, snapshot):
     revision = resolve_full_commit(revision)
+    validate_phase28_core_successor()
     records = {}
     for path in CANDIDATE_SOURCE_PATHS:
         record, committed = git_blob(revision, path)
@@ -131,8 +320,11 @@ def candidate_source_records(revision, snapshot):
             raise SnapshotError(f"working source differs from candidate build revision: {path}")
         records[path] = record
     for path in CANDIDATE_SOURCE_PATHS[:-1]:
-        expected, _ = git_blob(PHASE27_SOURCE_REVISION, path)
+        expected_revision = PHASE28_CORE_SOURCE_REVISION if path == CORE_PATH else PHASE27_SOURCE_REVISION
+        expected, _ = git_blob(expected_revision, path)
         if records[path] != expected:
+            if path == CORE_PATH:
+                raise SnapshotError("candidate core differs from the exact tagged Phase 28 successor blob")
             raise SnapshotError(f"candidate source blob differs from final Phase 27 pin: {path}")
     if records[HARNESS_PATH]["sha256"] != snapshot["harness_sha256"]:
         raise SnapshotError("candidate harness differs from the frozen Task 1 harness")
@@ -140,22 +332,22 @@ def candidate_source_records(revision, snapshot):
 
 
 def build_identity(test_exe):
-    build_dir = ROOT / "build"
-    ninja = shutil.which("ninja")
-    if ninja is None:
-        raise SnapshotError("Ninja is required to inspect the configured boundary target build")
-    commands = run([ninja, "-C", str(build_dir), "-t", "commands", "test_cgb_ppu_boundary"])
-    compile_line = next((line for line in commands.stdout.splitlines()
-                         if HARNESS_PATH in line and " -c " in f" {line} "), None)
-    if compile_line is None:
+    build_dir, cache_text, ninja, configured_compiler, executable = derive_build_context(test_exe)
+    target = "tests/test_cgb_ppu_boundary.exe" if os.name == "nt" else "tests/test_cgb_ppu_boundary"
+    commands = run([str(ninja), "-C", str(build_dir), "-t", "commands", target])
+    tokens = None
+    for line in commands.stdout.splitlines():
+        candidate = command_tokens(line)
+        if "-c" in candidate and command_has_source(candidate, HARNESS_PATH):
+            tokens = candidate
+            break
+    if tokens is None:
         raise SnapshotError("configured Ninja target has no test_cgb_ppu_boundary compile command")
-    try:
-        tokens = shlex.split(compile_line)
-    except ValueError as exc:
-        raise SnapshotError(f"cannot parse configured target compile command: {exc}") from exc
     if len(tokens) < 2:
         raise SnapshotError("configured target compile command is incomplete")
     compiler = str(pathlib.Path(tokens[0]).resolve())
+    if pathlib.Path(compiler) != configured_compiler:
+        raise SnapshotError("Ninja compile command compiler differs from the configured CMake compiler")
     definitions = {}
     for token in tokens:
         if token.startswith("-D") and "=" in token:
@@ -167,12 +359,22 @@ def build_identity(test_exe):
     if qualified_text not in ("0", "1"):
         raise SnapshotError("configured boundary target omits a valid GBB_BUILD_QUALIFIED definition")
     core_path = definitions.get("GBB_CORE_SOURCE_PATH", "").strip('"')
-    if pathlib.Path(core_path).resolve() != (ROOT / "src/core/gabbaboy.c").resolve():
+    if pathlib.Path(core_path).resolve() != (ROOT / CORE_PATH).resolve():
         raise SnapshotError("configured boundary target does not include the pinned core source")
 
-    object_path = "tests/CMakeFiles/test_cgb_ppu_boundary.dir/test_cgb_ppu_boundary.c.o"
-    dependencies = run([ninja, "-C", str(build_dir), "-t", "deps", object_path]).stdout
-    dependency_lines = [line.strip().replace("\\ ", " ") for line in dependencies.splitlines()]
+    object_path = None
+    for index, token in enumerate(tokens[:-1]):
+        if token == "-o":
+            object_path = tokens[index + 1]
+            break
+        if token.lower().startswith("/fo") and len(token) > 3:
+            object_path = token[3:]
+            break
+    if object_path is None:
+        raise SnapshotError("configured target compile command omits its object output")
+    dependencies = run([str(ninja), "-C", str(build_dir), "-t", "deps", object_path]).stdout
+    dependency_lines = [command_path_text(line.strip().replace("\\ ", " "))
+                        for line in dependencies.splitlines()]
     for path in CANDIDATE_SOURCE_PATHS:
         if not any(line.endswith(path) for line in dependency_lines):
             raise SnapshotError(f"compiled target dependency list omits candidate input: {path}")
@@ -191,25 +393,18 @@ def build_identity(test_exe):
         if token == "-o":
             skip_next = True
             continue
-        if token == "-c" or token.endswith(HARNESS_PATH):
+        if token == "-c" or command_path_text(token).endswith("/" + HARNESS_PATH):
             continue
-        args.append(canonical_path(token))
-    cache = build_dir / "CMakeCache.txt"
-    cache_text = cache.read_text(encoding="utf-8", errors="replace")
+        args.append(canonical_path(token, build_dir))
     config_match = re.search(r"^CMAKE_BUILD_TYPE:STRING=(.*)$", cache_text, re.MULTILINE)
-    executable = pathlib.Path(test_exe)
-    if not executable.is_absolute():
-        executable = ROOT / executable
-    if not executable.is_file():
-        raise SnapshotError(f"boundary test executable does not exist: {test_exe}")
     return revision, {
         "build_revision": revision,
         "build_qualified": int(qualified_text),
-        "compiler": canonical_path(compiler),
+        "compiler": canonical_path(compiler, build_dir),
         "compiler_version": version,
         "compiler_flags": args,
         "cmake_build_type": config_match.group(1) if config_match else "",
-        "compiled_dependencies": sorted(canonical_path(line) for line in dependency_lines
+        "compiled_dependencies": sorted(canonical_path(line, build_dir) for line in dependency_lines
                                         if line.endswith(tuple(CANDIDATE_SOURCE_PATHS))),
         "compiled_source_blobs": source_records,
         "executable_sha256": sha256(executable.read_bytes()),
@@ -594,6 +789,64 @@ def self_test():
             return
         raise SnapshotError(f"{name}: mutation was accepted")
 
+    def command_controls():
+        retained_windows_command = (
+            r'C:\mingw64\bin\cc.exe -DGBB_BUILD_QUALIFIED=0 '
+            r'-DGBB_BUILD_REVISION=\"p13-mutants\" '
+            r'-DGBB_CORE_SOURCE_PATH=\"D:/a/gabbaboy/gabbaboy/src/core/gabbaboy.c\" '
+            r'-ID:/a/gabbaboy/gabbaboy/src/core -ID:/a/gabbaboy/gabbaboy/include '
+            r'-g -std=c17 -MD -MT tests/CMakeFiles/test_cgb_hdma.dir/test_cgb_hdma.c.obj '
+            r'-MF tests\CMakeFiles\test_cgb_hdma.dir\test_cgb_hdma.c.obj.d '
+            r'-o tests/CMakeFiles/test_cgb_hdma.dir/test_cgb_hdma.c.obj '
+            r'-c D:/a/gabbaboy/gabbaboy/tests/test_cgb_hdma.c'
+        )
+        tokens = command_tokens(retained_windows_command, windows=True)
+        if (tokens[0] != r"C:\mingw64\bin\cc.exe" or "-c" not in tokens or
+                not command_has_source(tokens, "tests/test_cgb_hdma.c") or
+                '-DGBB_BUILD_REVISION="p13-mutants"' not in tokens or
+                '-DGBB_CORE_SOURCE_PATH="D:/a/gabbaboy/gabbaboy/src/core/gabbaboy.c"' not in tokens or
+                tokens[tokens.index("-o") + 1] !=
+                "tests/CMakeFiles/test_cgb_hdma.dir/test_cgb_hdma.c.obj"):
+            raise SnapshotError("retained Windows Ninja command shape was not parsed correctly")
+        mutated_tokens = command_tokens(
+            retained_windows_command.replace("test_cgb_hdma.c", "test_ppu.c"), windows=True)
+        if command_has_source(mutated_tokens, "tests/test_cgb_hdma.c"):
+            raise SnapshotError("retained Windows compile source mutation was accepted")
+        mutants.append("windows-source-mutation")
+
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb28-02-build-root-") as temp_name:
+            temporary = pathlib.Path(temp_name)
+            build_root = temporary / "configured-build"
+            executable = build_root / "tests" / ("test_cgb_ppu_boundary.exe" if os.name == "nt"
+                                                  else "test_cgb_ppu_boundary")
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"test executable")
+            cache = build_root / "CMakeCache.txt"
+            build_root.mkdir(exist_ok=True)
+            cache.write_text(
+                f"CMAKE_HOME_DIRECTORY:INTERNAL={ROOT.resolve()}\n"
+                f"CMAKE_CACHEFILE_DIR:INTERNAL={build_root.resolve()}\n",
+                encoding="utf-8")
+            found_root, _ = nearest_cmake_cache(executable)
+            if found_root != build_root.resolve():
+                raise SnapshotError("registered executable did not select its nearest configured build root")
+            validate_cache_roots(found_root, cache.read_text(encoding="utf-8"))
+
+            unconfigured = temporary / "unconfigured" / "tests" / executable.name
+            unconfigured.parent.mkdir(parents=True)
+            unconfigured.write_bytes(b"test executable")
+            expect_rejection("unconfigured-build-root", lambda: nearest_cmake_cache(unconfigured),
+                             "no ancestor CMakeCache.txt")
+
+            wrong_source = temporary / "wrong-source"
+            wrong_source.mkdir()
+            wrong_cache = (
+                f"CMAKE_HOME_DIRECTORY:INTERNAL={wrong_source.resolve()}\n"
+                f"CMAKE_CACHEFILE_DIR:INTERNAL={build_root.resolve()}\n")
+            expect_rejection("wrong-build-source-root",
+                             lambda: validate_cache_roots(found_root, wrong_cache),
+                             "source root differs from repository ROOT")
+
     missing = json.loads(json.dumps(snapshot))
     missing["cases"].pop()
     expect_rejection("mode-omission", lambda: validate_snapshot(missing), "matrix is incomplete")
@@ -620,11 +873,32 @@ def self_test():
                          f"row 0 changed fields ['{field}']")
     expect_rejection("candidate-as-baseline", lambda: resolve_commit(PHASE27_SOURCE_REVISION),
                      "baseline must resolve to")
+    old_core = b"int stable(void) { return 1; }\n"
+    tagged_core = (b'/* MODEL: BOTH GATE-00 basis="fixture classification" */\n'
+                   b"int stable(void) { return 1; }\n")
+    require_comment_only_core_successor(old_core, tagged_core, expected_comments=1)
+    expect_rejection("code-token-change",
+                     lambda: require_comment_only_core_successor(
+                         old_core, tagged_core.replace(b"return 1", b"return 2"),
+                         expected_comments=1),
+                     "must add only the exact standalone MODEL comment lines")
+    expect_rejection("code-token-addition",
+                     lambda: require_comment_only_core_successor(
+                         old_core, tagged_core + b"int injected;\n", expected_comments=1),
+                     "must add only the exact standalone MODEL comment lines")
+    expect_rejection("code-token-deletion",
+                     lambda: require_comment_only_core_successor(
+                         old_core + b"int removed;\n", tagged_core, expected_comments=1),
+                     "must add only the exact standalone MODEL comment lines")
+    validate_phase28_core_successor()
+    command_controls()
     if mutants != ["mode-omission", "wrong-identity", "physical-profile", "changed-bus",
                    "mode-shift", "stat-shift", "hblank-shift", "ly-shift", "half-dot-shift",
-                   "candidate-as-baseline"]:
+                   "candidate-as-baseline", "code-token-change", "code-token-addition",
+                   "code-token-deletion",
+                   "windows-source-mutation", "unconfigured-build-root", "wrong-build-source-root"]:
         raise SnapshotError(f"production comparator controls failed: {mutants}")
-    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=3")
+    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=5")
 
 
 def main(argv=None):
