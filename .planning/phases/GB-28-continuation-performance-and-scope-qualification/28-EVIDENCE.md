@@ -352,7 +352,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/ppu-cost-workload.json": {
-      "blob": "7d6774502acad24b8041c894be552b893edf4db7",
+      "blob": "20ce3bb2976c6af7127c13dd855f51aa9e0c2229",
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "c60558f93f54a057b0334dab8af726bf454ad74e76a616e2d20daa130b1ff361"
+  "source_tree_digest": "3ffa846b3fd6a99ba595dbf6d1413a63041fd552cb0257b631ee57823d976d71"
 }
 ```
