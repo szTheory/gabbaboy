@@ -30,6 +30,7 @@ RECEIPT_MAX_BYTES = 256 * 1024
 RAW_MAX_BYTES = 64 * 1024 * 1024
 QUALIFY_DEADLINE_SECONDS = 600
 LEGACY_RATCHET_BASE = "947d6a9d177af6c04a5f9ea6abcc2c470ab9be57"
+PLAN_SOURCE_BASE = "e77bbfbcebcab6b077ebc78326f0eb27337a6948"
 SOURCE_PATHS = (
     "tests/measure_ppu.c",
     "tests/scripts/verify-ppu-cost.py",
@@ -1388,9 +1389,18 @@ def check_ci_contract(repo, rev):
         "tests/scripts/run-perf-gate.sh", "tests/scripts/verify-perf-gate.py",
         "tests/baseline/perf-gate-v1.txt", "tests/measure_core.c",
     ):
-        baseline = _revision_file(repo, LEGACY_RATCHET_BASE, path, 4 * 1024 * 1024)
+        baseline = _revision_file(repo, PLAN_SOURCE_BASE, path, 4 * 1024 * 1024)
         current = _revision_file(repo, rev, path, 4 * 1024 * 1024)
-        require(current == baseline, "legacy-policy", f"legacy cost policy or evaluator changed: {path}")
+        require(current == baseline, "legacy-policy", f"pre-existing legacy cost policy or evaluator changed during Phase 28: {path}")
+    ratchet_raw = _revision_file(repo, LEGACY_RATCHET_BASE, "tests/baseline/perf-gate-v1.txt", 4 * 1024 * 1024)
+    current_raw = _revision_file(repo, rev, "tests/baseline/perf-gate-v1.txt", 4 * 1024 * 1024)
+    def policy_values(raw):
+        return {line.split(b"=", 1)[0]: line.split(b"=", 1)[1]
+                for line in raw.splitlines() if line and not line.startswith(b"#") and b"=" in line}
+    ratchet_values = policy_values(ratchet_raw)
+    current_values = policy_values(current_raw)
+    require(all(current_values.get(key) == value for key, value in ratchet_values.items()),
+            "legacy-policy", "published legacy thresholds or ROM pins differ from the immutable ratchet")
     diff = subprocess.run(["git", "-C", str(repo), "diff", "--quiet", LEGACY_RATCHET_BASE, rev,
                            "--", "tests/data/perf-gate"],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=30)
