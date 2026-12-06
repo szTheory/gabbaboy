@@ -751,7 +751,12 @@
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
       "purpose": "Guest prefix reaches a later window tile after the bounded FIFO head wraps, with nonempty contents spanning the ring end.",
-      "profiles": ["dmg"],
+      "profiles": [],
+      "historical_nonpass": {
+        "source_revision": "5e09a26eb268038b00a7f66edd9c92c8d7f6d6aa",
+        "observed": "At budget 3032, the saved guest cut was mode 3/dot 136 with output x=25, fetch stage 0, FIFO head 9/count 15; it did not satisfy the declared wrapped-ring predicate.",
+        "replaced_by": "dmg_fetch_wrapped_ring_current"
+      },
       "prefix_budgets": {"dmg": 3032},
       "boundary_origin": "guest-run",
       "boundary_predicate": "DMG mode 3, high-data stage 5, window map address 0x9805, source cursor 5, FIFO head 14/count 10 and output x 30",
@@ -824,7 +829,12 @@
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
       "purpose": "A separately identified CRC-valid public load holds a pending-push cut where eight pixels need space but only six FIFO slots remain; guest-driven wrapped-ring evidence remains in dmg_fetch_wrapped_ring.",
-      "profiles": ["dmg"],
+      "profiles": [],
+      "historical_nonpass": {
+        "source_revision": "5e09a26eb268038b00a7f66edd9c92c8d7f6d6aa",
+        "observed": "At budget 3032, public load refused the seeded state because the stage-7 high-data latch had no matching high-plane address.",
+        "replaced_by": "dmg_fetch_seeded_push_current"
+      },
       "prefix_budgets": {"dmg": 3032},
       "boundary_origin": "crc-valid-public-load",
       "boundary_predicate": "From the guest-driven wrapped ring cut, public load sets push stage 7 and high-plane data 0x0F while FIFO head 14/count 10 blocks the eight-pixel push",

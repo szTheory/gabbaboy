@@ -2714,7 +2714,9 @@ static int test_state_size_boundary(gbb_instance *instance, size_t expected_size
         break;
     case STATE_SIZE_PPU_FETCH:
         instance->ppu_mode = 3u;
-        instance->ppu_transfer_age = 11u;
+        /* The supported DMG transfer-age bound is 8 + fine-scroll. This fixture
+         * uses the default fine-scroll value, so 8 is the latest valid startup cut. */
+        instance->ppu_transfer_age = 8u;
         instance->ppu_fetch_enqueued = GBB_FRAME_WIDTH;
         instance->ppu_fifo_head = 0u;
         instance->ppu_fifo_count = 1u;
@@ -2744,9 +2746,19 @@ static int test_state_size_boundary(gbb_instance *instance, size_t expected_size
         break;
     }
     size_t observed = 0u;
-    const int valid = gbb_state_size(instance, &observed) == GBB_OK &&
-                      observed == expected_size &&
-                      test_state_exact_roundtrip(instance, expected_size);
+    const gbb_error size_error = gbb_state_size(instance, &observed);
+    const int stable_size = size_error == GBB_OK && observed == expected_size;
+    const int roundtrip = stable_size && test_state_exact_roundtrip(instance, expected_size);
+    const int valid = stable_size && roundtrip;
+    if (!valid) {
+        static const char *const boundary_names[] = {
+            "timer-reload", "serial-edge", "oam-dma", "ppu-fetch", "input-event", "hdma-block"
+        };
+        const char *name = (size_t)boundary < sizeof(boundary_names) / sizeof(boundary_names[0])
+            ? boundary_names[boundary] : "unknown";
+        fprintf(stderr, "state size boundary failed: name=%s size_error=%d expected=%zu observed=%zu roundtrip=%d\n",
+                name, (int)size_error, expected_size, observed, roundtrip);
+    }
     memcpy(instance, saved, sizeof(*saved));
     free(saved);
     return valid;

@@ -678,6 +678,7 @@ struct gbb_instance {
     uint8_t ppu_dmg_object_progress;
 };
 
+/* MODEL: BOTH GATE-00 basis="clearing shared fetch latches has no model-specific behavior" */
 static void ppu_fetch_latches_clear(gbb_instance *m) {
     m->ppu_fetch_map_address = 0u;
     m->ppu_fetch_map_row = 0u;

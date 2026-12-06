@@ -22,6 +22,8 @@
 #define FUZZ_STATE_ROM_BYTES 32768u
 #define FUZZ_STATE_RAM_BYTES 8192u
 #define FUZZ_STATE_HEADER_BYTES 64u
+#define FUZZ_STATE_FORMAT_VERSION 2u
+#define FUZZ_STATE_BEHAVIOR_VERSION 2u
 #define FUZZ_STATE_WIRE_LIMIT 524352u
 #define FUZZ_STATE_INSTANCE_BYTES_LIMIT (1024u * 1024u)
 #define FUZZ_STATE_OPERATION_LIMIT 16u
@@ -1092,6 +1094,10 @@ static int last_profile_cgb = -1;
 int gbb_fuzz_core_last_profile_cgb(void) { return last_profile_cgb; }
 #endif
 
+static uint16_t fuzz_state_read_u16le(const uint8_t *bytes) {
+    return (uint16_t)((uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8));
+}
+
 static uint32_t fuzz_state_read_u32le(const uint8_t *bytes) {
     return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
            ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
@@ -1153,7 +1159,7 @@ void gbb_fuzz_core_state_observation(int *selected, uint8_t *profile_selector,
 }
 #endif
 
-/* Format-v1 body offsets are the compiled field-census offsets for a maximum-RAM cartridge,
+/* The format-2/2 body retains the descriptor-census field offsets for a maximum-RAM cartridge,
  * adjusted to the synthetic MBC3 fixture's 8 KiB RAM. state_fuzz_controls rechecks these against
  * the private compiled census, so field reordering cannot silently turn semantic mutations shallow. */
 int gbb_fuzz_state_one_input(const uint8_t *data, size_t size) {
@@ -1239,8 +1245,9 @@ int gbb_fuzz_state_one_input(const uint8_t *data, size_t size) {
     FUZZ_STATE_REQUIRE(fuzz_state_read_u32le(snapshot + 56u) == state_size &&
                        fuzz_state_read_u32le(snapshot + 52u) ==
                            state_size - FUZZ_STATE_HEADER_BYTES &&
-                       (uint16_t)(snapshot[4] | ((uint16_t)snapshot[5] << 8)) == 1u,
-                       "state semantic fixture is not the qualified format-v1 body");
+                       fuzz_state_read_u16le(snapshot + 4u) == FUZZ_STATE_FORMAT_VERSION &&
+                       fuzz_state_read_u16le(snapshot + 14u) == FUZZ_STATE_BEHAVIOR_VERSION,
+                       "state semantic fixture is not the qualified format-2/2 body");
     const size_t body_size = state_size - FUZZ_STATE_HEADER_BYTES;
     FUZZ_STATE_REQUIRE(FUZZ_STATE_BODY_OFFSET_AUDIO_HPF_OUTPUT + 8u <= body_size &&
                        FUZZ_STATE_BODY_OFFSET_RTC_SYNC + 8u <= body_size &&
