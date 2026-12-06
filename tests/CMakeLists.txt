@@ -1147,6 +1147,26 @@ set_tests_properties(magentests_hblank_vram_dma cgb_hdma_magen_controls PROPERTI
 # Phase 14 plan 14-07: qualify the pinned SameSuite APU membership on the
 # selected CGB-CPU-E model; one suite run emits the per-case receipts.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+# Phase 28 workload: bind the executable to the exact authored ROM generator.
+set(GBB_PPU_COST_GENERATOR "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-cost.py")
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}" --generator-sha256
+  RESULT_VARIABLE GBB_PPU_COST_GENERATOR_RESULT
+  OUTPUT_VARIABLE GBB_PPU_COST_GENERATOR_SHA256
+  ERROR_VARIABLE GBB_PPU_COST_GENERATOR_ERROR
+  OUTPUT_STRIP_TRAILING_WHITESPACE)
+string(LENGTH "${GBB_PPU_COST_GENERATOR_SHA256}" GBB_PPU_COST_GENERATOR_SHA256_LENGTH)
+if(NOT GBB_PPU_COST_GENERATOR_RESULT EQUAL 0 OR
+   NOT GBB_PPU_COST_GENERATOR_SHA256_LENGTH EQUAL 64 OR
+   NOT GBB_PPU_COST_GENERATOR_SHA256 MATCHES "^[0-9a-f]+$")
+  message(FATAL_ERROR "Could not bind PPU workload generator digest: ${GBB_PPU_COST_GENERATOR_ERROR}")
+endif()
+add_executable(measure_ppu measure_ppu.c)
+target_link_libraries(measure_ppu PRIVATE GabbaBoy::core)
+target_compile_features(measure_ppu PRIVATE c_std_17)
+target_compile_definitions(measure_ppu PRIVATE
+  "GBB_PPU_GENERATOR_SHA256=\"${GBB_PPU_COST_GENERATOR_SHA256}\"")
+set_target_properties(measure_ppu PROPERTIES C_EXTENSIONS OFF)
 set(GBB_CGB_APU_DISPOSITIONS_VERIFIER
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-apu-dispositions.py")
 add_test(NAME cgb_samesuite_apu_membership
