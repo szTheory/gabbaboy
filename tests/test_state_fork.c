@@ -1609,6 +1609,11 @@ static void emit_inflight_categories(const char *case_id, const gbb_instance *m)
     CATEGORY_IF("ppu_object_pending", ppu_object_pending_any(m));
     CATEGORY_IF("ppu_window_history", m->ppu_window_y_triggered != 0u &&
                 m->ppu_window_line > 0u);
+    CATEGORY_IF("ppu_window_restart", m->ppu_mode == 3u &&
+                m->ppu_output_x == 2u && m->ppu_window_started != 0u &&
+                m->ppu_window_line == 1u && m->ppu_window_y_triggered != 0u &&
+                m->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_ADDRESS &&
+                m->ppu_fetch_phase == 0u && m->ppu_fifo_count == 0u);
     CATEGORY_IF("lockup", m->locked && m->lockup_pc == m->pc);
 #undef CATEGORY_IF
 }

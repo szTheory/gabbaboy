@@ -1229,7 +1229,7 @@
         "object_work_preserved": 1
       },
       "required_fields": ["ppu_output_x", "ppu_window_started", "ppu_window_line", "ppu_window_y_triggered", "ppu_selected_object_count", "ppu_object_pending_raw", "ppu_object_pending_attributes", "ppu_object_pending_index"],
-      "required_categories": ["ppu_object_pending", "ppu_window_history"]
+      "required_categories": ["ppu_object_pending", "ppu_window_history", "ppu_window_restart"]
     },
     {
       "id": "div_read",
@@ -1550,6 +1550,11 @@
     {
       "id": "ppu_window_history",
       "predicate": "ppu_window_y_triggered && ppu_window_line > 0",
+      "model": "DMG"
+    },
+    {
+      "id": "ppu_window_restart",
+      "predicate": "ppu_mode == 3 && ppu_output_x == 2 && ppu_window_started && ppu_window_line == 1 && ppu_window_y_triggered && ppu_fetch_stage == MAP_ADDRESS && ppu_fetch_phase == 0 && ppu_fifo_count == 0",
       "model": "DMG"
     },
     {
