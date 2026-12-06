@@ -3385,6 +3385,20 @@ target_compile_features(test_cgb_colour PRIVATE c_std_17)
 set_target_properties(test_cgb_colour PROPERTIES C_EXTENSIONS OFF)
 add_test(NAME cgb_colour_copy_frame_unsupported COMMAND test_cgb_colour cgb_colour_copy_frame_unsupported)
 
+# Phase 28 D-05/D-06: immutable CGB shared-boundary observer. The checker owns
+# baseline capture; this executable exposes only bounded observation/controls.
+add_executable(test_cgb_ppu_boundary test_cgb_ppu_boundary.c)
+target_include_directories(test_cgb_ppu_boundary PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_compile_features(test_cgb_ppu_boundary PRIVATE c_std_17)
+target_compile_definitions(test_cgb_ppu_boundary PRIVATE
+  "GBB_CORE_SOURCE_PATH=\"${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c\"")
+set_target_properties(test_cgb_ppu_boundary PROPERTIES C_EXTENSIONS OFF)
+add_test(NAME cgb_ppu_boundary COMMAND test_cgb_ppu_boundary --controls)
+add_test(NAME cgb_ppu_boundary_controls
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-ppu-boundary.py" --self-test)
+set_tests_properties(cgb_ppu_boundary cgb_ppu_boundary_controls PROPERTIES TIMEOUT 60)
+
 # Generalised colour mutant harness. Like gbb_banking_mutant, but it reads the core text itself and
 # supports a white-box test source (compiled with the mutated copy as the included core through
 # GBB_COLOUR_CORE_SOURCE) or a public test source (linked to a STATIC mutant library). The anchor
