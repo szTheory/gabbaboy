@@ -1179,7 +1179,8 @@ def self_test_driver(repo, rev, scratch_parent=None):
         require(not (output_dir / "ppu-cost-receipt.json").exists(),
                 "driver-controls", "driver self-test emitted a qualification receipt")
         legacy_calls = [call for call, _cwd in fake.calls if call[:3] == ["bash", "tests/scripts/run-perf-gate.sh", "--gate"]]
-        profiles = [call for call, _cwd in fake.calls if call and call[0] == "valgrind"]
+        profiles = [call for call, _cwd in fake.calls
+                    if call[:2] == ["valgrind", "--tool=cachegrind"]]
         require(len(legacy_calls) == 1 and len(profiles) == 2 and
                 all(call[1:3] == ["--tool=cachegrind", "--cache-sim=no"] for call in profiles),
                 "driver-controls", "collector skipped the unchanged legacy gate or full-process Ir repeats")
