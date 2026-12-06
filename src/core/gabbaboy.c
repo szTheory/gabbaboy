@@ -1444,6 +1444,7 @@ int gbb_test_ppu_inject_after_read(gbb_instance *m, uint8_t access,
 
 /* Private test seam: mutate SCX between device callbacks without inventing a
  * same-callback CPU/PPU ordering. */
+/* MODEL: BOTH GATE-00 basis="private SCX test seam refuses unsupported profiles before state mutation" */
 int gbb_test_set_scx(gbb_instance *m, uint8_t value) {
     if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B) return 0;
     m->scx = value;
@@ -1452,6 +1453,7 @@ int gbb_test_set_scx(gbb_instance *m, uint8_t value) {
 
 /* Private test seam: apply an SCX write after the transfer callback that
  * advances startup age to the named value, before the next PPU callback. */
+/* MODEL: BOTH GATE-00 basis="private SCX scheduler validates DMG profile and phase before arming" */
 int gbb_test_schedule_scx_write_after_transfer_age(gbb_instance *m,
                                                     uint8_t age, uint8_t value) {
     if (m == NULL || m->profile != GBB_PROFILE_DMG_CPU_B || age > 15u ||
@@ -1463,6 +1465,7 @@ int gbb_test_schedule_scx_write_after_transfer_age(gbb_instance *m,
     return 1;
 }
 
+/* MODEL: BOTH GATE-00 basis="private test observer reads the scheduled-write flag without advancing the machine" */
 int gbb_test_scx_write_pending(const gbb_instance *m) {
     return m != NULL && m->test_scx_write_armed != 0u;
 }
@@ -3432,6 +3435,7 @@ static uint8_t ppu_background_color(const gbb_instance *m, unsigned x) {
  * here changes no rendering or timing. It only stops slot bits from the previous
  * line outliving their selection through mode 2 (or through LCD off), which made a
  * live machine fail the stalled-bits-within-selected-count state invariant. */
+/* MODEL: BOTH GATE-00 basis="shared cleanup resets transient object-fetch bookkeeping without rendering or timing effects" */
 static void ppu_object_fetch_clear(gbb_instance *m) {
     m->ppu_object_fetch_stage = PPU_OBJECT_STAGE_IDLE;
     m->ppu_dmg_fetch_owner = PPU_DMG_OWNER_BACKGROUND;
@@ -3446,6 +3450,7 @@ static void ppu_object_fetch_clear(gbb_instance *m) {
     m->ppu_object_fetch_high_data = 0u;
 }
 
+/* MODEL: BOTH GATE-00 basis="shared PPU reset clears transient object storage before the caller selects its model path" */
 static void ppu_object_pipeline_clear(gbb_instance *m) {
     ppu_object_fetch_clear(m);
     memset(m->ppu_object_pending_raw, 0, sizeof(m->ppu_object_pending_raw));
@@ -3738,6 +3743,7 @@ static void ppu_begin_transfer(gbb_instance *m) {
     ppu_object_pipeline_clear(m);
 }
 
+/* MODEL: BOTH GATE-00 basis="pure tile-plane address arithmetic is called only by the DMG fetch implementation" */
 static uint16_t ppu_dmg_plane_address(uint8_t tile, uint8_t row, uint8_t lcdc) {
     int32_t address;
     if ((lcdc & 0x10u) != 0u) {
@@ -3749,12 +3755,14 @@ static uint16_t ppu_dmg_plane_address(uint8_t tile, uint8_t row, uint8_t lcdc) {
     return (uint16_t)address;
 }
 
+/* MODEL: BOTH GATE-00 basis="diagnostic observer records a DMG fetch boundary without changing guest execution" */
 static void ppu_fetch_observe(gbb_instance *m, uint8_t access,
                               uint16_t address, uint8_t value) {
     if (m->ly == 0u)
         observe_ppu(m, address, access, value);
 }
 
+/* MODEL: BOTH GATE-00 basis="test-only VRAM interposition consumes an armed replacement after the named DMG read" */
 static void ppu_fetch_inject_after_read(gbb_instance *m, uint8_t access,
                                         uint16_t address) {
     if (m->test_ppu_inject_armed != 0u &&
@@ -3766,6 +3774,7 @@ static void ppu_fetch_inject_after_read(gbb_instance *m, uint8_t access,
     }
 }
 
+/* MODEL: BOTH GATE-00 basis="DMG fetch helper is selected by model_is_dmg in ppu_fetcher_step; CGB timing remains GATE-47" */
 static void ppu_fetcher_step_dmg(gbb_instance *m) {
     if (m->ppu_fetch_enqueued >= GBB_FRAME_WIDTH) return;
     m->ppu_fetch_phase = 0u;
@@ -3969,11 +3978,13 @@ static int ppu_object_should_stall(gbb_instance *m, uint8_t *stall) {
     return 0;
 }
 
+/* MODEL: BOTH GATE-00 basis="diagnostic observer records a DMG object boundary without changing guest execution" */
 static void ppu_object_observe(gbb_instance *m, uint8_t access,
                                uint16_t address, uint8_t value) {
     if (m->ly == 0u) observe_ppu(m, address, access, value);
 }
 
+/* MODEL: BOTH GATE-00 basis="DMG priority comparison runs only in the object-fetch path; policy is captured by GATE-45" */
 static int ppu_object_rank_before(const gbb_instance *m, uint8_t candidate_index,
                                   uint8_t current_index) {
     uint8_t candidate_x = UINT8_MAX;
@@ -3990,6 +4001,7 @@ static int ppu_object_rank_before(const gbb_instance *m, uint8_t candidate_index
 
 /* One object-fetch substep runs on each supported-DMG dot. The named stages
  * are a bounded software-model schedule, not a claim about silicon dot timing. */
+/* MODEL: BOTH GATE-00 basis="DMG object fetch helper is called by the DMG transfer path; CGB stall timing remains GATE-48" */
 static int ppu_object_fetch_dot_dmg(gbb_instance *m) {
     if (m->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE) {
         if (m->ppu_dmg_fetch_owner != PPU_DMG_OWNER_BACKGROUND ||
@@ -4143,6 +4155,7 @@ static int ppu_object_fetch_dot_dmg(gbb_instance *m) {
     }
 }
 
+/* MODEL: BOTH GATE-00 basis="DMG transfer helper is selected by model_is_dmg in ppu_transfer_dot; CGB timing remains GATE-49" */
 static void ppu_transfer_dot_dmg(gbb_instance *m) {
     if (m->ppu_transfer_complete) {
         ppu_object_pipeline_clear(m);
