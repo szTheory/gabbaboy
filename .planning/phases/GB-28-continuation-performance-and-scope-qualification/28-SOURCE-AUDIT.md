@@ -7,7 +7,7 @@ Planning basis: D-297 autonomous bounded v0.5 scope, adopted D-298 compatibility
 | Wave | Plans | Tasks and execution order | Needs | Produces |
 |---|---|---|---|---|
 | 1 | 28-01 | 2 tasks | Existing state ledger/fork/codec | Explicit restart cut plus origin, omission and transactional controls |
-| 1 | 28-02 | 2 tasks | Immutable pre-DMG source and existing CGB seams | Frozen native/compat per-line timing snapshot and comparator |
+| 1 | 28-02 | 3 tasks: full immutable pre-change capture → live candidate matrix/controls → post-commit immutable read-only comparison | Immutable pre-DMG source and existing CGB seams | Frozen native/compat per-line timing snapshot and comparator |
 | 2 | 28-03 | 2 tasks | 28-02 CMake/inventory ownership released | Fixed original BG/window/object workload and independent output/timing guards |
 | 3 | 28-04 | 3 tasks: driver → CI edits/live controls → post-commit immutable read-only check | 28-03 workload/validator | Bounded actual-collection route and Linux artifact retention |
 | 4 | 28-05 | 3 tasks: checker/report → support edits/live controls → post-commit immutable read-only checks | 28-01–04 source/expectation contracts finalized | Immutable report/support checker and truthful current docs |
@@ -72,7 +72,7 @@ The three research questions A3 (CGB snapshot fields/baseline), A4 (fixed PPU wo
 
 ## Report and final-head lifecycle
 
-In 28-04 and 28-05, edited deliverables first pass live pre-commit production-parser positive/negative controls. OpenGSD then commits each completed task atomically. Task 3 in each plan is read-only and binds its immutable HEAD check to the Task 2 commit containing all relevant edits. A check of the prior task commit cannot satisfy this gate; no manual mid-task commit or post-check source edit is required.
+In 28-02, 28-04 and 28-05, edited deliverables first pass live pre-commit production-parser positive/negative controls. OpenGSD then commits each completed task atomically. Task 3 in each plan is read-only and binds its immutable HEAD check to the Task 2 commit containing all relevant edits. For 28-02, Task 1 first captures and validates the full native-normal/native-double/compatibility-normal baseline solely against cd722b8e9b8fccdef1e4e196f0ceef12b020abbd; the baseline/harness then remain frozen. Task 2 uses live current-source controls only, and Task 3 verifies committed candidate source/header blobs against the completed Phase 27 tree at phase entry 2e74c7455af72b88eaa0729d2c0b461d5ad2e405 while comparing the full frozen boundary matrix. A check of the prior task commit cannot satisfy this gate; no manual mid-task commit or post-check source edit is required.
 
 The tracked report/support/checker and final collector are committed before qualification. The report makes source/scope claims bound to an exact canonical input digest and declares the real-receipt acceptance contract; contract success alone is not final qualification. Actual suite/perf outputs are retained in durable workspace/CI artifacts. The independent final receipt records exact post-report qualification HEAD, report blob and observed outputs. No implementation, expectation, support, report, checker or workflow edit follows that freeze while keeping those results valid. Later administrative bookkeeping preserves the measured revision instead of relabeling it.
 
@@ -84,7 +84,7 @@ This resolves the self-referential future-hash problem without committing measur
 - Estimate calibration: factor 1, zero samples, confidence low. Estimates use that returned factor/confidence.
 - Discovery: existing stack and implementation seams; refreshed research/pattern map supplies the missing seam analysis. No new external library/API discovery or install is required.
 - Agent skills mapping is empty; project skill directories/codebase/graph context are absent or disabled.
-- Task counts are 2/2/2/3/3/3 across plans 28-01–06. Each plan stays within the three-task ceiling; no plan or gap slot was added. Plans 28-04/05 estimates include their new read-only gates (23,500 and 31,500 raw/calibrated tokens, factor 1, confidence low).
+- Task counts are 2/3/2/3/3/3 across plans 28-01–06. Each plan stays within the three-task ceiling; no plan or gap slot was added. Plans 28-02/04/05 estimates include their read-only gates (30,000, 23,500 and 31,500 raw/calibrated tokens, factor 1, confidence low).
 - Every task has read_first, action, automated verification with immediately following fails_when, acceptance_criteria and done.
 - All proposed shell command bodies were parsed with bash -n, exit 0. New target/mode bodies are explicitly unvalidatable until implemented; no claimed execution.
 - No code/test edit, configure, build, test, ROM run, gameplay session or profiler run occurred during planning.
