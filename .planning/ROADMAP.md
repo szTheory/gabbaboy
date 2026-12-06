@@ -157,8 +157,8 @@ Phases execute in numeric order, with an owner boundary after each phase.
 
 **Next plan:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
 
-**Next route:** Continue to Wave 3 under the existing authorization. Keep auto-advance and auto-chain false; Phase 28 remains open.
+**Next route:** Continue with GSD Autonomous from Phase 28 across the remaining v0.5 work. Keep auto-advance and auto-chain false; the autonomous workflow manages the authorized phase transitions.
 
-**Next command:** `$gsd-execute-phase 28 --wave 3`.
+**Next command:** `$gsd-autonomous --from 28`.
 
 No owner gameplay or hardware test is needed. PPU-08 and PPU-09 remain pending their native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.

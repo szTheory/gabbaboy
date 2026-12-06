@@ -69,13 +69,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 **Next plan:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
 
-**Next route:** Continue to Wave 3 under the existing authorization. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`; the phase remains open.
+**Next route:** Continue with GSD Autonomous from Phase 28 across the remaining v0.5 work. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`; the autonomous workflow manages the authorized phase transitions.
 
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
 **Who acts next:** The orchestrator continues the already-authorized v0.5 route. No owner gameplay or hardware action is needed.
 
-**Next command:** `$gsd-execute-phase 28 --wave 3`.
+**Next command:** `$gsd-autonomous --from 28`.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -242,7 +242,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 **Current stage:** Plan 28-03's generated DMG workload passed authored full-frame pixel and per-line timing checks and consumed exactly 999,992 of 1,000,000 requested half-dots. Source-bound workload and causal controls passed. This is software workload evidence; no Ir measurement, ROM qualification, or hardware claim was made.
 **Completed stage:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
 **Next step:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
-**Next command:** `$gsd-execute-phase 28 --wave 3`.
+**Next command:** `$gsd-autonomous --from 28`.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Wave 3 is next).
 **Who acts next:** The orchestrator continues the already-authorized route; no owner gameplay or hardware action is needed.
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-04-PLAN.md
