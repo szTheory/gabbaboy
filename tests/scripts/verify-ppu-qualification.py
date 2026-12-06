@@ -239,7 +239,10 @@ FINAL_RECEIPT_CONTRACT = {
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "supplemental_receipt": "path, SHA-256, run/attempt, and raw Ir files validated by verify-ppu-cost.py",
-    "hosted_workflow": "native-linux-x64 and perf-gate complete in the same successful push, first attempt",
+    "hosted_workflow": (
+        "authenticated GitHub run and attempt records plus attempt-1 job, check, and artifact readbacks "
+        "bind native-linux-x64 and perf-gate to the same successful push"
+    ),
     "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
     "contract_only_is_final_qualification": False,
     "next_plan_source_updates": [],
@@ -1016,8 +1019,10 @@ def validate_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> di
     for name, job in by_name.items():
         conclusion = "success" if name in HOSTED_JOBS else "skipped"
         job_id = job.get("id")
+        attempt_valid = ("run_attempt" not in job or
+                         (type(job["run_attempt"]) is int and job["run_attempt"] == 1))
         if (not positive_id(job_id) or job.get("run_id") != run_id or
-                type(job.get("run_attempt")) is not int or job["run_attempt"] != 1 or job.get("head_sha") != rev or
+                not attempt_valid or job.get("head_sha") != rev or
                 job.get("status") != "completed" or job.get("conclusion") != conclusion):
             raise Reject(f"hosted {name} job result or attempt differs from the approved push")
         check_url = job.get("check_run_url")
@@ -1107,7 +1112,9 @@ def hosted_record_identity(records: dict[str, dict[str, Any]], artifacts: dict[s
         "attempt": run_identity(attempt),
         "workflow": fields(workflow, "id path name state"),
         "jobs": {job["name"]: {
-            **fields(job, "id run_id run_attempt head_sha check_run_url status conclusion"),
+            **fields(job, "id run_id head_sha check_run_url status conclusion"),
+            # The authenticated endpoint fixes the attempt when Job omits the optional field.
+            "run_attempt": 1,
             "steps": step_identities(job),
         } for job in jobs["jobs"]},
         "checks": {check["id"]: {

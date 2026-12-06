@@ -95,7 +95,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     ],
     "contract_only_is_final_qualification": false,
     "exact_final_head": true,
-    "hosted_workflow": "native-linux-x64 and perf-gate complete in the same successful push, first attempt",
+    "hosted_workflow": "authenticated GitHub run and attempt records plus attempt-1 job, check, and artifact readbacks bind native-linux-x64 and perf-gate to the same successful push",
     "legacy_cost": "actual unchanged legacy evaluator receipt with pass verdict",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "next_plan_source_updates": [],
@@ -284,11 +284,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "9dc801e800f3aaea4817887eb230aae418f086ba",
+      "blob": "7b4b367941b94eaa36a571f922c1ab619b2bf3dd",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
-      "blob": "54e0b4be8b2e2af1126cdcff705a41f05dbb90f2",
+      "blob": "23ab2a925fd27709bfe36e459ad59de15d2ff238",
       "mode": "100644"
     },
     "docs/model-gates.md": {
@@ -388,7 +388,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "6ad7db96e254ad8ef1f4a5f935cb4ac17cf48d95",
+      "blob": "0eaa686bc02bfb694f01aec705a88f1a68b8132c",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
@@ -412,7 +412,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "48354982568016327fff47851595ce19a93c68c1",
+      "blob": "8adb1978a2da38eb2539a8768e9b073403fcd25c",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "88eaaa725ce74e56c19b1d428ff328b8a40447f6ed5d457f05a10da34deb49bc"
+  "source_tree_digest": "52e4e6678435335d0c150e26000a510008bbd8320ee671e6d541fe13f2275324"
 }
 ```

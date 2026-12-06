@@ -1091,19 +1091,26 @@ class QualificationDriverTests(unittest.TestCase):
             with self.subTest(section=section, field=field), self.assertRaises(report_checker.Reject):
                 report_checker.validate_hosted_workflow(changed, rev)
 
-    def test_every_job_must_state_integer_attempt_one(self):
+    def test_workflow_and_explicit_job_attempts_must_be_integer_one(self):
         rev = "1" * 40
         records = hosted_control_records(rev)
-        for invalid in (None, "1", True, 1.0):
+        for invalid in (None, "1", True, 1.0, 2):
             changed = copy.deepcopy(records)
-            job = changed["perf/workflow-jobs.json"]["jobs"][0]
-            if invalid is None:
-                del job["run_attempt"]
-            else:
-                job["run_attempt"] = invalid
+            changed["perf/workflow-jobs.json"]["jobs"][0]["run_attempt"] = invalid
             for retained, live in ((changed, records), (records, changed)):
                 with self.subTest(invalid=invalid), self.assertRaisesRegex(report_checker.Reject, "job result or attempt"):
                     report_checker.match_hosted_workflow(retained, live, rev)
+        for path in ("perf/workflow-run.json", "perf/workflow-attempt.json"):
+            for invalid in (None, "1", True, 1.0, 2):
+                changed = copy.deepcopy(records)
+                if invalid is None:
+                    del changed[path]["run_attempt"]
+                else:
+                    changed[path]["run_attempt"] = invalid
+                for retained, live in ((changed, records), (records, changed)):
+                    with self.subTest(path=path, invalid=invalid), self.assertRaisesRegex(
+                            report_checker.Reject, "not the successful exact push"):
+                        report_checker.match_hosted_workflow(retained, live, rev)
 
     def test_authenticated_hosted_api_readbacks_must_match(self):
         rev = "1" * 40
@@ -1122,6 +1129,15 @@ class QualificationDriverTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in api.call_args_list], list(endpoints))
         self.assertEqual(set(report_checker.match_hosted_workflow(records, live, rev)),
                          {"ppu-qualification-suite", "perf-gate"})
+
+        without_job_attempt = copy.deepcopy(records)
+        del without_job_attempt["perf/workflow-jobs.json"]["jobs"][0]["run_attempt"]
+        replies = [{"id": 42}, *(without_job_attempt[path] for path in report_checker.HOSTED_API_FILES)]
+        with patch.object(report_checker, "github_api_read", side_effect=replies) as api:
+            live_without_attempt = report_checker.read_authenticated_hosted_workflow(records, rev)
+        self.assertEqual(api.call_args_list[4].args[0], f"{run}/attempts/1/jobs?per_page=100")
+        self.assertEqual(report_checker.match_hosted_workflow(records, live_without_attempt, rev),
+                         report_checker.match_hosted_workflow(without_job_attempt, live, rev))
 
         # Each edit keeps the standalone readback structurally valid.
         for section, path, collection, field, value in (
