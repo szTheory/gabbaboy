@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is in progress: Plan 28-01's restart continuation and exact-base state-pin checks passed; CGB regression, cost, and final scope qualification remain. No physical-hardware, broad compatibility, or gameplay claim is made.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is in progress: Plans 28-01 and 28-02 passed their continuation and immutable CGB software checks; cost, support-scope, and final qualification remain. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -116,10 +116,10 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 1/6 plans executed; one gap slot reserved within the cap of 8
+**Plans**: 2/6 plans executed; one gap slot reserved within the cap of 8
 **Wave 1**
 - [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
-- [ ] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
+- [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 28-03-PLAN.md — Fixed PPU workload with independent output and timing
@@ -147,18 +147,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 1/6 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 2/6 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 28 Plan 28-01 is complete. The direct restart runner and focused fork, omission, codec, and exact-base pin checks passed. The restart origin is a CRC-valid public-load seed; this is software continuation evidence and does not claim guest reachability or hardware equivalence. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
+**Current stage:** Phase 28 Plans 28-01 and 28-02 are complete. The restart witness is CRC-valid public-load-seeded software continuation evidence, and the CGB boundary comparison passed against the exact pre-change source and committed candidate inputs. Neither result claims hardware equivalence. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
 
-**Completed stage:** Phase 28 Plan 28-01 — Public window-restart continuation and causal state controls.
+**Completed stage:** Phase 28 Plan 28-02 — Immutable pre-change CGB shared-boundary regression.
 
-**Next plan:** Phase 28 Plan 28-02 — Immutable pre-change CGB shared-boundary regression.
+**Next plan:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
 
-**Next route:** Execute Wave 1 only; 28-01 is summarized, leaving 28-02 as the Wave 1 plan. Keep auto-advance and auto-chain false.
+**Next route:** Continue to Wave 2 only after the orchestrator accepts this plan handoff. Keep auto-advance and auto-chain false; Phase 28 remains open.
 
-**Next command:** `$gsd-execute-phase 28 --wave 1`.
+**Next command:** `$gsd-execute-phase 28 --wave 2`.
 
-No owner gameplay or hardware test is needed. PPU-07 remains incomplete until final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+No owner gameplay or hardware test is needed. PPU-08 remains pending its native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.

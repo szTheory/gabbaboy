@@ -4,17 +4,18 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
+current_plan: 3
 status: executing
-stopped_at: Phase GB-28 Plan 28-01 complete
-last_updated: "2026-12-06T02:31:29Z"
+stopped_at: Completed GB-28-02-PLAN.md
+last_updated: "2026-12-06T03:52:48.446Z"
 last_activity: 2026-12-05
-last_activity_desc: Phase 28 Plan 28-01 complete; restart and exact-base pin checks passed
-state_head: 045d17c89e380bef0dced6da01008e8ee038febe
+last_activity_desc: Phase 28 Plan 28-02 complete; immutable CGB baseline and committed comparison passed
+state_head: 07df6dd41450f89323906e2ac2c6fc8f125fd6de
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 27
-  completed_plans: 22
+  completed_plans: 23
   percent: 75
 ---
 
@@ -30,9 +31,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: 28 (Continuation, Performance, and Scope Qualification) — IN PROGRESS
-Plan: 28-01 of 6 complete; 28-02 is next
-Status: In progress
-Last activity: 2026-12-05 — Plan 28-01 restart continuation and compatibility controls passed
+Current Plan: 3
+Total Plans in Phase: 6
+Plan: 3 of 6
+Status: Ready to execute
+Last activity: 2026-12-05 — Plan 28-02 immutable CGB baseline and committed comparison passed
 
 Progress: [████████░░] 75%
 
@@ -62,17 +65,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 27 is complete. Its fresh verifier passed all 28/28 goal truths, the native UAT-plus-verification completion predicate passed all 25 automated rows, and PPU-04/05/06 are complete for the declared supported DMG software scope. The exact 64-test evidence capture and scoped 66-test regression gate passed. The full 1,993-test suite and final-head CGB/cost qualification remain for Phase 28; no hardware timing or gameplay claim is made.
+**Current stage:** Phase 28 Plan 28-02 is complete. The immutable pre-change CGB boundary snapshot, live comparison, focused regression suite, and exact-commit read-only comparison passed. These are software regressions only; no ROM rerun, hardware check, or phase-level qualification was performed.
 
-**Next plan:** Phase 28 has research but no CONTEXT.md or plans yet.
+**Next plan:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
 
-**Next route:** Reuse `28-RESEARCH.md`, capture Phase 28 context, then plan and execute its continuation, CGB regression, performance/cost, and support-scope work. Keep auto-advance and auto-chain disabled; the orchestrator continues the already-authorized v0.5 route explicitly.
+**Next route:** Continue to Wave 2 only after the orchestrator accepts this plan handoff. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`; the phase remains open.
 
-**Next phase after Phase 27:** Phase 28 — Continuation, Performance, and Scope Qualification.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
-**Who acts next:** The orchestrator continues with Phase 28 discussion/planning under the owner's existing autonomous milestone authorization. No owner gameplay or hardware check is needed.
+**Who acts next:** The orchestrator continues the already-authorized v0.5 route. No owner gameplay or hardware action is needed.
 
-**Next command:** `$gsd-discuss-phase 28`.
+**Next command:** `$gsd-execute-phase 28 --wave 2`.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -134,6 +137,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 27 P06 | 78 min | 2 tasks | 4 files |
 | Phase 27 P07 | 38min | 2 tasks | 6 files |
 | Phase GB-27 P08 | 55m | 2 tasks | 7 files |
+| Phase GB-28 P02 | 37min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -227,19 +231,22 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 27]: Continue D-298 with a current Phase 27 evidence binding while preserving the original Phase 26 pin and source identities. — The final combined state schema remains one unreleased 2/2 compatibility transition at the exact approved base.
 - [Phase GB-27]: Plan 27-08: Bind current local DMG timing evidence to exact source and expectation identities; preserve D-297/D-298 and the separate Phase 28 integrated qualification boundary.
 - [Phase GB-27 final verification]: The native requirement gate found PPU-04/05/06 ready after all eight summaries and passing scoped tests. Fresh goal verification passed 28/28 and dispositioned the concurrency, unclassified, boundary, and precision probe labels against the stated software contract. Historical evidence/audit records remain intact; physical silicon precision and unsupported WX/toggle behavior remain out of scope. See [27-VERIFICATION.md](phases/GB-27-window-and-object-timing/27-VERIFICATION.md) and D-308.
+- [Phase GB-28]: Keep the CGB PPU baseline pinned to the fixed pre-change source and candidate core/header pinned to final Phase 27 blobs.
+- [Phase GB-28]: Keep live focused receipts separate from exact committed-source qualification and preserve the actual earlier build revision.
+- [Phase GB-28]: Treat the boundary comparison as software regression evidence only; PPU-08 remains pending the native requirement and final Phase 28 qualification gates.
 
 ## Session
 
-**Last session:** 2026-12-06T02:31:29Z
-**Stopped at:** Phase GB-28 Plan 28-01 complete
-**Current stage:** Plan 28-01's direct restart runner, focused fork/omission/codec checks, and exact-base compatibility pin selection passed. The restart boundary is CRC-valid public-load-seeded software evidence, not a guest-reached or hardware claim. Final CGB, cost, support-scope, and integrated qualification remain for later Phase 28 plans.
-**Completed stage:** Phase 28 Plan 28-01 — Public window-restart continuation and causal state controls.
-**Next step:** Execute Phase 28 Wave 1's remaining plan, 28-02 — Immutable pre-change CGB shared-boundary regression.
-**Next command:** `$gsd-execute-phase 28 --wave 1`.
+**Last session:** 2026-12-06T03:52:48.213Z
+**Stopped at:** Completed GB-28-02-PLAN.md
+**Current stage:** Plan 28-02's immutable three-case CGB boundary comparison passed, including an exact-commit read-only check. The actual candidate build revision is recorded separately from the Task 2 commit. Results are software evidence only.
+**Completed stage:** Phase 28 Plan 28-02 — Immutable pre-change CGB shared-boundary regression.
+**Next step:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
+**Next command:** `$gsd-execute-phase 28 --wave 2`.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress).
-**Who acts next:** The assistant continues the authorized Phase 28 route; no owner gameplay or hardware action is needed.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-02-PLAN.md
+**Who acts next:** The orchestrator continues the authorized route; no owner gameplay or hardware action is needed.
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-03-PLAN.md
 
 ### Blockers
 
-- No Phase 27 software-scope blocker remains. The remaining limits are explicit: no physical DMG timing qualification, unsupported complex WX/toggle cases, no same-instance concurrency guarantee, no replay of the historical four-ROM corpus, and no full integrated suite before Phase 28's exact final head.
+- PPU-08 remains pending its native requirement gate and Phase 28 exact-final-head qualification. The 28-02 comparison makes no hardware, ROM, or gameplay qualification claim.
