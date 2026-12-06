@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import platform
@@ -18,6 +21,7 @@ import time
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
@@ -50,6 +54,11 @@ CLEANUP_RESERVE_SECONDS = 8
 TERM_GRACE_SECONDS = 2
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+_report_spec = importlib.util.spec_from_file_location("phase28_report_checker", ROOT / REPORT_CHECKER)
+assert _report_spec is not None and _report_spec.loader is not None
+report_checker = importlib.util.module_from_spec(_report_spec)
+_report_spec.loader.exec_module(report_checker)
 
 
 class QualificationError(Exception):
@@ -271,40 +280,6 @@ def validate_suite_receipt(data: object, rev: str, *, allow_synthetic: bool = Fa
     return data
 
 
-def validate_workflow_run(data: object, rev: str) -> dict[str, Any]:
-    required = {"run_id", "run_attempt", "head_sha", "head_branch", "event", "status", "conclusion",
-                "path", "artifact_name", "artifact_id"}
-    if not isinstance(data, dict) or not required.issubset(data):
-        raise QualificationError("Linux workflow provenance is incomplete")
-    run_id = str(data["run_id"])
-    attempt = str(data["run_attempt"])
-    if not run_id.isdigit() or not attempt.isdigit() or int(run_id) <= 0 or int(attempt) <= 0:
-        raise QualificationError("Linux workflow run/attempt identity is invalid")
-    if data["head_sha"] != rev:
-        raise QualificationError("Linux workflow run is for a different source revision")
-    if data["event"] != "push" or data["status"] != "completed" or data["conclusion"] != "success":
-        raise QualificationError("Linux workflow is not a successful completed exact-branch push run")
-    if data["head_branch"] != QUALIFICATION_BRANCH:
-        raise QualificationError("Linux workflow push is not from the approved Phase 28 qualification branch")
-    if data["path"] != ".github/workflows/ci.yml":
-        raise QualificationError("Linux workflow is not the existing ci.yml perf-gate run")
-    if data["artifact_name"] != f"perf-gate-{run_id}-{attempt}" or not str(data["artifact_id"]).isdigit():
-        raise QualificationError("Linux perf artifact does not match the exact workflow run/attempt")
-    if data.get("synthetic") is not False or data.get("provenance") != "github-actions-api":
-        raise QualificationError("synthetic or unproven workflow metadata cannot qualify")
-    checks = data.get("checks")
-    jobs = data.get("jobs")
-    if not isinstance(checks, list) or not checks or not isinstance(jobs, list) or not jobs:
-        raise QualificationError("Linux workflow check/job provenance is missing")
-    if not any(isinstance(row, dict) and row.get("name") == "perf-gate" for row in jobs):
-        raise QualificationError("Linux workflow provenance omits the actual perf-gate job")
-    for row in checks + jobs:
-        if (not isinstance(row, dict) or row.get("status") != "completed" or
-                row.get("conclusion") != "success" or row.get("head_sha") != rev):
-            raise QualificationError("Linux workflow contains a failed, skipped, or stale check/job")
-    return data
-
-
 def safe_relative_file(root: Path, relative: str, maximum: int = MAX_JSON_BYTES) -> tuple[Path, bytes]:
     path = PurePosixPath(relative)
     if path.is_absolute() or ".." in path.parts or not path.parts:
@@ -471,8 +446,6 @@ def process_passed(row: dict[str, Any]) -> bool:
             row.get("cleanup_verified") is True and row.get("unexpected_process_group_survivor") is False)
 
 
-def ctest_names_from_results(rows: list[dict[str, Any]]) -> set[str]:
-    return {row.get("name") for row in rows if isinstance(row, dict) and row.get("status") == "pass"}
 
 
 def make_suite_record(artifact_dir: Path, rev: str, report_blob: str,
@@ -650,173 +623,345 @@ def run_suite(rev: str, artifact_dir: Path) -> int:
         return 1
 
 
-def expected_final_files(root: Path, performance_dir: Path, run: dict[str, Any]) -> list[str]:
-    perf_root = performance_dir.resolve(strict=True)
-    require(ROOT == perf_root or ROOT in perf_root.parents,
-            "--performance-artifact-dir must remain inside the repository")
-    paths = [
-        "suite-inventory.json", "suite-junit.xml", "qualification-check.log",
-        "configure.log", "build.log", "inventory.log", "suite.log",
-        "reports/state-fetch-forks.json", "reports/state-fetch-omission-controls.json",
-        "reports/cgb-ppu-current.json",
-        "perf/workflow-run.json", "perf/perf-gate-receipt.json",
-        "perf/phase28/perf/legacy-perf-gate-receipt.json",
-        "perf/phase28/perf/ppu-cost-receipt.json",
-        "perf/phase28/perf/cachegrind.ir.1.out", "perf/phase28/perf/cachegrind.ir.2.out",
-    ]
-    # Preserve the complete raw perf-gate response and requested/consumed probe output.
-    for relative in (
-        "perf/phase28/perf/probe-validate.stdout.txt",
-        "perf/phase28/perf/probe-measure.1.stdout.txt",
-        "perf/phase28/perf/probe-measure.2.stdout.txt",
-    ):
-        if (root / relative).is_file():
-            paths.append(relative)
-    return paths
+def pack_originals(raw_files: dict[str, bytes]) -> bytes:
+    require(sum(map(len, raw_files.values())) <= MAX_RAW_FILE_BYTES - 4096,
+            "hosted suite originals exceed their aggregate byte bound")
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path, raw in raw_files.items():
+            archive.writestr(path, raw)
+    return stream.getvalue()
 
 
-def copy_perf_artifacts(performance_dir: Path, artifact_dir: Path) -> None:
-    """Normalize the Actions artifact's common build/ prefix to durable paths."""
-    performance_dir = checked_artifact_root(performance_dir, create=False)
-    mappings = {
-        "perf-gate-receipt.json": "perf/perf-gate-receipt.json",
-        "phase28/perf/legacy-perf-gate-receipt.json": "perf/phase28/perf/legacy-perf-gate-receipt.json",
-        "phase28/perf/ppu-cost-receipt.json": "perf/phase28/perf/ppu-cost-receipt.json",
-        "phase28/perf/cachegrind.ir.1.out": "perf/phase28/perf/cachegrind.ir.1.out",
-        "phase28/perf/cachegrind.ir.2.out": "perf/phase28/perf/cachegrind.ir.2.out",
-        "phase28/perf/probe-validate.stdout.txt": "perf/phase28/perf/probe-validate.stdout.txt",
-        "phase28/perf/probe-measure.1.stdout.txt": "perf/phase28/perf/probe-measure.1.stdout.txt",
-        "phase28/perf/probe-measure.2.stdout.txt": "perf/phase28/perf/probe-measure.2.stdout.txt",
+def cms_suite(data: bytes, certificate: bytes, key: Path | None = None) -> bytes:
+    # The hosted job possesses the public certificate only. The original CTest
+    # files can include host paths and therefore only leave the runner encrypted.
+    with tempfile.TemporaryDirectory(prefix="gbb-ppu-suite-cert-") as scratch:
+        certificate_file = Path(scratch) / "recipient.pem"
+        certificate_file.write_bytes(certificate)
+        if key is None:
+            args = ["-encrypt", "-aes-256-gcm", "-outform", "DER", str(certificate_file)]
+        else:
+            args = ["-decrypt", "-inform", "DER", "-recip", str(certificate_file), "-inkey", str(key)]
+        result = subprocess.run(["openssl", "cms", "-binary", *args], input=data, capture_output=True,
+                                timeout=30, check=False)
+    require(result.returncode == 0 and 0 < len(result.stdout) <= MAX_RAW_FILE_BYTES,
+            "authenticated Phase 28 suite encryption/decryption failed")
+    return result.stdout
+
+
+def hosted_build_identity(rev: str, nonce: str) -> dict[str, Any]:
+    cache = cache_values(ROOT / "build/CMakeCache.txt")
+    cmake_version = ".".join(cache["CMAKE_CACHE_" + key + "_VERSION"]
+                             for key in ("MAJOR", "MINOR", "PATCH"))
+    compiler_path = ROOT / "build/CMakeFiles" / cmake_version / "CMakeCCompiler.cmake"
+    compiler_text = read_bounded_file(compiler_path, MAX_JSON_BYTES, "CMake compiler identity").decode("utf-8")
+
+    def compiler_field(name: str) -> str:
+        match = re.search(rf'^set\(CMAKE_C_COMPILER_{name} "([^"\n]+)"\)$', compiler_text, re.MULTILINE)
+        require(match is not None, f"CMake did not record compiler {name}")
+        return match[1]
+
+    return {
+        "source_revision": rev,
+        "source_git_tree": git_text("rev-parse", f"{rev}^{{tree}}"),
+        "report_blob": git_text("rev-parse", f"{rev}:{REPORT}"),
+        "cmake_version": cmake_version, "generator": cache["CMAKE_GENERATOR"],
+        "compiler": Path(cache["CMAKE_C_COMPILER"]).name, "compiler_id": compiler_field("ID"),
+        "compiler_version": compiler_field("VERSION"),
+        "compiler_flags_sha256": sha256((cache["CMAKE_C_FLAGS"] + "\0" + cache["CMAKE_C_FLAGS_DEBUG"]).encode()),
+        "build_type": cache["CMAKE_BUILD_TYPE"], "python_version": platform.python_version(),
+        "host_class": f"{platform.system().lower()}-{platform.machine()}",
+        "runner_sha256": sha256(read_bounded_file(ROOT / "build/gabbaboy-runner", MAX_RAW_FILE_BYTES, "native runner")),
+        "suite_command": [*report_checker.HOSTED_SUITE_COMMAND, f"cgb-corpus-ctest-{nonce}.xml"],
+        "inventory_command": report_checker.HOSTED_INVENTORY_COMMAND,
+        "parallel_level": int(os.environ["CTEST_PARALLEL_LEVEL"]),
+        "job_deadline_minutes": 60,
     }
-    for source_rel, target_rel in mappings.items():
-        candidates = [source_rel]
-        if source_rel.startswith("phase28/") or source_rel == "perf-gate-receipt.json":
-            candidates.append("build/" + source_rel)
-        raw = None
-        for candidate in candidates:
-            source = performance_dir.joinpath(*PurePosixPath(candidate).parts)
-            if source.exists() or source.is_symlink():
-                raw = safe_relative_file(performance_dir, candidate, MAX_RAW_FILE_BYTES)[1]
-                break
-        if raw is not None:
-            require(len(raw) <= MAX_RAW_FILE_BYTES, f"performance artifact exceeds its byte bound: {source_rel}")
-            write_artifact_bytes(artifact_dir, target_rel, raw)
 
 
-def assemble(rev: str, artifact_dir: Path, performance_dir: Path) -> int:
+def record_hosted_suite(rev: str, artifact_dir: Path) -> int:
     rev = validate_revision(rev)
     verify_inputs_clean(rev)
-    artifact_dir = checked_artifact_root(artifact_dir, create=False)
-    suite = validate_suite_receipt(read_json(artifact_dir / "suite-receipt.json", "suite receipt"), rev)
-    names = suite["suite_inventory"]
-    results = suite["suite_results"]
-
-    performance_dir = checked_artifact_root(performance_dir, create=False)
-    require(not (artifact_dir / "final-receipt.json").exists(),
-            "final receipt already exists; retries and evidence overwrite are disabled")
-    if performance_dir != artifact_dir / "perf":
-        copy_perf_artifacts(performance_dir, artifact_dir)
-    workflow = validate_workflow_run(read_json(artifact_dir / "perf/workflow-run.json", "GitHub workflow provenance"), rev)
-    perf = artifact_dir / "perf/phase28/perf"
-    legacy_path = "perf/perf-gate-receipt.json"
-    supplemental_path = "perf/phase28/perf/ppu-cost-receipt.json"
-    legacy_raw = safe_relative_file(artifact_dir, legacy_path, MAX_JSON_BYTES)[1]
-    supplemental_raw = safe_relative_file(artifact_dir, supplemental_path, MAX_JSON_BYTES)[1]
-    legacy = json.loads(legacy_raw)
-    supplemental = json.loads(supplemental_raw)
-    require(isinstance(legacy, dict) and isinstance(supplemental, dict), "CI performance receipts must be objects")
-    require(str(legacy.get("run_id")) == str(workflow["run_id"]) and
-            str(legacy.get("attempt")) == str(workflow["run_attempt"]),
-            "legacy receipt run/attempt differs from exact GitHub workflow response")
-    require(str(supplemental.get("workflow_run_id")) == str(workflow["run_id"]) and
-            str(supplemental.get("workflow_attempt")) == str(workflow["run_attempt"]),
-            "supplemental receipt run/attempt differs from exact GitHub workflow response")
-    require(supplemental.get("revision") == rev, "supplemental cost receipt is for a different source revision")
-
-    inventory_raw = safe_relative_file(artifact_dir, "suite-inventory.json")[1]
-    junit_raw = safe_relative_file(artifact_dir, "suite-junit.xml", MAX_XML_BYTES)[1]
-    parsed_inventory = validate_inventory(json.loads(inventory_raw))
-    parsed_results = validate_suite(parsed_inventory, parse_junit(junit_raw))
-    require(parsed_inventory == names and parsed_results == results,
-            "saved suite inventory/results differ from the passing suite receipt")
-    report_blob = git_text("rev-parse", f"{rev}:{REPORT}")
-    require(suite.get("report_blob") == report_blob, "suite report blob differs from frozen source")
-    suite_identity = suite.get("build_identity")
-    expected_tree = git_text("rev-parse", f"{rev}^{{tree}}")
-    require(isinstance(suite_identity, dict) and suite_identity.get("source_revision") == rev and
-            suite_identity.get("source_tree_digest") == expected_tree and
-            suite_identity.get("report_blob") == report_blob and
-            suite_identity.get("suite_command") == SUITE_COMMAND and
-            suite_identity.get("inventory_command") == INVENTORY_COMMAND and
-            suite_identity.get("attempt") == 1 and suite_identity.get("retry_policy") == "none" and
-            suite_identity.get("deadline_seconds") == DEADLINE_SECONDS and
-            suite_identity.get("synthetic") is False,
-            "suite build identity differs from the exact frozen source or bounded command")
-    report = report_record(rev)
-    report_digest = report.get("source_tree_digest")
-    require(isinstance(report_digest, str) and HEX64.fullmatch(report_digest),
-            "frozen report source digest is missing or malformed")
-
-    continuation_tests = ["state_fetch_forks", "state_fetch_omission_controls"]
-    cgb_tests = ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"]
-    passing = ctest_names_from_results(results)
-    continuation = [{"name": case, "status": "pass", "exit_status": 0,
-                     "ctest_names": continuation_tests} for case in CONTINUATION_CASES]
-    cgb = [{"name": mode, "status": "pass", "exit_status": 0, "ctest_names": cgb_tests} for mode in CGB_MODES]
-    require(set(continuation_tests + cgb_tests + list(REQUIRED_TESTS)) <= passing,
-            "suite does not prove all continuation, CGB, and Phase 28 control tests passed")
-    raw_paths = ["suite-receipt.json", *expected_final_files(artifact_dir, performance_dir, workflow)]
-    hashes = file_hashes(artifact_dir, raw_paths)
-    receipt = {
-        "final_revision": rev,
-        "report_blob": report_blob,
-        "source_tree_digest": report_digest,
-        "build_identity": {**suite["build_identity"], "suite_receipt_sha256": sha256(
-                           read_bounded_file(artifact_dir / "suite-receipt.json", MAX_JSON_BYTES, "suite receipt")),
-                           "deadline_seconds": DEADLINE_SECONDS,
-                           "run_started_at": suite["started_at"], "run_finished_at": suite["finished_at"]},
-        "suite_inventory": names,
-        "suite_results": results,
-        "continuation_results": continuation,
-        "cgb_results": cgb,
-        "legacy_perf_receipt": {"status": "pass", "path": legacy_path,
-                                 "sha256": sha256(legacy_raw), "workflow_run": "perf/workflow-run.json",
-                                 "run_id": str(workflow["run_id"]), "attempt": str(workflow["run_attempt"])},
-        "supplemental_perf_receipt": {"status": "pass", "path": supplemental_path,
-                                      "sha256": sha256(supplemental_raw),
-                                      "workflow_run_id": str(workflow["run_id"]),
-                                      "workflow_attempt": str(workflow["run_attempt"])},
-        "raw_artifact_hashes": hashes,
-        "process_statuses": suite["process_statuses"],
-        "cleanup_status": "clean" if suite["cleanup_status"] is True else "unclean",
+    env = os.environ
+    repository = report_checker.QUALIFICATION_REPOSITORY
+    workflow_ref = f"{repository}/{report_checker.QUALIFICATION_WORKFLOW}@refs/heads/{QUALIFICATION_BRANCH}"
+    must_match = {
+        "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push", "GITHUB_REPOSITORY": repository,
+        "GITHUB_SHA": rev, "GITHUB_WORKFLOW_SHA": rev, "GITHUB_WORKFLOW_REF": workflow_ref,
+        "GITHUB_REF": f"refs/heads/{QUALIFICATION_BRANCH}", "GITHUB_JOB": "native-linux",
+        "GITHUB_RUN_ATTEMPT": "1", "FULL_CTEST_OUTCOME": "success", "CTEST_PARALLEL_LEVEL": "4",
     }
-    receipt_path = artifact_dir / "final-receipt.json"
-    write_json_atomic(receipt_path, receipt)
-    command = [sys.executable, "-I", str(ROOT / REPORT_CHECKER), "--check-final", "--rev", rev,
-               "--receipt", str(receipt_path), "--artifact-dir", str(artifact_dir)]
-    result = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            timeout=45, check=False, env=os.environ.copy())
-    if result.returncode != 0:
-        raise QualificationError("independent final receipt validation failed: " +
-                                 (result.stderr.decode("utf-8", "replace")[-1000:]))
-    print(result.stdout.decode("utf-8", "replace").strip())
-    print(f"ppu-qualification assembled actual-linux-cost run={workflow['run_id']} attempt={workflow['run_attempt']} rev={rev}")
+    for name, expected in must_match.items():
+        require(env.get(name) == expected, f"hosted suite workflow or observed CTest outcome differs: {name}")
+    run_id = env.get("GITHUB_RUN_ID", "")
+    repository_id = env.get("GITHUB_REPOSITORY_ID", "")
+    require(all(re.fullmatch(r"[1-9][0-9]{0,19}", value) for value in (run_id, repository_id)),
+            "hosted suite run or repository ID is invalid")
+    nonce = env.get("CORPUS_RUN_NONCE", "")
+    require(bool(re.fullmatch(r"[0-9a-f]{32}", nonce)), "hosted suite CTest nonce is absent or invalid")
+    certificate = report_checker.certificate_from_workflow(ROOT, rev)
+    require(env.get("GBB_PPU_SUITE_CERTIFICATE", "").encode("ascii") == certificate,
+            "hosted suite public recipient differs from the frozen workflow")
+
+    paths = {name: "build/" + name.removeprefix("reports/") for name in report_checker.HOSTED_SUITE_FILES}
+    paths["suite-inventory.json"] = "build/phase28-installed-inventory.json"
+    paths["suite-junit.xml"] = f"build/cgb-corpus-ctest-{nonce}.xml"
+    originals = {name: safe_relative_file(ROOT, path, MAX_RAW_FILE_BYTES)[1] for name, path in paths.items()}
+    identity = hosted_build_identity(rev, nonce)
+    receipt = {
+        "schema": report_checker.HOSTED_SUITE_SCHEMA, "event": "push", "job": "native-linux",
+        "outcome": env["FULL_CTEST_OUTCOME"], "workflow_run_id": int(run_id), "workflow_run_attempt": 1,
+        "workflow_sha": rev, "workflow_ref": workflow_ref, "repository": repository,
+        "repository_id": int(repository_id), "synthetic": False, "certificate_sha256": sha256(certificate),
+        "build_identity": identity,
+        "raw_artifact_hashes": {name: sha256(raw) for name, raw in originals.items()},
+    }
+    serialized = (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode("ascii")
+    _identity, names, _rows = report_checker.validate_hosted_native(
+        ROOT, rev, identity["source_git_tree"], identity["report_blob"],
+        {"id": int(run_id), "repository": {"id": int(repository_id)}}, serialized, originals)
+    artifact_dir = checked_artifact_root(artifact_dir, create=True)
+    write_artifact_bytes(artifact_dir, "suite-originals.cms", cms_suite(pack_originals(originals), certificate))
+    write_json_atomic(artifact_dir / "suite-receipt.json", receipt)
+    print(f"Phase 28 installed suite recorded tests={len(names)}")
     return 0
 
 
+def assemble(rev: str, artifact_dir: Path, suite_dir: Path, performance_dir: Path, key: Path) -> int:
+    rev = validate_revision(rev)
+    verify_inputs_clean(rev)
+    artifact_dir = checked_artifact_root(artifact_dir, create=False)
+    require((artifact_dir.stat().st_mode & 0o077) == 0,
+            "hosted evidence directory must be private before decrypting original CTest files")
+    require(checked_artifact_root(suite_dir, create=False) == artifact_dir / "native-download" and
+            checked_artifact_root(performance_dir, create=False) == artifact_dir / "perf-download",
+            "exact Actions zip files must be in native-download and perf-download")
+    require(not (artifact_dir / "final-receipt.json").exists(),
+            "final receipt already exists; retries and evidence overwrite are disabled")
+    key = Path(os.path.abspath(key))
+    require(ROOT in key.parents and
+            not any(parent.is_symlink() for parent in (key, *key.parents)) and
+            key.is_file() and (key.stat().st_mode & 0o077) == 0 and (key.parent.stat().st_mode & 0o077) == 0,
+            "suite private key must be a regular workspace file within a private directory")
+    require(artifact_dir not in key.parents and ROOT / "build" in key.parents,
+            "suite private key must remain in the private build directory outside retained artifacts")
+    records = {name: read_json(artifact_dir / name, name) for name in report_checker.HOSTED_API_FILES}
+    run = records["perf/workflow-run.json"]
+    artifacts = report_checker.validate_hosted_workflow(records, rev)
+    downloaded = {}
+    for name, folder, expected in (
+        ("ppu-qualification-suite", "native-download", report_checker.HOSTED_SUITE_PUBLIC_FILES),
+        ("perf-gate", "perf-download", report_checker.HOSTED_PERF_FILES),
+    ):
+        zip_path = f"{folder}/artifact.zip"
+        _path, raw = safe_relative_file(artifact_dir, zip_path, MAX_RAW_FILE_BYTES)
+        downloaded[name] = report_checker.validate_hosted_archive(raw, artifacts[name], expected)
+    suite = downloaded["ppu-qualification-suite"]
+    certificate = report_checker.certificate_from_workflow(ROOT, rev)
+    plaintext = cms_suite(suite["suite-originals.cms"], certificate, key)
+    originals = report_checker.read_hosted_members(plaintext, set(report_checker.HOSTED_SUITE_FILES))
+    report_blob = git_text("rev-parse", f"{rev}:{REPORT}")
+    report, _markdown, snapshot = report_checker.validate_contract(ROOT, rev, require_support=True)
+    identity, names, results = report_checker.validate_hosted_native(
+        ROOT, rev, git_text("rev-parse", f"{rev}^{{tree}}"), report_blob, run, suite["suite-receipt.json"], originals)
+    perf = downloaded["perf-gate"]
+    legacy = json.loads(perf["perf-gate-receipt.json"])
+    supplemental = json.loads(perf["phase28/perf/ppu-cost-receipt.json"])
+    validate_cost_workflow_bindings(legacy, supplemental, run, rev)
+
+    def categories(cases: tuple[str, ...], ctest_names: list[str]) -> list[dict]:
+        return [{"name": case, "status": "pass", "exit_status": 0, "ctest_names": ctest_names}
+                for case in cases]
+
+    retained = {"suite-receipt.json": suite["suite-receipt.json"], **originals,
+                **{"perf/" + name: raw for name, raw in perf.items()}}
+    for name, raw in retained.items():
+        write_artifact_bytes(artifact_dir, name, raw)
+    raw_paths = [*retained, *report_checker.HOSTED_API_FILES, "native-download/artifact.zip", "perf-download/artifact.zip"]
+    hashes = file_hashes(artifact_dir, raw_paths)
+    legacy_path = "perf/perf-gate-receipt.json"
+    cost_path = "perf/phase28/perf/ppu-cost-receipt.json"
+    receipt = {
+        "final_revision": rev, "report_blob": report_blob, "source_tree_digest": report["source_tree_digest"],
+        "build_identity": identity, "suite_inventory": names, "suite_results": results,
+        "continuation_results": categories(CONTINUATION_CASES, ["state_fetch_forks", "state_fetch_omission_controls"]),
+        "cgb_results": categories(CGB_MODES, ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"]),
+        "legacy_perf_receipt": {"status": "pass", "path": legacy_path, "sha256": hashes[legacy_path],
+                                "workflow_run": "perf/workflow-run.json", "run_id": str(run["id"]), "attempt": "1"},
+        "supplemental_perf_receipt": {"status": "pass", "path": cost_path, "sha256": hashes[cost_path],
+                                      "workflow_run_id": str(run["id"]), "workflow_attempt": "1"},
+        "raw_artifact_hashes": hashes,
+        "hosted_workflow": {"id": run["id"], "attempt": 1,
+                            "native_artifact_id": artifacts["ppu-qualification-suite"]["id"],
+                            "perf_artifact_id": artifacts["perf-gate"]["id"]},
+    }
+    # Validate real raw evidence before publishing a final verdict on disk.
+    report_checker.validate_final_receipt(ROOT, rev, report, receipt, artifact_dir, report_blob, snapshot)
+    write_json_atomic(artifact_dir / "final-receipt.json", receipt)
+    print(f"Phase 28 hosted qualification assembled tests={len(names)} revision={rev}")
+    return 0
+
+
+def validate_cost_workflow_bindings(legacy: dict, supplemental: dict, run: dict, rev: str) -> None:
+    require(legacy.get("run_id") == run["id"] and legacy.get("run_attempt") == 1 and
+            legacy.get("source_sha") == rev, "legacy receipt run/attempt or source differs from the exact GitHub run")
+    require(supplemental.get("workflow_run_id") == str(run["id"]) and supplemental.get("workflow_attempt") == "1" and
+            supplemental.get("source_revision") == rev,
+            "supplemental receipt run/attempt or source differs from the exact GitHub run")
+
+
+def hosted_control_records(rev: str) -> dict:
+    repo = report_checker.QUALIFICATION_REPOSITORY
+    api = f"https://api.github.com/repos/{repo}"
+    run = {
+        "id": 123, "workflow_id": 456, "check_suite_id": 789, "run_attempt": 1,
+        "head_sha": rev, "head_branch": QUALIFICATION_BRANCH, "event": "push",
+        "path": ".github/workflows/ci.yml", "status": "completed", "conclusion": "success",
+        "repository": {"full_name": repo, "id": 2}, "head_repository": {"id": 2},
+    }
+    steps = {
+        "native-linux-x64": [
+            "Configure", "Build", "Install package", "Capture installed CTest inventory for Phase 28",
+            "Run the full CTest stream once", "Verify required test inventory from the same CTest output",
+            "Require the full CTest run to pass", "Record the Phase 28 native suite", "Retain the Phase 28 native suite",
+        ],
+        "perf-gate": [
+            "Collect bounded Linux PPU cost evidence", "Retain the perf-gate receipt on pass or failure",
+            "Prove the gate rejects a seeded regression", "Prove the gate accepts a no-op twin patch",
+        ],
+        "changes": ["Classify the change with the base commit's classifier"],
+    }
+    jobs, checks = [], []
+    for index, name in enumerate((*steps, "required-native"), 101):
+        result = {"name": name, "head_sha": rev, "status": "completed",
+                  "conclusion": "success" if name in steps else "skipped"}
+        url = f"{api}/check-runs/{index}"
+        checks.append({**result, "id": index, "url": url, "check_suite": {"id": 789},
+                       "app": {"slug": "github-actions"}})
+        jobs.append({**result, "id": index, "run_id": 123, "run_attempt": 1, "check_run_url": url,
+                     "steps": [{"name": step, "status": "completed", "conclusion": "success"}
+                               for step in steps.get(name, [])]})
+    artifacts = [
+        {"id": index, "name": f"{name}-123-1", "digest": "sha256:" + str(index)[0] * 64, "expired": False,
+         "archive_download_url": f"{api}/actions/artifacts/{index}/zip", "size_in_bytes": 36,
+         "workflow_run": {"id": 123, "repository_id": 2, "head_repository_id": 2,
+                          "head_branch": QUALIFICATION_BRANCH, "head_sha": rev}}
+        for index, name in enumerate(("ppu-qualification-suite", "perf-gate"), 201)
+    ]
+    return dict(zip(report_checker.HOSTED_API_FILES, (
+        run, dict(run), {"id": 456, "name": "ci", "state": "active", "path": run["path"]},
+        {"total_count": len(jobs), "jobs": jobs}, {"total_count": len(checks), "check_runs": checks},
+        {"total_count": len(artifacts), "artifacts": artifacts},
+    )))
+
+
 class QualificationDriverTests(unittest.TestCase):
+    def test_complete_hosted_native_fixture_and_misbound_receipts(self):
+        rev, tree, report_blob = "1" * 40, "2" * 40, "3" * 40
+        records = hosted_control_records(rev)
+        run = records["perf/workflow-run.json"]
+        artifacts = records["perf/workflow-artifacts.json"]["artifacts"]
+        repo = report_checker.QUALIFICATION_REPOSITORY
+        names = sorted(REQUIRED_TESTS | {"installed_runner_smoke"})
+        suite = ET.Element("testsuite", tests=str(len(names)))
+        for name in names:
+            ET.SubElement(suite, "testcase", name=name, status="run", time="0.01")
+        originals = {path: b"{}" for path in report_checker.HOSTED_SUITE_FILES}
+        originals.update({
+            "suite-inventory.json": json.dumps({"kind": "ctestInfo", "tests": [{"name": n} for n in names]}).encode(),
+            "suite-junit.xml": ET.tostring(suite),
+        })
+        certificate = b"test fixture certificate"
+        receipt = {
+            "schema": report_checker.HOSTED_SUITE_SCHEMA, "workflow_sha": rev, "workflow_run_id": 123,
+            "workflow_run_attempt": 1, "repository": repo, "repository_id": 2,
+            "workflow_ref": f"{repo}/.github/workflows/ci.yml@refs/heads/{QUALIFICATION_BRANCH}",
+            "event": "push", "job": "native-linux", "outcome": "success", "synthetic": True,
+            "certificate_sha256": sha256(certificate),
+            "raw_artifact_hashes": {name: sha256(raw) for name, raw in originals.items()},
+            "build_identity": {
+                "source_revision": rev, "source_git_tree": tree, "report_blob": report_blob,
+                "inventory_command": report_checker.HOSTED_INVENTORY_COMMAND, "parallel_level": 4,
+                "job_deadline_minutes": 60, "generator": "Ninja", "build_type": "Debug",
+                "host_class": "linux-x86_64", "cmake_version": "3.25.3", "compiler": "cc",
+                "compiler_id": "GNU", "compiler_version": "1.2.3", "python_version": "3.10.0",
+                "compiler_flags_sha256": "0" * 64, "runner_sha256": "1" * 64,
+                "suite_command": [*report_checker.HOSTED_SUITE_COMMAND, f"cgb-corpus-ctest-{'a' * 32}.xml"],
+            },
+        }
+        legacy = json.dumps({"run_id": 123, "run_attempt": 1, "source_sha": rev}).encode()
+        cost = json.dumps({"workflow_run_id": "123", "workflow_attempt": "1", "source_revision": rev}).encode()
+        suite_zip = pack_originals({"suite-originals.cms": b"fixture envelope",
+                                    "suite-receipt.json": json.dumps(receipt).encode()})
+        perf_zip = pack_originals({path: (legacy if path == "perf-gate-receipt.json" else cost)
+                                  for path in report_checker.HOSTED_PERF_FILES})
+        for row, zip_bytes in zip(artifacts, (suite_zip, perf_zip)):
+            row.update(size_in_bytes=len(zip_bytes), digest="sha256:" + sha256(zip_bytes))
+        selected = report_checker.validate_hosted_workflow(records, rev)
+        suite_members = report_checker.validate_hosted_archive(
+            suite_zip, selected["ppu-qualification-suite"], report_checker.HOSTED_SUITE_PUBLIC_FILES)
+        perf_members = report_checker.validate_hosted_archive(
+            perf_zip, selected["perf-gate"], report_checker.HOSTED_PERF_FILES)
+        validate_cost_workflow_bindings(json.loads(perf_members["perf-gate-receipt.json"]),
+                                        json.loads(perf_members["phase28/perf/ppu-cost-receipt.json"]), run, rev)
+        with patch.object(report_checker, "certificate_from_workflow", return_value=certificate), \
+                patch.object(report_checker, "git_bytes", return_value="\n".join(names).encode()):
+            validate = lambda raw, files, **kwargs: report_checker.validate_hosted_native(
+                ROOT, rev, tree, report_blob, run, raw, files, **kwargs)
+            identity, tests, results = validate(suite_members["suite-receipt.json"], originals, fixture_only=True)
+            self.assertEqual((identity["source_revision"], tests, len(results)), (rev, names, len(names)))
+            with self.assertRaisesRegex(report_checker.Reject, "synthetic"):
+                validate(suite_members["suite-receipt.json"], originals)
+            for change in ({"workflow_run_attempt": 2}, {"outcome": "failure"},
+                           {"workflow_run_id": 777}, {"workflow_sha": "4" * 40}):
+                with self.subTest(change=change), self.assertRaisesRegex(report_checker.Reject, "workflow run or head"):
+                    validate(json.dumps({**receipt, **change}).encode(), originals, fixture_only=True)
+            with self.assertRaisesRegex(report_checker.Reject, "artifact bytes differ"):
+                validate(suite_members["suite-receipt.json"], {**originals, "suite-junit.xml": b"tampered"},
+                         fixture_only=True)
+
+    def test_native_workflow_permission_and_artifact_contract(self):
+        checker = ROOT / ".github/scripts/verify-workflow-policy.py"
+        spec = importlib.util.spec_from_file_location("phase28_workflow_policy", checker)
+        policy = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {spec.name: policy}):
+            spec.loader.exec_module(policy)
+
+        def validate(tree: dict) -> None:
+            policy._check_ci_planning_lane("ci", tree)
+            policy._check_hosted_ppu_suite(tree["jobs"]["native-linux"])
+
+        baseline = policy.read_workflow(ROOT / ".github/workflows/ci.yml")
+        validate(baseline)
+        for condition in (
+            policy.CI_PULL_REQUEST_FULL_CONDITION,
+            policy.CI_PERF_GATE_CONDITION.replace(policy.CI_QUALIFICATION_PUSH, "github.event_name == 'push'"),
+            policy.CI_PERF_GATE_CONDITION.replace("github.event_name == 'pull_request'", "false"),
+        ):
+            changed = copy.deepcopy(baseline)
+            changed["jobs"]["native-linux"]["if"] = condition
+            with self.subTest(condition=condition), self.assertRaisesRegex(policy.Reject, "exact approved PR/push guard"):
+                validate(changed)
+        for step_name, fields in (
+            ("Require the full CTest run to pass", {"run": "true"}),
+            ("Retain the Phase 28 native suite", {"name": "Abandon evidence upload"}),
+            ("Record the Phase 28 native suite", {"continue-on-error": "true"}),
+        ):
+            changed = copy.deepcopy(baseline)
+            step = next(step for step in changed["jobs"]["native-linux"]["steps"] if step.get("name") == step_name)
+            step.update(fields)
+            with self.subTest(step=step_name), self.assertRaises(policy.Reject):
+                validate(changed)
+
     def test_performance_only_workflow_cannot_qualify(self):
         rev = "1" * 40
-        data = {"run_id": "123", "run_attempt": "1", "head_sha": rev,
-                "head_branch": QUALIFICATION_BRANCH,
-                "event": "push", "status": "completed", "conclusion": "success",
-                "path": ".github/workflows/ci.yml",
-                "artifact_name": "perf-gate-123-1", "artifact_id": "7",
-                "synthetic": False, "provenance": "github-actions-api",
-                "checks": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": rev}],
-                "jobs": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": rev}]}
-        with self.assertRaisesRegex(QualificationError, "native-linux"):
-            validate_workflow_run(data, rev)
+        records = hosted_control_records(rev)
+        jobs = records["perf/workflow-jobs.json"]
+        jobs["jobs"] = [job for job in jobs["jobs"] if job["name"] != "native-linux-x64"]
+        jobs["total_count"] = len(jobs["jobs"])
+        with self.assertRaisesRegex(report_checker.Reject, "native-linux"):
+            report_checker.validate_hosted_workflow(records, rev)
 
     def test_git_porcelain_keeps_leading_dot_in_allowed_paths(self):
         outputs = (
@@ -914,78 +1059,56 @@ class QualificationDriverTests(unittest.TestCase):
         with self.assertRaisesRegex(QualificationError, "filters"):
             validate_suite_command(command)
 
-    def test_stale_and_synthetic_workflow_evidence_is_rejected(self):
-        with self.assertRaisesRegex(QualificationError, "different source revision"):
-            validate_workflow_run({"run_id": "1", "run_attempt": "1", "head_sha": "0" * 40,
-                                   "head_branch": QUALIFICATION_BRANCH,
-                                   "event": "push", "status": "completed", "conclusion": "success",
-                                   "path": ".github/workflows/ci.yml",
-                                   "artifact_name": "perf-gate-1-1", "artifact_id": "7",
-                                   "checks": [{"conclusion": "success"}], "jobs": [{"conclusion": "success"}]},
-                                  "1" * 40)
-        with self.assertRaisesRegex(QualificationError, "exact-branch push run"):
-            validate_workflow_run({"run_id": "1", "run_attempt": "1", "head_sha": "1" * 40,
-                                   "head_branch": QUALIFICATION_BRANCH,
-                                   "event": "pull_request", "status": "completed", "conclusion": "success",
-                                   "path": ".github/workflows/ci.yml",
-                                   "artifact_name": "perf-gate-1-1", "artifact_id": "7",
-                                   "synthetic": False, "provenance": "github-actions-api",
-                                   "checks": [{"conclusion": "success"}], "jobs": [{"name": "perf-gate"}]},
-                                  "1" * 40)
-        with self.assertRaisesRegex(QualificationError, "not a successful"):
-            validate_workflow_run({"run_id": "1", "run_attempt": "1", "head_sha": "1" * 40,
-                                   "head_branch": QUALIFICATION_BRANCH,
-                                   "event": "push", "status": "completed", "conclusion": "failure",
-                                   "path": ".github/workflows/ci.yml",
-                                   "artifact_name": "perf-gate-1-1", "artifact_id": "7",
-                                   "synthetic": False, "provenance": "github-actions-api",
-                                   "checks": [{"conclusion": "success"}], "jobs": [{"conclusion": "success"}]},
-                                  "1" * 40)
-
-    def test_synthetic_workflow_metadata_is_rejected(self):
-        with self.assertRaisesRegex(QualificationError, "synthetic or unproven"):
-            validate_workflow_run({"run_id": "1", "run_attempt": "1", "head_sha": "1" * 40,
-                                   "head_branch": QUALIFICATION_BRANCH,
-                                   "event": "push", "status": "completed", "conclusion": "success",
-                                   "path": ".github/workflows/ci.yml",
-                                   "artifact_name": "perf-gate-1-1", "artifact_id": "7",
-                                   "synthetic": True, "provenance": "self-test",
-                                   "checks": [{"conclusion": "success"}], "jobs": [{"conclusion": "success"}]},
-                                  "1" * 40)
-
-    def test_exact_successful_workflow_provenance_is_accepted(self):
+    def test_hosted_workflow_bindings(self):
         rev = "1" * 40
-        data = {"run_id": "123", "run_attempt": "2", "head_sha": rev,
-                "head_branch": QUALIFICATION_BRANCH,
-                "event": "push", "status": "completed", "conclusion": "success",
-                "path": ".github/workflows/ci.yml",
-                "artifact_name": "perf-gate-123-2", "artifact_id": "7",
-                "synthetic": False, "provenance": "github-actions-api",
-                "checks": [{"name": "ci", "status": "completed", "conclusion": "success", "head_sha": rev}],
-                "jobs": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": rev}]}
-        self.assertEqual(validate_workflow_run(data, rev), data)
+        records = hosted_control_records(rev)
+        artifact_rows = report_checker.validate_hosted_workflow(records, rev)
+        self.assertEqual(set(artifact_rows), {"ppu-qualification-suite", "perf-gate"})
+        run, attempt, workflow, jobs, checks, artifacts = report_checker.HOSTED_API_FILES
+        for path, key, replacement in (
+            (run, "repository", {"full_name": "unrelated/fork", "id": 2}),
+            (run, "head_sha", "0" * 40), (run, "head_branch", "main"), (run, "event", "pull_request"),
+            (run, "conclusion", "failure"), (attempt, "run_attempt", 2),
+            (workflow, "id", 0), (workflow, "path", ".github/workflows/other.yml"),
+            (jobs, "total_count", 999), (checks, "check_runs", []), (artifacts, "artifacts", []),
+        ):
+            changed = json.loads(json.dumps(records))
+            changed[path][key] = replacement
+            with self.subTest(path=path, key=key), self.assertRaises(report_checker.Reject):
+                report_checker.validate_hosted_workflow(changed, rev)
 
-    def test_wrong_push_branch_is_rejected(self):
-        data = {"run_id": "123", "run_attempt": "1", "head_sha": "1" * 40,
-                "head_branch": "main", "event": "push", "status": "completed", "conclusion": "success",
-                "path": ".github/workflows/ci.yml",
-                "artifact_name": "perf-gate-123-1", "artifact_id": "7",
-                "synthetic": False, "provenance": "github-actions-api",
-                "checks": [{"name": "ci", "status": "completed", "conclusion": "success", "head_sha": "1" * 40}],
-                "jobs": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": "1" * 40}]}
-        with self.assertRaisesRegex(QualificationError, "approved Phase 28 qualification branch"):
-            validate_workflow_run(data, "1" * 40)
+        for section, selection, field, value in (
+            (jobs, "jobs", "conclusion", "skipped"), (jobs, "jobs", "run_attempt", 2),
+            (jobs, "jobs", "check_run_url", "https://example.org/2"), (jobs, "jobs", "steps", []),
+            (checks, "check_runs", "check_suite", {"id": 17}),
+            (artifacts, "artifacts", "id", 0), (artifacts, "artifacts", "name", "perf-gate-123-2"),
+            (artifacts, "artifacts", "archive_download_url", "https://example.org/77"),
+        ):
+            changed = json.loads(json.dumps(records))
+            changed[section][selection][0][field] = value
+            with self.subTest(section=section, field=field), self.assertRaises(report_checker.Reject):
+                report_checker.validate_hosted_workflow(changed, rev)
 
-    def test_wrong_workflow_path_is_rejected(self):
-        data = {"run_id": "123", "run_attempt": "1", "head_sha": "1" * 40,
-                "head_branch": QUALIFICATION_BRANCH, "event": "push", "status": "completed",
-                "conclusion": "success", "path": ".github/workflows/other.yml",
-                "artifact_name": "perf-gate-123-1", "artifact_id": "7",
-                "synthetic": False, "provenance": "github-actions-api",
-                "checks": [{"name": "ci", "status": "completed", "conclusion": "success", "head_sha": "1" * 40}],
-                "jobs": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": "1" * 40}]}
-        with self.assertRaisesRegex(QualificationError, "existing ci.yml perf-gate run"):
-            validate_workflow_run(data, "1" * 40)
+    def test_hosted_bytes_must_match_artifact_id(self):
+        data = pack_originals({"suite-receipt.json": b'{"fixture":true}', "suite-originals.cms": b"fixture"})
+        row = {"size_in_bytes": len(data), "digest": "sha256:" + sha256(data)}
+        paths = report_checker.HOSTED_SUITE_PUBLIC_FILES
+        self.assertEqual(report_checker.validate_hosted_archive(data, row, paths)["suite-originals.cms"], b"fixture")
+        with self.assertRaisesRegex(report_checker.Reject, "exact Actions artifact"):
+            report_checker.validate_hosted_archive(data[:-1] + b"?", row, paths)
+        unsafe = pack_originals({"../suite-receipt.json": b"data", "suite-originals.cms": b"fixture"})
+        with self.assertRaisesRegex(report_checker.Reject, "unexpected"):
+            report_checker.read_hosted_members(unsafe, paths)
+
+    def test_legacy_cost_uses_actual_run_attempt_field(self):
+        rev = "1" * 40
+        run = {"id": 123}
+        supplemental = {"workflow_run_id": "123", "workflow_attempt": "1", "source_revision": rev}
+        legacy = {"run_id": 123, "run_attempt": 1, "source_sha": rev}
+        validate_cost_workflow_bindings(legacy, supplemental, run, rev)
+        for changed in ({**legacy, "run_attempt": 2}, {"run_id": 123, "attempt": 1, "source_sha": rev}):
+            with self.assertRaisesRegex(QualificationError, "legacy receipt run/attempt"):
+                validate_cost_workflow_bindings(changed, supplemental, run, rev)
 
     def test_process_deadline_terminates_its_owned_group(self):
         if os.name != "posix":
@@ -1015,31 +1138,65 @@ def self_test() -> int:
     return 0
 
 
+def self_test_envelope() -> int:
+    with tempfile.TemporaryDirectory(prefix="gbb-ppu-suite-envelope-") as scratch:
+        cert = Path(scratch) / "recipient.pem"
+        key = Path(scratch) / "private.pem"
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
+             "/CN=GabbaBoy test evidence/", "-keyout", str(key), "-out", str(cert)],
+            capture_output=True, timeout=30, check=True,
+        )
+        originals = {"suite-inventory.json": b"exact private path /home/test/runner\n",
+                     "suite-junit.xml": b"exact private path /home/test/result\n"}
+        data = pack_originals(originals)
+        sealed = cms_suite(data, cert.read_bytes())
+        require(b"/home/test/" not in sealed and
+                report_checker.read_hosted_members(cms_suite(sealed, cert.read_bytes(), key), set(originals)) == originals,
+                "authenticated transport failed to preserve the exact originals")
+        tampered = sealed[:-1] + bytes([sealed[-1] ^ 1])
+        try:
+            cms_suite(tampered, cert.read_bytes(), key)
+        except QualificationError:
+            pass
+        else:
+            raise QualificationError("authenticated transport accepted a tampered ciphertext")
+    print("hosted suite envelope preserved exact originals and refused modified ciphertext")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--self-test", action="store_true")
+    modes.add_argument("--self-test-hosted-envelope", action="store_true")
     modes.add_argument("--run-suite", action="store_true")
+    modes.add_argument("--record-hosted-suite", action="store_true")
     modes.add_argument("--assemble", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--artifact-dir", type=Path, default=Path("build/phase28/qualification"))
     parser.add_argument("--performance-artifact-dir", type=Path)
+    parser.add_argument("--suite-artifact-dir", type=Path)
+    parser.add_argument("--suite-private-key", type=Path,
+                        default=Path("build/phase28/qualification-hosted-key/private.pem"))
     args = parser.parse_args(argv)
     try:
         if args.self_test:
             return self_test()
+        if args.self_test_hosted_envelope:
+            return self_test_envelope()
         if not args.rev:
-            parser.error("--run-suite and --assemble require --rev FULL_SHA")
+            parser.error("suite collection and assembly require --rev FULL_SHA")
         artifact_dir = args.artifact_dir if args.artifact_dir.is_absolute() else ROOT / args.artifact_dir
         if args.run_suite:
             return run_suite(args.rev, artifact_dir)
-        if args.performance_artifact_dir is None:
-            parser.error("--assemble requires --performance-artifact-dir")
-        performance_dir = args.performance_artifact_dir
-        if not performance_dir.is_absolute():
-            performance_dir = ROOT / performance_dir
-        return assemble(args.rev, artifact_dir, performance_dir)
-    except (QualificationError, OSError, subprocess.SubprocessError, UnicodeDecodeError,
+        if args.record_hosted_suite:
+            return record_hosted_suite(args.rev, artifact_dir)
+        if args.performance_artifact_dir is None or args.suite_artifact_dir is None:
+            parser.error("--assemble requires --performance-artifact-dir and --suite-artifact-dir")
+        return assemble(args.rev, artifact_dir, args.suite_artifact_dir,
+                        args.performance_artifact_dir, ROOT / args.suite_private_key)
+    except (QualificationError, report_checker.Reject, OSError, subprocess.SubprocessError, UnicodeError,
             json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
         print(f"ppu-qualification rejected: {str(error)[:800]}", file=sys.stderr)
         return 1

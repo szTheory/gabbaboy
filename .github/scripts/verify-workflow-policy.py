@@ -1969,9 +1969,11 @@ CI_HEAVY_JOBS = ("native-linux", "native-macos", "native-windows", "linux-saniti
 CI_FULL_CONDITION = "needs.changes.outputs.kind == 'full'"
 CI_QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
 CI_PULL_REQUEST_FULL_CONDITION = f"github.event_name == 'pull_request' && {CI_FULL_CONDITION}"
+CI_QUALIFICATION_PUSH = (
+    f"github.event_name == 'push' && github.ref == 'refs/heads/{CI_QUALIFICATION_BRANCH}'"
+)
 CI_PERF_GATE_CONDITION = (
-    f"{CI_FULL_CONDITION} && (github.event_name == 'pull_request' || "
-    f"(github.event_name == 'push' && github.ref == 'refs/heads/{CI_QUALIFICATION_BRANCH}'))"
+    f"{CI_FULL_CONDITION} && (github.event_name == 'pull_request' || ({CI_QUALIFICATION_PUSH}))"
 )
 CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
 # The classifier is the copy stored at the base commit, so a change cannot loosen the rule that judges it. A base
@@ -2603,7 +2605,7 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
         require_call(workflow, "planning-checks", lane, command)
     for job_id in CI_HEAVY_JOBS:
         job = _require_job(workflow, tree, job_id)
-        if job_id == "perf-gate":
+        if job_id in ("native-linux", "perf-gate"):
             expected_condition = CI_PERF_GATE_CONDITION
         elif job_id == "macos-player-package":
             expected_condition = f"{CI_PULL_REQUEST_FULL_CONDITION} && needs.player-gate.outputs.player_required == 'true'"
@@ -2611,6 +2613,50 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
             expected_condition = CI_PULL_REQUEST_FULL_CONDITION
         if "changes" not in _needs(job) or _normalise_if(job.get("if", "")) != expected_condition:
             raise Reject("planning-lane-condition", f"ci.{job_id} must need changes and use its exact approved PR/push guard")
+
+
+def _check_hosted_ppu_suite(native_linux: dict) -> None:
+    """The upload is gated by the actual full CTest result and contains only encrypted originals."""
+    steps = native_linux["steps"]
+    names = (
+        "Capture installed CTest inventory for Phase 28", "Run the full CTest stream once",
+        "Verify required test inventory from the same CTest output", "Require the full CTest run to pass",
+        "Record the Phase 28 native suite", "Retain the Phase 28 native suite",
+    )
+    found = [[index for index, step in enumerate(steps) if step.get("name") == name] for name in names]
+    if any(len(indices) != 1 for indices in found) or [x[0] for x in found] != sorted(x[0] for x in found):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must capture and validate the same full CTest run before upload")
+    inventory, suite, verify, require_full, record, upload = (steps[indices[0]] for indices in found)
+    for step in (inventory, record, upload):
+        if _normalise_if(step.get("if", "")) != CI_QUALIFICATION_PUSH or "continue-on-error" in step:
+            raise Reject("ppu-qualification-suite", "ci.native-linux evidence steps must succeed on the exact phase push only")
+    if (inventory.get("run") != "ctest --test-dir build --show-only=json-v1 > build/phase28-installed-inventory.json" or
+            suite.get("id") != "full_ctest" or suite.get("run") !=
+            'ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 '
+            '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or
+            verify.get("run") !=
+            'bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed' or
+            _normalise_if(require_full.get("if", "")) != "always()" or
+            require_full.get("env") != {"FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}"} or
+            require_full.get("run") != 'test "$FULL_CTEST_OUTCOME" = success' or "continue-on-error" in require_full):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must run the unfiltered suite and enforce its outcome and inventory")
+    env = record.get("env", {})
+    if (set(env) != {"FULL_CTEST_OUTCOME", "CORPUS_RUN_NONCE", "GBB_PPU_SUITE_CERTIFICATE"} or
+            env["FULL_CTEST_OUTCOME"] != "${{ steps.full_ctest.outcome }}" or
+            env["CORPUS_RUN_NONCE"] != "${{ steps.corpus_run.outputs.run_nonce }}" or
+            not re.fullmatch(r"-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+-----END CERTIFICATE-----\s*",
+                             str(env["GBB_PPU_SUITE_CERTIFICATE"])) or
+            record.get("run") != 'python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-suite '
+            '--rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification'):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must record its observed CTest outcome for the exact source")
+    expected_paths = ["build/phase28/native-qualification/suite-receipt.json",
+                      "build/phase28/native-qualification/suite-originals.cms"]
+    inputs = upload.get("with", {})
+    if (not str(upload.get("uses", "")).startswith("actions/upload-artifact@") or
+            inputs.get("name") != "ppu-qualification-suite-${{ github.run_id }}-${{ github.run_attempt }}" or
+            str(inputs.get("path", "")).splitlines() != expected_paths or
+            inputs.get("if-no-files-found") != "error" or str(inputs.get("retention-days")) != "7"):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must upload the exact encrypted evidence, without raw CTest files")
 
 
 def check_ci(root: Path) -> None:
@@ -2683,6 +2729,7 @@ def check_ci(root: Path) -> None:
     for command, var, conditional in CI_STATUS_CALLS:
         require_call(name, "linux-sanitizers", job, command, conditional=conditional, errexit_off=True, status_var=var)
     _check_state_pin_native_jobs(root, tree)
+    _check_hosted_ppu_suite(native_linux)
 
 
 def check_ppu_cost_collection_policy(root: Path, workflow_tree: dict, job: dict) -> None:

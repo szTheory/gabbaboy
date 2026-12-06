@@ -10,25 +10,27 @@ from __future__ import annotations
 import argparse
 import contextlib
 import copy
-import datetime as dt
 import hashlib
 import importlib.util
 import io
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
+import stat
 import subprocess
 import sys
 import tempfile
 from typing import Any
 import xml.etree.ElementTree as ET
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
 PHASE = ".planning/phases/GB-28-continuation-performance-and-scope-qualification"
 REPORT_PATH = f"{PHASE}/28-EVIDENCE.md"
-RECEIPT_PATH = "build/phase28/qualification/final-receipt.json"
+RECEIPT_PATH = "build/phase28/qualification-hosted/final-receipt.json"
 BASELINE_PATH = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json"
 BASELINE_EVIDENCE_PATH = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md"
 CORPUS_DOC_PATH = "docs/ppu-corpus.md"
@@ -39,7 +41,36 @@ MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 PRE_PHASE_REV = "2e74c7455af72b88eaa0729d2c0b461d5ad2e405"
 QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
-QUALIFICATION_BASE_REV = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
+QUALIFICATION_REPOSITORY = "szTheory/gabbaboy"
+QUALIFICATION_WORKFLOW = ".github/workflows/ci.yml"
+HOSTED_SUITE_SCHEMA = "gabbaboy.ppu-qualification-hosted-suite.v1"
+HOSTED_SUITE_FILES = (
+    "suite-inventory.json", "suite-junit.xml", "reports/state-fetch-forks.json",
+    "reports/state-fetch-omission-controls.json", "reports/cgb-ppu-current.json",
+)
+HOSTED_API_FILES = (
+    "perf/workflow-run.json", "perf/workflow-attempt.json", "perf/workflow.json",
+    "perf/workflow-jobs.json", "perf/workflow-checks.json", "perf/workflow-artifacts.json",
+)
+HOSTED_JOBS = {"changes", "native-linux-x64", "perf-gate"}
+PR_ONLY_JOBS = {
+    "planning-checks", "native-macos-arm64", "native-windows-x64", "linux-asan-ubsan",
+    "linux-asan-ubsan-tests", "linux-asan-ubsan-acceptance", "cmake-floor-3.25.3",
+    "player-gate", "macos-player-package", "required-native",
+}
+HOSTED_SUITE_COMMAND = [
+    "ctest", "--test-dir", "build", "-T", "Test", "--no-compress-output",
+    "--test-output-size-passed", "16777216", "--output-on-failure", "--no-tests=error",
+    "--output-junit",
+]
+HOSTED_INVENTORY_COMMAND = ["ctest", "--test-dir", "build", "--show-only=json-v1"]
+HOSTED_SUITE_PUBLIC_FILES = {"suite-receipt.json", "suite-originals.cms"}
+HOSTED_PERF_FILES = {
+    "perf-gate-receipt.json", "phase28/perf/legacy-perf-gate-receipt.json",
+    "phase28/perf/ppu-cost-receipt.json", "phase28/perf/cachegrind.ir.1.out",
+    "phase28/perf/cachegrind.ir.2.out", "phase28/perf/probe-validate.stdout.txt",
+    "phase28/perf/probe-measure.1.stdout.txt", "phase28/perf/probe-measure.2.stdout.txt",
+}
 PHASE25_SOURCE_REV = "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1"
 PHASE25_FIXTURE_SOURCE_REV = "31510e12eea6286d36eea060a6adde755e1067aa"
 MAX_BLOB_BYTES = 8 * 1024 * 1024
@@ -59,6 +90,7 @@ HEX64 = re.compile(r"^[0-9a-f]{64}$")
 # are also excluded to avoid self-reference.
 SOURCE_PATHS = tuple(sorted({
     ".github/ci-timeouts.json",
+    ".github/scripts/verify-test-inventory.sh",
     ".github/scripts/verify-workflow-policy.py",
     ".github/workflows/ci.yml",
     ".planning/context/DECISIONS.md",
@@ -75,6 +107,7 @@ SOURCE_PATHS = tuple(sorted({
     f"{PHASE}/28-04-SUMMARY.md",
     f"{PHASE}/28-05-PLAN.md",
     f"{PHASE}/28-06-PLAN.md",
+    f"{PHASE}/28-07-PLAN.md",
     "docs/ppu-corpus.md",
     "docs/state-format.md",
     "docs/support/unreleased.md",
@@ -106,6 +139,7 @@ SOURCE_PATHS = tuple(sorted({
     "tests/scripts/verify-state-forks.py",
     "tests/scripts/verify-state-pins.py",
     "tests/scripts/verify-support-ledger.py",
+    "tests/scripts/verify-workflow-policy-coverage.py",
     "tests/test_cgb_ppu_boundary.c",
     "tests/test_ppu.c",
     "tests/test_ppu_corpus.c",
@@ -177,7 +211,7 @@ FINAL_RECEIPT_KEYS = {
     "final_revision", "report_blob", "source_tree_digest", "build_identity",
     "suite_inventory", "suite_results", "continuation_results", "cgb_results",
     "legacy_perf_receipt", "supplemental_perf_receipt", "raw_artifact_hashes",
-    "process_statuses", "cleanup_status",
+    "hosted_workflow",
 }
 FINAL_RECEIPT_CONTRACT = {
     "status": "not-collected",
@@ -186,8 +220,7 @@ FINAL_RECEIPT_CONTRACT = {
     "exact_final_head": True,
     "suite": "complete configured unfiltered CTest inventory; one pass and exit 0 for every entry",
     "suite_artifacts": ["suite-inventory.json", "suite-junit.xml"],
-    "suite_command": ["--preset", "phase1", "--output-on-failure", "--no-tests=error", "--parallel", "4",
-                      "--output-junit", "build/phase28/qualification/suite-junit.xml"],
+    "suite_command": HOSTED_SUITE_COMMAND[1:] + ["cgb-corpus-ctest-<observed-run-nonce>.xml"],
     "continuation_cases": ["background_fetch", "fifo_push", "window_restart", "object_fetch"],
     "continuation_origins": ["guest_reached", "public_loader_seeded"],
     "cgb_modes": ["cgb_native", "dmg_compatibility"],
@@ -196,8 +229,8 @@ FINAL_RECEIPT_CONTRACT = {
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "supplemental_receipt": "path, SHA-256, run/attempt, and raw Ir files validated by verify-ppu-cost.py",
-    "process_statuses": "every process exits 0 with no timeout or unexpected group survivor; one 600-second deadline",
-    "cleanup_status": "owned processes and scratch resources verified clean",
+    "hosted_workflow": "native-linux-x64 and perf-gate complete in the same successful push, first attempt",
+    "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
     "contract_only_is_final_qualification": False,
     "next_plan_source_updates": [],
 }
@@ -718,15 +751,6 @@ def artifact_file(root_dir: Path, relative_name: str, maximum: int = MAX_RAW_ART
     return read_bounded_file(path, maximum, f"retained raw artifact {relative_name}")
 
 
-def parse_utc_timestamp(value: Any, label: str) -> dt.datetime:
-    if not isinstance(value, str) or not value.endswith("Z"):
-        raise Reject(f"{label} is not a canonical UTC timestamp")
-    try:
-        return dt.datetime.fromisoformat(value[:-1] + "+00:00")
-    except ValueError:
-        raise Reject(f"{label} is malformed") from None
-
-
 def validate_category_results(rows: object, expected_names: tuple[str, ...],
                               expected_ctest_names: list[str], label: str) -> None:
     if not isinstance(rows, list) or len(rows) != len(expected_names):
@@ -825,6 +849,237 @@ def load_source_module(root: Path, path: str, snapshot: dict[str, dict[str, Any]
     return module
 
 
+def positive_id(value: object) -> bool:
+    return type(value) is int and value > 0
+
+
+def validate_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> dict[str, Any]:
+    """Bind the Actions run, attempt, job checks and artifact IDs before reading payloads."""
+    run, attempt, workflow, jobs, checks, artifacts = (records[path] for path in HOSTED_API_FILES)
+    repository = run.get("repository")
+    if not isinstance(repository, dict) or repository.get("full_name") != QUALIFICATION_REPOSITORY:
+        raise Reject("hosted workflow repository differs from the project")
+    repo_id = repository.get("id")
+    run_id = run.get("id")
+    workflow_id = run.get("workflow_id")
+    suite_id = run.get("check_suite_id")
+    if not all(map(positive_id, (repo_id, run_id, workflow_id, suite_id))):
+        raise Reject("hosted workflow has a missing or invalid API identifier")
+    expected = {
+        "id": run_id, "workflow_id": workflow_id, "check_suite_id": suite_id,
+        "head_sha": rev, "head_branch": QUALIFICATION_BRANCH, "event": "push",
+        "path": QUALIFICATION_WORKFLOW, "run_attempt": 1, "status": "completed", "conclusion": "success",
+    }
+    for row in (run, attempt):
+        if any(row.get(key) != value for key, value in expected.items()) or type(row.get("run_attempt")) is not int:
+            raise Reject("hosted workflow is not the successful exact push at attempt 1")
+        head_repo = row.get("head_repository")
+        if not isinstance(head_repo, dict) or head_repo.get("id") != repo_id:
+            raise Reject("hosted workflow head repository differs from the project")
+    if (workflow.get("id") != workflow_id or workflow.get("path") != QUALIFICATION_WORKFLOW or
+            workflow.get("name") != "ci" or workflow.get("state") != "active"):
+        raise Reject("hosted workflow definition differs from the approved ci.yml workflow")
+
+    job_rows = jobs.get("jobs")
+    check_rows = checks.get("check_runs")
+    if (not isinstance(job_rows, list) or len(job_rows) != jobs.get("total_count") or
+            not isinstance(check_rows, list) or len(check_rows) != checks.get("total_count") or
+            any(not isinstance(row, dict) for row in job_rows + check_rows)):
+        raise Reject("hosted workflow job/check API readbacks are incomplete")
+    by_name = {row.get("name"): row for row in job_rows if isinstance(row.get("name"), str)}
+    check_by_id = {row.get("id"): row for row in check_rows if positive_id(row.get("id"))}
+    if (len(by_name) != len(job_rows) or len(check_by_id) != len(check_rows) or
+            not HOSTED_JOBS <= set(by_name) or not set(by_name) <= HOSTED_JOBS | PR_ONLY_JOBS):
+        raise Reject("hosted workflow must contain changes, native-linux-x64 and perf-gate and only approved skipped jobs")
+    check_ids = set()
+    api_base = f"https://api.github.com/repos/{QUALIFICATION_REPOSITORY}"
+    for name, job in by_name.items():
+        conclusion = "success" if name in HOSTED_JOBS else "skipped"
+        job_id = job.get("id")
+        if (not positive_id(job_id) or job.get("run_id") != run_id or
+                job.get("run_attempt", 1) != 1 or job.get("head_sha") != rev or
+                job.get("status") != "completed" or job.get("conclusion") != conclusion):
+            raise Reject(f"hosted {name} job result or attempt differs from the approved push")
+        check_url = job.get("check_run_url")
+        matching = [check for check_id, check in check_by_id.items()
+                    if check_url == f"{api_base}/check-runs/{check_id}"]
+        if len(matching) != 1 or matching[0]["id"] in check_ids:
+            raise Reject(f"hosted {name} check ID does not match its actual job")
+        check = matching[0]
+        check_ids.add(check["id"])
+        if (check.get("url") != check_url or check.get("name") != name or check.get("head_sha") != rev or
+                check.get("status") != "completed" or check.get("conclusion") != conclusion or
+                check.get("check_suite") != {"id": suite_id} or
+                not isinstance(check.get("app"), dict) or check["app"].get("slug") != "github-actions"):
+            raise Reject(f"hosted {name} check differs from the approved workflow check suite")
+    if check_ids != set(check_by_id):
+        raise Reject("hosted check suite contains an unbound check")
+
+    required_steps = {
+        "native-linux-x64": {
+            "Configure", "Build", "Install package", "Capture installed CTest inventory for Phase 28",
+            "Run the full CTest stream once", "Verify required test inventory from the same CTest output",
+            "Require the full CTest run to pass", "Record the Phase 28 native suite",
+            "Retain the Phase 28 native suite",
+        },
+        "perf-gate": {
+            "Collect bounded Linux PPU cost evidence", "Retain the perf-gate receipt on pass or failure",
+            "Prove the gate rejects a seeded regression", "Prove the gate accepts a no-op twin patch",
+        },
+        "changes": {"Classify the change with the base commit's classifier"},
+    }
+    for name, step_names in required_steps.items():
+        steps = by_name[name].get("steps")
+        if not isinstance(steps, list) or any(not isinstance(step, dict) for step in steps):
+            raise Reject(f"hosted {name} has no actual step results")
+        for step_name in step_names:
+            found = [step for step in steps if step.get("name") == step_name]
+            if len(found) != 1 or found[0].get("status") != "completed" or found[0].get("conclusion") != "success":
+                raise Reject(f"hosted {name} step did not pass: {step_name}")
+
+    rows = artifacts.get("artifacts")
+    if (not isinstance(rows, list) or len(rows) != artifacts.get("total_count") or
+            any(not isinstance(row, dict) for row in rows)):
+        raise Reject("hosted artifact API readback is incomplete")
+    expected_origin = {"id": run_id, "repository_id": repo_id, "head_repository_id": repo_id,
+                       "head_branch": QUALIFICATION_BRANCH, "head_sha": rev}
+    selections = {}
+    for label in ("ppu-qualification-suite", "perf-gate"):
+        artifact_name = f"{label}-{run_id}-1"
+        matches = [row for row in rows if row.get("name") == artifact_name]
+        if len(matches) != 1:
+            raise Reject(f"hosted artifact is missing or ambiguous: {artifact_name}")
+        row = matches[0]
+        artifact_id = row.get("id")
+        if (not positive_id(artifact_id) or not positive_id(row.get("size_in_bytes")) or
+                not re.fullmatch(r"sha256:[0-9a-f]{64}", str(row.get("digest"))) or
+                row.get("expired") is not False or row.get("workflow_run") != expected_origin or
+                row.get("archive_download_url") != f"{api_base}/actions/artifacts/{artifact_id}/zip"):
+            raise Reject(f"hosted artifact identity differs from the approved push: {artifact_name}")
+        selections[label] = row
+    if selections["ppu-qualification-suite"]["id"] == selections["perf-gate"]["id"]:
+        raise Reject("hosted artifacts cannot share an ID")
+    return selections
+
+
+def read_hosted_members(data: bytes, expected: set[str]) -> dict[str, bytes]:
+    """Read only the known regular members; never extract paths from an archive."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            rows = archive.infolist()
+            if (len(rows) != len(expected) or {row.filename for row in rows} != expected or
+                    sum(row.file_size for row in rows) > MAX_RAW_ARTIFACT_BYTES or
+                    any(row.is_dir() or stat.S_IFMT(row.external_attr >> 16) not in (0, stat.S_IFREG)
+                        for row in rows)):
+                raise Reject("hosted artifact members are unexpected, duplicated or outside their byte bounds")
+            members = {}
+            for row in rows:
+                with archive.open(row) as member:
+                    raw = member.read(row.file_size + 1)
+                if len(raw) != row.file_size:
+                    raise Reject("hosted artifact member size changed while reading")
+                members[row.filename] = raw
+            return members
+    except Reject:
+        raise
+    except (ValueError, zipfile.BadZipFile, RuntimeError, NotImplementedError) as error:
+        raise Reject("hosted artifact is not a valid bounded ZIP archive") from error
+
+
+def validate_hosted_archive(data: bytes, api: dict[str, Any], expected: set[str]) -> dict[str, bytes]:
+    if (len(data) != api["size_in_bytes"] or
+            f"sha256:{hashlib.sha256(data).hexdigest()}" != api["digest"]):
+        raise Reject("hosted artifact bytes differ from the exact Actions artifact ID and digest")
+    return read_hosted_members(data, expected)
+
+
+def certificate_from_workflow(root: Path, rev: str) -> bytes:
+    text = git_bytes(root, ["show", f"{rev}:{QUALIFICATION_WORKFLOW}"]).decode("utf-8")
+    matches = re.findall(
+        r"(?m)^          GBB_PPU_SUITE_CERTIFICATE: \|\n"
+        r"((?:^ {12}[^\n]+\n)+)", text,
+    )
+    if len(matches) != 1:
+        raise Reject("frozen workflow does not declare one Phase 28 evidence certificate")
+    return "".join(line[12:] + "\n" for line in matches[0].splitlines()).encode("ascii")
+
+
+def hosted_tests(expected: list[str], inventory_raw: bytes, junit_raw: bytes) -> tuple[list[str], list[dict]]:
+    inventory = decode_json(inventory_raw, "installed CTest inventory", MAX_RAW_ARTIFACT_BYTES)
+    if (inventory.get("kind") != "ctestInfo" or not isinstance(inventory.get("tests"), list) or
+            not expected or len(set(expected)) != len(expected)):
+        raise Reject("hosted suite installed CTest inventory is invalid")
+    names = [row.get("name") if isinstance(row, dict) else None for row in inventory["tests"]]
+    if (any(not isinstance(name, str) or not name for name in names) or
+            len(names) != len(set(names)) or set(names) != set(expected) or not REQUIRED_FINAL_TESTS <= set(names)):
+        raise Reject("hosted suite inventory differs from the complete installed test contract")
+    if not junit_raw or b"<!DOCTYPE" in junit_raw.upper() or b"<!ENTITY" in junit_raw.upper():
+        raise Reject("hosted suite JUnit is empty or contains a forbidden DTD/entity declaration")
+    try:
+        junit = ET.fromstring(junit_raw)
+    except ET.ParseError as error:
+        raise Reject("hosted suite JUnit is malformed") from error
+    if junit.tag != "testsuite" or junit.get("tests") != str(len(names)):
+        raise Reject("hosted suite JUnit does not report the complete installed inventory")
+    results = {}
+    for case in junit.findall("testcase"):
+        name = case.get("name")
+        if (name in results or not name or case.get("status") != "run" or
+                any(case.find(tag) is not None for tag in ("failure", "error", "skipped"))):
+            raise Reject("hosted suite JUnit includes a skipped, failed or repeated test")
+        try:
+            elapsed = float(case.get("time", "nan"))
+        except ValueError as error:
+            raise Reject("hosted suite JUnit has an invalid test duration") from error
+        if not math.isfinite(elapsed) or elapsed < 0:
+            raise Reject("hosted suite JUnit has an invalid test duration")
+        results[name] = {"name": name, "status": "pass", "elapsed_seconds": elapsed, "exit_status": 0}
+    if set(results) != set(names):
+        raise Reject("hosted suite JUnit results do not match the complete installed inventory")
+    return names, [results[name] for name in names]
+
+
+def validate_hosted_native(root: Path, rev: str, tree: str, report_blob: str, run: dict[str, Any],
+                           public_receipt: bytes, originals: dict[str, bytes],
+                           *, fixture_only: bool = False) -> tuple[dict, list, list]:
+    receipt = decode_json(public_receipt, "hosted suite receipt", MAX_RECEIPT_BYTES)
+    expected_receipt = {
+        "schema": HOSTED_SUITE_SCHEMA, "workflow_sha": rev, "workflow_run_id": run["id"],
+        "workflow_run_attempt": 1, "repository": QUALIFICATION_REPOSITORY, "repository_id": run["repository"]["id"],
+        "workflow_ref": f"{QUALIFICATION_REPOSITORY}/{QUALIFICATION_WORKFLOW}@refs/heads/{QUALIFICATION_BRANCH}",
+        "event": "push", "job": "native-linux", "outcome": "success", "synthetic": fixture_only,
+        "certificate_sha256": hashlib.sha256(certificate_from_workflow(root, rev)).hexdigest(),
+    }
+    if (set(receipt) != {*expected_receipt, "build_identity", "raw_artifact_hashes"} or
+            receipt.get("synthetic") is not fixture_only or
+            any(receipt.get(key) != value for key, value in expected_receipt.items())):
+        raise Reject("hosted suite evidence is synthetic, failed, or bound to a different workflow run or head")
+    identity = receipt["build_identity"]
+    identity_pins = {
+        "source_revision": rev, "source_git_tree": tree, "report_blob": report_blob,
+        "inventory_command": HOSTED_INVENTORY_COMMAND, "parallel_level": 4, "job_deadline_minutes": 60,
+        "generator": "Ninja", "build_type": "Debug", "host_class": "linux-x86_64",
+    }
+    toolchain_fields = ("cmake_version", "compiler", "compiler_id", "compiler_version", "python_version")
+    if (not isinstance(identity, dict) or
+            set(identity) != {*identity_pins, *toolchain_fields, "suite_command", "compiler_flags_sha256",
+                              "runner_sha256"} or
+            any(identity.get(key) != value for key, value in identity_pins.items()) or
+            any(not re.fullmatch(r"[A-Za-z0-9_.+-]{1,96}", str(identity.get(key))) for key in toolchain_fields) or
+            any(not HEX64.fullmatch(str(identity.get(key))) for key in ("compiler_flags_sha256", "runner_sha256"))):
+        raise Reject("hosted native build identity differs from the approved installed Linux configuration")
+    command = identity["suite_command"]
+    if (not isinstance(command, list) or command[:-1] != HOSTED_SUITE_COMMAND or
+            not re.fullmatch(r"cgb-corpus-ctest-[0-9a-f]{32}\.xml", str(command[-1]))):
+        raise Reject("hosted native suite command is filtered or does not match the observed full CTest stream")
+    if (set(originals) != set(HOSTED_SUITE_FILES) or
+            receipt["raw_artifact_hashes"] != {name: hashlib.sha256(raw).hexdigest() for name, raw in originals.items()}):
+        raise Reject("retained original suite artifact bytes differ from their hosted receipt digests")
+    expected = git_bytes(root, ["show", f"{rev}:tests/expected-tests.txt"]).decode("utf-8").splitlines()
+    names, rows = hosted_tests(expected, originals["suite-inventory.json"], originals["suite-junit.xml"])
+    return identity, names, rows
+
+
 def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
                            receipt: dict[str, Any] | None, artifact_dir: Path | None,
                            report_blob: str, snapshot: dict[str, dict[str, Any]]) -> None:
@@ -834,242 +1089,83 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
         raise Reject("final receipt fields differ from the complete receipt contract")
     if receipt["final_revision"] != rev:
         raise Reject("final receipt revision is stale or differs from --rev")
-    if receipt["report_blob"] != report_blob:
-        raise Reject("final receipt report blob differs from the exact committed report")
-    if receipt["source_tree_digest"] != report["source_tree_digest"]:
-        raise Reject("final receipt source digest differs from the report")
-    identity = receipt["build_identity"]
-    if not isinstance(identity, dict) or not identity or any(value in (None, "", [], {}) for value in identity.values()):
-        raise Reject("final receipt build identity is missing measured fields")
-    tree_oid = git_bytes(root, ["rev-parse", "--verify", f"{rev}^{{tree}}"], limit=128).decode("ascii").strip()
-    identity_fields = {
-        "source_revision", "source_tree_digest", "report_blob", "cmake_version", "generator",
-        "compiler", "compiler_id", "compiler_version", "compiler_flags", "build_type",
-        "python_version", "host_class", "suite_command", "inventory_command", "processes",
-        "attempt", "retry_policy", "deadline_seconds", "run_started_at", "run_finished_at",
-        "suite_receipt_sha256", "synthetic",
+    if receipt["report_blob"] != report_blob or receipt["source_tree_digest"] != report["source_tree_digest"]:
+        raise Reject("final receipt source or report blob differs from the exact committed report")
+    if artifact_dir is None:
+        raise Reject("--check-final requires --artifact-dir for retained raw artifacts")
+    candidate = Path(os.path.abspath(artifact_dir if artifact_dir.is_absolute() else root / artifact_dir))
+    if candidate != root and root not in candidate.parents:
+        raise Reject("--artifact-dir must remain inside the repository")
+    cursor = root
+    for part in candidate.relative_to(root).parts:
+        cursor /= part
+        if cursor.is_symlink():
+            raise Reject("--artifact-dir path contains a symlink")
+    root_dir = candidate.resolve(strict=True)
+    if not root_dir.is_dir():
+        raise Reject("--artifact-dir is not a directory")
+
+    required_artifacts = set(HOSTED_SUITE_FILES) | set(HOSTED_API_FILES) | {
+        "suite-receipt.json", "native-download/artifact.zip", "perf-download/artifact.zip",
+        *("perf/" + path for path in HOSTED_PERF_FILES),
     }
-    if (set(identity_fields) - set(identity) or identity.get("source_revision") != rev or
-            identity.get("source_tree_digest") != tree_oid or identity.get("report_blob") != report_blob):
-        raise Reject("final build identity is not bound to the exact final source tree")
-    if (identity.get("synthetic") is not False or identity.get("attempt") != 1 or
-            identity.get("retry_policy") != "none" or identity.get("deadline_seconds") != 600 or
-            not isinstance(identity.get("host_class"), dict)):
-        raise Reject("final build identity is synthetic, retried, or outside its 600-second boundary")
-    started = parse_utc_timestamp(identity.get("run_started_at"), "suite start")
-    finished = parse_utc_timestamp(identity.get("run_finished_at"), "suite finish")
-    if finished < started or (finished - started).total_seconds() > 600:
-        raise Reject("final suite receipt exceeds or violates its single 600-second deadline")
-    suite_command = identity.get("suite_command")
-    expected_command = ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]]
-    if (not isinstance(suite_command, list) or suite_command != expected_command or
-            any(value in suite_command for value in ("-R", "-E", "--tests-regex", "--exclude-regex"))):
-        raise Reject("final suite command is filtered or differs from the full phase1 command")
-    if identity.get("inventory_command") != ["ctest", "--preset", "phase1", "--show-only=json-v1"]:
-        raise Reject("final CTest inventory command differs from the complete unfiltered configuration query")
-    processes = identity.get("processes")
-    expected_processes = {"qualification-check", "configure", "build", "inventory", "suite"}
-    if not isinstance(processes, dict) or set(processes) != expected_processes:
-        raise Reject("final receipt process groups are incomplete")
-    expected_commands = {
-        "qualification-check": ["python3", "-I", "tests/scripts/verify-ppu-qualification.py",
-                                "--check-contract", "--rev", rev],
-        "configure": ["cmake", "--preset", "phase1",
-                      f"-DGBB_STATE_PIN_BASE_REV={QUALIFICATION_BASE_REV}",
-                      f"-DGBB_STATE_SOURCE_REV={rev}"],
-        "build": ["cmake", "--build", "--preset", "phase1", "--parallel", "4"],
-        "inventory": ["ctest", "--preset", "phase1", "--show-only=json-v1"],
-        "suite": expected_command,
-    }
-    for name, process in processes.items():
-        if (not isinstance(process, dict) or process.get("exit_status") != 0 or
-                process.get("timed_out") is not False or process.get("cleanup_verified") is not True or
-                process.get("unexpected_process_group_survivor") is not False or
-                process.get("command") != expected_commands[name] or
-                process.get("log") != f"build/phase28/qualification/{name if name not in ('qualification-check',) else 'qualification-check'}.log" or
-                not isinstance(process.get("elapsed_seconds"), (int, float)) or
-                process.get("elapsed_seconds", -1) < 0):
-            raise Reject(f"final {name} process failed, timed out, or was not cleaned up")
-    inventory = receipt["suite_inventory"]
-    results = receipt["suite_results"]
-    valid_suite_status = lambda row: (row.get("status") in ("pass", "passed") and
-                                      type(row.get("exit_status")) is int and row.get("exit_status") == 0)
-    if (not isinstance(inventory, list) or not inventory or
-            any(not isinstance(name, str) or not name for name in inventory) or
-            len(set(inventory)) != len(inventory) or
-            not isinstance(results, list) or len(results) != len(inventory) or
-            {row.get("name") for row in results if isinstance(row, dict)} != set(inventory) or
-            any(not isinstance(row, dict) or not valid_suite_status(row) for row in results)):
-        raise Reject("final suite inventory is partial, reordered, or contains a non-pass")
-    if not REQUIRED_FINAL_TESTS.issubset(inventory):
-        raise Reject("final suite inventory omits a Phase 28, continuation, or CGB control")
-    validate_category_results(receipt["continuation_results"],
-                              tuple(FINAL_RECEIPT_CONTRACT["continuation_cases"]),
+    raw_hashes = receipt["raw_artifact_hashes"]
+    if not isinstance(raw_hashes, dict) or set(raw_hashes) != required_artifacts:
+        raise Reject("final receipt omits raw suite, workflow, cost, or focused source artifacts")
+    for path, digest in raw_hashes.items():
+        if hashlib.sha256(artifact_file(root_dir, path)).hexdigest() != digest:
+            raise Reject(f"retained raw artifact digest differs: {path}")
+
+    records = {path: decode_json(artifact_file(root_dir, path), path, MAX_RECEIPT_BYTES)
+               for path in HOSTED_API_FILES}
+    run = records["perf/workflow-run.json"]
+    artifacts = validate_hosted_workflow(records, rev)
+    if receipt["hosted_workflow"] != {
+        "id": run["id"], "attempt": 1, "native_artifact_id": artifacts["ppu-qualification-suite"]["id"],
+        "perf_artifact_id": artifacts["perf-gate"]["id"],
+    }:
+        raise Reject("final receipt Actions run or artifact IDs differ from authoritative readbacks")
+    suite = validate_hosted_archive(artifact_file(root_dir, "native-download/artifact.zip"),
+                                    artifacts["ppu-qualification-suite"], HOSTED_SUITE_PUBLIC_FILES)
+    if artifact_file(root_dir, "suite-receipt.json", MAX_RECEIPT_BYTES) != suite["suite-receipt.json"]:
+        raise Reject("retained hosted suite receipt differs from the exact uploaded artifact")
+    originals = {path: artifact_file(root_dir, path) for path in HOSTED_SUITE_FILES}
+    tree = git_bytes(root, ["rev-parse", "--verify", f"{rev}^{{tree}}"], limit=128).decode("ascii").strip()
+    identity, names, rows = validate_hosted_native(
+        root, rev, tree, report_blob, run, suite["suite-receipt.json"], originals)
+    if identity != receipt["build_identity"] or names != receipt["suite_inventory"] or rows != receipt["suite_results"]:
+        raise Reject("final suite receipt differs from the hosted build and its full installed suite")
+    validate_category_results(receipt["continuation_results"], tuple(FINAL_RECEIPT_CONTRACT["continuation_cases"]),
                               ["state_fetch_forks", "state_fetch_omission_controls"], "continuation")
     validate_category_results(receipt["cgb_results"], tuple(FINAL_RECEIPT_CONTRACT["cgb_modes"]),
                               ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"], "CGB software")
-    raw_hashes = receipt["raw_artifact_hashes"]
-    statuses = receipt["process_statuses"]
-    if (not isinstance(raw_hashes, dict) or not raw_hashes or
-            any(not isinstance(value, str) or not HEX64.fullmatch(value) for value in raw_hashes.values())):
-        raise Reject("final receipt lacks SHA-256 identities for raw artifacts")
-    if (not isinstance(statuses, dict) or set(statuses) != expected_processes or
-            any(type(value) is not int or value != 0 for value in statuses.values())):
-        raise Reject("final receipt process statuses are incomplete or nonzero")
-    if identity.get("suite_receipt_sha256") not in raw_hashes.values():
-        raise Reject("final receipt omits its suite receipt digest")
-    if receipt["cleanup_status"] not in (True, "clean", "verified-clean"):
-        raise Reject("final receipt does not record verified cleanup")
-    if artifact_dir is None:
-        raise Reject("--check-final requires --artifact-dir for retained raw artifacts")
-    candidate_dir = artifact_dir if artifact_dir.is_absolute() else root / artifact_dir
-    candidate_dir = Path(os.path.abspath(str(candidate_dir)))
-    if candidate_dir != root and root not in candidate_dir.parents:
-        raise Reject("--artifact-dir must remain inside the repository")
-    cursor = root
-    for part in candidate_dir.relative_to(root).parts:
-        cursor = cursor / part
-        if cursor.is_symlink():
-            raise Reject("--artifact-dir path contains a symlink")
-    root_dir = candidate_dir.resolve(strict=True)
-    if not root_dir.is_dir():
-        raise Reject("--artifact-dir is not a directory")
-    for name, digest in raw_hashes.items():
-        raw = artifact_file(root_dir, name)
-        if hashlib.sha256(raw).hexdigest() != digest:
-            raise Reject(f"retained raw artifact digest differs: {name}")
 
-    inventory_artifacts = [name for name in raw_hashes if PurePosixPath(name).name == "suite-inventory.json"]
-    junit_artifacts = [name for name in raw_hashes if PurePosixPath(name).name == "suite-junit.xml"]
-    if len(inventory_artifacts) != 1 or len(junit_artifacts) != 1:
-        raise Reject("final receipt must retain one CTest suite inventory and one JUnit result artifact")
-    inventory_payload = decode_json(artifact_file(root_dir, inventory_artifacts[0]), "CTest suite inventory")
-    tests = inventory_payload.get("tests")
-    actual_inventory = [item.get("name") if isinstance(item, dict) else None for item in tests] if isinstance(tests, list) else []
-    if actual_inventory != inventory:
-        raise Reject("final CTest inventory artifact differs from the receipt's complete inventory")
-    junit_raw = artifact_file(root_dir, junit_artifacts[0])
-    if b"<!DOCTYPE" in junit_raw.upper() or b"<!ENTITY" in junit_raw.upper():
-        raise Reject("final suite JUnit artifact contains a forbidden DTD/entity declaration")
-    try:
-        junit = ET.fromstring(junit_raw)
-    except (ET.ParseError, UnicodeDecodeError):
-        raise Reject("final suite JUnit artifact is malformed") from None
-    junit_cases = junit.findall(".//testcase")
-    junit_names = [case.attrib.get("name") for case in junit_cases]
-    junit_by_name = {case.attrib.get("name"): case for case in junit_cases}
-    if (len(junit_names) != len(inventory) or set(junit_names) != set(inventory) or
-            any(case.find("failure") is not None or case.find("error") is not None or
-                case.find("skipped") is not None for case in junit_cases)):
-        raise Reject("final JUnit results are partial, skipped, or contain failures")
-    for row in results:
-        case = junit_by_name.get(row["name"])
-        try:
-            elapsed = float(case.attrib.get("time", "nan")) if case is not None else float("nan")
-            recorded = float(row.get("elapsed_seconds", "nan"))
-        except (TypeError, ValueError):
-            raise Reject("final suite result duration is missing or malformed") from None
-        if elapsed < 0 or elapsed != elapsed or elapsed != recorded or row.get("status") != "pass":
-            raise Reject("final suite result status/duration differs from the executed JUnit row")
-
-    suite_receipt_raw = artifact_file(root_dir, "suite-receipt.json", MAX_RECEIPT_BYTES)
-    suite_receipt = decode_json(suite_receipt_raw, "suite receipt", MAX_RECEIPT_BYTES)
-    expected_suite_raw = {
-        "suite-inventory.json", "suite-junit.xml", "qualification-check.log", "configure.log",
-        "build.log", "inventory.log", "suite.log", "reports/state-fetch-forks.json",
-        "reports/state-fetch-omission-controls.json", "reports/cgb-ppu-current.json",
-    }
-    suite_hashes = suite_receipt.get("raw_artifact_hashes")
-    if (not isinstance(suite_hashes, dict) or set(suite_hashes) != expected_suite_raw or
-            any(raw_hashes.get(name) != digest for name, digest in suite_hashes.items())):
-        raise Reject("retained suite artifact hashes differ from the exact final receipt inputs")
-    suite_identity = suite_receipt.get("build_identity")
-    expected_suite_identity = {key: value for key, value in identity.items() if key != "suite_receipt_sha256"}
-    if (hashlib.sha256(suite_receipt_raw).hexdigest() != identity.get("suite_receipt_sha256") or
-            suite_receipt.get("schema") != "gabbaboy.ppu-qualification-suite.v1" or
-            suite_receipt.get("status") != "pass" or suite_receipt.get("revision") != rev or
-            suite_receipt.get("report_blob") != report_blob or
-            suite_receipt.get("suite_inventory") != inventory or suite_receipt.get("suite_results") != results or
-            suite_receipt.get("process_statuses") != statuses or suite_receipt.get("cleanup_status") is not True):
-        raise Reject("retained suite receipt differs from the final frozen suite evidence")
-    if suite_identity != expected_suite_identity:
-        raise Reject("retained suite build identity differs from the exact final suite process evidence")
-
-    mandatory_raw = {
-        "suite-receipt.json", "suite-inventory.json", "suite-junit.xml",
-        "qualification-check.log", "configure.log", "build.log", "inventory.log", "suite.log",
-        "reports/state-fetch-forks.json", "reports/state-fetch-omission-controls.json",
-        "reports/cgb-ppu-current.json", "perf/workflow-run.json", "perf/perf-gate-receipt.json",
-        "perf/phase28/perf/legacy-perf-gate-receipt.json", "perf/phase28/perf/ppu-cost-receipt.json",
-        "perf/phase28/perf/cachegrind.ir.1.out", "perf/phase28/perf/cachegrind.ir.2.out",
-        "perf/phase28/perf/probe-validate.stdout.txt", "perf/phase28/perf/probe-measure.1.stdout.txt",
-        "perf/phase28/perf/probe-measure.2.stdout.txt",
-    }
-    if not mandatory_raw.issubset(raw_hashes):
-        raise Reject("final receipt omits raw suite, workflow, cost, or focused source artifacts")
-
-    legacy = receipt["legacy_perf_receipt"]
-    supplemental = receipt["supplemental_perf_receipt"]
-    expected_perf_keys = {
-        "status", "path", "sha256", "workflow_run", "run_id", "attempt",
-    }
-    expected_ppu_keys = {"status", "path", "sha256", "workflow_run_id", "workflow_attempt"}
-    if (not isinstance(legacy, dict) or set(legacy) != expected_perf_keys or legacy.get("status") != "pass" or
-            not isinstance(supplemental, dict) or set(supplemental) != expected_ppu_keys or
-            supplemental.get("status") != "pass"):
-        raise Reject("final legacy/supplemental performance receipt bindings are incomplete")
-    if (legacy["run_id"] != supplemental["workflow_run_id"] or
-            str(legacy["attempt"]) != str(supplemental["workflow_attempt"])):
-        raise Reject("legacy and supplemental receipts refer to different workflow runs/attempts")
-    workflow = decode_json(artifact_file(root_dir, "perf/workflow-run.json"), "GitHub workflow provenance")
-    if (workflow.get("provenance") != "github-actions-api" or workflow.get("synthetic") is not False or
-            workflow.get("head_sha") != rev or workflow.get("event") != "push" or
-            workflow.get("head_branch") != QUALIFICATION_BRANCH or
-            workflow.get("path") != ".github/workflows/ci.yml" or
-            workflow.get("status") != "completed" or workflow.get("conclusion") != "success" or
-            not str(workflow.get("run_id", "")).isdigit() or
-            not str(workflow.get("run_attempt", "")).isdigit() or
-            workflow.get("artifact_name") != f"perf-gate-{workflow.get('run_id')}-{workflow.get('run_attempt')}" or
-            not str(workflow.get("artifact_id", "")).isdigit()):
-        raise Reject("final Linux workflow evidence is synthetic, stale, or unsuccessful")
-    checks = workflow.get("checks")
-    jobs = workflow.get("jobs")
-    if (not isinstance(checks, list) or not checks or not isinstance(jobs, list) or not jobs or
-            any(not isinstance(row, dict) or row.get("status") != "completed" or
-                row.get("conclusion") != "success" or row.get("head_sha") != rev
-                for row in checks + jobs) or
-            not any(row.get("name") == "perf-gate" for row in jobs if isinstance(row, dict))):
-        raise Reject("final GitHub checks/jobs do not prove the exact-head Linux perf-gate and required CI")
-    if (legacy["run_id"] != str(workflow.get("run_id")) or
-            str(legacy["attempt"]) != str(workflow.get("run_attempt"))):
-        raise Reject("Linux legacy receipt does not match the retained GitHub run/attempt")
-    for path_key, hash_key, item in (("path", "sha256", legacy), ("workflow_run", None, legacy), ("path", "sha256", supplemental)):
-        name = item[path_key]
-        if not isinstance(name, str) or name not in raw_hashes:
-            raise Reject("final performance receipt artifact path is absent from raw artifact hashes")
-        if hash_key and item[hash_key] != raw_hashes[name]:
-            raise Reject("final performance receipt artifact digest differs from raw artifact hashes")
-    legacy_run_path = legacy["workflow_run"]
-    if not isinstance(legacy_run_path, str) or legacy_run_path not in raw_hashes:
-        raise Reject("exact Linux workflow run identity artifact is not retained")
-    cost_raw = artifact_file(root_dir, supplemental["path"], MAX_RECEIPT_BYTES)
-    cost_receipt = decode_json(cost_raw, "supplemental PPU cost receipt", MAX_RECEIPT_BYTES)
-    if hashlib.sha256(cost_raw).hexdigest() != supplemental["sha256"]:
-        raise Reject("supplemental PPU receipt SHA-256 differs")
-    if (supplemental["workflow_run_id"] != cost_receipt.get("workflow_run_id") or
-            str(supplemental["workflow_attempt"]) != str(cost_receipt.get("workflow_attempt"))):
-        raise Reject("supplemental PPU receipt run/attempt differs from its wrapper")
-    if (str(supplemental["workflow_run_id"]) != str(workflow.get("run_id")) or
-            str(supplemental["workflow_attempt"]) != str(workflow.get("run_attempt"))):
-        raise Reject("supplemental PPU receipt does not match the retained GitHub run/attempt")
-    raw_dir_relative = PurePosixPath(supplemental["path"]).parent
-    raw_dir = root_dir.joinpath(*raw_dir_relative.parts)
+    perf = validate_hosted_archive(artifact_file(root_dir, "perf-download/artifact.zip"),
+                                   artifacts["perf-gate"], HOSTED_PERF_FILES)
+    for path, raw in perf.items():
+        if hashlib.sha256(raw).hexdigest() != raw_hashes["perf/" + path]:
+            raise Reject("retained performance bytes differ from the exact uploaded artifact")
+    legacy_path = "perf/perf-gate-receipt.json"
+    cost_path = "perf/phase28/perf/ppu-cost-receipt.json"
+    workflow_path = "perf/workflow-run.json"
+    run_id = str(run["id"])
+    if (receipt["legacy_perf_receipt"] != {
+            "status": "pass", "path": legacy_path, "sha256": raw_hashes[legacy_path],
+            "workflow_run": workflow_path, "run_id": run_id, "attempt": "1",
+        } or receipt["supplemental_perf_receipt"] != {
+            "status": "pass", "path": cost_path, "sha256": raw_hashes[cost_path],
+            "workflow_run_id": run_id, "workflow_attempt": "1",
+        }):
+        raise Reject("final legacy/supplemental performance receipt bindings are incomplete or misbound")
+    if perf["perf-gate-receipt.json"] != perf["phase28/perf/legacy-perf-gate-receipt.json"]:
+        raise Reject("retained perf gate receipt differs from the unchanged legacy receipt")
+    cost_receipt = decode_json(perf["phase28/perf/ppu-cost-receipt.json"],
+                               "supplemental PPU cost receipt", MAX_RECEIPT_BYTES)
     cost_validator = load_source_module(root, "tests/scripts/verify-ppu-cost.py", snapshot)
     try:
         cost_validator.validate_receipt_data(
-            cost_receipt, root, rev, raw_dir, allow_synthetic=False,
-            expected_run_id=supplemental["workflow_run_id"],
-            expected_attempt=supplemental["workflow_attempt"],
+            cost_receipt, root, rev, (root_dir / cost_path).parent, allow_synthetic=False,
+            expected_run_id=run_id, expected_attempt="1",
         )
     except Exception as error:
         raise Reject(f"supplemental Cachegrind receipt failed independent validation: {error}") from None
@@ -1077,13 +1173,13 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             legacy_validator.verify_perf_receipt(
-                str(root_dir.joinpath(*PurePosixPath(legacy["path"]).parts)), rev,
-                str(root_dir.joinpath(*PurePosixPath(legacy_run_path).parts)),
-                str(legacy["run_id"]), str(legacy["attempt"]), root,
+                str(root_dir / legacy_path), rev, str(root_dir / workflow_path), run_id, "1", root,
             )
     except Exception as error:
         raise Reject(f"legacy performance receipt failed independent validation: {error}") from None
     validate_focused_reports(root_dir, rev, raw_hashes, snapshot)
+
+
 
 
 def render_report(report: dict[str, Any]) -> bytes:
@@ -1225,75 +1321,62 @@ def self_test(root: Path) -> int:
     expect_reject("missing-final-receipt", lambda: validate_final_receipt(
         root, head, report, None, None, final_blob, snapshot), "final receipt is required")
     controls += 1
-    tree_oid = git_bytes(root, ["rev-parse", "--verify", f"{head}^{{tree}}"], limit=128).decode("ascii").strip()
-    passing_rows = lambda names: [{"name": name, "status": "pass", "exit_status": 0} for name in names]
-    process_names = {"qualification-check", "configure", "build", "inventory", "suite"}
-    process_commands = {
-        "qualification-check": ["python3", "-I", "tests/scripts/verify-ppu-qualification.py",
-                                "--check-contract", "--rev", head],
-        "configure": ["cmake", "--preset", "phase1",
-                      f"-DGBB_STATE_PIN_BASE_REV={QUALIFICATION_BASE_REV}",
-                      f"-DGBB_STATE_SOURCE_REV={head}"],
-        "build": ["cmake", "--build", "--preset", "phase1", "--parallel", "4"],
-        "inventory": ["ctest", "--preset", "phase1", "--show-only=json-v1"],
-        "suite": ["ctest", *["--preset", "phase1", "--output-on-failure", "--no-tests=error",
-                              "--parallel", "4", "--output-junit",
-                              "build/phase28/qualification/suite-junit.xml"]],
-    }
-    process_rows = {name: {"exit_status": 0, "timed_out": False, "cleanup_verified": True,
-                           "unexpected_process_group_survivor": False, "elapsed_seconds": 0.0,
-                           "command": process_commands[name],
-                           "log": f"build/phase28/qualification/{name}.log"}
-                    for name in process_names}
-    process_rows["suite"]["log"] = "build/phase28/qualification/suite.log"
-    passing_inventory = sorted(REQUIRED_FINAL_TESTS)
-    minimal = {
-        "final_revision": head,
-        "report_blob": final_blob,
-        "source_tree_digest": report["source_tree_digest"],
-        "build_identity": {
-            "source_revision": head, "source_tree_digest": tree_oid, "report_blob": final_blob,
-            "cmake_version": "3.25", "generator": "Ninja", "compiler": "synthetic",
-            "compiler_id": "GNU", "compiler_version": "1.0", "compiler_flags": "-O2",
-            "build_type": "RelWithDebInfo", "python_version": "3.11",
-            "host_class": {"system": "Linux", "machine": "x86_64"},
-            "suite_command": ["ctest", *FINAL_RECEIPT_CONTRACT["suite_command"]],
-            "inventory_command": ["ctest", "--preset", "phase1", "--show-only=json-v1"],
-            "processes": process_rows, "attempt": 1, "retry_policy": "none",
-            "deadline_seconds": 600, "run_started_at": "2026-01-01T00:00:00Z",
-            "run_finished_at": "2026-01-01T00:00:01Z", "suite_receipt_sha256": "0" * 64,
-            "synthetic": False,
-        },
-        "suite_inventory": passing_inventory,
-        "suite_results": passing_rows(passing_inventory),
-        "continuation_results": [
+    passing_inventory = sorted(REQUIRED_FINAL_TESTS | {"installed_runner_smoke"})
+    minimal = dict.fromkeys(FINAL_RECEIPT_KEYS)
+    minimal.update(
+        final_revision=head, report_blob=final_blob, source_tree_digest=report["source_tree_digest"],
+        continuation_results=[
             {"name": name, "status": "pass", "exit_status": 0,
              "ctest_names": ["state_fetch_forks", "state_fetch_omission_controls"]}
             for name in FINAL_RECEIPT_CONTRACT["continuation_cases"]
         ],
-        "cgb_results": [
+        cgb_results=[
             {"name": name, "status": "pass", "exit_status": 0,
              "ctest_names": ["cgb_ppu_boundary", "cgb_ppu_boundary_controls"]}
             for name in FINAL_RECEIPT_CONTRACT["cgb_modes"]
         ],
-        "legacy_perf_receipt": {"status": "pass", "path": "legacy.json", "sha256": "0" * 64,
-                                 "workflow_run": "workflow.json", "run_id": "1", "attempt": "1"},
-        "supplemental_perf_receipt": {"status": "pass", "path": "supplemental.json", "sha256": "0" * 64,
-                                      "workflow_run_id": "1", "workflow_attempt": "1"},
-        "raw_artifact_hashes": {"raw.bin": "0" * 64},
-        "process_statuses": {name: 0 for name in process_names},
-        "cleanup_status": "clean",
-    }
+        raw_artifact_hashes={"raw.bin": "0" * 64},
+    )
     for label, mutate, diagnostic in (
-        ("wrong-process-status", lambda r: r["process_statuses"].update(suite=1), "process statuses"),
         ("stale-receipt", lambda r: r.update(final_revision="0" * 40), "revision is stale"),
-        ("partial-suite", lambda r: r["suite_results"].pop(), "suite inventory is partial"),
+        ("missing-raw-evidence", lambda r: r.update(raw_artifact_hashes={}), "omits raw suite"),
     ):
         candidate = copy.deepcopy(minimal)
         mutate(candidate)
         expect_reject(label, lambda candidate=candidate:
                       validate_final_receipt(root, head, report, candidate, Path("."), final_blob, snapshot), diagnostic)
         controls += 1
+
+    def inventory_bytes(names):
+        return json.dumps({"kind": "ctestInfo", "tests": [{"name": name} for name in names]}).encode()
+
+    inventory_raw = inventory_bytes(passing_inventory)
+    junit = ET.Element("testsuite", tests=str(len(passing_inventory)))
+    for name in passing_inventory:
+        ET.SubElement(junit, "testcase", name=name, status="run", time="0.01")
+    junit_raw = ET.tostring(junit)
+    if hosted_tests(passing_inventory, inventory_raw, junit_raw)[0] != passing_inventory:
+        raise Reject("complete installed suite self-test inventory did not pass")
+    positives += 1
+    for inventory in (passing_inventory[1:], passing_inventory + passing_inventory[:1]):
+        expect_reject("incomplete or duplicate hosted inventory",
+                      lambda: hosted_tests(passing_inventory, inventory_bytes(inventory), junit_raw),
+                      "complete installed test contract")
+        controls += 1
+    for status in ("skipped", "fail"):
+        changed_junit = copy.deepcopy(junit)
+        changed_junit[0].set("status", status)
+        expect_reject(f"hosted {status} suite case",
+                      lambda: hosted_tests(passing_inventory, inventory_raw, ET.tostring(changed_junit)),
+                      "skipped, failed or repeated")
+        controls += 1
+    incomplete = copy.deepcopy(junit)
+    incomplete.remove(incomplete[0])
+    expect_reject("missing hosted JUnit result",
+                  lambda: hosted_tests(passing_inventory, inventory_raw, ET.tostring(incomplete)),
+                  "results do not match")
+    controls += 1
+
 
     for label, rows, expected_names, ctest_names in (
         ("duplicate-continuation-category", minimal["continuation_results"],

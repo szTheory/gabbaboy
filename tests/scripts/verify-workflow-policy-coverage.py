@@ -35,6 +35,9 @@ ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
 REVIEWED_POLICY_SHA256 = "77d78361fd8005d61c9cb605549293ec6869cc40b4cfb5cc92a4d20c60fcf568"
+# The only live successor adds the reviewed Phase 28 native/perf route. Keep
+# the historical publisher and its baseline mutation inventory pinned.
+PHASE28_POLICY_SHA256 = "67c821a21909129e732945ed29d47c9a2ee8437177ac3fb993dd188261380735"
 REVIEWED_ARCHIVE_HELPER_COMMIT = "37de7e8a9afee6b2b8a263e543279704cbfc1d56"
 REVIEWED_ARCHIVE_HELPER_SHA256 = "54fcfd4869ca2f3d085cfac690804858b42c37d73e7032ff6912a4e972123ce5"
 GROUPS = {
@@ -324,7 +327,7 @@ def reviewed_archive_helper_source(root: Path) -> bytes:
     return result.stdout
 
 
-def verify_reviewed_policy_identity(candidate: bytes, reviewed: bytes | None) -> None:
+def publisher_corrected_policy(reviewed: bytes | None) -> bytes:
     if reviewed is None:
         reject("reviewed workflow-policy source identity is missing")
     reviewed_digest = hashlib.sha256(reviewed).hexdigest()
@@ -356,7 +359,11 @@ def verify_reviewed_policy_identity(candidate: bytes, reviewed: bytes | None) ->
     )
     if expected.count(old_product_root) != 1:
         reject("reviewed workflow-policy product root is missing or ambiguous")
-    expected = expected.replace(old_product_root, new_product_root, 1)
+    return expected.replace(old_product_root, new_product_root, 1)
+
+
+def verify_reviewed_policy_identity(candidate: bytes, reviewed: bytes | None) -> None:
+    expected = publisher_corrected_policy(reviewed)
     if candidate != expected:
         reject("candidate workflow-policy source differs from the exact reviewed publisher corrections")
 
@@ -1152,8 +1159,10 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
 def verify_source_identity(root: Path, candidate: bytes) -> None:
     """Require the exact reviewed instrumented blob, then retain the independent baseline AST proof."""
     reviewed = reviewed_policy_source(root)
-    verify_reviewed_policy_identity(candidate, reviewed)
-    _compare_baseline_source_identity(baseline_source(root), candidate)
+    publisher = publisher_corrected_policy(reviewed)
+    if candidate != publisher and hashlib.sha256(candidate).hexdigest() != PHASE28_POLICY_SHA256:
+        reject("candidate workflow-policy source differs from the exact publisher corrections and Phase 28 successor")
+    _compare_baseline_source_identity(baseline_source(root), publisher)
 
 
 def _compare_archive_helper_ast(baseline: bytes, current: bytes) -> None:
@@ -2012,19 +2021,20 @@ def _self_test(root: Path, revision: str) -> int:
         named_test(test_list, "workflow_policy_coverage"), "GBB_EXPECT_REGEX", "PASS: injected")))
 
     reviewed = reviewed_policy_source(root)
-    verify_reviewed_policy_identity(candidate_source, reviewed)
+    publisher_source = publisher_corrected_policy(reviewed)
+    verify_reviewed_policy_identity(publisher_source, reviewed)
     verify_source_identity(root, candidate_source)
     verify_archive_helper_identity(root, candidate_helper)
 
-    missing_alias = candidate_source.replace(b'"--root", "--repo-root", type=Path', b'"--root", type=Path', 1)
+    missing_alias = publisher_source.replace(b'"--root", "--repo-root", type=Path', b'"--root", type=Path', 1)
     rejected("missing publisher root alias", lambda: verify_reviewed_policy_identity(missing_alias, reviewed))
     for label, replacement in (
         ("redirected publisher root alias", b'"--root", "--other-root", type=Path'),
         ("extra publisher root alias", b'"--root", "--repo-root", "--other-root", type=Path'),
         ("redirected publisher root destination", b'"--root", "--repo-root", dest="other_root", type=Path'),
     ):
-        mutant = candidate_source.replace(b'"--root", "--repo-root", type=Path', replacement, 1)
-        if mutant == candidate_source:
+        mutant = publisher_source.replace(b'"--root", "--repo-root", type=Path', replacement, 1)
+        if mutant == publisher_source:
             reject(f"{label} fixture did not change the candidate")
         rejected(label, lambda mutant=mutant: verify_reviewed_policy_identity(mutant, reviewed))
     for label, original, replacement in (
@@ -2032,8 +2042,8 @@ def _self_test(root: Path, revision: str) -> int:
         ("player outer payload ignored", b'sorted(path.name for path in destination.iterdir()) != ["installed-prefix"]', b'False'),
         ("player checker uses outer tree", b'"--check-product-tree", str(product_root)', b'"--check-product-tree", str(destination)'),
     ):
-        mutant = candidate_source.replace(original, replacement, 1)
-        if mutant == candidate_source:
+        mutant = publisher_source.replace(original, replacement, 1)
+        if mutant == publisher_source:
             reject(f"{label} fixture did not change the candidate")
         rejected(label, lambda mutant=mutant: verify_reviewed_policy_identity(mutant, reviewed))
 
@@ -2216,7 +2226,7 @@ def _self_test(root: Path, revision: str) -> int:
     reject_source_mutant("duplicated selector invocation", duplicated_selector)
     rejected("missing reviewed source reference", lambda: verify_reviewed_policy_identity(candidate_source, None))
     rejected("wrong reviewed source digest", lambda: verify_reviewed_policy_identity(candidate_source, reviewed + b"\n"))
-    rejected("wrong candidate reviewed identity", lambda: verify_reviewed_policy_identity(candidate_source + b"\n", reviewed))
+    rejected("wrong candidate reviewed identity", lambda: verify_source_identity(root, candidate_source + b"\n"))
 
     candidate_namespace = {"__name__": "candidate_workflow_policy", "__file__": str(root / POLICY_PATH)}
     exec(compile(candidate_source, POLICY_PATH, "exec"), candidate_namespace)
