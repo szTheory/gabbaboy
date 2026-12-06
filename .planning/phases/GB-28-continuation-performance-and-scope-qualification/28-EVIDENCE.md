@@ -284,7 +284,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "78911e39fc7ef2ecb4a694b65a13a8c5961359b8",
+      "blob": "c534b6aead1a06af2c2658612e415eddd178a7dc",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "44319b8ad29f922d44de90c2fe0e4e01e64c786186644b2987e387e0a619c669"
+  "source_tree_digest": "c60558f93f54a057b0334dab8af726bf454ad74e76a616e2d20daa130b1ff361"
 }
 ```
