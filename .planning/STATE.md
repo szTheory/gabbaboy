@@ -4,18 +4,18 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
-current_plan: 4
+current_plan: 5
 status: executing
-stopped_at: Completed GB-28-03-PLAN.md
-last_updated: "2026-12-06T05:15:13.626Z"
+stopped_at: Completed GB-28-04-PLAN.md
+last_updated: "2026-12-06T16:31:12.255Z"
 last_activity: 2026-12-06
 last_activity_desc: Phase 28 Plan 28-03 complete; fixed workload and controls passed
-state_head: c4a6d9f8c31991a149da8d51bbf3ef757f01063d
+state_head: 53935cea70b15fec7f2628551eead7b3c3e8804f
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 27
-  completed_plans: 24
+  completed_plans: 25
   percent: 75
 ---
 
@@ -31,11 +31,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 ## Current Position
 
 Phase: GB-28 (Continuation, Performance, and Scope Qualification) — EXECUTING
-Current Plan: 4
+Current Plan: 5
 Total Plans in Phase: 6
-Plan: 4 of 6
+Plan: 5 of 6
 Status: Executing Phase GB-28
-Last activity: 2026-12-06 — Phase 28 Plan 28-03 complete; fixed workload and controls passed
+Last activity: 2026-12-06 — Phase 28 Plan 28-04 complete; bounded collector and immutable CI controls passed; no Cachegrind qualification ran
 
 Progress: [████████░░] 75%
 
@@ -138,6 +138,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 27 P07 | 38min | 2 tasks | 6 files |
 | Phase GB-27 P08 | 55m | 2 tasks | 7 files |
 | Phase GB-28 P02 | 37min | 3 tasks | 5 files |
+| Phase GB-28 P04 | 55min | 3 tasks | 6 files |
 
 ## Decisions
 
@@ -234,19 +235,21 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase GB-28]: Keep the CGB PPU baseline pinned to the fixed pre-change source and candidate core/header pinned to final Phase 27 blobs.
 - [Phase GB-28]: Keep live focused receipts separate from exact committed-source qualification and preserve the actual earlier build revision.
 - [Phase GB-28]: Treat the boundary comparison as software regression evidence only; PPU-08 remains pending the native requirement and final Phase 28 qualification gates.
+- [Phase GB-28]: Plan 28-04 runs the unchanged cumulative cost gate before supplemental PPU Ir; the two new observations have no added threshold.
+- [Phase GB-28]: Plan 28-04 binds retained CI receipts to exact source, run, workload, output, and raw-file identities; PPU-09 remains pending native readiness.
 
 ## Session
 
-**Last session:** 2026-12-06T05:15:13.626Z
-**Stopped at:** Completed GB-28-03-PLAN.md
-**Current stage:** Plan 28-03's generated DMG workload passed authored full-frame pixel and per-line timing checks and consumed exactly 999,992 of 1,000,000 requested half-dots. Source-bound workload and causal controls passed. This is software workload evidence; no Ir measurement, ROM qualification, or hardware claim was made.
-**Completed stage:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
-**Next step:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
+**Last session:** 2026-12-06T16:31:12.019Z
+**Stopped at:** Completed GB-28-04-PLAN.md
+**Current stage:** Plan 28-04 added source-bound receipt controls and wired the existing Linux perf-gate route to retain legacy and supplemental evidence under a 600-second collector deadline. The driver, receipt, CI-parser, workflow-policy, and immutable route checks passed; no real Cachegrind run or PPU-09 readiness claim was made.
+**Completed stage:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
+**Next step:** Phase 28 Plan 28-05 — Source-bound report, historical outcomes, and support claims.
 **Next command:** `$gsd-autonomous --from 28`.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Wave 3 is next).
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Plan 28-05, Wave 4, is next).
 **Who acts next:** The orchestrator continues the already-authorized route; no owner gameplay or hardware action is needed.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-04-PLAN.md
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md
 
 ### Blockers
 
-- PPU-08 and PPU-09 remain pending their native requirement gate and Phase 28 exact-final-head qualification. Plans 28-02 and 28-03 establish software regression/workload evidence only; no hardware, ROM, gameplay, or Ir qualification claim was made.
+- PPU-08 and PPU-09 remain pending their native requirement gate and Phase 28 exact-final-head qualification. Plans 28-02 through 28-04 establish software regression, workload, and receipt-control evidence only; no hardware, ROM, gameplay, or Ir qualification claim was made.
