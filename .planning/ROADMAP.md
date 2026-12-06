@@ -116,7 +116,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 5/7 plans executed; Plan 28-07 uses the single gap slot within the cap of 8
+**Plans**: 6/7 plans executed; Plan 28-07 uses the single gap slot within the cap of 8
 **Wave 1**
 - [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
@@ -131,9 +131,9 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [x] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
 
 **Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
-- [ ] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
+- [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
 
-**Wave 6** *(blocked on 28-07 completion)*
+**Wave 6** *(follows 28-07 completion)*
 - [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Task 1 committed; Tasks 2 and 3 resume under D-309)
 
 **Success Criteria** (what must be TRUE):
@@ -151,18 +151,18 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 5/7 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 6/7 | In Progress | — |
 
 ## Next
 
-**Current stage:** Plan 28-06 Task 1 is committed. Its local qualification stopped at the 600-second cap with observed failures. D-309 authorizes one gap plan and one final hosted qualification.
+**Current stage:** The Phase 28 gap repair and focused review passed. The original local qualification remains recorded as a stopped failure.
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05 and Plan 28-06 Task 1.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Task 1, and Plan 28-07.
 
-**Next plan:** Phase 28 Plan 28-07 — Repair retained suite failures and prepare the hosted qualification path.
+**Next plan:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification, resuming at Task 2.
 
-**Next route:** Execute the reserved gap plan, then resume Plan 28-06 Tasks 2 and 3. Continue the authorized v0.5 autonomous route through its verification and protected handoff gates. Keep both automatic advance flags false.
+**Next route:** Qualify the frozen revision in the one hosted push, independently verify its receipt, then continue the authorized v0.5 route through its protected handoff gates. Keep both automatic advance flags false.
 
-**Next command:** `$gsd-execute-phase 28 --gaps-only`.
+**Next command:** `$gsd-execute-phase 28 --wave 6`.
 
 PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.
