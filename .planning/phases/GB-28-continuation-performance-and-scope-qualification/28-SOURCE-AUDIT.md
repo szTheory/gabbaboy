@@ -4,14 +4,14 @@ Planning basis: D-297 autonomous bounded v0.5 scope, adopted D-298 compatibility
 
 ## Plan/wave and dependency map
 
-| Wave | Plans | Needs | Produces |
-|---|---|---|---|
-| 1 | 28-01 | Existing state ledger/fork/codec | Explicit restart cut plus origin, omission and transactional controls |
-| 1 | 28-02 | Immutable pre-DMG source and existing CGB seams | Frozen native/compat per-line timing snapshot and comparator |
-| 2 | 28-03 | 28-02 CMake/inventory ownership released | Fixed original BG/window/object workload and independent output/timing guards |
-| 3 | 28-04 | 28-03 workload/validator | Bounded actual-collection route and Linux artifact retention |
-| 4 | 28-05 | 28-01–04 source/expectation contracts finalized | Immutable report/support checker and truthful current docs |
-| 5 | 28-06 | All previous outputs plus accepted internal-review fixes | Frozen final head, actual integrated/cost receipt, independent final validation and automated closure |
+| Wave | Plans | Tasks and execution order | Needs | Produces |
+|---|---|---|---|---|
+| 1 | 28-01 | 2 tasks | Existing state ledger/fork/codec | Explicit restart cut plus origin, omission and transactional controls |
+| 1 | 28-02 | 2 tasks | Immutable pre-DMG source and existing CGB seams | Frozen native/compat per-line timing snapshot and comparator |
+| 2 | 28-03 | 2 tasks | 28-02 CMake/inventory ownership released | Fixed original BG/window/object workload and independent output/timing guards |
+| 3 | 28-04 | 3 tasks: driver → CI edits/live controls → post-commit immutable read-only check | 28-03 workload/validator | Bounded actual-collection route and Linux artifact retention |
+| 4 | 28-05 | 3 tasks: checker/report → support edits/live controls → post-commit immutable read-only checks | 28-01–04 source/expectation contracts finalized | Immutable report/support checker and truthful current docs |
+| 5 | 28-06 | 3 tasks | All previous outputs plus accepted internal-review fixes | Frozen final head, actual integrated/cost receipt, independent final validation and automated closure |
 
 Plans 28-01 and 28-02 have disjoint modified files. Shared CMake/inventory/checker files make subsequent waves sequential. 28-05 also depends on 28-04 because its canonical digest reads the profiler workflow and driver: this read/write coupling cannot run in parallel merely because their modified-file sets differ.
 
@@ -62,6 +62,8 @@ No required source item is missing. Deferred physical DMG qualification, CGB mod
 
 ## Concrete discretion resolutions
 
+The three research questions A3 (CGB snapshot fields/baseline), A4 (fixed PPU workload/boundary), and A5 (report/checker binding) are resolved by these concrete plan choices; the orchestrator records the matching resolutions in 28-RESEARCH.md. They are implementation choices within locked scope, not unanswered owner decisions.
+
 - CGB baseline: cd722b8e9b8fccdef1e4e196f0ceef12b020abbd, before Phase 26 DMG pipeline changes. The capture checker fixes this identity and rejects candidate-derived expectations.
 - Workload: reuse existing original guest-emitter patterns; fixed BG=1/window=3/object=2 raw colors, WX=87, WY=0, visible object x=24/y=0, DMG-CPU-B bootless software profile, 1,000,000 requested half-dots. Exact output/work/timing pins are authored and frozen before measurement, not copied from renderer results.
 - Restart witness: append a distinct generated case; guest-reached if observed at an exact guest/public boundary, otherwise explicitly CRC-valid public-load seeded. The latter proves accepted-state continuation, not natural guest reachability.
@@ -69,6 +71,8 @@ No required source item is missing. Deferred physical DMG qualification, CGB mod
 - Complete suite: preserve all tests applicable to the existing 1,993-test configuration plus new controls. The 1,999 non-comment rows observed in tests/expected-tests.txt include conditional entries and are not the configured suite denominator. The final collector compares actual CTest inventory and executed results, never fabricates a count.
 
 ## Report and final-head lifecycle
+
+In 28-04 and 28-05, edited deliverables first pass live pre-commit production-parser positive/negative controls. OpenGSD then commits each completed task atomically. Task 3 in each plan is read-only and binds its immutable HEAD check to the Task 2 commit containing all relevant edits. A check of the prior task commit cannot satisfy this gate; no manual mid-task commit or post-check source edit is required.
 
 The tracked report/support/checker and final collector are committed before qualification. The report makes source/scope claims bound to an exact canonical input digest and declares the real-receipt acceptance contract; contract success alone is not final qualification. Actual suite/perf outputs are retained in durable workspace/CI artifacts. The independent final receipt records exact post-report qualification HEAD, report blob and observed outputs. No implementation, expectation, support, report, checker or workflow edit follows that freeze while keeping those results valid. Later administrative bookkeeping preserves the measured revision instead of relabeling it.
 
@@ -80,7 +84,7 @@ This resolves the self-referential future-hash problem without committing measur
 - Estimate calibration: factor 1, zero samples, confidence low. Estimates use that returned factor/confidence.
 - Discovery: existing stack and implementation seams; refreshed research/pattern map supplies the missing seam analysis. No new external library/API discovery or install is required.
 - Agent skills mapping is empty; project skill directories/codebase/graph context are absent or disabled.
-- All six PLAN frontmatters and structures validate; two tasks per plan except three in final qualification.
+- Task counts are 2/2/2/3/3/3 across plans 28-01–06. Each plan stays within the three-task ceiling; no plan or gap slot was added. Plans 28-04/05 estimates include their new read-only gates (23,500 and 31,500 raw/calibrated tokens, factor 1, confidence low).
 - Every task has read_first, action, automated verification with immediately following fails_when, acceptance_criteria and done.
 - All proposed shell command bodies were parsed with bash -n, exit 0. New target/mode bodies are explicitly unvalidatable until implemented; no claimed execution.
 - No code/test edit, configure, build, test, ROM run, gameplay session or profiler run occurred during planning.
