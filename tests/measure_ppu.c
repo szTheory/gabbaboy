@@ -11,6 +11,9 @@
 #ifndef GBB_PPU_GENERATOR_SHA256
 #error "CMake must bind the PPU generator source digest"
 #endif
+#ifndef GBB_PPU_SOURCE_SHA256
+#error "CMake must bind the complete PPU harness source digest"
+#endif
 
 #define WORKLOAD_ID "dmg-bg-window-object-v1"
 #define ROM_BYTES 32768u
@@ -24,9 +27,10 @@
 #define REQUESTED_HALF_DOTS UINT64_C(1000000)
 #define RUN_CHUNK_HALF_DOTS UINT64_C(4096)
 #define PPU_TRACE_CAPACITY 600000u
-#define BUS_TRACE_CAPACITY 24000u
+#define BUS_TRACE_CAPACITY 80000u
 #define FRAME_COUNT 2u
 #define EXPECTED_CONSUMED_HALF_DOTS UINT64_C(999992)
+#define EXPECTED_LCD_ENABLE_HALF_DOTS UINT64_C(25272)
 #define MODE_EVENT 4u
 #define LY_EVENT 6u
 #define WINDOW_RESTART_EVENT GBB_TEST_PPU_WINDOW_RESTART
@@ -132,7 +136,10 @@ static int build_ppu_cost_rom(uint8_t rom[ROM_BYTES], size_t *program_size,
         !emit_register(&program, 0x4Bu, 87u) || /* WX=87 => left edge x=80 */
         !emit_register(&program, 0x41u, 0u)) return 0;
 
-    const uint8_t lcdc = strcmp(control, "lcd-disabled") == 0 ? 0u : 0xF3u;
+    uint8_t lcdc = strcmp(control, "lcd-disabled") == 0 ? 0u : 0xF3u;
+    if (strcmp(control, "bg-disabled") == 0) lcdc &= (uint8_t)~0x01u;
+    if (strcmp(control, "window-disabled") == 0) lcdc &= (uint8_t)~0x20u;
+    if (strcmp(control, "object-disabled") == 0) lcdc &= (uint8_t)~0x02u;
     if (!emit_register(&program, 0x40u, lcdc)) return 0;
     /* The steady loop samples the guest-visible STAT and LY registers every
      * 72 half-dots. It writes nothing and stays in ROM for the entire budget. */
@@ -212,12 +219,11 @@ static uint64_t mode3_length(unsigned ly) {
     return (ly < OBJECT_HEIGHT ? UINT64_C(378) : UINT64_C(352));
 }
 
-static const gbb_test_bus_event *find_bus_write(const gbb_test_bus_event *events,
-                                                 size_t count, uint16_t address,
-                                                 uint8_t value) {
+static const gbb_test_bus_event *find_lcd_enable(const gbb_test_bus_event *events,
+                                                  size_t count) {
     for (size_t i = 0u; i < count; ++i)
-        if (events[i].address == address && events[i].access == 2u &&
-            events[i].value == value) return &events[i];
+        if (events[i].address == 0xFF40u && events[i].access == 2u &&
+            (events[i].value & 0x80u) != 0u) return &events[i];
     return NULL;
 }
 
@@ -555,17 +561,30 @@ static int execute_workload(const char *control) {
             free(bus); free(ppu); gbb_destroy(machine);
             return 1;
         }
-        const gbb_test_bus_event *enable = find_bus_write(bus, bus_count, 0xFF40u, 0xF3u);
-        if (enable == NULL && strcmp(control, "lcd-disabled") == 0)
-            enable = find_bus_write(bus, bus_count, 0xFF40u, 0x00u);
-        if (enable != NULL) enable_time = enable->time_half_dots;
+        const gbb_test_bus_event *enable = find_lcd_enable(bus, bus_count);
+        if (enable != NULL) {
+            enable_time = enable->time_half_dots;
+            if (strcmp(control, "lcd-disabled") != 0 &&
+                enable_time != EXPECTED_LCD_ENABLE_HALF_DOTS) {
+                fprintf(stderr,
+                        "FAIL ppu-cost: guest LCDC enable origin=%" PRIu64 " expected=%" PRIu64 "\n",
+                        enable_time, EXPECTED_LCD_ENABLE_HALF_DOTS);
+                free(bus); free(ppu); gbb_destroy(machine);
+                return 1;
+            }
+        }
 
         for (size_t i = ppu_scanned; i < ppu_count; ++i) {
             if (ppu[i].address != 0xFF44u || ppu[i].access != LY_EVENT ||
                 ppu[i].value != 144u) continue;
             ++captured_frames;
             gbb_frame_info frame_info;
-            if (captured_frames > FRAME_COUNT || enable_time == UINT64_MAX ||
+            if (captured_frames > FRAME_COUNT) {
+                fprintf(stderr, "FAIL ppu-cost: unexpected extra complete frame event\n");
+                free(bus); free(ppu); gbb_destroy(machine);
+                return 1;
+            }
+            if (enable_time == UINT64_MAX ||
                 !copy_and_check_frame(machine, frame_pixels, &frame_info,
                                       captured_frames,
                                       enable_time + VISIBLE_LINES_HALF_DOTS +
@@ -653,7 +672,8 @@ static int execute_workload(const char *control) {
     const uint64_t timing_digest = digest_timing(rows);
 
     printf("{\"schema\":\"ppu-cost-probe-v1\",\"workload_id\":\"%s\","
-           "\"generator_sha256\":\"%s\",\"rom_sha256\":\"%s\","
+           "\"source_sha256\":\"%s\",\"generator_sha256\":\"%s\","
+           "\"rom_sha256\":\"%s\","
            "\"boot_profile\":\"bootless-dmg-cpu-b\","
            "\"physical_profile\":\"DMG-CPU-B software profile\","
            "\"execution_mode\":\"DMG\",\"requested_half_dots\":%" PRIu64
@@ -665,7 +685,7 @@ static int execute_workload(const char *control) {
            "\",\"%016" PRIx64 "\"],\"program_bytes\":%zu,"
            "\"measurement_boundary\":\"Cachegrind Ir covers the full measure_ppu process: ROM generation, instance creation and load, bounded guest execution, public frame copies, output/timing checks, hashing, JSON formatting and teardown; build is outside.\","
            "\"timing_rows\":",
-           WORKLOAD_ID, GBB_PPU_GENERATOR_SHA256, rom_sha256,
+           WORKLOAD_ID, GBB_PPU_SOURCE_SHA256, GBB_PPU_GENERATOR_SHA256, rom_sha256,
            REQUESTED_HALF_DOTS, consumed, final_info.generation, enable_time,
            colors[1], colors[3], colors[2], pixels_digest, timing_digest,
            frame_digests[0], frame_digests[1], program_size);
@@ -677,7 +697,7 @@ static int execute_workload(const char *control) {
 }
 
 static int usage(const char *program) {
-    fprintf(stderr, "usage: %s --validate | --measure | --emit-rom <path>\n", program);
+    fprintf(stderr, "usage: %s --validate | --measure | --emit-rom <path> | --control <name>\n", program);
     return 2;
 }
 
@@ -699,5 +719,15 @@ int main(int argc, char **argv) {
     if (argc == 2 && (strcmp(argv[1], "--validate") == 0 ||
                       strcmp(argv[1], "--measure") == 0))
         return execute_workload("");
+    if (argc == 3 && strcmp(argv[1], "--control") == 0) {
+        static const char *const controls[] = {
+            "blank-bg", "blank-window", "blank-object", "bg-disabled",
+            "window-disabled", "object-disabled", "lcd-disabled", "early-stop"
+        };
+        for (size_t i = 0u; i < sizeof(controls) / sizeof(controls[0]); ++i)
+            if (strcmp(argv[2], controls[i]) == 0)
+                return execute_workload(argv[2]);
+        return usage(argv[0]);
+    }
     return usage(argv[0]);
 }

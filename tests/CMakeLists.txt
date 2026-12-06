@@ -1149,6 +1149,9 @@ set_tests_properties(magentests_hblank_vram_dma cgb_hdma_magen_controls PROPERTI
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 # Phase 28 workload: bind the executable to the exact authored ROM generator.
 set(GBB_PPU_COST_GENERATOR "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-cost.py")
+set(GBB_PPU_COST_HARNESS "${PROJECT_SOURCE_DIR}/tests/measure_ppu.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${GBB_PPU_COST_GENERATOR}" "${GBB_PPU_COST_HARNESS}")
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}" --generator-sha256
   RESULT_VARIABLE GBB_PPU_COST_GENERATOR_RESULT
@@ -1162,10 +1165,12 @@ if(NOT GBB_PPU_COST_GENERATOR_RESULT EQUAL 0 OR
   message(FATAL_ERROR "Could not bind PPU workload generator digest: ${GBB_PPU_COST_GENERATOR_ERROR}")
 endif()
 add_executable(measure_ppu measure_ppu.c)
+file(SHA256 "${GBB_PPU_COST_HARNESS}" GBB_PPU_COST_HARNESS_SHA256)
 target_link_libraries(measure_ppu PRIVATE GabbaBoy::core)
 target_compile_features(measure_ppu PRIVATE c_std_17)
 target_compile_definitions(measure_ppu PRIVATE
-  "GBB_PPU_GENERATOR_SHA256=\"${GBB_PPU_COST_GENERATOR_SHA256}\"")
+  "GBB_PPU_GENERATOR_SHA256=\"${GBB_PPU_COST_GENERATOR_SHA256}\""
+  "GBB_PPU_SOURCE_SHA256=\"${GBB_PPU_COST_HARNESS_SHA256}\"")
 set_target_properties(measure_ppu PROPERTIES C_EXTENSIONS OFF)
 set(GBB_CGB_APU_DISPOSITIONS_VERIFIER
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-apu-dispositions.py")
@@ -1593,6 +1598,16 @@ if(NOT GBB_STATE_REV_RESULT EQUAL 0 OR NOT GBB_STATE_SOURCE_REV_LENGTH EQUAL 40 
   message(STATUS
     "State evidence CTests remain registered with an unresolved revision and will fail closed when invoked")
 endif()
+add_test(NAME ppu_cost_workload
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}"
+    --check-workload --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --probe "$<TARGET_FILE:measure_ppu>")
+add_test(NAME ppu_cost_workload_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}"
+    --self-test --controls --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --probe "$<TARGET_FILE:measure_ppu>")
+set_tests_properties(ppu_cost_workload ppu_cost_workload_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;workload-controls")
 add_test(NAME ppu_fetch_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-fetch-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")

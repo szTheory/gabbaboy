@@ -2456,7 +2456,7 @@
       }
     }
   ],
-  "generator_sha256": "5b7f841e3fab2dcf09aab039bccf7f000be519087cd7fc67c324be9db1dcaa7a",
+  "generator_sha256": "d2ffa1a5e27a1964281e3cbd37a436e1b7dee84c71d8d9fa07c6cb1e69e7238b",
   "lcd_enable_origin_half_dots": 25272,
   "lcd_enabled": true,
   "measurement_boundary": "Cachegrind Ir covers the full measure_ppu process: ROM generation, instance creation and load, bounded guest execution, public frame copies, output/timing checks, hashing, JSON formatting and teardown; build is outside.",
@@ -4789,10 +4789,13 @@
   },
   "schema": "ppu-cost-workload-v1",
   "source_blobs": {
-    "tests/CMakeLists.txt": "2eeb3f2c39758d0707bc4ab68dd2b0afb4b02832",
-    "tests/measure_ppu.c": "74d162c49c0c0a530dae0cad2fcff98fd8b3c1cd",
-    "tests/scripts/verify-ppu-cost.py": "9cbc33e13a1a5bde50999923f4dcc41d4b0cac61"
+    "src/core/gabbaboy.c": "f976e4cd9108ad3f69702fbf33f341ccf6fa2e41",
+    "tests/CMakeLists.txt": "cb51d2a2afa8082f723d215b2ff1560690398c32",
+    "tests/expected-tests.txt": "833b67fdd8bdee7c7cbd35e171e8117311d6e18f",
+    "tests/measure_ppu.c": "59fbc00c9ec1c41fc1449eec56765f0cfebdd371",
+    "tests/scripts/verify-ppu-cost.py": "29b94f965af26a51011b4bac701fb0d067cc2ffb"
   },
+  "source_sha256": "db5a6340cd2597622770535ac3eac05384fbd75e5d2e23c2effa52119efbcf85",
   "timing_digest": "4177fec522aa9187",
   "window_visible_pixels": 11520,
   "workload_id": "dmg-bg-window-object-v1"

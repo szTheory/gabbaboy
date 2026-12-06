@@ -201,6 +201,8 @@ tracer_unsupported
 tracer_timeout
 tracer_trace
 frame_composition_tracer
+ppu_cost_workload
+ppu_cost_workload_controls
 ppu_fetch_tracer
 ppu_fetch_fifo
 ppu_fetch_isolation
