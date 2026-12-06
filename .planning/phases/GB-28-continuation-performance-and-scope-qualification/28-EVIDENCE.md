@@ -83,7 +83,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "cgb_native",
       "dmg_compatibility"
     ],
-    "cleanup_status": "owned processes and scratch resources verified clean",
     "continuation_cases": [
       "background_fetch",
       "fifo_push",
@@ -96,20 +95,19 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     ],
     "contract_only_is_final_qualification": false,
     "exact_final_head": true,
+    "hosted_workflow": "native-linux-x64 and perf-gate complete in the same successful push, first attempt",
     "legacy_cost": "actual unchanged legacy evaluator receipt with pass verdict",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "next_plan_source_updates": [],
-    "process_statuses": "every process exits 0 with no timeout or unexpected group survivor; one 600-second deadline",
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
-    "receipt_path": "build/phase28/qualification/final-receipt.json",
+    "receipt_path": "build/phase28/qualification-hosted/final-receipt.json",
     "required_fields": [
       "build_identity",
       "cgb_results",
-      "cleanup_status",
       "continuation_results",
       "final_revision",
+      "hosted_workflow",
       "legacy_perf_receipt",
-      "process_statuses",
       "raw_artifact_hashes",
       "report_blob",
       "source_tree_digest",
@@ -124,15 +122,19 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "suite-junit.xml"
     ],
     "suite_command": [
-      "--preset",
-      "phase1",
+      "--test-dir",
+      "build",
+      "-T",
+      "Test",
+      "--no-compress-output",
+      "--test-output-size-passed",
+      "16777216",
       "--output-on-failure",
       "--no-tests=error",
-      "--parallel",
-      "4",
       "--output-junit",
-      "build/phase28/qualification/suite-junit.xml"
+      "cgb-corpus-ctest-<observed-run-nonce>.xml"
     ],
+    "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
     "supplemental_cost": "two actual raw Cachegrind Ir observations; evidence only, no new threshold",
     "supplemental_receipt": "path, SHA-256, run/attempt, and raw Ir files validated by verify-ppu-cost.py"
   },
@@ -217,16 +219,20 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "blob": "c24620074bbba0262ea42b2fa66855825301145e",
       "mode": "100644"
     },
+    ".github/scripts/verify-test-inventory.sh": {
+      "blob": "9b3767fd7d9ff3c67e2becbf70734e76b73d5412",
+      "mode": "100644"
+    },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "7712d73401f13796828e28609edb6d82558c0f69",
+      "blob": "60eb0adb87eeaf61e9081e7f3e3949c45b88401d",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "32030a497089714d3818ebc859b87e4f77a4195b",
+      "blob": "8377a20290273af8a0802422b82b7392b1382504",
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "bc94b1c382c709985222f4e0115bea3800ec7f2d",
+      "blob": "ee1786315b852535c27e23872d5f73697e6d92a7",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -278,11 +284,19 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "f0282d40151349fe51f268c695a512b2607904fd",
+      "blob": "78911e39fc7ef2ecb4a694b65a13a8c5961359b8",
+      "mode": "100644"
+    },
+    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
+      "blob": "c54db0d2b789e49e8b8c48027ad836ad4aa10089",
+      "mode": "100644"
+    },
+    "docs/model-gates.md": {
+      "blob": "42fad130d96421dd40532cf3660844622592571f",
       "mode": "100644"
     },
     "docs/ppu-corpus.md": {
-      "blob": "8398eceb79d84633c336d699bedeaaf3e8c4cffc",
+      "blob": "53c49aa34deafdd8dc8675c0ed74235a0801c98c",
       "mode": "100644"
     },
     "docs/state-format.md": {
@@ -290,7 +304,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "docs/support/unreleased.md": {
-      "blob": "de6832242b10300c54313621e078d15e9cfe5635",
+      "blob": "6e69fb62f3fff1cfa0e607359fb0350b0bfdaa7a",
       "mode": "100644"
     },
     "docs/support/v0.4.0.md": {
@@ -314,15 +328,19 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "src/core/gabbaboy.c": {
-      "blob": "f976e4cd9108ad3f69702fbf33f341ccf6fa2e41",
+      "blob": "aee0db8e67199944f170aefb89200773d8d8f8eb",
       "mode": "100644"
     },
     "src/core/gabbaboy_test.h": {
       "blob": "c9f57db0b8e8a06a3eca09db91ac0849ab88523c",
       "mode": "100644"
     },
+    "src/core/gbb_accept_input.h": {
+      "blob": "1b51a6f147ceb946fc2ae37c37944dc1ed8c4b0b",
+      "mode": "100644"
+    },
     "tests/CMakeLists.txt": {
-      "blob": "5c8072751c84d3faa49e32c398697502da0d06b0",
+      "blob": "d4b4ad5a48438b98883b4f9ef47d460a85f9ce29",
       "mode": "100644"
     },
     "tests/baseline/perf-gate-v1.txt": {
@@ -334,19 +352,23 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/ppu-cost-workload.json": {
-      "blob": "b4bc5081d0e70bf16a84f5d92076fc2e0a776bcc",
+      "blob": "7d6774502acad24b8041c894be552b893edf4db7",
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
-      "blob": "55ebb6b412509ebd55ce01cb823236384477cc95",
+      "blob": "d21920b8d129a41beea527df545ca711a4d1c648",
       "mode": "100644"
     },
     "tests/data/state-forks.json": {
-      "blob": "c0a3eef5f94c87d3669dcfd2ecc921ef9c0605c6",
+      "blob": "ce3679094872edabe1fbc1db32d38f4dbe83accb",
       "mode": "100644"
     },
     "tests/expected-tests.txt": {
       "blob": "a33b4e1e6b7126634b6b99b69b0696ea046d7703",
+      "mode": "100644"
+    },
+    "tests/fuzz_core.c": {
+      "blob": "4932b1ca3f058b7a47d8f124112777524729b5a4",
       "mode": "100644"
     },
     "tests/measure_core.c": {
@@ -366,15 +388,19 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "1a8beaccbdf348ab68b2c1d8f4d2483d840f0a11",
+      "blob": "e34a670a0df1462422b7b61cfb8037964c4307d8",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
-      "blob": "288343e463b857bd9c27fe612098860a8b03bd44",
+      "blob": "4a77f276d3da800da95190a610d912a054d4d1c0",
       "mode": "100644"
     },
     "tests/scripts/verify-perf-gate.py": {
       "blob": "349ad7bff1e86e6d10f29c76e84613fe46007f60",
+      "mode": "100644"
+    },
+    "tests/scripts/verify-planning-labels.py": {
+      "blob": "7f6a936bfbf784d4a648e515c2a34e651e1416dc",
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-cost.py": {
@@ -382,11 +408,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-fixtures.py": {
-      "blob": "820c66cfb1c5fcf53da559c77dd745505b272217",
+      "blob": "0326f62cb4f74e4d71c9ee9e672383fcdf72c9cb",
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "61182b1f5b45c8a158b330aea4b0482103ad0629",
+      "blob": "2b32a69550806948884664d42f2b1df674178105",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -398,12 +424,16 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-state-pins.py": {
-      "blob": "bed6c7123e840ecfcd5123114afa8c05448e0280",
+      "blob": "6e30fd3b5e86456bc2bd273325cb2e1a04c97705",
       "mode": "100644"
     },
     "tests/scripts/verify-support-ledger.py": {
       "blob": "9fcc49a05d23545191a74f732190adf3387bbbdd",
       "mode": "100755"
+    },
+    "tests/scripts/verify-workflow-policy-coverage.py": {
+      "blob": "f28622ca7c98955f89f5486e4789f6071f854934",
+      "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
       "blob": "2307f9618217b5ad08cc2784b30a77aaccc45e24",
@@ -418,7 +448,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/test_state_codec.c": {
-      "blob": "8ea0942338e71d0845439eab6c8b1159bc1bda7a",
+      "blob": "0dfe3deaf6784b5c1ac989706ac82931e69e05eb",
       "mode": "100644"
     },
     "tests/test_state_fork.c": {
@@ -428,6 +458,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
   },
   "source_paths": [
     ".github/ci-timeouts.json",
+    ".github/scripts/verify-test-inventory.sh",
     ".github/scripts/verify-workflow-policy.py",
     ".github/workflows/ci.yml",
     ".planning/context/DECISIONS.md",
@@ -444,6 +475,8 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-04-SUMMARY.md",
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md",
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md",
+    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md",
+    "docs/model-gates.md",
     "docs/ppu-corpus.md",
     "docs/state-format.md",
     "docs/support/unreleased.md",
@@ -454,6 +487,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "include/gabbaboy/gabbaboy.h",
     "src/core/gabbaboy.c",
     "src/core/gabbaboy_test.h",
+    "src/core/gbb_accept_input.h",
     "tests/CMakeLists.txt",
     "tests/baseline/perf-gate-v1.txt",
     "tests/data/cgb-ppu-baseline.json",
@@ -461,6 +495,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/data/state-compatibility.json",
     "tests/data/state-forks.json",
     "tests/expected-tests.txt",
+    "tests/fuzz_core.c",
     "tests/measure_core.c",
     "tests/measure_ppu.c",
     "tests/scripts/run-perf-gate.sh",
@@ -468,6 +503,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/scripts/run-ppu-qualification.py",
     "tests/scripts/verify-cgb-ppu-boundary.py",
     "tests/scripts/verify-perf-gate.py",
+    "tests/scripts/verify-planning-labels.py",
     "tests/scripts/verify-ppu-cost.py",
     "tests/scripts/verify-ppu-fixtures.py",
     "tests/scripts/verify-ppu-qualification.py",
@@ -475,12 +511,13 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/scripts/verify-state-forks.py",
     "tests/scripts/verify-state-pins.py",
     "tests/scripts/verify-support-ledger.py",
+    "tests/scripts/verify-workflow-policy-coverage.py",
     "tests/test_cgb_ppu_boundary.c",
     "tests/test_ppu.c",
     "tests/test_ppu_corpus.c",
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "d9bb8c3b3b1cf844bc564ad6111454ea30626b3c4faad1e37b92b8b04d5cd59b"
+  "source_tree_digest": "44319b8ad29f922d44de90c2fe0e4e01e64c786186644b2987e387e0a619c669"
 }
 ```

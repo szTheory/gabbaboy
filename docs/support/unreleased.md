@@ -38,13 +38,10 @@ Reconciled into v0.3.0: the save-state and host-contract entries are scoped clai
 
 ## Phase 28 — current software qualification record
 
-The [source-bound Phase 28 evidence report](../../.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md)
-records the historical corpus result, the current software evidence classes, and the final-head
-receipt contract. A report contract pass validates those claims and source identities only. It is
-not a final qualification result. The exact final-head artifact is expected at
-`.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-FINAL-RECEIPT.json`;
-until it is collected and independently validated, PPU-07–PPU-10 remain unqualified at the final
-integrated head.
+The Phase 28 evidence record, `28-EVIDENCE.md`, records the historical corpus result, the current
+software evidence classes, and the final-head receipt contract. The contract check validates the
+claims and source identities. Final qualification of PPU-07–PPU-10 requires independent validation
+of the hosted suite and cost receipt at `build/phase28/qualification-hosted/final-receipt.json`.
 
 The historical Phase 25 run at
 `9e7458fdf93b458786cc3b2abf35aa74cb0f75f1` executed 4/4 eligible cases and passed 0/4. Two

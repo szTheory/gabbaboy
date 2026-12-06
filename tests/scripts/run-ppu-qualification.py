@@ -27,7 +27,6 @@ from typing import Any, Callable
 
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORT = ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md"
 REPORT_CHECKER = "tests/scripts/verify-ppu-qualification.py"
 BASE_REV = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
 QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
@@ -59,6 +58,7 @@ _report_spec = importlib.util.spec_from_file_location("phase28_report_checker", 
 assert _report_spec is not None and _report_spec.loader is not None
 report_checker = importlib.util.module_from_spec(_report_spec)
 _report_spec.loader.exec_module(report_checker)
+REPORT = report_checker.REPORT_PATH
 
 
 class QualificationError(Exception):
@@ -1030,8 +1030,8 @@ class QualificationDriverTests(unittest.TestCase):
             validate_suite_receipt(receipt, rev)
 
     def test_artifact_traversal_is_rejected(self):
-        with tempfile.TemporaryDirectory(prefix="gbb-ppu-artifact-", dir=ROOT / "build") as temporary:
-            root = Path(temporary)
+        with tempfile.TemporaryDirectory(prefix="gbb-ppu-artifact-") as temporary:
+            root = Path(temporary).resolve(strict=True)
             oversized = root / "oversized.json"
             oversized.write_bytes(b"123456")
             with self.assertRaisesRegex(QualificationError, "byte bound"):

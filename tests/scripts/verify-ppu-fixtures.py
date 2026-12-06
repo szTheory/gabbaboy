@@ -3523,11 +3523,14 @@ def require_phase27_source_blob_identity(path: str, expected: object, actual: ob
 
 
 PHASE27_SLUG = "GB-27-window-and-object-timing"
+PHASE27_ARTIFACT_DIRECTORY = f"{PHASE26_PLANNING_COMPONENT}/{PHASE26_PHASES_COMPONENT}/{PHASE27_SLUG}"
+PHASE27_PRE_CLOSE_EVIDENCE_REVISION = "2e50dc9c88fb7f7a934a0fe37eb65846687d88da"
+PHASE27_CLOSURE_REVISION = "fb3044febed2f7a0001d591dbc7055e0b56efbdc"
 PHASE27_EVIDENCE_REF = f"phase:{PHASE27_SLUG}/27-EVIDENCE.md"
 PHASE27_EXPECTATIONS_REF = f"phase:{PHASE27_SLUG}/27-EXPECTATIONS.md"
 PHASE27_PLAN_REF = f"phase:{PHASE27_SLUG}/27-08-PLAN.md"
 PHASE27_GATE_TRANSCRIPT_PATH = (
-    f".planning/phases/{PHASE27_SLUG}/27-GATE-TRANSCRIPT-v1.json")
+    f"{PHASE27_ARTIFACT_DIRECTORY}/27-GATE-TRANSCRIPT-v1.json")
 PHASE27_GATE_TRANSCRIPT_VERSION = 1
 PHASE27_GATE_ROOT_TOKEN = "@PROJECT_ROOT@"
 PHASE27_GATE_OUTPUT_LIMIT = 128 * 1024
@@ -3535,12 +3538,12 @@ PHASE27_GATE_OUTPUT_TOTAL_LIMIT = 256 * 1024
 PHASE27_GATE_CAPTURE_TIMEOUT_SECONDS = 240
 PHASE27_GATE_OUTPUT_PATHS = {
     f"{command}.{channel}":
-        f".planning/phases/{PHASE27_SLUG}/27-gate-transcript-v1/{command}.{channel}.txt"
+        f"{PHASE27_ARTIFACT_DIRECTORY}/27-gate-transcript-v1/{command}.{channel}.txt"
     for command in ("configure", "build", "ctest")
     for channel in ("stdout", "stderr")
 }
 PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"] = (
-    f".planning/phases/{PHASE27_SLUG}/27-gate-transcript-v1/ctest.last-test-log.txt")
+    f"{PHASE27_ARTIFACT_DIRECTORY}/27-gate-transcript-v1/ctest.last-test-log.txt")
 PHASE27_CTEST_LASTTEST_LOG = "build/Testing/Temporary/LastTest.log"
 PHASE27_SUMMARY_REFS = tuple(f"phase:{PHASE27_SLUG}/27-{number:02d}-SUMMARY.md"
                              for number in range(1, 8))
@@ -3681,17 +3684,12 @@ PHASE27_EVIDENCE_KEYS = {
 }
 PHASE27_EVIDENCE_FILE_LIMIT = MAX_EVIDENCE_BYTES
 PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS = frozenset({
-    ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-SECURITY.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
+    f"{PHASE27_ARTIFACT_DIRECTORY}/{filename}"
+    for filename in ("27-REVIEW.md", "27-REVIEW-FIX.md", "27-REVIEW-DISPOSITION.md", "27-SECURITY.md", "27-UAT.md")
 })
 PHASE27_EVIDENCE_ONLY_PATHS = {
-    ".planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-VALIDATION.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-SOURCE-AUDIT.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-08-SUMMARY.md",
+    *(f"{PHASE27_ARTIFACT_DIRECTORY}/{filename}"
+      for filename in ("27-EVIDENCE.md", "27-VALIDATION.md", "27-SOURCE-AUDIT.md", "27-08-SUMMARY.md")),
     *PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS,
     PHASE27_GATE_TRANSCRIPT_PATH, *PHASE27_GATE_OUTPUT_PATHS.values(),
     ".planning/STATE.md", ".planning/ROADMAP.md", ".planning/state.json",
@@ -3705,7 +3703,7 @@ def phase27_relative_path(reference: str) -> str:
     slug, filename = reference[len("phase:"):].split("/", 1)
     if slug != PHASE27_SLUG or pathlib.PurePosixPath(filename).name != filename:
         raise Reject("Phase 27 logical reference is malformed")
-    return f"{PHASE26_PLANNING_COMPONENT}/{PHASE26_PHASES_COMPONENT}/{slug}/{filename}"
+    return f"{PHASE27_ARTIFACT_DIRECTORY}/{filename}"
 
 
 def resolve_phase27_reference(root: pathlib.Path, rev: str, reference: str,
@@ -4446,6 +4444,36 @@ def validate_phase27_requirements(root: pathlib.Path, rev: str) -> None:
             raise Reject(f"Phase 27 requirement status changed: {requirement}")
 
 
+def validate_phase27_closure(preclose: bytes, closed: bytes, verification: bytes) -> None:
+    original = preclose.decode("utf-8", "strict")
+    final = closed.decode("utf-8", "strict")
+    for requirement in PHASE27_SCOPE["requirement_status"]:
+        previous = re.findall(rf"(?m)^- \[ \] (\*\*{requirement}\*\*:[^\n]+)$", original)
+        current = re.findall(rf"(?m)^- \[x\] (\*\*{requirement}\*\*:[^\n]+)$", final)
+        status = re.findall(rf"(?m)^\| {requirement} \| Phase 27 \| ([^|]+?) \|$", final)
+        if len(previous) != 1 or current != previous or status != ["Complete"]:
+            raise Reject(f"Phase 27 closure does not complete the original requirement: {requirement}")
+    metadata = verification.decode("utf-8", "strict").split("---", 2)
+    if (len(metadata) != 3 or metadata[0] or
+            re.findall(r"(?m)^status: (.+)$", metadata[1]) != ["passed"] or
+            "  gaps_remaining: []" not in metadata[1].splitlines()):
+        raise Reject("Phase 27 closure lacks its committed passing verification")
+
+
+def phase27_closure_inputs(root: pathlib.Path) -> tuple[bytes, bytes, bytes]:
+    before = revision(root, PHASE27_PRE_CLOSE_EVIDENCE_REVISION)
+    after = revision(root, PHASE27_CLOSURE_REVISION)
+    req_path = ".planning/REQUIREMENTS.md"
+    report_path = phase27_relative_path(PHASE27_EVIDENCE_REF)
+    if (bounded_git_blob(root, before, report_path, PHASE27_EVIDENCE_FILE_LIMIT) !=
+            bounded_git_blob(root, after, report_path, PHASE27_EVIDENCE_FILE_LIMIT)):
+        raise Reject("Phase 27 closure changes the original software evidence bytes")
+    return (bounded_git_blob(root, before, req_path, MAX_CLOSURE_FILE_BYTES),
+            bounded_git_blob(root, after, req_path, MAX_CLOSURE_FILE_BYTES),
+            bounded_git_blob(root, after, f"{PHASE27_ARTIFACT_DIRECTORY}/27-VERIFICATION.md",
+                             MAX_CLOSURE_FILE_BYTES))
+
+
 def validate_phase27_evidence_payload(root: pathlib.Path, evidence_revision: str,
                                       record: dict[str, Any], markdown: str) -> dict[str, Any]:
     """Validate immutable Phase 27 source, expectations, results, scope and history."""
@@ -4528,12 +4556,7 @@ class Phase27EvidenceControls(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = pathlib.Path(__file__).resolve().parents[2]
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=GIT_TIMEOUT_SECONDS, check=False)
-        if head.returncode != 0:
-            raise Reject("cannot resolve HEAD for Phase 27 evidence self-test")
-        cls.revision = revision(cls.root, head.stdout.decode("ascii", "strict").strip())
+        cls.revision = revision(cls.root, PHASE27_PRE_CLOSE_EVIDENCE_REVISION)
         cls.record = build_phase27_evidence_record(cls.root, cls.revision, cls.revision)
         cls.markdown = phase27_render_evidence_markdown(cls.record)
         cls.committed_record = None
@@ -4562,6 +4585,15 @@ class Phase27EvidenceControls(unittest.TestCase):
         with self.assertRaisesRegex(Reject, re.escape(diagnostic)):
             validate_phase27_evidence_payload(
                 self.root, self.revision, record, phase27_render_evidence_markdown(record))
+
+    def test_original_evidence_and_closed_requirements_have_separate_pins(self):
+        before, after, verification = phase27_closure_inputs(self.root)
+        validate_phase27_requirements(self.root, self.revision)
+        validate_phase27_closure(before, after, verification)
+        with self.assertRaisesRegex(Reject, "does not complete the original requirement"):
+            validate_phase27_closure(before, before, verification)
+        with self.assertRaisesRegex(Reject, "lacks its committed passing verification"):
+            validate_phase27_closure(before, after, verification.replace(b"status: passed", b"status: gaps_found", 1))
 
     def test_changed_source_blob_is_rejected_with_path_diagnostic(self):
         record = copy.deepcopy(self.record)
@@ -4607,19 +4639,19 @@ class Phase27EvidenceControls(unittest.TestCase):
 
     def test_exact_post_implementation_bookkeeping_paths_are_allowlisted(self):
         expected_paths = {
-            ".planning/phases/GB-27-window-and-object-timing/27-REVIEW.md",
-            ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-FIX.md",
-            ".planning/phases/GB-27-window-and-object-timing/27-REVIEW-DISPOSITION.md",
-            ".planning/phases/GB-27-window-and-object-timing/27-SECURITY.md",
-            ".planning/phases/GB-27-window-and-object-timing/27-UAT.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-REVIEW.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-REVIEW-FIX.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-REVIEW-DISPOSITION.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-SECURITY.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-UAT.md",
         }
         self.assertEqual(PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS, expected_paths)
         for path in sorted(expected_paths):
             with self.subTest(path=path):
                 phase27_validate_evidence_only_paths({path})
         for path in ("src/core/gabbaboy.c",
-                     ".planning/phases/GB-27-window-and-object-timing/27-08-PLAN.md",
-                     ".planning/phases/GB-27-window-and-object-timing/27-UNRELATED-NOTE.md"):
+                     f"{PHASE27_ARTIFACT_DIRECTORY}/27-08-PLAN.md",
+                     f"{PHASE27_ARTIFACT_DIRECTORY}/27-UNRELATED-NOTE.md"):
             with self.subTest(path=path), self.assertRaisesRegex(
                     Reject, "undeclared non-evidence path"):
                 phase27_validate_evidence_only_paths({path})
@@ -4727,12 +4759,7 @@ class Phase27EvidenceControls(unittest.TestCase):
 def self_test_object_evidence() -> int:
     try:
         root = pathlib.Path(__file__).resolve().parents[2]
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                              timeout=GIT_TIMEOUT_SECONDS, check=False)
-        if head.returncode != 0:
-            raise Reject("cannot resolve HEAD for Phase 27 evidence self-test")
-        selected = revision(root, head.stdout.decode("ascii", "strict").strip())
+        selected = revision(root, PHASE27_PRE_CLOSE_EVIDENCE_REVISION)
         record = build_phase27_evidence_record(root, selected, selected)
         validate_phase27_evidence_payload(root, selected, record,
                                           phase27_render_evidence_markdown(record))

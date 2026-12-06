@@ -18,6 +18,7 @@ The reproduction script's `--compare` mode rebuilds the ROM payloads and compare
 ## Historical Phase 25 result
 
 The **historical Phase 25 run at `9e7458fdf93b458786cc3b2abf35aa74cb0f75f1`** is the only run represented below. It used the GabbaBoy DMG-CPU-B software startup profile and source-defined register signatures. Exactly **4/4 executed, 0/4 passed** (all four were eligible), and the process returned status 1. Its report checker also returned status 1 because non-pass outcomes are preserved. This is not a run at the current source revision.
+Two cases timed out before a result marker and two reported their source assertion-failure signature. None passed.
 
 | Case | Outcome | Consumed half-dots | Recorded reason |
 |---|---|---:|---|
@@ -36,6 +37,6 @@ The five excluded Mealybug IDs remain `mealybug:m3_bgp_change`, `mealybug:m3_scx
 - **CGB baseline comparisons:** the pinned before/after comparison is a software regression check only.
 - **Cost observations:** Phase 28-04's synthetic receipt/CI controls passed; no real Cachegrind qualification was run. Instruction-reference counts do not measure host real-time speed.
 
-The report at [28-EVIDENCE.md](../.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md) binds the source/expectation inputs and the exact historical record. Its contract-only pass is not final-head qualification. The future [final-head receipt](../.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-FINAL-RECEIPT.json) must bind the committed report and unfiltered suite, continuation, CGB, cost, raw-artifact, process, and cleanup evidence. Until that receipt exists and validates, final qualification remains unclaimed.
+The Phase 28 evidence record, `28-EVIDENCE.md`, binds the source and expectation inputs to the historical record. The contract check validates those inputs and claims. Final qualification requires a separate receipt at `build/phase28/qualification-hosted/final-receipt.json` binding the committed report to the full installed suite, continuation and CGB results, raw cost measurements, and successful hosted jobs from the same push.
 
 This is software-only evidence, not a hardware qualification. It is not a boot-ROM test, physical Game Boy measurement, perceptual image review, gameplay result, broad compatibility claim, or CGB mode-3 timing qualification. The failed 19,840-pixel DMG-on-CGB Acid2 comparison remains unreplayed and its cause remains unproven. No owner gameplay, image-reading, or physical-hardware action is expected.

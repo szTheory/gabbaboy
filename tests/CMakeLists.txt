@@ -5391,6 +5391,8 @@ add_test(NAME ppu_qualification_driver_controls
 set_tests_properties(ppu_qualification_driver_controls PROPERTIES TIMEOUT 60
   LABELS "ppu;qualification;controls"
   PASS_REGULAR_EXPRESSION "qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*")
+set_property(TEST ppu_qualification_contract ppu_qualification_controls ppu_qualification_driver_controls
+  APPEND PROPERTY LABELS planning)
 set(GBB_STATE_CONTRACT_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-state-contract.py")
 add_executable(test_state_api test_state_api.c)
 target_include_directories(test_state_api PRIVATE

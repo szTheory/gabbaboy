@@ -28,11 +28,16 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PHASE = ".planning/phases/GB-28-continuation-performance-and-scope-qualification"
+PLANNING_DIRECTORY = ".planning"
+PHASE_DIRECTORY_COMPONENT = "phases"
+PHASE_ARTIFACT_ROOT = PurePosixPath(PLANNING_DIRECTORY) / PHASE_DIRECTORY_COMPONENT
+PHASE = (PHASE_ARTIFACT_ROOT / "GB-28-continuation-performance-and-scope-qualification").as_posix()
+PHASE25 = PHASE_ARTIFACT_ROOT / "GB-25-admit-dmg-ppu-fixtures-and-controls"
+PHASE27 = PHASE_ARTIFACT_ROOT / "GB-27-window-and-object-timing"
 REPORT_PATH = f"{PHASE}/28-EVIDENCE.md"
 RECEIPT_PATH = "build/phase28/qualification-hosted/final-receipt.json"
-BASELINE_PATH = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json"
-BASELINE_EVIDENCE_PATH = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md"
+BASELINE_PATH = (PHASE25 / "25-BASELINE.json").as_posix()
+BASELINE_EVIDENCE_PATH = (PHASE25 / "25-EVIDENCE.md").as_posix()
 CORPUS_DOC_PATH = "docs/ppu-corpus.md"
 UNRELEASED_DOC_PATH = "docs/support/unreleased.md"
 SOURCE_CHECKER_PATH = "tests/scripts/verify-ppu-fixtures.py"
@@ -96,11 +101,9 @@ SOURCE_PATHS = tuple(sorted({
     ".planning/context/DECISIONS.md",
     ".planning/milestones/v0.4-REQUIREMENTS.md",
     ".planning/milestones/v0.4-ROADMAP.md",
-    ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json",
-    ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-06-SUMMARY.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-VERIFICATION.md",
+    BASELINE_PATH,
+    BASELINE_EVIDENCE_PATH,
+    *((PHASE27 / file).as_posix() for file in ("27-06-SUMMARY.md", "27-EVIDENCE.md", "27-VERIFICATION.md")),
     f"{PHASE}/28-01-SUMMARY.md",
     f"{PHASE}/28-02-SUMMARY.md",
     f"{PHASE}/28-03-SUMMARY.md",
@@ -109,6 +112,7 @@ SOURCE_PATHS = tuple(sorted({
     f"{PHASE}/28-06-PLAN.md",
     f"{PHASE}/28-07-PLAN.md",
     "docs/ppu-corpus.md",
+    "docs/model-gates.md",
     "docs/state-format.md",
     "docs/support/unreleased.md",
     "docs/support/v0.4.0.md",
@@ -126,6 +130,7 @@ SOURCE_PATHS = tuple(sorted({
     "tests/data/state-compatibility.json",
     "tests/data/state-forks.json",
     "tests/expected-tests.txt",
+    "tests/fuzz_core.c",
     "tests/measure_core.c",
     "tests/measure_ppu.c",
     "tests/scripts/run-perf-gate.sh",
@@ -133,6 +138,7 @@ SOURCE_PATHS = tuple(sorted({
     "tests/scripts/run-ppu-qualification.py",
     "tests/scripts/verify-cgb-ppu-boundary.py",
     "tests/scripts/verify-perf-gate.py",
+    "tests/scripts/verify-planning-labels.py",
     "tests/scripts/verify-ppu-cost.py",
     "tests/scripts/verify-ppu-fixtures.py",
     "tests/scripts/verify-ppu-qualification.py",
@@ -679,7 +685,7 @@ def validate_support_documents(report: dict[str, Any], corpus: str, unreleased: 
     if not all(reason in corpus for reason in EXCLUSION_REASONS):
         raise Reject("corpus documentation omits unresolved Mealybug rights/model reasons")
     if not ("28-EVIDENCE.md" in corpus and "28-EVIDENCE.md" in unreleased):
-        raise Reject("current corpus/support documentation does not link the Phase 28 evidence report")
+        raise Reject("current corpus/support documentation does not identify the Phase 28 evidence report")
     for marker in ("software-only", "final-head", "not a hardware", "no physical"):
         if marker.lower() not in unreleased.lower() and marker.lower() not in corpus.lower():
             raise Reject(f"current support documentation omits scope qualifier: {marker}")
@@ -840,7 +846,7 @@ def validate_fetch_receipts(state_checker, rev: str, spec_raw: bytes, source: st
             raise Reject("final continuation refusal report has incomplete raw or negative-control evidence")
 
 
-def validate_focused_reports(root: Path, rev: str, raw_hashes: dict[str, str],
+def validate_focused_reports(root: Path, artifact_dir: Path, rev: str, raw_hashes: dict[str, str],
                              snapshot: dict[str, dict[str, Any]]) -> None:
     cuts = "reports/state-fetch-forks.json"
     omissions = "reports/state-fetch-omission-controls.json"
@@ -850,10 +856,10 @@ def validate_focused_reports(root: Path, rev: str, raw_hashes: dict[str, str],
     state_checker = load_source_module(root, "tests/scripts/verify-state-forks.py", snapshot)
     validate_fetch_receipts(state_checker, rev, snapshot["tests/data/state-forks.json"]["raw"],
                             snapshot["src/core/gabbaboy.c"]["raw"].decode("utf-8", "strict"),
-                            artifact_file(root, cuts),
-                            decode_json(artifact_file(root, omissions), omissions, MAX_RAW_ARTIFACT_BYTES))
+                            artifact_file(artifact_dir, cuts),
+                            decode_json(artifact_file(artifact_dir, omissions), omissions, MAX_RAW_ARTIFACT_BYTES))
     cgb_checker = load_source_module(root, "tests/scripts/verify-cgb-ppu-boundary.py", snapshot)
-    cgb_report = decode_json(artifact_file(root, cgb), cgb, MAX_RAW_ARTIFACT_BYTES)
+    cgb_report = decode_json(artifact_file(artifact_dir, cgb), cgb, MAX_RAW_ARTIFACT_BYTES)
     baseline_path = "tests/data/cgb-ppu-baseline.json"
     build = cgb_report.get("candidate_build_identity")
     sources = {
@@ -1233,7 +1239,7 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
             )
     except Exception as error:
         raise Reject(f"legacy performance receipt failed independent validation: {error}") from None
-    validate_focused_reports(root_dir, rev, raw_hashes, snapshot)
+    validate_focused_reports(root, root_dir, rev, raw_hashes, snapshot)
 
 
 
@@ -1420,8 +1426,8 @@ def self_test(root: Path) -> int:
     expect_reject("changed-source-input", lambda: validate_report(report, alternate_snapshot),
                   "source blob identities differ")
     controls += 1
-    with tempfile.TemporaryDirectory(prefix="gbb-ppu-qualification-", dir=root / "build") as temporary:
-        oversized = Path(temporary) / "oversized.json"
+    with tempfile.TemporaryDirectory(prefix="gbb-ppu-qualification-") as temporary:
+        oversized = Path(temporary).resolve(strict=True) / "oversized.json"
         oversized.write_bytes(b"12345")
         expect_reject("oversized-source-file", lambda: read_bounded_file(oversized, 4, "self-test source"),
                       "byte bound")
