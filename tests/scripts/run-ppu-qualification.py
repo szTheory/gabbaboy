@@ -748,7 +748,8 @@ def assemble(rev: str, artifact_dir: Path, suite_dir: Path, performance_dir: Pat
             "suite private key must remain in the private build directory outside retained artifacts")
     records = {name: read_json(artifact_dir / name, name) for name in report_checker.HOSTED_API_FILES}
     run = records["perf/workflow-run.json"]
-    artifacts = report_checker.validate_hosted_workflow(records, rev)
+    live_records = report_checker.read_authenticated_hosted_workflow(records, rev)
+    artifacts = report_checker.match_hosted_workflow(records, live_records, rev)
     downloaded = {}
     for name, folder, expected in (
         ("ppu-qualification-suite", "native-download", report_checker.HOSTED_SUITE_PUBLIC_FILES),
@@ -796,8 +797,9 @@ def assemble(rev: str, artifact_dir: Path, suite_dir: Path, performance_dir: Pat
                             "native_artifact_id": artifacts["ppu-qualification-suite"]["id"],
                             "perf_artifact_id": artifacts["perf-gate"]["id"]},
     }
-    # Validate real raw evidence before publishing a final verdict on disk.
-    report_checker.validate_final_receipt(ROOT, rev, report, receipt, artifact_dir, report_blob, snapshot)
+    # Recheck retained bytes against the authenticated read from this assembly.
+    report_checker.validate_final_receipt(
+        ROOT, rev, report, receipt, artifact_dir, report_blob, snapshot, live_records=live_records)
     write_json_atomic(artifact_dir / "final-receipt.json", receipt)
     print(f"Phase 28 hosted qualification assembled tests={len(names)} revision={rev}")
     return 0
@@ -1088,6 +1090,99 @@ class QualificationDriverTests(unittest.TestCase):
             changed[section][selection][0][field] = value
             with self.subTest(section=section, field=field), self.assertRaises(report_checker.Reject):
                 report_checker.validate_hosted_workflow(changed, rev)
+
+    def test_every_job_must_state_integer_attempt_one(self):
+        rev = "1" * 40
+        records = hosted_control_records(rev)
+        for invalid in (None, "1", True, 1.0):
+            changed = copy.deepcopy(records)
+            job = changed["perf/workflow-jobs.json"]["jobs"][0]
+            if invalid is None:
+                del job["run_attempt"]
+            else:
+                job["run_attempt"] = invalid
+            for retained, live in ((changed, records), (records, changed)):
+                with self.subTest(invalid=invalid), self.assertRaisesRegex(report_checker.Reject, "job result or attempt"):
+                    report_checker.match_hosted_workflow(retained, live, rev)
+
+    def test_authenticated_hosted_api_readbacks_must_match(self):
+        rev = "1" * 40
+        records = hosted_control_records(rev)
+        repo = "repos/szTheory/gabbaboy"
+        run = f"{repo}/actions/runs/123"
+        endpoints = (
+            "user", run, f"{run}/attempts/1", f"{repo}/actions/workflows/ci.yml",
+            f"{run}/attempts/1/jobs?per_page=100",
+            f"{repo}/check-suites/789/check-runs?filter=all&per_page=100",
+            f"{run}/artifacts?per_page=100",
+        )
+        responses = [{"id": 42}, *(records[path] for path in report_checker.HOSTED_API_FILES)]
+        with patch.object(report_checker, "github_api_read", side_effect=responses) as api:
+            live = report_checker.read_authenticated_hosted_workflow(records, rev)
+        self.assertEqual([call.args[0] for call in api.call_args_list], list(endpoints))
+        self.assertEqual(set(report_checker.match_hosted_workflow(records, live, rev)),
+                         {"ppu-qualification-suite", "perf-gate"})
+
+        # Each edit keeps the standalone readback structurally valid.
+        for section, path, collection, field, value in (
+            ("jobs", "perf/workflow-jobs.json", "jobs", "id", 707),
+            ("checks", "perf/workflow-checks.json", "check_runs", "app", {"slug": "github-actions", "id": 27}),
+            ("artifacts", "perf/workflow-artifacts.json", "artifacts", "digest", "sha256:" + "a" * 64),
+        ):
+            changed = copy.deepcopy(records)
+            changed[path][collection][0][field] = value
+            report_checker.validate_hosted_workflow(changed, rev)
+            with self.subTest(section=section), self.assertRaisesRegex(
+                    report_checker.Reject, f"retained hosted {section} differ"):
+                report_checker.match_hosted_workflow(changed, live, rev)
+
+        stale = copy.deepcopy(records)
+        stale["perf/workflow-run.json"]["head_sha"] = "2" * 40
+        with self.assertRaisesRegex(report_checker.Reject, "not the successful exact push"):
+            report_checker.match_hosted_workflow(records, stale, rev)
+
+        with patch.object(report_checker, "github_api_read", return_value={}), \
+                self.assertRaisesRegex(report_checker.Reject, "did not identify"):
+            report_checker.read_authenticated_hosted_workflow(records, rev)
+        with patch.object(report_checker, "github_api_read", side_effect=report_checker.Reject("unavailable")), \
+                self.assertRaisesRegex(report_checker.Reject, "unavailable"):
+            report_checker.read_authenticated_hosted_workflow(records, rev)
+
+    def test_github_api_transport_is_bounded_and_omits_cli_diagnostics(self):
+        spawn = subprocess.Popen
+        gh_arguments = [
+            "gh", "api", "--hostname", "github.com", "--method", "GET",
+            "--header", "Accept: application/vnd.github+json", "user",
+        ]
+
+        with patch.object(report_checker.subprocess, "Popen", side_effect=FileNotFoundError), \
+                self.assertRaisesRegex(report_checker.Reject, "requires the local gh CLI"):
+            report_checker.github_api_read("user")
+
+        for script, expected in (
+            ('print("{\\"id\\": 42}")', None),
+            ('import sys; print("private diagnostic", file=sys.stderr); sys.exit(1)', "read failed"),
+            ('print("private malformed response")', "was malformed"),
+            ('print("a" * 100)', "exceeded its bounds"),
+            ('import time; time.sleep(60)', "exceeded its bounds"),
+        ):
+            def fake_gh(command, **kwargs):
+                self.assertEqual(command, gh_arguments)
+                self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
+                self.assertEqual(kwargs["env"]["GH_PROMPT_DISABLED"], "1")
+                self.assertNotIn("GH_DEBUG", kwargs["env"])
+                return spawn([sys.executable, "-I", "-c", script], **kwargs)
+
+            with self.subTest(expected=expected), patch.object(report_checker.subprocess, "Popen", side_effect=fake_gh), \
+                    patch.object(report_checker, "MAX_RECEIPT_BYTES", 64), \
+                    patch.object(report_checker, "GITHUB_REQUEST_SECONDS", 0.5), \
+                    patch.dict(os.environ, {"GH_DEBUG": "api"}):
+                if expected is None:
+                    self.assertEqual(report_checker.github_api_read("user"), {"id": 42})
+                else:
+                    with self.assertRaisesRegex(report_checker.Reject, expected) as failure:
+                        report_checker.github_api_read("user")
+                    self.assertNotIn("private", str(failure.exception))
 
     def test_hosted_bytes_must_match_artifact_id(self):
         data = pack_originals({"suite-receipt.json": b'{"fixture":true}', "suite-originals.cms": b"fixture"})

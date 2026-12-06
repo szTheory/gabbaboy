@@ -5,6 +5,7 @@ import argparse
 import difflib
 import hashlib
 import json
+import ntpath
 import os
 import pathlib
 import re
@@ -161,11 +162,33 @@ def command_path_text(value, *, windows=None):
     return text.casefold() if windows else text
 
 
-def command_has_source(tokens, source_path, *, windows=None):
-    expected = pathlib.PurePosixPath(command_path_text(source_path, windows=windows)).as_posix()
-    return any(command_path_text(token, windows=windows) == expected or
-               command_path_text(token, windows=windows).endswith("/" + expected)
-               for token in tokens)
+def canonical_build_input(value, build_root, *, windows_fixture=False):
+    if windows_fixture:
+        return ntpath.normcase(ntpath.normpath(ntpath.join(str(build_root), value)))
+    return (build_root / value).resolve()
+
+
+def compile_source_index(tokens, source_path, build_root, *, windows_fixture=False):
+    if tokens.count("-c") != 1:
+        return None
+    index = tokens.index("-c") + 1
+    if index == len(tokens):
+        return None
+    expected = canonical_build_input(source_path, build_root, windows_fixture=windows_fixture)
+    actual = canonical_build_input(tokens[index], build_root, windows_fixture=windows_fixture)
+    return index if actual == expected else None
+
+
+def compiled_source_dependencies(output, build_root, source_root):
+    dependencies = {
+        canonical_build_input(line.strip().replace("\\ ", " "), build_root)
+        for line in output.splitlines() if line.startswith((" ", "\t")) and line.strip()
+    }
+    for path in CANDIDATE_SOURCE_PATHS:
+        expected = (source_root / path).resolve()
+        if source_root not in expected.parents or expected not in dependencies:
+            raise SnapshotError(f"compiled target dependency list omits exact candidate input: {path}")
+    return sorted(f"<repo>/{path}" for path in CANDIDATE_SOURCE_PATHS)
 
 
 def boundary_target_name(*, windows=None):
@@ -350,16 +373,19 @@ def build_identity(test_exe):
     build_dir, cache_text, ninja, configured_compiler, executable = derive_build_context(test_exe)
     target = boundary_target_name()
     commands = run([str(ninja), "-C", str(build_dir), "-t", "commands", target])
-    tokens = None
+    source_root = ROOT.resolve()
+    harness = (source_root / HARNESS_PATH).resolve()
+    if source_root not in harness.parents:
+        raise SnapshotError("configured boundary harness resolves outside the repository")
+    matched_commands = []
     for line in commands.stdout.splitlines():
         candidate = command_tokens(line)
-        if "-c" in candidate and command_has_source(candidate, HARNESS_PATH):
-            tokens = candidate
-            break
-    if tokens is None:
-        raise SnapshotError("configured Ninja target has no test_cgb_ppu_boundary compile command")
-    if len(tokens) < 2:
-        raise SnapshotError("configured target compile command is incomplete")
+        source_index = compile_source_index(candidate, str(harness), build_dir)
+        if source_index is not None:
+            matched_commands.append((candidate, source_index))
+    if len(matched_commands) != 1:
+        raise SnapshotError("configured Ninja target lacks one compile command for the exact boundary harness")
+    tokens, source_index = matched_commands[0]
     compiler = str(pathlib.Path(tokens[0]).resolve())
     if pathlib.Path(compiler) != configured_compiler:
         raise SnapshotError("Ninja compile command compiler differs from the configured CMake compiler")
@@ -374,7 +400,8 @@ def build_identity(test_exe):
     if qualified_text not in ("0", "1"):
         raise SnapshotError("configured boundary target omits a valid GBB_BUILD_QUALIFIED definition")
     core_path = definitions.get("GBB_CORE_SOURCE_PATH", "").strip('"')
-    if pathlib.Path(core_path).resolve() != (ROOT / CORE_PATH).resolve():
+    core = (source_root / CORE_PATH).resolve()
+    if source_root not in core.parents or canonical_build_input(core_path, build_dir) != core:
         raise SnapshotError("configured boundary target does not include the pinned core source")
 
     object_path = None
@@ -387,12 +414,13 @@ def build_identity(test_exe):
             break
     if object_path is None:
         raise SnapshotError("configured target compile command omits its object output")
+    object_name = pathlib.PurePosixPath(HARNESS_PATH).name + (".obj" if os.name == "nt" else ".o")
+    expected_object = build_dir / "tests" / "CMakeFiles" / "test_cgb_ppu_boundary.dir" / object_name
+    actual_object = canonical_build_input(object_path, build_dir)
+    if actual_object != expected_object or build_dir not in actual_object.parents:
+        raise SnapshotError("configured boundary object differs from the exact Ninja build target")
     dependencies = run([str(ninja), "-C", str(build_dir), "-t", "deps", object_path]).stdout
-    dependency_lines = [command_path_text(line.strip().replace("\\ ", " "))
-                        for line in dependencies.splitlines()]
-    for path in CANDIDATE_SOURCE_PATHS:
-        if not any(line.endswith(path) for line in dependency_lines):
-            raise SnapshotError(f"compiled target dependency list omits candidate input: {path}")
+    compiled_dependencies = compiled_source_dependencies(dependencies, build_dir, source_root)
     source_records = {}
     for path in CANDIDATE_SOURCE_PATHS:
         source_records[path], committed = git_blob(revision, path)
@@ -401,14 +429,14 @@ def build_identity(test_exe):
     version = run([compiler, "--version"]).stdout.splitlines()[0]
     args = []
     skip_next = False
-    for token in tokens[1:]:
+    for index, token in enumerate(tokens[1:], 1):
         if skip_next:
             skip_next = False
             continue
         if token == "-o":
             skip_next = True
             continue
-        if token == "-c" or command_path_text(token).endswith("/" + HARNESS_PATH):
+        if token == "-c" or index == source_index:
             continue
         args.append(canonical_path(token, build_dir))
     config_match = re.search(r"^CMAKE_BUILD_TYPE:STRING=(.*)$", cache_text, re.MULTILINE)
@@ -419,8 +447,7 @@ def build_identity(test_exe):
         "compiler_version": version,
         "compiler_flags": args,
         "cmake_build_type": config_match.group(1) if config_match else "",
-        "compiled_dependencies": sorted(canonical_path(line, build_dir) for line in dependency_lines
-                                        if line.endswith(tuple(CANDIDATE_SOURCE_PATHS))),
+        "compiled_dependencies": compiled_dependencies,
         "compiled_source_blobs": source_records,
         "executable_sha256": sha256(executable.read_bytes()),
     }
@@ -816,8 +843,11 @@ def self_test():
             r'-c D:/a/gabbaboy/gabbaboy/tests/test_cgb_hdma.c'
         )
         tokens = command_tokens(retained_windows_command, windows=True)
+        windows_repo = r"D:\a\gabbaboy\gabbaboy"
+        windows_build = windows_repo + r"\build"
+        hdma_source = windows_repo + r"\tests\test_cgb_hdma.c"
         if (tokens[0] != r"C:\mingw64\bin\cc.exe" or "-c" not in tokens or
-                not command_has_source(tokens, "tests/test_cgb_hdma.c") or
+                compile_source_index(tokens, hdma_source, windows_build, windows_fixture=True) is None or
                 '-DGBB_BUILD_REVISION="p13-mutants"' not in tokens or
                 '-DGBB_CORE_SOURCE_PATH="D:/a/gabbaboy/gabbaboy/src/core/gabbaboy.c"' not in tokens or
                 tokens[tokens.index("-o") + 1] !=
@@ -825,7 +855,7 @@ def self_test():
             raise SnapshotError("retained Windows Ninja command shape was not parsed correctly")
         mutated_tokens = command_tokens(
             retained_windows_command.replace("test_cgb_hdma.c", "test_ppu.c"), windows=True)
-        if command_has_source(mutated_tokens, "tests/test_cgb_hdma.c"):
+        if compile_source_index(mutated_tokens, hdma_source, windows_build, windows_fixture=True) is not None:
             raise SnapshotError("retained Windows compile source mutation was accepted")
         mutants.append("windows-source-mutation")
 
@@ -848,10 +878,20 @@ def self_test():
             r'-o tests/CMakeFiles/test_cgb_ppu_boundary.dir/test_cgb_ppu_boundary.c.obj '
             r'-c D:/A/GabbaBoy/gabbaboy/tests/test_cgb_ppu_boundary.c')
         boundary_tokens = command_tokens(windows_boundary_compile, windows=True)
-        if (not command_has_source(boundary_tokens, HARNESS_PATH, windows=True) or
+        harness = ntpath.join(windows_repo, HARNESS_PATH)
+        if (compile_source_index(boundary_tokens, harness, windows_build, windows_fixture=True) is None or
                 boundary_tokens[boundary_tokens.index("-o") + 1] !=
                 "tests/CMakeFiles/test_cgb_ppu_boundary.dir/test_cgb_ppu_boundary.c.obj"):
             raise SnapshotError("Windows CGB boundary command lost its .obj/source identity")
+        foreign_tokens = boundary_tokens[:-1] + [ntpath.join(r"E:\checkout", HARNESS_PATH), harness]
+        if compile_source_index(foreign_tokens, harness, windows_build, windows_fixture=True) is not None:
+            raise SnapshotError("a matching token hid a foreign Windows compiler input")
+        mutants.append("windows-foreign-compiler-input")
+        expect_rejection(
+            "windows-unclosed-command",
+            lambda: command_tokens(windows_boundary_compile + ' "', windows=True),
+            "unterminated quote",
+        )
 
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb28-02-build-root-") as temp_name:
             temporary = pathlib.Path(temp_name)
@@ -870,6 +910,24 @@ def self_test():
             if found_root != build_root.resolve():
                 raise SnapshotError("registered executable did not select its nearest configured build root")
             validate_cache_roots(found_root, cache.read_text(encoding="utf-8"))
+
+            harness = str(ROOT / HARNESS_PATH)
+            if compile_source_index(["cc", "-c", harness], harness, build_root) != 2:
+                raise SnapshotError("valid compile source path did not match")
+            foreign = str(temporary / "foreign" / HARNESS_PATH)
+            if compile_source_index(["cc", "-c", foreign, harness], harness, build_root) is not None:
+                raise SnapshotError("a matching token hid a foreign compiler input")
+            mutants.append("foreign-compiler-input")
+            deps = [str(ROOT / path) for path in CANDIDATE_SOURCE_PATHS]
+            dependency_output = "\n".join(f"    {line}" for line in deps)
+            if len(compiled_source_dependencies(dependency_output, build_root, ROOT)) != len(deps):
+                raise SnapshotError("valid source dependencies did not match")
+            foreign_dependencies = dependency_output.replace(harness, foreign)
+            expect_rejection(
+                "foreign-build-dependency",
+                lambda: compiled_source_dependencies(foreign_dependencies, build_root, ROOT),
+                "omits exact candidate input",
+            )
 
             unconfigured = temporary / "unconfigured" / "tests" / executable.name
             unconfigured.parent.mkdir(parents=True)
@@ -936,9 +994,11 @@ def self_test():
                    "candidate-as-baseline", "code-token-change", "code-token-addition",
                    "code-token-deletion",
                    "windows-source-mutation", "windows-target-mismatch",
+                   "windows-foreign-compiler-input", "windows-unclosed-command",
+                   "foreign-compiler-input", "foreign-build-dependency",
                    "unconfigured-build-root", "wrong-build-source-root"]:
         raise SnapshotError(f"production comparator controls failed: {mutants}")
-    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=5")
+    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=7")
 
 
 def main(argv=None):

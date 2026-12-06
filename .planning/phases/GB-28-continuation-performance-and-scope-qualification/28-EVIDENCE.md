@@ -284,11 +284,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "c534b6aead1a06af2c2658612e415eddd178a7dc",
+      "blob": "9dc801e800f3aaea4817887eb230aae418f086ba",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
-      "blob": "c54db0d2b789e49e8b8c48027ad836ad4aa10089",
+      "blob": "54e0b4be8b2e2af1126cdcff705a41f05dbb90f2",
       "mode": "100644"
     },
     "docs/model-gates.md": {
@@ -388,11 +388,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "e34a670a0df1462422b7b61cfb8037964c4307d8",
+      "blob": "6ad7db96e254ad8ef1f4a5f935cb4ac17cf48d95",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
-      "blob": "4a77f276d3da800da95190a610d912a054d4d1c0",
+      "blob": "2e0da4710d0d5d3f24c55c11d5363c672021bc4b",
       "mode": "100644"
     },
     "tests/scripts/verify-perf-gate.py": {
@@ -412,7 +412,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "2b32a69550806948884664d42f2b1df674178105",
+      "blob": "48354982568016327fff47851595ce19a93c68c1",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "3ffa846b3fd6a99ba595dbf6d1413a63041fd552cb0257b631ee57823d976d71"
+  "source_tree_digest": "88eaaa725ce74e56c19b1d428ff328b8a40447f6ed5d457f05a10da34deb49bc"
 }
 ```

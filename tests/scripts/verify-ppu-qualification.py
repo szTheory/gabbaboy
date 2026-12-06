@@ -22,6 +22,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from typing import Any
 import xml.etree.ElementTree as ET
 import zipfile
@@ -82,6 +84,7 @@ MAX_BLOB_BYTES = 8 * 1024 * 1024
 MAX_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_REPORT_BYTES = 512 * 1024
 MAX_RECEIPT_BYTES = 2 * 1024 * 1024
+GITHUB_REQUEST_SECONDS = 10
 MAX_RAW_ARTIFACT_BYTES = 64 * 1024 * 1024
 GIT_TIMEOUT = 10
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
@@ -915,6 +918,57 @@ def positive_id(value: object) -> bool:
     return type(value) is int and value > 0
 
 
+def github_api_read(endpoint: str) -> dict[str, Any]:
+    """Make one bounded, credential-safe read using the local GitHub CLI."""
+    env = os.environ.copy()
+    env.pop("GH_DEBUG", None)
+    env["GH_PROMPT_DISABLED"] = "1"
+    deadline = time.monotonic() + GITHUB_REQUEST_SECONDS
+    try:
+        process = subprocess.Popen(
+            ["gh", "api", "--hostname", "github.com", "--method", "GET",
+             "--header", "Accept: application/vnd.github+json", endpoint],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        raise Reject("authenticated GitHub API read requires the local gh CLI") from None
+
+    # Read one byte beyond the cap so an oversized response cannot pass as a prefix.
+    with process:
+        data = []
+        stdout_fd = process.stdout.fileno()
+
+        def read_response() -> None:
+            output = bytearray()
+            try:
+                while len(output) <= MAX_RECEIPT_BYTES:
+                    chunk = os.read(stdout_fd, min(65536, MAX_RECEIPT_BYTES + 1 - len(output)))
+                    if not chunk:
+                        break
+                    output.extend(chunk)
+            except OSError:
+                return
+            data.append(bytes(output))
+
+        reader = threading.Thread(target=read_response, daemon=True)
+        reader.start()
+        reader.join(max(0, deadline - time.monotonic()))
+        if reader.is_alive() or not data or len(data[0]) > MAX_RECEIPT_BYTES:
+            process.kill()
+            raise Reject("authenticated GitHub API read exceeded its bounds or returned no readable response")
+        try:
+            status = process.wait(timeout=max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            process.kill()
+            raise Reject("authenticated GitHub API read exceeded its deadline") from None
+        if status != 0:
+            raise Reject("authenticated GitHub API read failed for the required account or Actions record")
+    try:
+        return decode_json(data[0], "GitHub API response", MAX_RECEIPT_BYTES)
+    except (Reject, ValueError, RecursionError):
+        raise Reject("authenticated GitHub API response was malformed") from None
+
+
 def validate_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> dict[str, Any]:
     """Bind the Actions run, attempt, job checks and artifact IDs before reading payloads."""
     run, attempt, workflow, jobs, checks, artifacts = (records[path] for path in HOSTED_API_FILES)
@@ -936,7 +990,11 @@ def validate_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> di
         if any(row.get(key) != value for key, value in expected.items()) or type(row.get("run_attempt")) is not int:
             raise Reject("hosted workflow is not the successful exact push at attempt 1")
         head_repo = row.get("head_repository")
-        if not isinstance(head_repo, dict) or head_repo.get("id") != repo_id:
+        run_repo = row.get("repository")
+        if (not isinstance(run_repo, dict) or not positive_id(run_repo.get("id")) or
+                run_repo.get("id") != repo_id or run_repo.get("full_name") != QUALIFICATION_REPOSITORY or
+                not isinstance(head_repo, dict) or not positive_id(head_repo.get("id")) or
+                head_repo.get("id") != repo_id):
             raise Reject("hosted workflow head repository differs from the project")
     if (workflow.get("id") != workflow_id or workflow.get("path") != QUALIFICATION_WORKFLOW or
             workflow.get("name") != "ci" or workflow.get("state") != "active"):
@@ -959,7 +1017,7 @@ def validate_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> di
         conclusion = "success" if name in HOSTED_JOBS else "skipped"
         job_id = job.get("id")
         if (not positive_id(job_id) or job.get("run_id") != run_id or
-                job.get("run_attempt", 1) != 1 or job.get("head_sha") != rev or
+                type(job.get("run_attempt")) is not int or job["run_attempt"] != 1 or job.get("head_sha") != rev or
                 job.get("status") != "completed" or job.get("conclusion") != conclusion):
             raise Reject(f"hosted {name} job result or attempt differs from the approved push")
         check_url = job.get("check_run_url")
@@ -1022,6 +1080,77 @@ def validate_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> di
     if selections["ppu-qualification-suite"]["id"] == selections["perf-gate"]["id"]:
         raise Reject("hosted artifacts cannot share an ID")
     return selections
+
+
+def hosted_record_identity(records: dict[str, dict[str, Any]], artifacts: dict[str, Any]) -> dict:
+    """Compare stable qualification fields, independently of API row order."""
+    run, attempt, workflow, jobs, checks, _ = (records[path] for path in HOSTED_API_FILES)
+
+    def fields(row: dict, keys: str) -> dict:
+        return {key: row.get(key) for key in keys.split()}
+
+    def run_identity(row: dict) -> dict:
+        return {
+            **fields(row, "id workflow_id check_suite_id head_sha head_branch event path run_attempt status conclusion"),
+            "repository": fields(row["repository"], "id full_name"),
+            "head_repository": fields(row["head_repository"], "id full_name"),
+        }
+
+    def step_identities(job: dict) -> list[dict]:
+        steps = job.get("steps")
+        if not isinstance(steps, list) or any(not isinstance(step, dict) for step in steps):
+            raise Reject("hosted job has a malformed step readback")
+        return [fields(step, "number name status conclusion") for step in steps]
+
+    return {
+        "run": run_identity(run),
+        "attempt": run_identity(attempt),
+        "workflow": fields(workflow, "id path name state"),
+        "jobs": {job["name"]: {
+            **fields(job, "id run_id run_attempt head_sha check_run_url status conclusion"),
+            "steps": step_identities(job),
+        } for job in jobs["jobs"]},
+        "checks": {check["id"]: {
+            **fields(check, "name head_sha url status conclusion check_suite"),
+            "app": fields(check["app"], "id slug"),
+        } for check in checks["check_runs"]},
+        "artifacts": {name: fields(row, "id name size_in_bytes digest archive_download_url expired workflow_run")
+                      for name, row in artifacts.items()},
+    }
+
+
+def read_authenticated_hosted_workflow(records: dict[str, dict[str, Any]], rev: str) -> dict[str, dict[str, Any]]:
+    """The retained run ID selects a fixed API endpoint, never a caller-supplied URL."""
+    validate_hosted_workflow(records, rev)
+    run_id = records[HOSTED_API_FILES[0]]["id"]
+    base = f"repos/{QUALIFICATION_REPOSITORY}"
+    run_path = f"{base}/actions/runs/{run_id}"
+    if not positive_id(github_api_read("user").get("id")):
+        raise Reject("authenticated GitHub API read did not identify the local gh account")
+    run = github_api_read(run_path)
+    suite_id = run.get("check_suite_id")
+    if run.get("id") != run_id or not positive_id(suite_id):
+        raise Reject("authenticated GitHub run returned a different run or invalid check suite")
+    return dict(zip(HOSTED_API_FILES, (
+        run,
+        github_api_read(f"{run_path}/attempts/1"),
+        github_api_read(f"{base}/actions/workflows/ci.yml"),
+        github_api_read(f"{run_path}/attempts/1/jobs?per_page=100"),
+        github_api_read(f"{base}/check-suites/{suite_id}/check-runs?filter=all&per_page=100"),
+        github_api_read(f"{run_path}/artifacts?per_page=100"),
+    )))
+
+
+def match_hosted_workflow(records: dict[str, dict[str, Any]], live: dict[str, dict[str, Any]],
+                          rev: str) -> dict[str, Any]:
+    retained_artifacts = validate_hosted_workflow(records, rev)
+    live_artifacts = validate_hosted_workflow(live, rev)
+    retained_identity = hosted_record_identity(records, retained_artifacts)
+    live_identity = hosted_record_identity(live, live_artifacts)
+    for section in live_identity:
+        if retained_identity[section] != live_identity[section]:
+            raise Reject(f"retained hosted {section} differ from authenticated GitHub records")
+    return live_artifacts
 
 
 def read_hosted_members(data: bytes, expected: set[str]) -> dict[str, bytes]:
@@ -1144,7 +1273,8 @@ def validate_hosted_native(root: Path, rev: str, tree: str, report_blob: str, ru
 
 def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
                            receipt: dict[str, Any] | None, artifact_dir: Path | None,
-                           report_blob: str, snapshot: dict[str, dict[str, Any]]) -> None:
+                           report_blob: str, snapshot: dict[str, dict[str, Any]], *,
+                           live_records: dict[str, dict[str, Any]] | None = None) -> None:
     if receipt is None:
         raise Reject("final receipt is required; contract-only validation is not final qualification")
     if set(receipt) != FINAL_RECEIPT_KEYS:
@@ -1181,7 +1311,9 @@ def validate_final_receipt(root: Path, rev: str, report: dict[str, Any],
     records = {path: decode_json(artifact_file(root_dir, path), path, MAX_RECEIPT_BYTES)
                for path in HOSTED_API_FILES}
     run = records["perf/workflow-run.json"]
-    artifacts = validate_hosted_workflow(records, rev)
+    if live_records is None:
+        live_records = read_authenticated_hosted_workflow(records, rev)
+    artifacts = match_hosted_workflow(records, live_records, rev)
     if receipt["hosted_workflow"] != {
         "id": run["id"], "attempt": 1, "native_artifact_id": artifacts["ppu-qualification-suite"]["id"],
         "perf_artifact_id": artifacts["perf-gate"]["id"],
