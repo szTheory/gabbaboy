@@ -116,13 +116,13 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 2/6 plans executed; one gap slot reserved within the cap of 8
+**Plans**: 3/6 plans executed; one gap slot reserved within the cap of 8
 **Wave 1**
 - [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 28-03-PLAN.md — Fixed PPU workload with independent output and timing
+- [x] 28-03-PLAN.md — Fixed PPU workload with independent output and timing
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 28-04-PLAN.md — Bounded Linux legacy and supplemental cost receipts
@@ -147,18 +147,18 @@ Phases execute in numeric order, with an owner boundary after each phase.
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 2/6 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 3/6 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 28 Plans 28-01 and 28-02 are complete. The restart witness is CRC-valid public-load-seeded software continuation evidence, and the CGB boundary comparison passed against the exact pre-change source and committed candidate inputs. Neither result claims hardware equivalence. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
+**Current stage:** Phase 28 Plans 28-01 through 28-03 are complete. Plan 28-03 freezes a generated DMG background/window/object workload with authored frame pixels, per-line timing, source-bound controls, and exact 999,992-half-dot consumption from a 1,000,000 request. This is software workload evidence only; no Ir measurement or hardware equivalence is claimed. The 1,993-test integrated suite and final cost/model qualification remain reserved for the exact final Phase 28 head. The four Mooneye cases remain 4/4 executed and 0/4 passing; that result was not changed or replayed.
 
-**Completed stage:** Phase 28 Plan 28-02 — Immutable pre-change CGB shared-boundary regression.
+**Completed stage:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
 
-**Next plan:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
+**Next plan:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
 
-**Next route:** Continue to Wave 2 only after the orchestrator accepts this plan handoff. Keep auto-advance and auto-chain false; Phase 28 remains open.
+**Next route:** Continue to Wave 3 under the existing authorization. Keep auto-advance and auto-chain false; Phase 28 remains open.
 
-**Next command:** `$gsd-execute-phase 28 --wave 2`.
+**Next command:** `$gsd-execute-phase 28 --wave 3`.
 
-No owner gameplay or hardware test is needed. PPU-08 remains pending its native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.
+No owner gameplay or hardware test is needed. PPU-08 and PPU-09 remain pending their native requirement gate and the final Phase 28 qualification; do not replay the historical corpus or infer renderer success from the four 0/4 Mooneye outcomes.

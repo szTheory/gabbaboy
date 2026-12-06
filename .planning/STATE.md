@@ -4,18 +4,18 @@ milestone: v0.5
 milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
-current_plan: 3
+current_plan: 4
 status: executing
-stopped_at: Completed GB-28-02-PLAN.md
-last_updated: "2026-12-06T03:52:48.446Z"
-last_activity: 2026-12-05
-last_activity_desc: Phase 28 Plan 28-02 complete; immutable CGB baseline and committed comparison passed
-state_head: 07df6dd41450f89323906e2ac2c6fc8f125fd6de
+stopped_at: Completed GB-28-03-PLAN.md
+last_updated: "2026-12-06T05:15:13.626Z"
+last_activity: 2026-12-06
+last_activity_desc: Phase 28 Plan 28-03 complete; fixed workload and controls passed
+state_head: c4a6d9f8c31991a149da8d51bbf3ef757f01063d
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 27
-  completed_plans: 23
+  completed_plans: 24
   percent: 75
 ---
 
@@ -26,16 +26,16 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase 28 — Continuation, Performance, and Scope Qualification
+**Current focus:** Phase GB-28 — Continuation, Performance, and Scope Qualification
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification) — IN PROGRESS
-Current Plan: 3
+Phase: GB-28 (Continuation, Performance, and Scope Qualification) — EXECUTING
+Current Plan: 4
 Total Plans in Phase: 6
-Plan: 3 of 6
-Status: Ready to execute
-Last activity: 2026-12-05 — Plan 28-02 immutable CGB baseline and committed comparison passed
+Plan: 4 of 6
+Status: Executing Phase GB-28
+Last activity: 2026-12-06 — Phase 28 Plan 28-03 complete; fixed workload and controls passed
 
 Progress: [████████░░] 75%
 
@@ -65,17 +65,17 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 28 Plan 28-02 is complete. The immutable pre-change CGB boundary snapshot, live comparison, focused regression suite, and exact-commit read-only comparison passed. These are software regressions only; no ROM rerun, hardware check, or phase-level qualification was performed.
+**Current stage:** Phase 28 Plan 28-03 is complete. The generated DMG background/window/object workload passed its authored frame and timing expectations, and source-bound workload controls passed. It consumed 999,992 of 1,000,000 requested half-dots. This is software workload evidence; no Ir measurement, ROM qualification, or hardware claim was made.
 
-**Next plan:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
+**Next plan:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
 
-**Next route:** Continue to Wave 2 only after the orchestrator accepts this plan handoff. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`; the phase remains open.
+**Next route:** Continue to Wave 3 under the existing authorization. Preserve `workflow.auto_advance=false` and `workflow._auto_chain_active=false`; the phase remains open.
 
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification.
 
 **Who acts next:** The orchestrator continues the already-authorized v0.5 route. No owner gameplay or hardware action is needed.
 
-**Next command:** `$gsd-execute-phase 28 --wave 2`.
+**Next command:** `$gsd-execute-phase 28 --wave 3`.
 
 D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
 
@@ -237,16 +237,16 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-06T03:52:48.213Z
-**Stopped at:** Completed GB-28-02-PLAN.md
-**Current stage:** Plan 28-02's immutable three-case CGB boundary comparison passed, including an exact-commit read-only check. The actual candidate build revision is recorded separately from the Task 2 commit. Results are software evidence only.
-**Completed stage:** Phase 28 Plan 28-02 — Immutable pre-change CGB shared-boundary regression.
-**Next step:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
-**Next command:** `$gsd-execute-phase 28 --wave 2`.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress).
-**Who acts next:** The orchestrator continues the authorized route; no owner gameplay or hardware action is needed.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-03-PLAN.md
+**Last session:** 2026-12-06T05:15:13.626Z
+**Stopped at:** Completed GB-28-03-PLAN.md
+**Current stage:** Plan 28-03's generated DMG workload passed authored full-frame pixel and per-line timing checks and consumed exactly 999,992 of 1,000,000 requested half-dots. Source-bound workload and causal controls passed. This is software workload evidence; no Ir measurement, ROM qualification, or hardware claim was made.
+**Completed stage:** Phase 28 Plan 28-03 — Fixed PPU workload with independent output and timing.
+**Next step:** Phase 28 Plan 28-04 — Bounded Linux legacy and supplemental cost receipts.
+**Next command:** `$gsd-execute-phase 28 --wave 3`.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress; Wave 3 is next).
+**Who acts next:** The orchestrator continues the already-authorized route; no owner gameplay or hardware action is needed.
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-04-PLAN.md
 
 ### Blockers
 
-- PPU-08 remains pending its native requirement gate and Phase 28 exact-final-head qualification. The 28-02 comparison makes no hardware, ROM, or gameplay qualification claim.
+- PPU-08 and PPU-09 remain pending their native requirement gate and Phase 28 exact-final-head qualification. Plans 28-02 and 28-03 establish software regression/workload evidence only; no hardware, ROM, gameplay, or Ir qualification claim was made.
