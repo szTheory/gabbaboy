@@ -655,15 +655,27 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y valgrind || { sleep 20; sudo apt-get update -qq; sudo apt-get install -y valgrind; }
-      - name: Gate cachegrind Ir against v0.2.0 and the realtime floor
+      - name: Collect bounded Linux PPU cost evidence
+        env:
+          GBB_PPU_EXPECTED_REVISION: ${{ github.sha }}
+          GBB_PPU_EXPECTED_RUN_ID: ${{ github.run_id }}
+          GBB_PPU_EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
         shell: bash
-        run: bash tests/scripts/run-perf-gate.sh --gate
+        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf
       - name: Retain the perf-gate receipt on pass or failure
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/perf-gate-receipt.json
+          path: |
+            build/perf-gate-receipt.json
+            build/phase28/perf/ppu-cost-receipt.json
+            build/phase28/perf/legacy-perf-gate-receipt.json
+            build/phase28/perf/cachegrind.ir.1.out
+            build/phase28/perf/cachegrind.ir.2.out
+            build/phase28/perf/probe-validate.stdout.txt
+            build/phase28/perf/probe-measure.1.stdout.txt
+            build/phase28/perf/probe-measure.2.stdout.txt
           if-no-files-found: error
           retention-days: 7
       - name: Prove the gate rejects a seeded regression
@@ -672,9 +684,14 @@ jobs:
       - name: Prove the gate accepts a no-op twin patch
         shell: bash
         run: bash tests/scripts/run-perf-gate.sh --noop-twin
-      - name: Verify the perf-gate receipt reader
+      - name: Verify the perf-gate and PPU receipt readers
         shell: bash
-        run: python3 -I tests/scripts/verify-perf-gate.py --self-test-receipt
+        run: |
+          set -euo pipefail
+          python3 -I tests/scripts/verify-perf-gate.py --self-test-receipt
+          python3 -I tests/scripts/verify-ppu-cost.py --self-test-receipt
+          python3 -I tests/scripts/verify-ppu-cost.py --self-test-ci
+          bash tests/scripts/run-ppu-cost.sh --self-test-driver
       - name: Run the release gate controls (OWNER-approved Ir exception and exact-head nightly)
         shell: bash
         run: python3 -I tests/scripts/verify-release-gates.py --self-test --rev "$GITHUB_SHA"

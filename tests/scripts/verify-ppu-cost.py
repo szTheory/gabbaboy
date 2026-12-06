@@ -1278,12 +1278,15 @@ def _check_ci_collection_inputs(ci, policy, timeout_raw, wrapper, verifier):
         require(binding in job, "ci-binding", f"perf-gate job lacks exact run identity binding: {binding}")
     require("runs-on: ubuntu-24.04" in job and "timeout-minutes: 40" in job,
             "ci-cap", "perf-gate runner or existing 40-minute job cap changed")
-    require('"bash", "tests/scripts/run-perf-gate.sh", "--gate"' in verifier and
+    collector_start = verifier.find("def run_qualification(")
+    collector_end = verifier.find("\nclass _SyntheticRunner", collector_start)
+    collector = verifier[collector_start:collector_end] if collector_start >= 0 and collector_end > collector_start else ""
+    require('["bash", "tests/scripts/run-perf-gate.sh", "--gate"]' in collector and
             "--tool=cachegrind" in verifier and "--cache-sim=no" in verifier and
             "QUALIFY_DEADLINE_SECONDS = 600" in verifier,
             "ci-collector", "bounded collector no longer contains the unchanged legacy route, Ir-only mode, or 600-second cap")
-    correctness_at = verifier.find("validate_probe(validated_probe, manifest, harness_source)")
-    profile_at = verifier.find('"valgrind", "--tool=cachegrind"', correctness_at)
+    correctness_at = collector.find("validate_probe(validated_probe, manifest, harness_source)")
+    profile_at = collector.find('"valgrind", "--tool=cachegrind"', correctness_at)
     require(correctness_at >= 0 and profile_at > correctness_at,
             "ci-collector", "full correctness validation must precede supplemental profiling")
     require("--self-test-driver" in job and "--self-test-receipt" in job,
@@ -1325,8 +1328,11 @@ def _check_ci_collection_inputs(ci, policy, timeout_raw, wrapper, verifier):
     require(ledger.get("ci.yml:perf-gate", {}).get("timeout_minutes") == 40,
             "ci-cap", "perf-gate timeout ledger changed or increased")
 
-    require("ir_ratio_limit" not in verifier and "ir_variation_limit" not in verifier and
-            "no ratio or variation threshold is applied" in verifier,
+    evaluator_start = verifier.find("def validate_receipt_data(")
+    evaluator_end = verifier.find("\ndef _kill_owned_process_group(", evaluator_start)
+    evaluator = verifier[evaluator_start:evaluator_end] if evaluator_start >= 0 and evaluator_end > evaluator_start else ""
+    require("ir_ratio_limit" not in evaluator and "ir_variation_limit" not in evaluator and
+            "no ratio or variation threshold is applied" in evaluator,
             "supplemental-threshold", "supplemental receipt added an Ir pass threshold")
     policy = policy.decode("utf-8") if isinstance(policy, bytes) else policy
     require("check_ppu_cost_collection_policy" in policy and "ppu-cost" in policy,
@@ -1350,7 +1356,7 @@ def self_test_ci_contract(repo):
         ("retention", "ci-retention", (ci.replace("build/phase28/perf/cachegrind.ir.1.out", "build/phase28/perf/cachegrind.ir.missing.out", 1),
                                         policy, timeout_raw, wrapper, verifier)),
         ("deadline", "ci-collector", (ci, policy, timeout_raw, wrapper,
-                                        verifier.replace("QUALIFY_DEADLINE_SECONDS = 600", "QUALIFY_DEADLINE_SECONDS = 601", 1))),
+                                        verifier.replace("QUALIFY_DEADLINE_SECONDS = 600", "QUALIFY_DEADLINE_SECONDS = 601"))),
         ("correctness", "ci-collector", (ci, policy, timeout_raw, wrapper,
                                            verifier.replace("validate_probe(validated_probe, manifest, harness_source)",
                                                            "validate_probe_skipped(validated_probe, manifest, harness_source)", 1))),

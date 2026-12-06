@@ -2650,12 +2650,12 @@ def check_ci(root: Path) -> None:
     perf_job = _require_job(name, tree, "perf-gate")
     if perf_job.get("runs-on") != "ubuntu-24.04":
         raise Reject("runner-image", "ci.perf-gate must run on the pinned ubuntu-24.04 image")
-    for command in PERF_GATE_COMMANDS:
+    for command in PERF_GATE_COMMANDS[1:]:
         require_call(name, "perf-gate", perf_job, command)
     require_call(name, "perf-gate", perf_job, "python3 -I tests/scripts/verify-perf-gate.py --self-test-receipt")
-    _upload(perf_job, name, "perf-gate", "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}",
-            ("build/perf-gate-receipt.json",), retain_on_failure=True)
-    gate_at = require_call(name, "perf-gate", perf_job, PERF_GATE_COMMANDS[0])
+    check_ppu_cost_collection_policy(root, tree, perf_job)
+    gate_at = require_call(name, "perf-gate", perf_job,
+                           'bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf')
     seeded_at = require_call(name, "perf-gate", perf_job, "bash tests/scripts/run-perf-gate.sh --seeded-regression")
     receipt_uploads = [step for step in _artifact_steps(perf_job, "upload")
                        if step.get("with", {}).get("name") == "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}"]
@@ -2671,6 +2671,71 @@ def check_ci(root: Path) -> None:
     for command, var, conditional in CI_STATUS_CALLS:
         require_call(name, "linux-sanitizers", job, command, conditional=conditional, errexit_off=True, status_var=var)
     _check_state_pin_native_jobs(root, tree)
+
+
+def check_ppu_cost_collection_policy(root: Path, workflow_tree: dict, job: dict) -> None:
+    """Bind bounded PPU collection, its run identity, and retained evidence to the existing Linux job."""
+    wrapper_path = root / "tests/scripts/run-ppu-cost.sh"
+    verifier_path = root / "tests/scripts/verify-ppu-cost.py"
+    try:
+        wrapper = wrapper_path.read_text(encoding="utf-8")
+        verifier = verifier_path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise Reject("ppu-cost-collector", "bounded PPU collector source is missing") from error
+
+    route = 'bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf'
+    route_at = require_call("ci", "perf-gate", job, route)
+    if any("bash tests/scripts/run-perf-gate.sh --gate" in str(step.get("run", ""))
+           for step in job.get("steps", [])):
+        raise Reject("ppu-cost-collector", "ci.perf-gate must reach the legacy gate through the bounded collector")
+    if "QUALIFY_DEADLINE_SECONDS = 600" not in verifier or "--_qualify" not in wrapper:
+        raise Reject("ppu-cost-cap", "bounded collector must keep its single 600-second parent deadline")
+    collector_start = verifier.find("def run_qualification(")
+    collector_end = verifier.find("\nclass _SyntheticRunner", collector_start)
+    collector = verifier[collector_start:collector_end] if collector_start >= 0 and collector_end > collector_start else ""
+    correctness_at = collector.find("validate_probe(validated_probe, manifest, harness_source)")
+    profile_at = collector.find('"valgrind", "--tool=cachegrind"', correctness_at)
+    if correctness_at < 0 or profile_at <= correctness_at:
+        raise Reject("ppu-cost-correctness", "full correctness validation must precede both Cachegrind repeats")
+    for required in ("start_new_session=(os.name == \"posix\")", "os.killpg(process.pid, signal.SIGTERM)",
+                     "--cache-sim=no"):
+        if required not in verifier:
+            raise Reject("ppu-cost-collector", "collector lost owned-process cleanup or full-process Ir mode")
+    evaluator_start = verifier.find("def validate_receipt_data(")
+    evaluator_end = verifier.find("\ndef _kill_owned_process_group(", evaluator_start)
+    evaluator = verifier[evaluator_start:evaluator_end] if evaluator_start >= 0 and evaluator_end > evaluator_start else ""
+    if "ir_variation_limit" in evaluator or "ir_ratio_limit" in evaluator:
+        raise Reject("ppu-cost-collector", "supplemental Ir must not gain a variation threshold")
+
+    bindings = {
+        "GBB_PPU_EXPECTED_REVISION": "${{ github.sha }}",
+        "GBB_PPU_EXPECTED_RUN_ID": "${{ github.run_id }}",
+        "GBB_PPU_EXPECTED_RUN_ATTEMPT": "${{ github.run_attempt }}",
+    }
+    steps = job.get("steps", [])
+    for key, value in bindings.items():
+        if not any(step.get("env", {}).get(key) == value for step in steps):
+            raise Reject("ppu-cost-binding", f"ci.perf-gate must bind {key} to {value}")
+    for command in (
+        "bash tests/scripts/run-ppu-cost.sh --self-test-driver",
+        "python3 -I tests/scripts/verify-ppu-cost.py --self-test-receipt",
+        "python3 -I tests/scripts/verify-ppu-cost.py --self-test-ci",
+    ):
+        require_call("ci", "perf-gate", job, command)
+
+    artifact_name = "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}"
+    retained_paths = (
+        "build/perf-gate-receipt.json", "build/phase28/perf/ppu-cost-receipt.json",
+        "build/phase28/perf/legacy-perf-gate-receipt.json",
+        "build/phase28/perf/cachegrind.ir.1.out", "build/phase28/perf/cachegrind.ir.2.out",
+        "build/phase28/perf/probe-validate.stdout.txt",
+        "build/phase28/perf/probe-measure.1.stdout.txt",
+        "build/phase28/perf/probe-measure.2.stdout.txt",
+    )
+    _upload(job, "ci", "perf-gate", artifact_name, retained_paths, retain_on_failure=True)
+    upload = next(step for step in _artifact_steps(job, "upload") if step.get("with", {}).get("name") == artifact_name)
+    if str(upload.get("with", {}).get("retention-days")) != "7" or job["steps"].index(upload) <= route_at[0]:
+        raise Reject("ppu-cost-retention", "supplemental and legacy evidence must be retained for seven days after collection")
 
 
 def _check_state_pin_native_jobs(root: Path, tree: dict) -> None:
@@ -4518,7 +4583,8 @@ def _workflow_subject_inputs() -> tuple[str, ...]:
     return (*(f".github/workflows/{item}" for item in WORKFLOWS), LEDGER_PATH, "CMakeLists.txt",
             "tests/expected-tests.txt", WINDOW_CONFIG, WINDOW_CHECKER, WINDOW_RECORD,
             LIFECYCLE_SCRIPT, PERF_GATE_SCRIPT, RELEASE_GATES_CLI,
-            "tests/scripts/verify-release-candidate.sh", PRODUCER_SCRIPT)
+            "tests/scripts/verify-release-candidate.sh", "tests/scripts/run-ppu-cost.sh",
+            "tests/scripts/verify-ppu-cost.py", PRODUCER_SCRIPT)
 
 
 def _copy_fixture(root: Path, target: Path) -> None:
