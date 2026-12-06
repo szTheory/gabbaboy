@@ -805,6 +805,19 @@ def assemble(rev: str, artifact_dir: Path, performance_dir: Path) -> int:
 
 
 class QualificationDriverTests(unittest.TestCase):
+    def test_performance_only_workflow_cannot_qualify(self):
+        rev = "1" * 40
+        data = {"run_id": "123", "run_attempt": "1", "head_sha": rev,
+                "head_branch": QUALIFICATION_BRANCH,
+                "event": "push", "status": "completed", "conclusion": "success",
+                "path": ".github/workflows/ci.yml",
+                "artifact_name": "perf-gate-123-1", "artifact_id": "7",
+                "synthetic": False, "provenance": "github-actions-api",
+                "checks": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": rev}],
+                "jobs": [{"name": "perf-gate", "status": "completed", "conclusion": "success", "head_sha": rev}]}
+        with self.assertRaisesRegex(QualificationError, "native-linux"):
+            validate_workflow_run(data, rev)
+
     def test_git_porcelain_keeps_leading_dot_in_allowed_paths(self):
         outputs = (
             b" M .planning/config.json\n M .planning/state.json\n",
