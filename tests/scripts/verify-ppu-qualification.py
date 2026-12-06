@@ -118,6 +118,7 @@ SOURCE_PATHS = tuple(sorted({
     "include/gabbaboy/gabbaboy.h",
     "src/core/gabbaboy.c",
     "src/core/gabbaboy_test.h",
+    "src/core/gbb_accept_input.h",
     "tests/CMakeLists.txt",
     "tests/baseline/perf-gate-v1.txt",
     "tests/data/cgb-ppu-baseline.json",
@@ -767,31 +768,58 @@ def validate_category_results(rows: object, expected_names: tuple[str, ...],
             raise Reject(f"final receipt {label} categories are incomplete or non-passing")
 
 
-def validate_focused_reports(root: Path, rev: str, raw_hashes: dict[str, str],
-                             snapshot: dict[str, dict[str, Any]]) -> None:
-    required = {
-        "reports/state-fetch-forks.json", "reports/state-fetch-omission-controls.json",
-        "reports/cgb-ppu-current.json",
-    }
-    if not required.issubset(raw_hashes):
-        raise Reject("final receipt omits the continuation or CGB focused reports")
-    reports = {path: decode_json(artifact_file(root, path), path, MAX_RAW_ARTIFACT_BYTES)
-               for path in required}
-
-    state_checker = load_source_module(root, "tests/scripts/verify-state-forks.py", snapshot)
-    spec_raw = snapshot["tests/data/state-forks.json"]["raw"]
+def validate_fetch_receipts(state_checker, rev: str, spec_raw: bytes, source: str,
+                            cuts_raw: bytes, omission_report: dict[str, Any]) -> None:
     spec = decode_json(spec_raw, "pinned continuation specification", MAX_BLOB_BYTES)
-    source = snapshot["src/core/gabbaboy.c"]["raw"].decode("utf-8", "strict")
-    state_report = reports["reports/state-fetch-forks.json"]
+    state_report = decode_json(cuts_raw, "focused fetch forks", MAX_RAW_ARTIFACT_BYTES)
     try:
-        state_checker.validate_report(state_report, spec, source, rev)
+        state_checker.validate_fetch_report_identity(state_report, rev, spec_raw, source)
+        fixtures = state_checker.fetch_cut_fixtures(spec)
+        for fixture, row in zip(fixtures, state_report["cases"]):
+            case = f"generated:{fixture['id']}:dmg"
+            budget = fixture["prefix_budgets"]["dmg"]
+            if (row.get("id") != case or row.get("profile") != "dmg" or row.get("prefix_budget") != budget or
+                    any(row.get(key) != fixture.get(key) for key in
+                        ("source", "sha256", "size_bytes", "boundary_origin", "boundary_predicate")) or
+                    not HEX64.fullmatch(str(row.get("stdout_sha256")))):
+                raise Reject("focused cut fixture identity or origin differs")
+            state_checker.validate_fetch_cut_boundary(fixture, row["boundary_predicates"])
+            for label, requirement in (("field", "required_fields"), ("category", "required_categories")):
+                observations = row[f"{label}_witnesses"]
+                if (any(item.get("case") != case for item in observations) or
+                        not set(fixture.get(requirement, [])) <= {item.get("id") for item in observations}):
+                    raise Reject(f"focused cut omits its required {label} witnesses")
+            seeds = row["seed_boundaries"]
+            if len(seeds) != 1:
+                raise Reject("focused cut lacks one measured public run boundary")
+            seed, = seeds
+            consumed = int(seed["consumed"])
+            if (seed["case"] != case or int(seed["requested"]) != budget or
+                    not 0 < consumed <= budget or int(seed["time"]) != consumed or int(seed["reason"]) < 0):
+                raise Reject("focused cut measured public run differs from the declared boundary")
+            seeded = fixture.get("seeded_wire_fields", [])
+            expected = ([{"case": case, "fields": ",".join(seeded),
+                          "origin": fixture.get("seed_origin", "crc-valid-public-load")}] if seeded else [])
+            witnesses = [{key: seed.get(key) for key in ("case", "fields", "origin")}
+                         for seed in row["public_state_seeds"]]
+            if witnesses != expected:
+                raise Reject("focused cut public-load origin or seeded fields differ")
     except Exception as error:
         raise Reject(f"final continuation report failed immutable validation: {error}") from None
 
-    omission_report = reports["reports/state-fetch-omission-controls.json"]
+    required_omission_identity = {
+        "schema": "gabbaboy-state-fetch-omissions-v1", "rev": rev,
+        "spec_sha256": hashlib.sha256(spec_raw).hexdigest(), "cut_report_sha256": hashlib.sha256(cuts_raw).hexdigest(),
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+    }
+    positive_runner = state_report.get("runner_sha256")
+    mutant_runner = omission_report.get("runner_sha256")
+    if (not HEX64.fullmatch(str(positive_runner)) or not HEX64.fullmatch(str(mutant_runner)) or
+            positive_runner == mutant_runner or
+            any(omission_report.get(key) != value for key, value in required_omission_identity.items())):
+        raise Reject("final continuation refusal report differs from the exact source and focused cuts")
     try:
-        state_checker.validate_fetch_report_identity(omission_report, rev, spec_raw, source)
-        manifest = state_checker.validate_fetch_omission_manifest(spec, omission_report)
+        manifest = state_checker.validate_fetch_omission_manifest(spec, state_report)
     except Exception as error:
         raise Reject(f"final continuation refusal report failed immutable validation: {error}") from None
     omission_rows = omission_report.get("omissions")
@@ -799,23 +827,51 @@ def validate_focused_reports(root: Path, rev: str, raw_hashes: dict[str, str],
             {row.get("field") for row in omission_rows if isinstance(row, dict)} !=
             {row.get("field") for row in manifest if isinstance(row, dict)}):
         raise Reject("final continuation refusal report omits or duplicates a declared refusal")
+    expected_rows = {row["field"]: row for row in manifest}
     for row in omission_rows:
         if (not isinstance(row, dict) or not isinstance(row.get("expected_observations"), list) or
                 not isinstance(row.get("observed_observations"), list) or
+                row["expected_observations"] != expected_rows[row["field"]]["expected_observations"] or
+                row.get("case") != expected_rows[row["field"]]["case"] or
                 row.get("expected_observations") != row.get("observed_observations") or
+                row.get("mutant_runner_sha256") != mutant_runner or
                 any(not isinstance(row.get(key), str) or not HEX64.fullmatch(row[key])
                     for key in ("baseline_stdout_sha256", "mutant_stdout_sha256", "mutant_runner_sha256"))):
             raise Reject("final continuation refusal report has incomplete raw or negative-control evidence")
 
+
+def validate_focused_reports(root: Path, rev: str, raw_hashes: dict[str, str],
+                             snapshot: dict[str, dict[str, Any]]) -> None:
+    cuts = "reports/state-fetch-forks.json"
+    omissions = "reports/state-fetch-omission-controls.json"
+    cgb = "reports/cgb-ppu-current.json"
+    if not {cuts, omissions, cgb}.issubset(raw_hashes):
+        raise Reject("final receipt omits the continuation or CGB focused reports")
+    state_checker = load_source_module(root, "tests/scripts/verify-state-forks.py", snapshot)
+    validate_fetch_receipts(state_checker, rev, snapshot["tests/data/state-forks.json"]["raw"],
+                            snapshot["src/core/gabbaboy.c"]["raw"].decode("utf-8", "strict"),
+                            artifact_file(root, cuts),
+                            decode_json(artifact_file(root, omissions), omissions, MAX_RAW_ARTIFACT_BYTES))
     cgb_checker = load_source_module(root, "tests/scripts/verify-cgb-ppu-boundary.py", snapshot)
-    cgb_report = reports["reports/cgb-ppu-current.json"]
+    cgb_report = decode_json(artifact_file(root, cgb), cgb, MAX_RAW_ARTIFACT_BYTES)
+    baseline_path = "tests/data/cgb-ppu-baseline.json"
+    build = cgb_report.get("candidate_build_identity")
+    sources = {
+        path: {"git_blob": snapshot[path]["blob"], "sha256": hashlib.sha256(snapshot[path]["raw"]).hexdigest()}
+        for path in cgb_checker.CANDIDATE_SOURCE_PATHS
+    }
+    exe = cgb_report.get("candidate_executable_sha256")
     if (cgb_report.get("schema") != "cgb-ppu-comparison-v1" or
             cgb_report.get("comparison_kind") != "live-focused" or
             cgb_report.get("baseline_revision") != cgb_checker.BASELINE_REVISION or
+            cgb_report.get("baseline_blob") != snapshot[baseline_path]["blob"] or
             cgb_report.get("candidate_build_revision") != rev or
-            cgb_report.get("candidate_build_identity", {}).get("build_revision") != rev):
+            cgb_report.get("candidate_source_blobs") != sources or not isinstance(build, dict) or
+            build.get("build_revision") != rev or build.get("build_qualified") != 1 or
+            build.get("compiled_source_blobs") != sources or
+            not HEX64.fullmatch(str(exe)) or build.get("executable_sha256") != exe):
         raise Reject("final CGB report is stale or differs from the immutable software boundary")
-    baseline = decode_json(snapshot["tests/data/cgb-ppu-baseline.json"]["raw"],
+    baseline = decode_json(snapshot[baseline_path]["raw"],
                            "pinned CGB baseline", MAX_BLOB_BYTES)
     expected_cases = baseline.get("cases")
     actual_cases = cgb_report.get("cases")
@@ -1267,6 +1323,60 @@ def expect_reject(label: str, operation, diagnostic: str) -> None:
     raise Reject(f"{label}: weakened evidence was accepted")
 
 
+def self_test_fetch_receipts(root: Path, rev: str, snapshot: dict[str, dict[str, Any]]) -> int:
+    checker = load_source_module(root, "tests/scripts/verify-state-forks.py", snapshot)
+    spec_raw = snapshot["tests/data/state-forks.json"]["raw"]
+    source = snapshot["src/core/gabbaboy.c"]["raw"].decode()
+    spec = decode_json(spec_raw, "fixture test specification")
+    mutant_fields = [row for row in spec["field_mutants"] if row["field"] in checker.FETCH_CUT_SERIALIZED_FIELDS]
+    cuts = []
+    for fixture in checker.fetch_cut_fixtures(spec):
+        case = f"generated:{fixture['id']}:dmg"
+        budget = fixture["prefix_budgets"]["dmg"]
+        fields = set(fixture.get("required_fields", [])) | {
+            row["field"] for row in mutant_fields if row["case"] == case
+        }
+        seeds = fixture.get("seeded_wire_fields", [])
+        cuts.append({
+            "id": case, "profile": "dmg", "fixture_id": fixture["id"], "prefix_budget": budget,
+            **{key: fixture.get(key) for key in ("source", "sha256", "size_bytes", "boundary_origin", "boundary_predicate")},
+            "stdout_sha256": "a" * 64,
+            "boundary_predicates": [{"case": case, "id": key, "value": value}
+                                    for key, value in fixture.get("required_boundary_values", {}).items()],
+            "field_witnesses": [{"case": case, "id": key} for key in sorted(fields)],
+            "category_witnesses": [{"case": case, "id": key} for key in fixture.get("required_categories", [])],
+            "seed_boundaries": [{"case": case, "requested": budget, "consumed": budget, "time": budget, "reason": 0}],
+            "public_state_seeds": ([{"case": case, "fields": ",".join(seeds),
+                                     "origin": fixture.get("seed_origin", "crc-valid-public-load")}] if seeds else []),
+        })
+    common = {"rev": rev, "spec_sha256": hashlib.sha256(spec_raw).hexdigest(),
+              "source_sha256": hashlib.sha256(source.encode()).hexdigest()}
+    cuts_raw = json.dumps({
+        **common, "schema": "gabbaboy-state-fetch-forks-v1", "runner_sha256": "b" * 64,
+        "new_field_coverage": sorted(checker.FETCH_CUT_SERIALIZED_FIELDS), "cases": cuts,
+    }).encode()
+    omission = {
+        **common, "schema": "gabbaboy-state-fetch-omissions-v1", "runner_sha256": "c" * 64,
+        "cut_report_sha256": hashlib.sha256(cuts_raw).hexdigest(),
+        "omissions": [{"field": row["field"], "case": row["case"],
+                       "expected_observations": row["expected_observations"],
+                       "observed_observations": row["expected_observations"],
+                       "mutant_runner_sha256": "c" * 64,
+                       "baseline_stdout_sha256": "d" * 64, "mutant_stdout_sha256": "e" * 64}
+                      for row in mutant_fields],
+    }
+    validate_fetch_receipts(checker, rev, spec_raw, source, cuts_raw, omission)
+    cases = (
+        ("unbound omission cuts", {"cut_report_sha256": "0" * 64}, "exact source and focused cuts"),
+        ("wrong omission runner", {"runner_sha256": "b" * 64}, "exact source and focused cuts"),
+        ("missing omission", {"omissions": omission["omissions"][1:]}, "omits or duplicates"),
+    )
+    for label, change, diagnostic in cases:
+        expect_reject(label, lambda: validate_fetch_receipts(
+            checker, rev, spec_raw, source, cuts_raw, {**omission, **change}), diagnostic)
+    return len(cases)
+
+
 def self_test(root: Path) -> int:
     head = git_bytes(root, ["rev-parse", "HEAD"], limit=128).decode("ascii").strip()
     snapshot = working_snapshot(root, resolved_revision(root, head))
@@ -1392,6 +1502,8 @@ def self_test(root: Path) -> int:
                           candidate_rows, expected_names, ctest_names, "category"),
                       "incomplete or duplicated")
         controls += 1
+    controls += self_test_fetch_receipts(root, head, snapshot)
+    positives += 1
 
     corpus = snapshot[CORPUS_DOC_PATH]["raw"].decode("utf-8", "strict")
     unreleased = snapshot[UNRELEASED_DOC_PATH]["raw"].decode("utf-8", "strict")
