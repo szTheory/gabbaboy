@@ -54,6 +54,7 @@ FETCH_CUT_FIXTURE_IDS = (
     "dmg_object_merge",
     "dmg_object_overlap",
     "dmg_window_history",
+    "dmg_window_restart",
 )
 FETCH_CUT_REQUIRED_CATEGORIES = {
     "dmg_object_wait": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
@@ -64,6 +65,7 @@ FETCH_CUT_REQUIRED_CATEGORIES = {
     "dmg_object_merge": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
     "dmg_object_overlap": {"ppu_fifo_window", "ppu_object_fetch", "ppu_object_pending", "ppu_window_history"},
     "dmg_window_history": {"ppu_window_history"},
+    "dmg_window_restart": {"ppu_object_pending", "ppu_window_restart"},
 }
 FETCH_CUT_REQUIRED_FIELDS = {
     "dmg_object_wait": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
@@ -92,6 +94,9 @@ FETCH_CUT_REQUIRED_FIELDS = {
                             "ppu_dmg_object_wait", "ppu_dmg_object_progress", "ppu_window_y_triggered"},
     "dmg_window_history": {"ppu_window_started", "ppu_window_line", "ppu_window_line_drawn",
                             "ppu_window_y_triggered"},
+    "dmg_window_restart": {"ppu_output_x", "ppu_window_started", "ppu_window_y_triggered",
+                            "ppu_object_pending_raw", "ppu_object_pending_attributes",
+                            "ppu_object_pending_index"},
 }
 FETCH_CUT_SERIALIZED_FIELDS = {
     "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile",
