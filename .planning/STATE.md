@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: "Plan 28-06 Task 3: D-318 candidate, immutable report, and recovery-key checks passed; the one fresh preflight is next."
-stopped_at: D-317 context and plan are complete; independent plan review passed; Phase 28 Plan 28-06 is ready for execution.
-last_updated: "2026-12-07T19:12:09.778Z"
+status: Plan 28-06 Task 3 stopped at the terminal preflight gate. PPU-07–PPU-10 remain pending; no retry or qualification push is authorized.
+stopped_at: "Phase 28 Plan 28-06 Task 3 is terminal: the one D-318 preflight readback found no authenticated run for candidate 0a0873bf; no qualification push or retry occurred. Owner must authorize a new bounded scope before work resumes."
+last_updated: "2026-12-07T19:41:14.725Z"
 last_activity: 2026-12-07
-state_head: 66af8e1737e08a92bb8dc0f11292a168f96e9959
+last_activity_desc: "D-318 preflight terminal: no authenticated Actions run appeared for candidate 0a0873bf; no qualification push occurred."
+state_head: 0a0873bf3e76ac727c09b135eb41f1789794b5bb
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: D-318 key-bound candidate and report passed independent review and immutable checks; no preflight push has yet occurred.
 ---
 
 # Project State
@@ -30,12 +30,12 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE; D-318 final review passed, candidate commit and key checks remain
+Phase: 28 (Continuation, Performance, and Scope Qualification)
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2, the D-317 corrections, and the D-318 key-bound review are complete. The fresh preflight and conditional qualification attempt have not been pushed.)
-Status: Plan 28-06 Task 3: D-318 candidate, immutable report, and recovery-key checks passed; the one fresh preflight is next.
-Last activity: 2026-12-07
+Plan: 6 of 7 (Tasks 1–2, D-317 corrections, and the D-318 key-bound review are complete. The one fresh preflight push was terminalized with no authenticated run; no qualification push or retry occurred.)
+Status: Plan 28-06 Task 3 stopped at the terminal preflight gate. PPU-07–PPU-10 remain pending; no retry or qualification push is authorized.
+Last activity: 2026-12-07 — D-318 preflight terminal: no authenticated Actions run appeared for candidate 0a0873bf; no qualification push occurred.
 
 Progress: [████████░░] 75%
 
@@ -65,11 +65,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the D-316 forensic investigation, the D-317 corrections/reviews, and the D-318 key-bound candidate review are complete. The revised Plan 28-06 Task 3 passed its independent plan check.
-**Next plan:** Finish the existing Phase 28 Plan 28-06 Task 3 by committing the reviewed key-bound candidate, checking the exact report and private-key binding, running one fresh no-test preflight, and allowing one conditional exact-head qualification attempt.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the D-316 forensic investigation, the D-317 corrections/reviews, and the D-318 key-bound candidate review are complete. Plan 28-06 Task 3 reached its terminal preflight gate: the exact candidate had no authenticated run in the one permitted readback.
+**Next plan:** No further Plan 28-06 work is authorized under D-318. The preflight is terminal, no qualification push occurred, and PPU-07–PPU-10 remain pending. Any further Phase 28 recovery requires a new bounded owner-approved scope.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase.
-**Who acts next:** The engineering agent continues; no owner action is needed. D-316's preflight is terminal and must not be retried. The D-317 and D-318 scopes are recorded in [DECISIONS.md](context/DECISIONS.md). The D-317 fixes and D-318 certificate-bound candidate have passed their authorized reviews. PPU-07–PPU-10 remain pending until exact-head qualification and protected handoff gates pass.
-**Next command:** `$gsd-execute-phase 28 --wave 6`
+**Who acts next:** The owner acts next only if continuing Phase 28, by defining a new bounded recovery scope with `$gsd-discuss-phase 28`. Do not retry the preflight or push the qualification ref under the spent D-318 authorization. The D-316 evidence remains preserved separately; D-317/D-318 decisions and terminal evidence are recorded in [DECISIONS.md](context/DECISIONS.md) and [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
+**Next command:** `$gsd-discuss-phase 28`
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -240,11 +240,12 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-07T18:27:45.499Z
-**Stopped at:** D-317 context and plan are complete; independent plan review passed; Phase 28 Plan 28-06 is ready for execution.
-**Next command:** `$gsd-execute-phase 28 --wave 6`.
+**Last session:** 2026-12-07T19:39:11.945Z
+**Stopped at:** Phase 28 Plan 28-06 Task 3 is terminal: the one D-318 preflight readback found no authenticated run for candidate 0a0873bf; no qualification push or retry occurred. Owner must authorize a new bounded scope before work resumes.
+**Next command:** `$gsd-discuss-phase 28`.
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
 
 ### Blockers
 
 - PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` and D-310 attempt at `c52e01be` remain historical; D-313's omission invariant is unchanged and its original cause remains unknown. D-316's preflight push is spent: its hosted run succeeded, but the checker rejected GitHub's bare workflow path; the same candidate's CI workflow was invalid YAML and produced no jobs. No qualification push was made. D-317 authorizes one final review-fix round for exactly the path matcher and YAML syntax guard, then one fresh no-test preflight and one conditional exact-head qualification attempt. Any failed, incomplete, or ambiguous gate is terminal, with no retry or PR; preserve branch protection and all requirements as Pending.
+- D-318 fresh preflight for exact candidate 0a0873bf3e76ac727c09b135eb41f1789794b5bb is terminal: authenticated Actions run listing returned total_count 0. Do not retry, dispatch another workflow, or push qualification; PPU-07–PPU-10 remain Pending. A new bounded Phase 28 scope requires owner authorization via $gsd-discuss-phase 28.

@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.5 — DMG PPU Timing",
+  "milestone": "v0.5 \u2014 DMG PPU Timing",
   "phases": [
     {
       "number": "25",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-execute-phase 28 --wave 6",
-    "label": "Execute the D-318 Phase 28 key-bound recovery",
-    "reason": "The D-317 corrections and D-318 certificate-bound candidate passed their authorized reviews; the immutable report and private-key binding checks pass. Record the preflight intent and push the exact candidate once to the no-test preflight ref."
+    "command": "$gsd-discuss-phase 28",
+    "label": "Define a new bounded recovery scope for Phase 28",
+    "reason": "The one D-318 fresh preflight was terminalized when the authenticated Actions run listing returned no exact-candidate run. No qualification push occurred and PPU-07\u2013PPU-10 remain pending; further Phase 28 work requires a new owner-approved scope."
   },
-  "updated_at": "2026-12-07T19:12:11Z"
+  "updated_at": "2026-12-07T19:42:10Z"
 }
