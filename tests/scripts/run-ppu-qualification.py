@@ -752,7 +752,8 @@ def validate_native_diagnostics_payload(root: Path, manifest: object, cms_bytes:
                                         expected_rev: str, certificate: bytes,
                                         expected_nonce: str | None = None,
                                         expected_outcomes: dict[str, str] | None = None,
-                                        check_local_sources: bool = True) -> dict:
+                                        check_local_sources: bool = True,
+                                        expected_identity: dict[str, int] | None = None) -> dict:
     require(isinstance(manifest, dict) and set(manifest) == {
         "schema", "kind", "revision", "run_id", "attempt", "repository", "repository_id",
         "event", "branch", "workflow_ref", "job", "nonce", "outcomes",
@@ -766,16 +767,21 @@ def validate_native_diagnostics_payload(root: Path, manifest: object, cms_bytes:
             "native diagnostic manifest is not the distinct failure-only schema")
     require(manifest.get("revision") == expected_rev and HEX40.fullmatch(expected_rev or "") is not None,
             "native diagnostic manifest is bound to a different source revision")
-    require(isinstance(manifest.get("run_id"), int) and not isinstance(manifest.get("run_id"), bool) and
-            manifest["run_id"] > 0 and manifest.get("attempt") == 1,
+    require(type(manifest.get("run_id")) is int and manifest["run_id"] > 0 and
+            type(manifest.get("attempt")) is int and manifest["attempt"] == 1,
             "native diagnostic manifest run or attempt is invalid")
     require(manifest.get("repository") == report_checker.QUALIFICATION_REPOSITORY and
-            isinstance(manifest.get("repository_id"), int) and manifest["repository_id"] > 0 and
+            type(manifest.get("repository_id")) is int and manifest["repository_id"] > 0 and
             manifest.get("event") == "push" and manifest.get("branch") == QUALIFICATION_BRANCH and
             manifest.get("workflow_ref") ==
             f"{report_checker.QUALIFICATION_REPOSITORY}/{report_checker.QUALIFICATION_WORKFLOW}@refs/heads/{QUALIFICATION_BRANCH}" and
             manifest.get("job") == "native-linux",
             "native diagnostic manifest is outside the fixed Phase 28 workflow")
+    if expected_identity is not None:
+        require(all(type(expected_identity.get(key)) is int and
+                    type(manifest.get(key)) is int and manifest[key] == expected_identity[key]
+                    for key in ("run_id", "repository_id", "attempt")),
+                "native diagnostic manifest identity differs from authenticated Actions readback")
     nonce = manifest.get("nonce")
     require(isinstance(nonce, str) and re.fullmatch(r"[0-9a-f]{32}", nonce) is not None and
             (expected_nonce is None or nonce == expected_nonce),
@@ -1050,6 +1056,7 @@ def validate_native_diagnostics_workflow(records: dict[str, dict], rev: str) -> 
     candidates = [row for row in rows if row.get("head_sha") == rev and
                   row.get("head_branch") == QUALIFICATION_BRANCH and row.get("event") == "push" and
                   row.get("path") == report_checker.QUALIFICATION_WORKFLOW and
+                  type(row.get("run_attempt")) is int and
                   row.get("run_attempt") == 1 and row.get("status") == "completed" and
                   isinstance(row.get("repository"), dict) and
                   row["repository"].get("full_name") == report_checker.QUALIFICATION_REPOSITORY]
@@ -1124,6 +1131,29 @@ def validate_native_diagnostics_workflow(records: dict[str, dict], rev: str) -> 
     require(required_steps <= set(step_map) and
             all(step_map[name].get("status") == "completed" for name in required_steps),
             "native diagnostic workflow did not complete the source and artifact gates")
+    attest_prefix = "Attest installed CTest inventory outcome: "
+    attest_rows = [row for row in step_rows
+                   if isinstance(row.get("name"), str) and row["name"].startswith(attest_prefix)]
+    require(len(attest_rows) == 1, "native diagnostic has no unique installed-inventory outcome attestation")
+    attest_row = attest_rows[0]
+    installed_outcome = attest_row["name"][len(attest_prefix):]
+    require(installed_outcome in {"success", "failure", "cancelled", "skipped"} and
+            attest_row.get("status") == "completed" and
+            attest_row.get("conclusion") == ("success" if installed_outcome == "success" else "failure"),
+            "native diagnostic installed-inventory attestation differs from its exact outcome")
+    capture_conclusion = step_map["Capture installed CTest inventory for Phase 28"].get("conclusion")
+    expected_capture_conclusion = ("success" if installed_outcome in {"success", "failure"}
+                                   else installed_outcome)
+    require(capture_conclusion == expected_capture_conclusion,
+            "native diagnostic installed-inventory outcome differs from its capture step")
+    outcomes = {
+        "installed_inventory": installed_outcome,
+        "required_inventory": step_map["Verify required test inventory from the same CTest output"]["conclusion"],
+        "full_ctest": step_map["Require the full CTest run to pass"]["conclusion"],
+    }
+    require(all(outcome in {"success", "failure", "cancelled", "skipped"}
+                for outcome in outcomes.values()),
+            "native diagnostic outcome steps have invalid authenticated conclusions")
     for name in ("Record Phase 28 native failure diagnostics",
                  "Verify privacy-safe Phase 28 failure diagnostics",
                  "Retain Phase 28 native failure diagnostics"):
@@ -1152,7 +1182,8 @@ def validate_native_diagnostics_workflow(records: dict[str, dict], rev: str) -> 
             "native diagnostic artifact identity differs from the exact failed Actions run")
     require(not any(row.get("name") == f"ppu-qualification-suite-{run_id}-1" for row in artifact_rows),
             "a failure-only diagnostics run cannot also retain a passing suite artifact")
-    return artifact, {"id": run_id, "repository_id": repo["id"], "native_steps": step_map}
+    return artifact, {"run_id": run_id, "repository_id": repo["id"], "attempt": 1,
+                      "native_steps": step_map, "outcomes": outcomes}
 
 
 def github_api_download(endpoint: str) -> bytes:
@@ -1278,36 +1309,30 @@ def extract_hosted_diagnostics(rev: str, artifact_dir: Path, key_path: Path) -> 
     require(stat.S_IMODE(artifact_dir.stat().st_mode) & 0o077 == 0,
             "native diagnostic evidence root must be private")
     records = read_authenticated_native_diagnostics(rev)
-    artifact, _identity = validate_native_diagnostics_workflow(records, rev)
+    artifact, identity = validate_native_diagnostics_workflow(records, rev)
     api_base = f"repos/{report_checker.QUALIFICATION_REPOSITORY}"
     archive_bytes = github_api_download(f"{api_base}/actions/artifacts/{artifact['id']}/zip")
     certificate = report_checker.certificate_from_workflow(ROOT, rev)
-    retain_decrypted_native_diagnostics(artifact_dir, rev, records, archive_bytes, certificate, key)
+    retain_decrypted_native_diagnostics(artifact_dir, rev, records, archive_bytes, certificate, key,
+                                        identity=identity)
     return 0
 
 
 def retain_decrypted_native_diagnostics(artifact_dir: Path, rev: str, records: dict[str, dict],
-                                        archive_bytes: bytes, certificate: bytes, key: Path) -> dict:
-    artifact, _identity = validate_native_diagnostics_workflow(records, rev)
+                                        archive_bytes: bytes, certificate: bytes, key: Path,
+                                        identity: dict | None = None) -> dict:
+    artifact, authenticated_identity = validate_native_diagnostics_workflow(records, rev)
+    if identity is not None:
+        require(identity == authenticated_identity,
+                "native diagnostic authenticated identity changed before extraction")
+    identity = authenticated_identity
     public_members = report_checker.validate_hosted_archive(
         archive_bytes, artifact, DIAGNOSTICS_PUBLIC_FILES)
     manifest = json.loads(public_members["diagnostics.json"])
     verified = validate_native_diagnostics_payload(
         ROOT, manifest, public_members["diagnostics-originals.cms"], rev, certificate,
-        expected_outcomes=manifest.get("outcomes"), check_local_sources=False)
-    require(records["workflow-jobs"]["jobs"], "native diagnostics contain no authenticated job readback")
-    native_job = next(row for row in records["workflow-jobs"]["jobs"]
-                      if row.get("name") == "native-linux-x64")
-    step_map = {row["name"]: row for row in native_job["steps"] if isinstance(row, dict) and isinstance(row.get("name"), str)}
-    outcomes = manifest["outcomes"]
-    status_to_conclusion = {"success": "success", "failure": "failure",
-                            "cancelled": "cancelled", "skipped": "skipped"}
-    require(step_map["Verify required test inventory from the same CTest output"].get("conclusion") ==
-            status_to_conclusion[outcomes["required_inventory"]],
-            "native diagnostic inventory outcome differs from its authenticated step readback")
-    expected_full_gate = "success" if outcomes["full_ctest"] == "success" else "failure"
-    require(step_map.get("Require the full CTest run to pass", {}).get("conclusion") == expected_full_gate,
-            "native diagnostic suite outcome differs from its authenticated required gate")
+        expected_outcomes=identity["outcomes"], check_local_sources=False,
+        expected_identity={key: identity[key] for key in ("run_id", "repository_id", "attempt")})
     originals_plaintext = cms_suite(public_members["diagnostics-originals.cms"], certificate, key)
     present = verified["present_members"]
     originals = report_checker.read_hosted_members(originals_plaintext, present)
@@ -1556,18 +1581,21 @@ def native_diagnostics_control_records(rev: str, archive_bytes: bytes,
     }
     selected = dict(run)
     run_list = {"total_count": 1, "workflow_runs": [selected]}
-    inventory_conclusion = {"success": "success", "failure": "failure",
-                            "cancelled": "cancelled", "skipped": "skipped"}[outcomes["required_inventory"]]
     full_gate = "success" if outcomes["full_ctest"] == "success" else "failure"
     names = [
-        "Capture installed CTest inventory for Phase 28", "Run the full CTest stream once",
+        "Capture installed CTest inventory for Phase 28",
+        f"Attest installed CTest inventory outcome: {outcomes['installed_inventory']}",
+        "Run the full CTest stream once",
         "Verify required test inventory from the same CTest output",
         "Record Phase 28 native failure diagnostics", "Verify privacy-safe Phase 28 failure diagnostics",
         "Retain Phase 28 native failure diagnostics", "Require the full CTest run to pass",
         "Require Phase 28 qualification inventory capture",
     ]
     conclusions = {
-        "Verify required test inventory from the same CTest output": inventory_conclusion,
+        "Capture installed CTest inventory for Phase 28": "success",
+        f"Attest installed CTest inventory outcome: {outcomes['installed_inventory']}":
+            "success" if outcomes["installed_inventory"] == "success" else "failure",
+        "Verify required test inventory from the same CTest output": outcomes["required_inventory"],
         "Record Phase 28 native failure diagnostics": "success",
         "Verify privacy-safe Phase 28 failure diagnostics": "success",
         "Retain Phase 28 native failure diagnostics": "success",
@@ -1626,14 +1654,17 @@ class QualificationDriverTests(unittest.TestCase):
             (source / "build/Testing/TAG").write_text(tag + "\n", encoding="ascii")
             (source / f"build/Testing/Temporary/LastTest_{tag}.log").write_bytes(log_raw)
             manifest, cms_bytes = build_native_diagnostics_payload(
-                source, revision, 123, 456, nonce, outcomes, cert.read_bytes())
+                source, revision, 123, 2, nonce, outcomes, cert.read_bytes())
             archive = pack_originals({"diagnostics.json": json.dumps(manifest).encode(),
                                       "diagnostics-originals.cms": cms_bytes})
             records = native_diagnostics_control_records(revision, archive, outcomes)
+            _, authenticated_identity = validate_native_diagnostics_workflow(records, revision)
+            self.assertEqual(authenticated_identity["outcomes"], outcomes)
             evidence = scratch_root / "evidence"
             evidence.mkdir(mode=0o700)
             retained = retain_decrypted_native_diagnostics(evidence, revision, records, archive,
-                                                           cert.read_bytes(), key)
+                                                           cert.read_bytes(), key,
+                                                           identity=authenticated_identity)
             self.assertEqual(retained["members"], manifest["members"])
             native_root = evidence / "native-diagnostics"
             self.assertEqual((native_root / "artifact.zip").read_bytes(), archive)
@@ -1645,6 +1676,37 @@ class QualificationDriverTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE((native_root / "originals").stat().st_mode), 0o700)
             self.assertTrue(all(stat.S_IMODE(path.stat().st_mode) == 0o600
                                 for path in (native_root / "originals").iterdir()))
+
+            def reject_manifest_change(change: dict, expected_message: str) -> None:
+                changed_manifest = copy.deepcopy(manifest)
+                changed_manifest.update(change)
+                changed_archive = pack_originals({
+                    "diagnostics.json": json.dumps(changed_manifest).encode(),
+                    "diagnostics-originals.cms": cms_bytes,
+                })
+                changed_records = native_diagnostics_control_records(revision, changed_archive, outcomes)
+                rejected = scratch_root / f"rejected-{len(list(scratch_root.glob('rejected-*')))}"
+                rejected.mkdir(mode=0o700)
+                with patch(__name__ + ".cms_suite") as decrypt:
+                    with self.assertRaisesRegex(QualificationError, expected_message):
+                        retain_decrypted_native_diagnostics(
+                            rejected, revision, changed_records, changed_archive,
+                            cert.read_bytes(), key)
+                    decrypt.assert_not_called()
+                self.assertFalse((rejected / "native-diagnostics").exists())
+
+            for field, value in (("run_id", 124), ("repository_id", 3)):
+                with self.subTest(manifest_identity=field):
+                    reject_manifest_change(
+                        {field: value}, "identity differs from authenticated Actions readback")
+            with self.subTest(manifest_identity="attempt"):
+                reject_manifest_change({"attempt": 2}, "run or attempt is invalid")
+            with self.subTest(manifest_identity="boolean-attempt"):
+                reject_manifest_change({"attempt": True}, "run or attempt is invalid")
+            with self.subTest(manifest_outcome="installed_inventory"):
+                reject_manifest_change(
+                    {"outcomes": {**outcomes, "installed_inventory": "failure"}},
+                    "outcomes differ from the observed workflow step results")
 
             endpoints = [
                 "user", f"repos/{report_checker.QUALIFICATION_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha={revision}"
@@ -1683,7 +1745,7 @@ class QualificationDriverTests(unittest.TestCase):
             (missing_source / "build").mkdir(parents=True)
             (missing_source / "build/phase28-installed-inventory.json").write_bytes(inventory_raw)
             missing_manifest, missing_cms = build_native_diagnostics_payload(
-                missing_source, revision, 124, 456, nonce, outcomes, cert.read_bytes())
+                missing_source, revision, 123, 2, nonce, outcomes, cert.read_bytes())
             missing_archive = pack_originals({
                 "diagnostics.json": json.dumps(missing_manifest).encode(),
                 "diagnostics-originals.cms": missing_cms,
@@ -1822,6 +1884,8 @@ class QualificationDriverTests(unittest.TestCase):
             ("Retain the Phase 28 native suite", {"name": "Abandon evidence upload"}),
             ("Record the Phase 28 native suite", {"continue-on-error": "true"}),
             ("Capture installed CTest inventory for Phase 28", {"continue-on-error": "false"}),
+            ("Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}",
+             {"run": "true"}),
             ("Record Phase 28 native failure diagnostics", {"if": "always()"}),
             ("Verify privacy-safe Phase 28 failure diagnostics", {"run": "true"}),
             ("Retain Phase 28 native failure diagnostics", {"with": {"path": "build/**"}}),

@@ -2642,6 +2642,7 @@ def _check_hosted_ppu_suite(native_linux: dict) -> None:
     names = (
         "Capture installed CTest inventory for Phase 28", "Run the full CTest stream once",
         "Verify required test inventory from the same CTest output",
+        "Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}",
         "Record Phase 28 native failure diagnostics", "Verify privacy-safe Phase 28 failure diagnostics",
         "Retain Phase 28 native failure diagnostics", "Require the full CTest run to pass",
         "Require Phase 28 qualification inventory capture",
@@ -2650,7 +2651,7 @@ def _check_hosted_ppu_suite(native_linux: dict) -> None:
     found = [[index for index, step in enumerate(steps) if step.get("name") == name] for name in names]
     if any(len(indices) != 1 for indices in found) or [x[0] for x in found] != sorted(x[0] for x in found):
         raise Reject("ppu-qualification-suite", "ci.native-linux must capture and validate the same full CTest run before upload")
-    (inventory, suite, verify, diagnostics, privacy, diagnostic_upload, require_full,
+    (inventory, suite, verify, attest_inventory, diagnostics, privacy, diagnostic_upload, require_full,
      require_inventory, record, upload) = (steps[indices[0]] for indices in found)
     failure_if = (
         "always() && " + CI_QUALIFICATION_PUSH + " && "
@@ -2666,6 +2667,12 @@ def _check_hosted_ppu_suite(native_linux: dict) -> None:
             inventory.get("id") != "installed_inventory" or
             _normalise_if(inventory.get("if", "")) != CI_QUALIFICATION_PUSH or
             str(inventory.get("continue-on-error", "false")).lower() != "true" or
+            attest_inventory.get("id") != "attest_installed_inventory" or
+            _normalise_if(attest_inventory.get("if", "")) != "always() && " + CI_QUALIFICATION_PUSH or
+            attest_inventory.get("env") != {
+                "INSTALLED_INVENTORY_OUTCOME": "${{ steps.installed_inventory.outcome }}"} or
+            attest_inventory.get("run") != 'test "$INSTALLED_INVENTORY_OUTCOME" = success' or
+            "continue-on-error" in attest_inventory or
             suite.get("id") != "full_ctest" or suite.get("run") !=
             'ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 '
             '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or

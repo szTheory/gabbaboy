@@ -8,9 +8,11 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -474,11 +476,15 @@ def validate_fetch_mutant_result(item: dict, case_id: str, returncode: int,
 
 
 def fetch_child_diagnostic(role: str, returncode: int | None,
-                           stdout: bytes, stderr: bytes, timed_out: bool = False) -> str:
+                           stdout: bytes, stderr: bytes, timed_out: bool = False,
+                           stream_stats: dict[str, dict[str, object]] | None = None) -> str:
     def stream_detail(name: str, raw: bytes) -> str:
-        sample = raw[-FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES:]
-        omitted = max(0, len(raw) - len(sample))
-        return (f"{name}_bytes={len(raw)} {name}_sha256={digest(raw)} "
+        stats = (stream_stats or {}).get(name, {})
+        sample = stats.get("sample_tail", raw[-FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES:])
+        total = stats.get("bytes", len(raw))
+        stream_hash = stats.get("sha256", digest(raw))
+        omitted = max(0, int(total) - len(sample))
+        return (f"{name}_bytes={total} {name}_sha256={stream_hash} "
                 f"{name}_tail_omitted={omitted} {name}_tail={sample!r}")
 
     status = "timeout" if timed_out else f"exit_code={returncode}"
@@ -500,7 +506,8 @@ def decode_fetch_child_output(raw: bytes, stream: str, field: str) -> str:
 
 def retain_fetch_child_diagnostic(directory: Path, rev: str, field: str, case_id: str,
                                   role: str, command: list[str], returncode: int | None,
-                                  stdout: bytes, stderr: bytes, timed_out: bool = False) -> None:
+                                  stdout: bytes, stderr: bytes, timed_out: bool = False,
+                                  stream_stats: dict[str, dict[str, object]] | None = None) -> None:
     if field != FETCH_MUTANT_DIAGNOSTIC_FIELD:
         return
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -509,11 +516,15 @@ def retain_fetch_child_diagnostic(directory: Path, rev: str, field: str, case_id
     stem = f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-{role}"
     members: dict[str, dict[str, object]] = {}
     for name, raw in (("stdout", stdout), ("stderr", stderr)):
+        stats = (stream_stats or {}).get(name, {})
+        total = stats.get("bytes", len(raw))
+        stream_hash = stats.get("sha256", digest(raw))
+        retain_raw = type(total) is int and total <= FETCH_MUTANT_OUTPUT_MAX_BYTES and \
+            len(raw) <= FETCH_MUTANT_OUTPUT_MAX_BYTES
         row: dict[str, object] = {
-            "bytes": len(raw), "sha256": digest(raw),
-            "retained": len(raw) <= FETCH_MUTANT_OUTPUT_MAX_BYTES,
+            "bytes": total, "sha256": stream_hash, "retained": retain_raw,
         }
-        if len(raw) <= FETCH_MUTANT_OUTPUT_MAX_BYTES:
+        if retain_raw:
             target = directory / f"{stem}.{name}.bin"
             try:
                 with target.open("xb") as output_file:
@@ -544,6 +555,129 @@ def retain_fetch_child_diagnostic(directory: Path, rev: str, field: str, case_id
             metadata_file.write("\n")
     except (OSError, TypeError, ValueError) as exc:
         raise ForkError(f"cannot retain fetch omission child metadata: {exc}") from exc
+
+
+def _drain_fetch_child_stream(stream, record: dict[str, object], overflowed: threading.Event) -> None:
+    buffer = bytearray()
+    sample_tail = bytearray()
+    hasher = hashlib.sha256()
+    total = 0
+    try:
+        fd = stream.fileno()
+        while True:
+            chunk = os.read(fd, 8192)
+            if not chunk:
+                break
+            total += len(chunk)
+            hasher.update(chunk)
+            remaining = FETCH_MUTANT_OUTPUT_MAX_BYTES - len(buffer)
+            if remaining > 0:
+                buffer.extend(chunk[:remaining])
+            sample_tail.extend(chunk)
+            if len(sample_tail) > FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES:
+                del sample_tail[:-FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES]
+            if total > FETCH_MUTANT_OUTPUT_MAX_BYTES:
+                overflowed.set()
+    except OSError as exc:
+        record["read_error"] = str(exc)
+    finally:
+        record["buffer"] = bytes(buffer)
+        record["sample_tail"] = bytes(sample_tail)
+        record["bytes"] = total
+        record["sha256"] = hasher.hexdigest()
+
+
+def _terminate_fetch_child(process: subprocess.Popen, force: bool = False) -> None:
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+        elif process.poll() is None:
+            process.kill() if force else process.terminate()
+    except ProcessLookupError:
+        pass
+    except OSError:
+        pass
+    if process.poll() is not None or force:
+        process.wait()
+        return
+    try:
+        process.wait(timeout=0.1)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def run_bounded_fetch_child(command: list[str], cwd: Path, timeout: float) -> dict[str, object]:
+    try:
+        process = subprocess.Popen(
+            command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, start_new_session=(os.name == "posix"), close_fds=True)
+    except OSError as exc:
+        raise ForkError(f"cannot start fetch omission child: {exc}") from exc
+    overflowed = threading.Event()
+    captures = {name: {"buffer": b"", "bytes": 0, "sha256": digest(b"")}
+                for name in ("stdout", "stderr")}
+    assert process.stdout is not None and process.stderr is not None
+    readers = [
+        threading.Thread(target=_drain_fetch_child_stream,
+                         args=(process.stdout, captures["stdout"], overflowed), daemon=True),
+        threading.Thread(target=_drain_fetch_child_stream,
+                         args=(process.stderr, captures["stderr"], overflowed), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+
+    deadline = time.monotonic() + timeout
+    timed_out = False
+    was_over_limit = False
+    while process.poll() is None:
+        if overflowed.wait(0.005):
+            was_over_limit = True
+            _terminate_fetch_child(process, force=True)
+            break
+        if time.monotonic() >= deadline:
+            timed_out = True
+            _terminate_fetch_child(process)
+            break
+    returncode = process.wait()
+    for reader in readers:
+        reader.join(timeout=1.0)
+    if any(reader.is_alive() for reader in readers):
+        _terminate_fetch_child(process, force=True)
+        for stream in (process.stdout, process.stderr):
+            stream.close()
+        for reader in readers:
+            reader.join(timeout=1.0)
+    if any(reader.is_alive() for reader in readers):
+        raise ForkError("fetch omission child output readers did not stop after process cleanup")
+    if any("read_error" in record for record in captures.values()):
+        raise ForkError("fetch omission child output stream could not be drained")
+    stats = {name: {"bytes": record["bytes"], "sha256": record["sha256"],
+                    "sample_tail": record["sample_tail"]}
+             for name, record in captures.items()}
+    was_over_limit = was_over_limit or any(
+        record["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES for record in stats.values())
+    return {
+        "returncode": returncode,
+        "stdout": captures["stdout"]["buffer"],
+        "stderr": captures["stderr"]["buffer"],
+        "stream_stats": stats,
+        "timed_out": timed_out,
+        "over_limit": was_over_limit,
+        "reaped": process.poll() is not None,
+    }
 
 
 def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
@@ -710,6 +844,17 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
             raise ForkError(f"fetch child output-bound control failed for wrong reason: {exc}") from exc
     else:
         raise ForkError("fetch omission checker accepted an over-bound child stream")
+    noisy_child = [sys.executable, "-I", "-c",
+                   "import os\nchunk=b'x'*8192\nwhile True:\n os.write(1, chunk)\n os.write(2, chunk)\n"]
+    bounded = run_bounded_fetch_child(noisy_child, ROOT, 5.0)
+    bounded_stdout, bounded_stderr = bounded["stdout"], bounded["stderr"]
+    bounded_stats = bounded["stream_stats"]
+    if (not bounded["over_limit"] or bounded["timed_out"] or not bounded["reaped"] or
+            bounded["returncode"] == 0 or
+            any(len(bounded[name]) > FETCH_MUTANT_OUTPUT_MAX_BYTES for name in ("stdout", "stderr")) or
+            not any(bounded_stats[name]["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES
+                    for name in ("stdout", "stderr"))):
+        raise ForkError("bounded fetch child control did not stop/reap an over-output producer safely")
     with tempfile.TemporaryDirectory(prefix="gbb-fetch-omission-controls-") as temp:
         evidence_dir = Path(temp) / "diagnostics"
         command = ["test_state_fork_mutant", "generated_fields", "dmg_fetch_latched_window",
@@ -723,6 +868,25 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
                 (evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.stdout.bin").read_bytes() != split_stdout or
                 (evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.stderr.bin").read_bytes() != split_stderr):
             raise ForkError("fetch child diagnostic retention changed or misbound its raw streams")
+        bounded_dir = Path(temp) / "bounded-diagnostics"
+        retain_fetch_child_diagnostic(
+            bounded_dir, rev, FETCH_MUTANT_DIAGNOSTIC_FIELD, high_case, "mutant",
+            command, bounded["returncode"], bounded_stdout, bounded_stderr,
+            stream_stats=bounded_stats)
+        bounded_record = json.loads(
+            (bounded_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.json").read_text(encoding="utf-8"))
+        bounded_members = bounded_record["streams"]
+        for name in ("stdout", "stderr"):
+            binary = bounded_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.{name}.bin"
+            if binary.exists() and binary.stat().st_size > FETCH_MUTANT_OUTPUT_MAX_BYTES:
+                raise ForkError("fetch child diagnostic wrote a stream beyond its byte cap")
+            if bounded_stats[name]["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES and (
+                    binary.exists() or bounded_members[name].get("retained") is not False or
+                    "path" in bounded_members[name]):
+                raise ForkError("fetch child diagnostic retained an over-bound stream")
+            if (bounded_members[name].get("bytes") != bounded_stats[name]["bytes"] or
+                    bounded_members[name].get("sha256") != bounded_stats[name]["sha256"]):
+                raise ForkError("fetch child diagnostic lost bounded stream counts or digests")
 
     wrong_revision = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": "0" * 40,
                       "spec_sha256": digest(b""), "source_sha256": digest(b""),
@@ -738,7 +902,7 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     print("state-fetch omission self-test pass missing=refused duplicate=refused "
           "unknown-field=refused false-kill=refused missing-mutant-evidence=refused "
           "array-witness=accepted unrelated-error=refused wrong-revision=refused "
-          "streams=separate output-bound=32KiB diagnostics=bounded")
+          "streams=separate output-bound=32KiB noisy-child=reaped diagnostics=bounded")
 
 
 def run_fetch_omission_controls(args: argparse.Namespace) -> None:
@@ -760,33 +924,35 @@ def run_fetch_omission_controls(args: argparse.Namespace) -> None:
 
     def run_child(command: list[str], role: str, item: dict, case_id: str,
                   timeout: float) -> tuple[int, str, str]:
-        try:
-            child = subprocess.run(command, cwd=args.repo, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, text=False, check=False,
-                                   timeout=timeout)
-        except subprocess.TimeoutExpired as exc:
-            child_stdout = exc.output if isinstance(exc.output, bytes) else b""
-            child_stderr = exc.stderr if isinstance(exc.stderr, bytes) else b""
-            retain_dir = os.environ.get("GBB_STATE_FETCH_DIAGNOSTICS_DIR")
-            if retain_dir:
-                retain_fetch_child_diagnostic(Path(retain_dir), rev, item["field"], case_id,
-                                              role, ["test_state_fork_mutant", *command[1:]],
-                                              None, child_stdout, child_stderr, timed_out=True)
-            detail = fetch_child_diagnostic(role, None, child_stdout, child_stderr, timed_out=True)
-            raise ForkError(f"fetch omission {role} timed out: {item['field']}\n{detail}") from None
-
+        child = run_bounded_fetch_child(command, args.repo, timeout)
+        child_stdout = child["stdout"]
+        child_stderr = child["stderr"]
+        stream_stats = child["stream_stats"]
+        returncode = child["returncode"]
         retain_dir = os.environ.get("GBB_STATE_FETCH_DIAGNOSTICS_DIR")
         if retain_dir:
             retain_fetch_child_diagnostic(Path(retain_dir), rev, item["field"], case_id,
                                           role, ["test_state_fork_mutant", *command[1:]],
-                                          child.returncode, child.stdout, child.stderr)
-        detail = fetch_child_diagnostic(role, child.returncode, child.stdout, child.stderr)
+                                          returncode, child_stdout, child_stderr,
+                                          timed_out=child["timed_out"], stream_stats=stream_stats)
+        detail = fetch_child_diagnostic(role, returncode, child_stdout, child_stderr,
+                                        timed_out=child["timed_out"], stream_stats=stream_stats)
+        if child["timed_out"]:
+            raise ForkError(f"fetch omission {role} timed out: {item['field']}\n{detail}")
+        over_limit = next((name for name in ("stdout", "stderr")
+                           if stream_stats[name]["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES), None)
+        if over_limit is not None:
+            total = stream_stats[over_limit]["bytes"]
+            raise ForkError(
+                f"fetch omission child {over_limit} exceeded its output bound for {item['field']}: "
+                f"{total} > {FETCH_MUTANT_OUTPUT_MAX_BYTES} bytes\n{detail}")
         try:
-            child_stdout = decode_fetch_child_output(child.stdout, "stdout", item["field"])
-            child_stderr = decode_fetch_child_output(child.stderr, "stderr", item["field"])
+            decoded_stdout = decode_fetch_child_output(child_stdout, "stdout", item["field"])
+            decoded_stderr = decode_fetch_child_output(child_stderr, "stderr", item["field"])
         except ForkError as exc:
             raise ForkError(f"{exc}\n{detail}") from exc
-        return child.returncode, child_stdout, child_stderr
+        require(child["reaped"], "fetch omission child was not reaped after completion")
+        return returncode, decoded_stdout, decoded_stderr
 
     for item in manifest:
         case_id = item["case"]
