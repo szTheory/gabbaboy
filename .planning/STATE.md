@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: "Plan 28-06 Task 3: D-318 key-bound candidate review passed; commit and read-only checks remain before the fresh preflight."
+status: "Plan 28-06 Task 3: D-318 candidate, immutable report, and recovery-key checks passed; the one fresh preflight is next."
 stopped_at: D-317 context and plan are complete; independent plan review passed; Phase 28 Plan 28-06 is ready for execution.
-last_updated: "2026-12-07T19:10:07.452Z"
+last_updated: "2026-12-07T19:12:09.778Z"
 last_activity: 2026-12-07
-state_head: 345a623218a322bb0b30c7f58447cfb6c0308dd0
+state_head: 66af8e1737e08a92bb8dc0f11292a168f96e9959
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: D-318 fresh diagnostics certificate is bound to the ignored key; the exact candidate review passed, and no preflight push has occurred.
+last_activity_desc: D-318 key-bound candidate and report passed independent review and immutable checks; no preflight push has yet occurred.
 ---
 
 # Project State
@@ -34,7 +34,7 @@ Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE; D
 Current Plan: 6
 Total Plans in Phase: 7
 Plan: 6 of 7 (Tasks 1–2, the D-317 corrections, and the D-318 key-bound review are complete. The fresh preflight and conditional qualification attempt have not been pushed.)
-Status: Plan 28-06 Task 3: D-318 key-bound candidate review passed; commit and read-only checks remain before the fresh preflight.
+Status: Plan 28-06 Task 3: D-318 candidate, immutable report, and recovery-key checks passed; the one fresh preflight is next.
 Last activity: 2026-12-07
 
 Progress: [████████░░] 75%

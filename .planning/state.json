@@ -27,7 +27,7 @@
   "next": {
     "command": "$gsd-execute-phase 28 --wave 6",
     "label": "Execute the D-318 Phase 28 key-bound recovery",
-    "reason": "The D-317 corrections and D-318 certificate-bound candidate passed their authorized reviews. Commit and validate the exact candidate, then run one fresh no-test preflight and at most one conditional qualification attempt."
+    "reason": "The D-317 corrections and D-318 certificate-bound candidate passed their authorized reviews; the immutable report and private-key binding checks pass. Record the preflight intent and push the exact candidate once to the no-test preflight ref."
   },
-  "updated_at": "2026-12-07T19:10:15Z"
+  "updated_at": "2026-12-07T19:12:11Z"
 }
