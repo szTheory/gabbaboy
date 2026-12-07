@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Plan 28-06 Task 3 stopped terminal after the D-316 preflight readback failed; the qualification push was not made.
+status: "Plan 28-06 Task 3: D-318 key-bound candidate review passed; commit and read-only checks remain before the fresh preflight."
 stopped_at: D-317 context and plan are complete; independent plan review passed; Phase 28 Plan 28-06 is ready for execution.
-last_updated: "2026-12-07T18:27:46.014Z"
+last_updated: "2026-12-07T19:10:07.452Z"
 last_activity: 2026-12-07
-state_head: 1731b287f4abe408d332998333b7215aef1b0888
+state_head: 345a623218a322bb0b30c7f58447cfb6c0308dd0
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: The D-316 preflight push/readback ended terminally; the qualification push was not made.
+last_activity_desc: D-318 fresh diagnostics certificate is bound to the ignored key; the exact candidate review passed, and no preflight push has occurred.
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE; D-316 STOP
+Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE; D-318 final review passed, candidate commit and key checks remain
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2 are complete. Task 3's single preflight push/readback is terminal; the qualification push was not made.)
-Status: Plan 28-06 Task 3 stopped terminal after the D-316 preflight readback failed; the qualification push was not made. PPU-07–PPU-10 remain pending.
+Plan: 6 of 7 (Tasks 1–2, the D-317 corrections, and the D-318 key-bound review are complete. The fresh preflight and conditional qualification attempt have not been pushed.)
+Status: Plan 28-06 Task 3: D-318 key-bound candidate review passed; commit and read-only checks remain before the fresh preflight.
 Last activity: 2026-12-07
 
 Progress: [████████░░] 75%
@@ -65,10 +65,10 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the D-316 forensic investigation, and the D-317 context/plan review are complete. The revised Plan 28-06 Task 3 passed its independent plan check.
-**Next plan:** Execute the existing Phase 28 Plan 28-06 Task 3 under D-317's one third-and-final review-fix round, two source corrections, one fresh no-test preflight, and one conditional exact-head qualification attempt.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the D-316 forensic investigation, the D-317 corrections/reviews, and the D-318 key-bound candidate review are complete. The revised Plan 28-06 Task 3 passed its independent plan check.
+**Next plan:** Finish the existing Phase 28 Plan 28-06 Task 3 by committing the reviewed key-bound candidate, checking the exact report and private-key binding, running one fresh no-test preflight, and allowing one conditional exact-head qualification attempt.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase.
-**Who acts next:** The engineering agent continues; no owner action is needed. D-316's preflight is spent and must not be retried. D-317's approved scope is recorded in [DECISIONS.md](context/DECISIONS.md) and the [forensic report](forensics/report-20261207-175154.md). PPU-07–PPU-10 remain pending until exact-head qualification and protected handoff gates pass.
+**Who acts next:** The engineering agent continues; no owner action is needed. D-316's preflight is terminal and must not be retried. The D-317 and D-318 scopes are recorded in [DECISIONS.md](context/DECISIONS.md). The D-317 fixes and D-318 certificate-bound candidate have passed their authorized reviews. PPU-07–PPU-10 remain pending until exact-head qualification and protected handoff gates pass.
 **Next command:** `$gsd-execute-phase 28 --wave 6`
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.

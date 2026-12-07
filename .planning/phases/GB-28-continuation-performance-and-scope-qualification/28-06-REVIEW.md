@@ -202,3 +202,29 @@ The five code/configuration diffs are unchanged from the initial D-317 review. T
 _Reviewed: 2026-12-07T18:43:40Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
+
+## D-318 Final Review — diagnostics certificate rotation
+
+**Reviewed:** 2026-12-07T19:08:10Z
+**Depth:** standard
+**Files reviewed:** 5
+**Base:** `345a623218a322bb0b30c7f58447cfb6c0308dd0`
+**Working-tree state:** The five scoped D-318 files are modified and unstaged against the requested base. `.planning/config.json` is an unrelated pre-existing modification and remains excluded. The task-owned key was checked by filesystem metadata only; private-key bytes were not read or inspected.
+**Findings:** 0 blocker, 0 warning, 0 info, 0 necessity
+**Verdict:** clean
+
+Reviewed these exact files:
+
+- `.github/workflows/ci.yml`
+- `.planning/context/DECISIONS.md`
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md`
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md`
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md`
+
+The `ci.yml` diff normalizes exactly to the base after replacing its two existing certificate blocks, so no other workflow bytes changed. Both blocks contain identical public certificates; the public PEM SHA-256 is `04cc97f27073bc6fcab85667cdd4cfef0b2d0ed2d929badb3413e0d5801426b8`. The certificate is a project-only self-signed RSA certificate and is valid at review time. The key path is the planned ignored location, with a caller-owned regular mode-0600 file inside a caller-owned mode-0700 directory; its ancestors are real directories and the key remains ignored and untracked.
+
+D-318 bounds the change to the fresh diagnostics key, the two public certificate declarations, the refreshed report, and one final review with no fix allowance. The decision and plan direct any finding or scope expansion to stop before either push. The report contains 62 unique sorted source paths and 62 matching identities, including the updated workflow, decision, and plan. All recorded blob IDs and modes match the current worktree and the canonical digest recomputes. The report still marks the final receipt `not-collected`, describes the preflight as diagnostic-only, and makes no final-qualification claim. No scope expansion or residual finding was found.
+
+_Reviewed: 2026-12-07T19:08:10Z_
+_Reviewer: the agent (gsd-code-reviewer)_
+_Depth: standard_
