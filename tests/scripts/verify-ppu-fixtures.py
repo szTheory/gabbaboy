@@ -136,6 +136,7 @@ PHASE25_BOUNDARY_TREE_SPECS = (
 )
 PHASE26_CORE_EXCEPTION_COMMIT = "459c953c05a64096735bc727d8fb3609cd18fa80"
 PHASE27_CORE_EXCEPTION_COMMIT = "ee897fff88b08f91d5207ed5ce2c706113692add"
+PHASE28_CORE_EXCEPTION_COMMIT = "e6882981e2be749efd8c6bbf78fa06e06f778c04"
 PHASE26_CORE_EXCEPTION_FILES = (
     "src/core/gabbaboy.c",
     "src/core/gabbaboy_test.h",
@@ -1777,6 +1778,7 @@ def phase_core_exception_for_tree(
     if all(actual.get(path) == expected.get(path) for path in paths):
         return None, None
     for label, pinned_commit in (
+            ("Phase 28", PHASE28_CORE_EXCEPTION_COMMIT),
             ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
             ("Phase 26", PHASE26_CORE_EXCEPTION_COMMIT)):
         source = committed_boundary_tree(root, revision(root, pinned_commit))
@@ -1858,8 +1860,11 @@ def check_boundaries(root: pathlib.Path, rev: str) -> int:
         if phase_source is None:
             print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
         else:
-            pinned_commit = (PHASE27_CORE_EXCEPTION_COMMIT if phase_label == "Phase 27"
-                             else PHASE26_CORE_EXCEPTION_COMMIT)
+            pinned_commit = {
+                "Phase 28": PHASE28_CORE_EXCEPTION_COMMIT,
+                "Phase 27": PHASE27_CORE_EXCEPTION_COMMIT,
+                "Phase 26": PHASE26_CORE_EXCEPTION_COMMIT,
+            }[phase_label]
             print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; only the exact {phase_label} core blobs from {pinned_commit} are permitted; existing Mooneye CPU/timer verifier passed")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
@@ -1883,6 +1888,7 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     if phase_label is None or phase_source is None:
         raise Reject("current core does not match an exact pinned phase exception")
     for expected_label, pinned_commit in (
+            ("Phase 28", PHASE28_CORE_EXCEPTION_COMMIT),
             ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
             ("Phase 26", PHASE26_CORE_EXCEPTION_COMMIT)):
         pinned_tree = committed_boundary_tree(root, pinned_commit)
@@ -1900,7 +1906,7 @@ def self_test_boundaries(root: pathlib.Path) -> int:
         if f"pinned {phase_label} core exception changed: {exception_path}" not in str(error):
             raise Reject("wrong pinned phase core blob control failed for the wrong reason") from None
     else:
-        raise Reject("wrong Phase 26 core blob was accepted")
+        raise Reject(f"wrong pinned {phase_label} core blob was accepted")
 
     unlisted_core = dict(current)
     unlisted_path = next(

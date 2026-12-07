@@ -37,7 +37,7 @@ PHASE = (PHASE_ARTIFACT_ROOT / "GB-28-continuation-performance-and-scope-qualifi
 PHASE25 = PHASE_ARTIFACT_ROOT / "GB-25-admit-dmg-ppu-fixtures-and-controls"
 PHASE27 = PHASE_ARTIFACT_ROOT / "GB-27-window-and-object-timing"
 REPORT_PATH = f"{PHASE}/28-EVIDENCE.md"
-RECEIPT_PATH = "build/phase28/qualification-hosted/final-receipt.json"
+RECEIPT_PATH = "build/phase28/qualification-recovery/final-receipt.json"
 BASELINE_PATH = (PHASE25 / "25-BASELINE.json").as_posix()
 BASELINE_EVIDENCE_PATH = (PHASE25 / "25-EVIDENCE.md").as_posix()
 CORPUS_DOC_PATH = "docs/ppu-corpus.md"
@@ -75,7 +75,8 @@ HOSTED_SUITE_PUBLIC_FILES = {"suite-receipt.json", "suite-originals.cms"}
 HOSTED_PERF_FILES = {
     "perf-gate-receipt.json", "phase28/perf/legacy-perf-gate-receipt.json",
     "phase28/perf/ppu-cost-receipt.json", "phase28/perf/cachegrind.ir.1.out",
-    "phase28/perf/cachegrind.ir.2.out", "phase28/perf/probe-validate.stdout.txt",
+    "phase28/perf/cachegrind.ir.2.out", "phase28/perf/cachegrind.ir.1.log",
+    "phase28/perf/cachegrind.ir.2.log", "phase28/perf/probe-validate.stdout.txt",
     "phase28/perf/probe-measure.1.stdout.txt", "phase28/perf/probe-measure.2.stdout.txt",
 }
 PHASE25_SOURCE_REV = "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1"

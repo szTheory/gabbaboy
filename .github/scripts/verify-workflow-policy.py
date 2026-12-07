@@ -1428,6 +1428,27 @@ def _check_ignored_failures(workflow: str, tree: dict) -> None:
             if str(step.get("continue-on-error", "false")).lower() in ("", "false"):
                 continue
             step_id = step.get("id", "")
+            if (step_id == "installed_inventory" and
+                    step.get("name") == "Capture installed CTest inventory for Phase 28" and
+                    step.get("run") == "ctest --test-dir build --show-only=json-v1 > build/phase28-installed-inventory.json" and
+                    _normalise_if(step.get("if", "")) == CI_QUALIFICATION_PUSH):
+                gates = [later for later in job["steps"][number + 1 :]
+                         if later.get("name") == "Require Phase 28 qualification inventory capture"]
+                expected_env = {
+                    "INSTALLED_INVENTORY_OUTCOME": "${{ steps.installed_inventory.outcome }}",
+                    "REQUIRED_INVENTORY_OUTCOME": "${{ steps.required_inventory.outcome }}",
+                    "FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}",
+                }
+                expected_run = (
+                    'test "$INSTALLED_INVENTORY_OUTCOME" = success\n'
+                    'test "$REQUIRED_INVENTORY_OUTCOME" = success\n'
+                    'test "$FULL_CTEST_OUTCOME" = success'
+                )
+                if (len(gates) == 1 and _normalise_if(gates[0].get("if", "")) ==
+                        "always() && " + CI_QUALIFICATION_PUSH and
+                        gates[0].get("env") == expected_env and gates[0].get("run") == expected_run and
+                        "continue-on-error" not in gates[0]):
+                    continue
             gate_vars = [key for later in job["steps"][number + 1 :] for key, value in later.get("env", {}).items()
                          if step_id and value == "${{ steps." + step_id + ".outcome }}"]
             gated = False
@@ -2616,30 +2637,100 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
 
 
 def _check_hosted_ppu_suite(native_linux: dict) -> None:
-    """The upload is gated by the actual full CTest result and contains only encrypted originals."""
+    """Separate passing suite evidence from failure-only encrypted diagnostics."""
     steps = native_linux["steps"]
     names = (
         "Capture installed CTest inventory for Phase 28", "Run the full CTest stream once",
-        "Verify required test inventory from the same CTest output", "Require the full CTest run to pass",
+        "Verify required test inventory from the same CTest output",
+        "Record Phase 28 native failure diagnostics", "Verify privacy-safe Phase 28 failure diagnostics",
+        "Retain Phase 28 native failure diagnostics", "Require the full CTest run to pass",
+        "Require Phase 28 qualification inventory capture",
         "Record the Phase 28 native suite", "Retain the Phase 28 native suite",
     )
     found = [[index for index, step in enumerate(steps) if step.get("name") == name] for name in names]
     if any(len(indices) != 1 for indices in found) or [x[0] for x in found] != sorted(x[0] for x in found):
         raise Reject("ppu-qualification-suite", "ci.native-linux must capture and validate the same full CTest run before upload")
-    inventory, suite, verify, require_full, record, upload = (steps[indices[0]] for indices in found)
-    for step in (inventory, record, upload):
-        if _normalise_if(step.get("if", "")) != CI_QUALIFICATION_PUSH or "continue-on-error" in step:
-            raise Reject("ppu-qualification-suite", "ci.native-linux evidence steps must succeed on the exact phase push only")
+    (inventory, suite, verify, diagnostics, privacy, diagnostic_upload, require_full,
+     require_inventory, record, upload) = (steps[indices[0]] for indices in found)
+    failure_if = (
+        "always() && " + CI_QUALIFICATION_PUSH + " && "
+        "(steps.installed_inventory.outcome != 'success' || "
+        "steps.required_inventory.outcome != 'success' || "
+        "steps.full_ctest.outcome != 'success')"
+    )
+    success_if = (
+        CI_QUALIFICATION_PUSH + " && steps.installed_inventory.outcome == 'success' && "
+        "steps.required_inventory.outcome == 'success' && steps.full_ctest.outcome == 'success'"
+    )
     if (inventory.get("run") != "ctest --test-dir build --show-only=json-v1 > build/phase28-installed-inventory.json" or
+            inventory.get("id") != "installed_inventory" or
+            _normalise_if(inventory.get("if", "")) != CI_QUALIFICATION_PUSH or
+            str(inventory.get("continue-on-error", "false")).lower() != "true" or
             suite.get("id") != "full_ctest" or suite.get("run") !=
             'ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 '
             '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or
+            str(suite.get("continue-on-error", "false")).lower() != "true" or
+            verify.get("id") != "required_inventory" or
+            _normalise_if(verify.get("if", "")) != "always()" or
             verify.get("run") !=
             'bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed' or
             _normalise_if(require_full.get("if", "")) != "always()" or
             require_full.get("env") != {"FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}"} or
             require_full.get("run") != 'test "$FULL_CTEST_OUTCOME" = success' or "continue-on-error" in require_full):
         raise Reject("ppu-qualification-suite", "ci.native-linux must run the unfiltered suite and enforce its outcome and inventory")
+    if (_normalise_if(diagnostics.get("if", "")) != failure_if or
+            diagnostics.get("run") !=
+            'python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-diagnostics\n'
+            '--rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification\n'
+            '--nonce "$CORPUS_RUN_NONCE"' or
+            set(diagnostics.get("env", {})) != {
+                "INSTALLED_INVENTORY_OUTCOME", "REQUIRED_INVENTORY_OUTCOME", "FULL_CTEST_OUTCOME",
+                "CORPUS_RUN_NONCE", "GBB_PPU_SUITE_CERTIFICATE",
+            } or
+            diagnostics["env"].get("INSTALLED_INVENTORY_OUTCOME") != "${{ steps.installed_inventory.outcome }}" or
+            diagnostics["env"].get("REQUIRED_INVENTORY_OUTCOME") != "${{ steps.required_inventory.outcome }}" or
+            diagnostics["env"].get("FULL_CTEST_OUTCOME") != "${{ steps.full_ctest.outcome }}" or
+            diagnostics["env"].get("CORPUS_RUN_NONCE") != "${{ steps.corpus_run.outputs.run_nonce }}" or
+            not re.fullmatch(r"-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+-----END CERTIFICATE-----\s*",
+                             str(diagnostics["env"].get("GBB_PPU_SUITE_CERTIFICATE", ""))) or
+            "continue-on-error" in diagnostics):
+        raise Reject("ppu-qualification-diagnostics", "failure diagnostics must bind actual outcomes, original files, exact source and certificate")
+    if (_normalise_if(privacy.get("if", "")) != failure_if or privacy.get("id") != "native_diagnostics_privacy" or
+            privacy.get("run") !=
+            'python3 -I tests/scripts/run-ppu-qualification.py --check-hosted-diagnostics --rev "$GITHUB_SHA" '
+            '--artifact-dir build/phase28/native-qualification --nonce "$CORPUS_RUN_NONCE"' or
+            privacy.get("env", {}).get("INSTALLED_INVENTORY_OUTCOME") != "${{ steps.installed_inventory.outcome }}" or
+            privacy.get("env", {}).get("REQUIRED_INVENTORY_OUTCOME") != "${{ steps.required_inventory.outcome }}" or
+            privacy.get("env", {}).get("FULL_CTEST_OUTCOME") != "${{ steps.full_ctest.outcome }}" or
+            privacy.get("env", {}).get("CORPUS_RUN_NONCE") != "${{ steps.corpus_run.outputs.run_nonce }}" or
+            "continue-on-error" in privacy):
+        raise Reject("ppu-qualification-diagnostics", "failure diagnostics must pass the exact public privacy/package check before upload")
+    diagnostic_paths = ["build/phase28/native-qualification/diagnostics.json",
+                        "build/phase28/native-qualification/diagnostics-originals.cms"]
+    diagnostic_inputs = diagnostic_upload.get("with", {})
+    expected_diagnostic_if = failure_if + " && steps.native_diagnostics_privacy.outcome == 'success'"
+    if (_normalise_if(diagnostic_upload.get("if", "")) != expected_diagnostic_if or
+            diagnostic_upload.get("uses") != "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" or
+            diagnostic_inputs.get("name") != "ppu-qualification-native-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}" or
+            str(diagnostic_inputs.get("path", "")).splitlines() != diagnostic_paths or
+            diagnostic_inputs.get("if-no-files-found") != "error" or
+            str(diagnostic_inputs.get("retention-days")) != "7"):
+        raise Reject("ppu-qualification-diagnostics", "failure artifact upload must be exact, encrypted-only and privacy-gated")
+    expected_outcomes = {
+        "INSTALLED_INVENTORY_OUTCOME": "${{ steps.installed_inventory.outcome }}",
+        "REQUIRED_INVENTORY_OUTCOME": "${{ steps.required_inventory.outcome }}",
+        "FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}",
+    }
+    if (_normalise_if(require_inventory.get("if", "")) != "always() && " + CI_QUALIFICATION_PUSH or
+            require_inventory.get("env") != expected_outcomes or
+            require_inventory.get("run") !=
+            'test "$INSTALLED_INVENTORY_OUTCOME" = success\n'
+            'test "$REQUIRED_INVENTORY_OUTCOME" = success\n'
+            'test "$FULL_CTEST_OUTCOME" = success' or "continue-on-error" in require_inventory):
+        raise Reject("ppu-qualification-suite", "qualification push must enforce capture, inventory and suite outcomes")
+    for step in (record, upload):
+        if _normalise_if(step.get("if", "")) != success_if or "continue-on-error" in step:
+            raise Reject("ppu-qualification-suite", "passing suite records and receipts require successful exact inventory and suite outcomes")
     env = record.get("env", {})
     if (set(env) != {"FULL_CTEST_OUTCOME", "CORPUS_RUN_NONCE", "GBB_PPU_SUITE_CERTIFICATE"} or
             env["FULL_CTEST_OUTCOME"] != "${{ steps.full_ctest.outcome }}" or
@@ -2717,10 +2808,15 @@ def check_ci(root: Path) -> None:
     seeded_at = require_call(name, "perf-gate", perf_job, "bash tests/scripts/run-perf-gate.sh --seeded-regression")
     receipt_uploads = [step for step in _artifact_steps(perf_job, "upload")
                        if step.get("with", {}).get("name") == "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}"]
-    if len(receipt_uploads) != 1 or receipt_uploads[0].get("if") != "always()":
-        raise Reject("artifact-flow", "ci.perf-gate must retain its same-run receipt on pass or failure")
+    privacy_steps = [step for step in perf_job.get("steps", [])
+                     if step.get("id") == "perf_privacy" and step.get("name") == "Verify privacy-safe Cachegrind logs"]
+    expected_upload_if = "${{ always() && steps.perf_privacy.outcome == 'success' }}"
+    if (len(receipt_uploads) != 1 or len(privacy_steps) != 1 or
+            receipt_uploads[0].get("if") != expected_upload_if):
+        raise Reject("artifact-flow", "ci.perf-gate must retain same-run receipts only after the Cachegrind privacy check")
     upload_at = perf_job["steps"].index(receipt_uploads[0])
-    if not gate_at[0] < upload_at < seeded_at[0]:
+    privacy_at = perf_job["steps"].index(privacy_steps[0])
+    if not gate_at[0] < privacy_at < upload_at < seeded_at[0]:
         raise Reject("artifact-flow", "ci.perf-gate must retain its receipt after the deciding gate and before seeded controls")
     for shard, commands in CI_SANITIZER_SHARDS.items():
         shard_job = _require_job(name, tree, shard)
@@ -2787,12 +2883,28 @@ def check_ppu_cost_collection_policy(root: Path, workflow_tree: dict, job: dict)
         "build/perf-gate-receipt.json", "build/phase28/perf/ppu-cost-receipt.json",
         "build/phase28/perf/legacy-perf-gate-receipt.json",
         "build/phase28/perf/cachegrind.ir.1.out", "build/phase28/perf/cachegrind.ir.2.out",
+        "build/phase28/perf/cachegrind.ir.1.log", "build/phase28/perf/cachegrind.ir.2.log",
         "build/phase28/perf/probe-validate.stdout.txt",
         "build/phase28/perf/probe-measure.1.stdout.txt",
         "build/phase28/perf/probe-measure.2.stdout.txt",
     )
-    _upload(job, "ci", "perf-gate", artifact_name, retained_paths, retain_on_failure=True)
-    upload = next(step for step in _artifact_steps(job, "upload") if step.get("with", {}).get("name") == artifact_name)
+    privacy_steps = [step for step in steps if step.get("name") == "Verify privacy-safe Cachegrind logs"]
+    if (len(privacy_steps) != 1 or privacy_steps[0].get("id") != "perf_privacy" or
+            _normalise_if(privacy_steps[0].get("if", "")) != "always()" or
+            privacy_steps[0].get("run") !=
+            "python3 -I tests/scripts/verify-ppu-cost.py --check-public-logs --repo . --output-dir build/phase28/perf"):
+        raise Reject("artifact-flow", "ci.perf-gate must privacy-check separate Cachegrind logs before retention")
+    uploads = [step for step in _artifact_steps(job, "upload")
+               if step.get("with", {}).get("name") == artifact_name]
+    if len(uploads) != 1:
+        raise Reject("artifact-flow", "ci.perf-gate must retain exactly one run-scoped perf artifact")
+    upload = uploads[0]
+    upload_paths = str(upload.get("with", {}).get("path", "")).splitlines()
+    if (upload.get("with", {}).get("if-no-files-found") != "error" or
+            not set(retained_paths) <= set(upload_paths) or
+            _normalise_if(upload.get("if", "")) !=
+            "always() && steps.perf_privacy.outcome == 'success'"):
+        raise Reject("artifact-flow", "ci.perf-gate artifact must retain the separate logs only after the privacy check")
     if str(upload.get("with", {}).get("retention-days")) != "7" or job["steps"].index(upload) <= route_at[0]:
         raise Reject("ppu-cost-retention", "supplemental and legacy evidence must be retained for seven days after collection")
 

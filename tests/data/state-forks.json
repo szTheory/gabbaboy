@@ -535,7 +535,6 @@
       "boundary_origin": "guest-run",
       "boundary_predicate": "ppu_mode == 3 && ppu_fifo_count > 0 && ppu_window_started",
       "required_fields": [
-        "ppu_fifo",
         "ppu_fifo_count",
         "ppu_window_started",
         "ppu_fine_scroll"

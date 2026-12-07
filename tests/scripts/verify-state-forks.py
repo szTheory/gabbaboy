@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -36,6 +37,9 @@ PPU_EXCLUDED_IDS = (
     "mealybug:m3_lcdc_obj_size_change_scx",
 )
 EXPECTED_CONTINUATION_CASES = 153
+FETCH_MUTANT_OUTPUT_MAX_BYTES = 32 * 1024
+FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES = 2048
+FETCH_MUTANT_DIAGNOSTIC_FIELD = "ppu_fetch_high_address"
 FETCH_CUT_FIXTURE_IDS = (
     "dmg_fetch_startup",
     "dmg_fetch_map_address",
@@ -469,6 +473,79 @@ def validate_fetch_mutant_result(item: dict, case_id: str, returncode: int,
     return observations
 
 
+def fetch_child_diagnostic(role: str, returncode: int | None,
+                           stdout: bytes, stderr: bytes, timed_out: bool = False) -> str:
+    def stream_detail(name: str, raw: bytes) -> str:
+        sample = raw[-FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES:]
+        omitted = max(0, len(raw) - len(sample))
+        return (f"{name}_bytes={len(raw)} {name}_sha256={digest(raw)} "
+                f"{name}_tail_omitted={omitted} {name}_tail={sample!r}")
+
+    status = "timeout" if timed_out else f"exit_code={returncode}"
+    return (f"fetch omission child role={role} {status} "
+            f"output_limit_bytes={FETCH_MUTANT_OUTPUT_MAX_BYTES} "
+            f"{stream_detail('stdout', stdout)} {stream_detail('stderr', stderr)}")
+
+
+def decode_fetch_child_output(raw: bytes, stream: str, field: str) -> str:
+    if len(raw) > FETCH_MUTANT_OUTPUT_MAX_BYTES:
+        raise ForkError(
+            f"fetch omission child {stream} exceeded its output bound for {field}: "
+            f"{len(raw)} > {FETCH_MUTANT_OUTPUT_MAX_BYTES} bytes")
+    try:
+        return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError as exc:
+        raise ForkError(f"fetch omission child {stream} was not valid UTF-8 for {field}: {exc}") from exc
+
+
+def retain_fetch_child_diagnostic(directory: Path, rev: str, field: str, case_id: str,
+                                  role: str, command: list[str], returncode: int | None,
+                                  stdout: bytes, stderr: bytes, timed_out: bool = False) -> None:
+    if field != FETCH_MUTANT_DIAGNOSTIC_FIELD:
+        return
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if directory.is_symlink() or not directory.is_dir():
+        raise ForkError("fetch omission diagnostics path is not a regular directory")
+    stem = f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-{role}"
+    members: dict[str, dict[str, object]] = {}
+    for name, raw in (("stdout", stdout), ("stderr", stderr)):
+        row: dict[str, object] = {
+            "bytes": len(raw), "sha256": digest(raw),
+            "retained": len(raw) <= FETCH_MUTANT_OUTPUT_MAX_BYTES,
+        }
+        if len(raw) <= FETCH_MUTANT_OUTPUT_MAX_BYTES:
+            target = directory / f"{stem}.{name}.bin"
+            try:
+                with target.open("xb") as output_file:
+                    output_file.write(raw)
+            except OSError as exc:
+                raise ForkError(f"cannot retain fetch omission {name} evidence: {exc}") from exc
+            row["path"] = target.name
+        members[name] = row
+    metadata = {
+        "schema": "gabbaboy-fetch-omission-child-v1",
+        "revision": rev,
+        "field": field,
+        "case": case_id,
+        "role": role,
+        "command": command,
+        "cwd": "repository-root",
+        "returncode": returncode,
+        "timed_out": timed_out,
+        "run_id": os.environ.get("GITHUB_RUN_ID"),
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        "output_limit_bytes_per_stream": FETCH_MUTANT_OUTPUT_MAX_BYTES,
+        "streams": members,
+    }
+    metadata_path = directory / f"{stem}.json"
+    try:
+        with metadata_path.open("x", encoding="utf-8") as metadata_file:
+            json.dump(metadata, metadata_file, sort_keys=True, indent=2)
+            metadata_file.write("\n")
+    except (OSError, TypeError, ValueError) as exc:
+        raise ForkError(f"cannot retain fetch omission child metadata: {exc}") from exc
+
+
 def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     fields = [item for item in spec["field_mutants"]
               if isinstance(item, dict) and item.get("field") in FETCH_CUT_SERIALIZED_FIELDS]
@@ -596,6 +673,57 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
     else:
         raise ForkError("fetch omission checker accepted an unrelated runner error as an omission")
 
+    high_address = next(item for item in fields if item["field"] == FETCH_MUTANT_DIAGNOSTIC_FIELD)
+    high_case = high_address["case"]
+    high_witness = (
+        f"state-fork mutation-applied field={high_address['field']} case={high_case} "
+        "skipped_assignments=1 field_count=1 retained_values=1 distinct_values=1\n"
+        f"state-fork discrepancy case={high_case} observation=post-load-canonical-state-bytes\n"
+    )
+    high_continuation = f"state-fork continuation-start case={high_case}\n"
+    split_stdout = high_witness.encode("utf-8")
+    split_stderr = high_continuation.encode("utf-8")
+    validate_fetch_mutant_result(high_address, high_case, 1,
+                                 split_stdout.decode("utf-8") + split_stderr.decode("utf-8"))
+    rejected_detail = fetch_child_diagnostic("mutant", 2, high_witness.encode(),
+                                             b"stderr-only failure marker\n")
+    try:
+        validate_fetch_mutant_result(high_address, high_case, 2, high_witness)
+    except ForkError as exc:
+        detail = f"{exc}\n{rejected_detail}"
+        if ("did not reach continuation" not in detail or "exit_code=2" not in detail or
+                "stdout_tail=" not in detail or "stderr_tail=" not in detail or
+                "stderr-only failure marker" not in detail):
+            raise ForkError(f"fetch separate-stream diagnostic control failed: {detail}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted a wrong-exit result without continuation")
+
+    clipped = fetch_child_diagnostic("mutant", 1,
+                                     b"x" * (FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES + 17), b"")
+    if f"stdout_tail_omitted=17" not in clipped:
+        raise ForkError("fetch child diagnostic did not bound its stream sample")
+    try:
+        decode_fetch_child_output(b"x" * (FETCH_MUTANT_OUTPUT_MAX_BYTES + 1),
+                                  "stdout", FETCH_MUTANT_DIAGNOSTIC_FIELD)
+    except ForkError as exc:
+        if "exceeded its output bound" not in str(exc):
+            raise ForkError(f"fetch child output-bound control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted an over-bound child stream")
+    with tempfile.TemporaryDirectory(prefix="gbb-fetch-omission-controls-") as temp:
+        evidence_dir = Path(temp) / "diagnostics"
+        command = ["test_state_fork_mutant", "generated_fields", "dmg_fetch_latched_window",
+                   "dmg", "--budget", "2968", "--mutant", FETCH_MUTANT_DIAGNOSTIC_FIELD]
+        retain_fetch_child_diagnostic(evidence_dir, rev, FETCH_MUTANT_DIAGNOSTIC_FIELD,
+                                      high_case, "mutant", command, 1,
+                                      split_stdout, split_stderr)
+        record = json.loads((evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.json").read_text())
+        if (record.get("schema") != "gabbaboy-fetch-omission-child-v1" or
+                record.get("streams", {}).get("stdout", {}).get("sha256") != digest(split_stdout) or
+                (evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.stdout.bin").read_bytes() != split_stdout or
+                (evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.stderr.bin").read_bytes() != split_stderr):
+            raise ForkError("fetch child diagnostic retention changed or misbound its raw streams")
+
     wrong_revision = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": "0" * 40,
                       "spec_sha256": digest(b""), "source_sha256": digest(b""),
                       "new_field_coverage": sorted(FETCH_CUT_SERIALIZED_FIELDS),
@@ -609,7 +737,8 @@ def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
         raise ForkError("fetch omission checker accepted a wrong source revision")
     print("state-fetch omission self-test pass missing=refused duplicate=refused "
           "unknown-field=refused false-kill=refused missing-mutant-evidence=refused "
-          "array-witness=accepted unrelated-error=refused wrong-revision=refused")
+          "array-witness=accepted unrelated-error=refused wrong-revision=refused "
+          "streams=separate output-bound=32KiB diagnostics=bounded")
 
 
 def run_fetch_omission_controls(args: argparse.Namespace) -> None:
@@ -628,6 +757,37 @@ def run_fetch_omission_controls(args: argparse.Namespace) -> None:
     started = time.monotonic()
     deadline = started + 45.0
     omissions = []
+
+    def run_child(command: list[str], role: str, item: dict, case_id: str,
+                  timeout: float) -> tuple[int, str, str]:
+        try:
+            child = subprocess.run(command, cwd=args.repo, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=False, check=False,
+                                   timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            child_stdout = exc.output if isinstance(exc.output, bytes) else b""
+            child_stderr = exc.stderr if isinstance(exc.stderr, bytes) else b""
+            retain_dir = os.environ.get("GBB_STATE_FETCH_DIAGNOSTICS_DIR")
+            if retain_dir:
+                retain_fetch_child_diagnostic(Path(retain_dir), rev, item["field"], case_id,
+                                              role, ["test_state_fork_mutant", *command[1:]],
+                                              None, child_stdout, child_stderr, timed_out=True)
+            detail = fetch_child_diagnostic(role, None, child_stdout, child_stderr, timed_out=True)
+            raise ForkError(f"fetch omission {role} timed out: {item['field']}\n{detail}") from None
+
+        retain_dir = os.environ.get("GBB_STATE_FETCH_DIAGNOSTICS_DIR")
+        if retain_dir:
+            retain_fetch_child_diagnostic(Path(retain_dir), rev, item["field"], case_id,
+                                          role, ["test_state_fork_mutant", *command[1:]],
+                                          child.returncode, child.stdout, child.stderr)
+        detail = fetch_child_diagnostic(role, child.returncode, child.stdout, child.stderr)
+        try:
+            child_stdout = decode_fetch_child_output(child.stdout, "stdout", item["field"])
+            child_stderr = decode_fetch_child_output(child.stderr, "stderr", item["field"])
+        except ForkError as exc:
+            raise ForkError(f"{exc}\n{detail}") from exc
+        return child.returncode, child_stdout, child_stderr
+
     for item in manifest:
         case_id = item["case"]
         fixture = fixture_by_case.get(case_id)
@@ -641,34 +801,34 @@ def run_fetch_omission_controls(args: argparse.Namespace) -> None:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ForkError("focused fetch omission controls exceeded their 45-second internal budget")
-        try:
-            baseline = subprocess.run(command, cwd=args.repo, stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, text=True, check=False,
-                                      timeout=min(5.0, remaining))
-        except subprocess.TimeoutExpired:
-            raise ForkError(f"fetch omission clean control timed out: {item['field']}") from None
-        if (baseline.returncode != 0 or
-                f"state-fork continuation-start case={case_id}" not in baseline.stdout or
-                f"state-fork pass case={case_id}" not in baseline.stdout or
-                "state-fork setup failure" in baseline.stdout):
-            raise ForkError(f"fetch omission clean save/load continuation failed: {item['field']}\n{baseline.stdout[-3000:]}")
+        baseline_code, baseline_stdout, baseline_stderr = run_child(
+            command, "baseline", item, case_id, min(5.0, remaining))
+        baseline_output = baseline_stdout + baseline_stderr
+        if (baseline_code != 0 or
+                f"state-fork continuation-start case={case_id}" not in baseline_output or
+                f"state-fork pass case={case_id}" not in baseline_output or
+                "state-fork setup failure" in baseline_output):
+            raise ForkError(f"fetch omission clean save/load continuation failed: {item['field']}\n"
+                            f"{fetch_child_diagnostic('baseline', baseline_code, baseline_stdout.encode(), baseline_stderr.encode())}")
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise ForkError("focused fetch omission controls exceeded their 45-second internal budget")
         mutant_command = command + ["--mutant", item["field"]]
+        mutant_code, mutant_stdout, mutant_stderr = run_child(
+            mutant_command, "mutant", item, case_id, min(5.0, remaining))
+        mutant_output = mutant_stdout + mutant_stderr
         try:
-            mutant = subprocess.run(mutant_command, cwd=args.repo, stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, text=True, check=False,
-                                    timeout=min(5.0, remaining))
-        except subprocess.TimeoutExpired:
-            raise ForkError(f"fetch omission mutant timed out: {item['field']}") from None
-        observed = validate_fetch_mutant_result(item, case_id, mutant.returncode, mutant.stdout)
+            observed = validate_fetch_mutant_result(item, case_id, mutant_code, mutant_output)
+        except ForkError as exc:
+            raise ForkError(f"{exc}\n{fetch_child_diagnostic('mutant', mutant_code, mutant_stdout.encode(), mutant_stderr.encode())}") from exc
         omissions.append({
             "field": item["field"], "case": case_id,
             "expected_observations": item["expected_observations"],
             "observed_observations": observed,
-            "baseline_stdout_sha256": digest(baseline.stdout.encode()),
-            "mutant_stdout_sha256": digest(mutant.stdout.encode()),
+            "baseline_stdout_sha256": digest(baseline_stdout.encode()),
+            "baseline_stderr_sha256": digest(baseline_stderr.encode()),
+            "mutant_stdout_sha256": digest(mutant_stdout.encode()),
+            "mutant_stderr_sha256": digest(mutant_stderr.encode()),
             "mutant_runner_sha256": digest(args.test_exe.read_bytes()),
         })
     args.report.parent.mkdir(parents=True, exist_ok=True)

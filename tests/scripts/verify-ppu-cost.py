@@ -28,6 +28,7 @@ HEIGHT = 144
 PROBE_MAX_BYTES = 256 * 1024
 RECEIPT_MAX_BYTES = 256 * 1024
 RAW_MAX_BYTES = 64 * 1024 * 1024
+PROFILE_LOG_MAX_BYTES = 1024 * 1024
 QUALIFY_DEADLINE_SECONDS = 600
 LEGACY_RATCHET_BASE = "947d6a9d177af6c04a5f9ea6abcc2c470ab9be57"
 PLAN_SOURCE_BASE = "e77bbfbcebcab6b077ebc78326f0eb27337a6948"
@@ -52,6 +53,7 @@ RECEIPT_FIELDS = {
     "completed_frames", "frame_digests", "bg_visible_pixels",
     "window_visible_pixels", "object_visible_pixels", "lcd_enabled",
     "program_bytes", "pixel_digest", "timing_digest", "cachegrind_command",
+    "profiler_logs",
     "measurement_boundary", "raw_files", "ir_repeats", "ir_min", "ir_max",
     "ir_variation", "process_status", "legacy_receipt_sha256", "completion_status",
 }
@@ -383,7 +385,7 @@ def partial_receipt(rev, run_id, attempt, tree_digest=""):
         "bg_visible_pixels": 0, "window_visible_pixels": 0,
         "object_visible_pixels": 0, "lcd_enabled": False, "program_bytes": 0,
         "pixel_digest": "", "timing_digest": "", "cachegrind_command": [],
-        "measurement_boundary": "", "raw_files": [], "ir_repeats": 0,
+        "measurement_boundary": "", "raw_files": [], "profiler_logs": [], "ir_repeats": 0,
         "ir_min": 0, "ir_max": 0, "ir_variation": 0,
         "process_status": initial_process_status(), "legacy_receipt_sha256": "",
         "completion_status": "partial",
@@ -400,6 +402,25 @@ def safe_read(path, maximum, code):
         return path.read_bytes()
     except OSError as error:
         raise WorkloadError(code, f"cannot read {path.name}: {error}") from error
+
+
+FORBIDDEN_PUBLIC_LOG_TEXT = re.compile(
+    rb"/Users/|/home/|/tmp/|/private/var/|/var/folders/|"
+    rb"[A-Za-z]:[\\/]+Users[\\/]|GITHUB_WORKSPACE|RUNNER_TEMP|"
+    rb"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|BEGIN [A-Z ]*PRIVATE KEY"
+)
+
+
+def validate_public_profiler_log(raw, name):
+    require(0 < len(raw) <= PROFILE_LOG_MAX_BYTES, "profiler-log-size",
+            f"{name} is empty or exceeds the retained log bound")
+    require(FORBIDDEN_PUBLIC_LOG_TEXT.search(raw) is None, "profiler-log-private",
+            f"{name} contains private path or credential text")
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise WorkloadError("profiler-log-text", f"{name} is not bounded UTF-8 text: {error}") from error
+    return raw
 
 
 def parse_cachegrind_ir(raw, name):
@@ -544,9 +565,29 @@ def validate_receipt_data(data, repo, rev, raw_dir, allow_synthetic=False,
     for repeat in (1, 2):
         expected_commands.append([
             "valgrind", "--tool=cachegrind", "--cache-sim=no",
+            f"--log-file=cachegrind.ir.{repeat}.log",
             f"--cachegrind-out-file=cachegrind.ir.{repeat}.out", "$MEASURE_BIN", "--measure",
         ])
     require(commands == expected_commands, "profiler-command", "Cachegrind command or full-process mode changed")
+    profiler_logs = data.get("profiler_logs")
+    require(isinstance(profiler_logs, list) and len(profiler_logs) == 2,
+            "profiler-log", "receipt must retain exactly two Cachegrind tool logs")
+    expected_log_names = {f"cachegrind.ir.{repeat}.log" for repeat in (1, 2)}
+    seen_logs = set()
+    raw_dir = Path(raw_dir).resolve()
+    for record in profiler_logs:
+        require(isinstance(record, dict) and set(record) == {"name", "bytes", "sha256"},
+                "profiler-log", "Cachegrind tool log record is malformed")
+        name = record["name"]
+        require(isinstance(name, str) and name in expected_log_names and name not in seen_logs,
+                "profiler-log-path", "Cachegrind tool log name is unsafe or duplicated")
+        seen_logs.add(name)
+        raw = safe_read(raw_dir / name, PROFILE_LOG_MAX_BYTES, "profiler-log")
+        validate_public_profiler_log(raw, name)
+        require(record["bytes"] == len(raw) and record["sha256"] == sha256_bytes(raw),
+                "profiler-log-hash", f"{name} size or digest differs from its retained bytes")
+    require(seen_logs == expected_log_names,
+            "profiler-log", "receipt is missing a Cachegrind tool log")
     require(data.get("ir_repeats") == 2, "repeat-count", "receipt must contain exactly two Ir observations")
     raw_records = data.get("raw_files")
     require(isinstance(raw_records, list) and len(raw_records) == 2,
@@ -684,6 +725,27 @@ def _source_output_check(root, output_dir):
     return output_dir
 
 
+def check_public_profiler_logs(repo, output_dir):
+    repo = Path(repo).resolve()
+    candidate = Path(output_dir)
+    if not candidate.is_absolute():
+        candidate = repo / candidate
+    output = _source_output_check(repo, candidate)
+    checked = 0
+    for repeat in (1, 2):
+        name = f"cachegrind.ir.{repeat}.log"
+        path = output / name
+        if path.is_symlink():
+            raise WorkloadError("profiler-log-path", f"{name} is a symlink")
+        if not path.exists():
+            continue
+        raw = safe_read(path, PROFILE_LOG_MAX_BYTES, "profiler-log")
+        validate_public_profiler_log(raw, name)
+        checked += 1
+    print(f"ppu-cost public-log check pass retained={checked}/2 bound={PROFILE_LOG_MAX_BYTES}")
+    return checked
+
+
 def _check_clean_measurement_inputs(repo, rev):
     paths = [
         "CMakeLists.txt", "cmake", "include", "src", "tests/measure_core.c",
@@ -721,11 +783,16 @@ def _synthetic_receipt(manifest, repo, rev, raw_dir, run_id="123456789", attempt
     legacy.write_text('{"schema":"synthetic-legacy-self-test"}\n', encoding="utf-8")
     values = (1_250_000, 1_250_001)
     records = []
+    log_records = []
     for repeat, value in enumerate(values, 1):
         name = f"cachegrind.ir.{repeat}.out"
         raw = _cachegrind_raw(value)
         (raw_dir / name).write_bytes(raw)
         records.append({"name": name, "sha256": sha256_bytes(raw), "ir": value})
+        log_name = f"cachegrind.ir.{repeat}.log"
+        log_raw = f"Cachegrind tool log for ./measure_ppu repeat={repeat}\n".encode("utf-8")
+        (raw_dir / log_name).write_bytes(log_raw)
+        log_records.append({"name": log_name, "bytes": len(log_raw), "sha256": sha256_bytes(log_raw)})
     flags = [
         "-std=c17", "-O3", "-DNDEBUG",
         f"-DGBB_STATE_RELEASE_MAJOR={release[0]}",
@@ -755,10 +822,13 @@ def _synthetic_receipt(manifest, repo, rev, raw_dir, run_id="123456789", attempt
         "object_visible_pixels": manifest["object_visible_pixels"],
         "lcd_enabled": True, "program_bytes": manifest["program_bytes"],
         "pixel_digest": manifest["pixel_digest"], "timing_digest": manifest["timing_digest"],
+        "profiler_logs": log_records,
         "cachegrind_command": [
             ["valgrind", "--tool=cachegrind", "--cache-sim=no",
+             "--log-file=cachegrind.ir.1.log",
              "--cachegrind-out-file=cachegrind.ir.1.out", "$MEASURE_BIN", "--measure"],
             ["valgrind", "--tool=cachegrind", "--cache-sim=no",
+             "--log-file=cachegrind.ir.2.log",
              "--cachegrind-out-file=cachegrind.ir.2.out", "$MEASURE_BIN", "--measure"],
         ],
         "measurement_boundary": manifest["measurement_boundary"], "raw_files": records,
@@ -814,6 +884,18 @@ def self_test_receipt(repo, rev):
         rejected("missing-repeat", "repeat-count",
                  lambda item: item.update(raw_files=item["raw_files"][:1]))
 
+        def mutate_private_profiler_log(candidate, raw_copy):
+            path = raw_copy / "cachegrind.ir.1.log"
+            raw = b"Cachegrind tool log /home/runner/work/private-path\n"
+            path.write_bytes(raw)
+            candidate["profiler_logs"][0].update(bytes=len(raw), sha256=sha256_bytes(raw))
+
+        rejected("private-profiler-log", "profiler-log-private", lambda item: None,
+                 mutate_private_profiler_log)
+        rejected("missing-profiler-log", "profiler-log",
+                 lambda item: None,
+                 lambda _item, raw_copy: (raw_copy / "cachegrind.ir.2.log").unlink())
+
         def mutate_raw_ir(candidate, raw_copy):
             path = raw_copy / "cachegrind.ir.1.out"
             raw = path.read_bytes().replace(b"1250000", b"1250002")
@@ -831,7 +913,7 @@ def self_test_receipt(repo, rev):
                      '{"schema":"tampered"}\n', encoding="utf-8"))
         rejected("synthetic-as-measured", "synthetic-receipt", lambda item: None,
                  allow_synthetic=False)
-        print("ppu-cost receipt controls pass positives=1 mutations=10 threshold=none")
+        print("ppu-cost receipt controls pass positives=1 mutations=12 threshold=none")
 
 
 def _probe_from_manifest(manifest, harness_source):
@@ -870,6 +952,7 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
     started = time.monotonic()
     deadline = started + deadline_seconds
     scratch_root = None
+    profile_binary = None
     run_id = environment.get("GBB_PPU_EXPECTED_RUN_ID", environment.get("GITHUB_RUN_ID", ""))
     attempt = environment.get("GBB_PPU_EXPECTED_RUN_ATTEMPT", environment.get("GITHUB_RUN_ATTEMPT", ""))
     statuses = initial_process_status()
@@ -881,6 +964,7 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
         owned_names = (
             "ppu-cost-receipt.json", "legacy-perf-gate-receipt.json",
             "cachegrind.ir.1.out", "cachegrind.ir.2.out",
+            "cachegrind.ir.1.log", "cachegrind.ir.2.log", "measure_ppu",
             "legacy-gate.stdout.txt", "legacy-gate.stderr.txt",
             "cmake-configure.stdout.txt", "cmake-configure.stderr.txt",
             "state-release.stdout.txt", "state-release.stderr.txt",
@@ -888,8 +972,8 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
             "build.stdout.txt", "build.stderr.txt",
             "valgrind-version.stdout.txt", "valgrind-version.stderr.txt",
             "probe-validate.stdout.txt", "probe-validate.stderr.txt",
-            "probe-measure.1.stdout.txt", "cachegrind.ir.1.stderr.txt",
-            "probe-measure.2.stdout.txt", "cachegrind.ir.2.stderr.txt",
+            "probe-measure.1.stdout.txt", "probe-measure.1.stderr.txt",
+            "probe-measure.2.stdout.txt", "probe-measure.2.stderr.txt",
         )
         require(not any((output_dir / name).exists() for name in owned_names),
                 "output-exists", "qualification output already contains task-owned files")
@@ -960,6 +1044,18 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
             outcome = runner(argv, cwd or repo, stdout_path, stderr_path, deadline, environment)
             _status_ok(outcome, stage, statuses, update_partial)
             return stdout_path, stderr_path
+
+        def retain_profiler_log(repeat):
+            name = f"cachegrind.ir.{repeat}.log"
+            path = output_dir / name
+            if not path.exists():
+                return
+            raw = safe_read(path, PROFILE_LOG_MAX_BYTES, "profiler-log")
+            record = {"name": name, "bytes": len(raw), "sha256": sha256_bytes(raw)}
+            records = [item for item in receipt["profiler_logs"] if item.get("name") != name]
+            receipt["profiler_logs"] = records + [record]
+            update_partial()
+            validate_public_profiler_log(raw, name)
 
         # The unchanged cumulative gate runs first and retains its own receipt as a separate artifact.
         legacy_status = runner(["bash", "tests/scripts/run-perf-gate.sh", "--gate"], repo,
@@ -1043,6 +1139,9 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
                 "probe-validate.stdout.txt", "probe-validate.stderr.txt")
             validated_probe = _read_probe_files(validate_stdout, validate_stderr,
                                                  binary, manifest, harness_source)
+            profile_binary = output_dir / "measure_ppu"
+            shutil.copyfile(binary, profile_binary)
+            profile_binary.chmod(0o700)
             ir_values = []
             raw_records = []
             commands = []
@@ -1054,13 +1153,18 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
                 require(not raw_path.exists(), "raw-path", f"{raw_name} already exists")
                 command = [
                     "valgrind", "--tool=cachegrind", "--cache-sim=no",
-                    f"--cachegrind-out-file={raw_path}", str(binary), "--measure",
+                    f"--log-file=cachegrind.ir.{repeat}.log",
+                    f"--cachegrind-out-file={raw_name}", "./measure_ppu", "--measure",
                 ]
-                stdout_path, _stderr_path = run_stage(
-                    f"cachegrind_repeat_{repeat}", command,
-                    f"probe-measure.{repeat}.stdout.txt", f"cachegrind.ir.{repeat}.stderr.txt")
-                measured = _read_probe_files(stdout_path,
-                    output_dir / f"cachegrind.ir.{repeat}.stderr.txt", binary, manifest, harness_source)
+                try:
+                    stdout_path, stderr_path = run_stage(
+                        f"cachegrind_repeat_{repeat}", command,
+                        f"probe-measure.{repeat}.stdout.txt", f"probe-measure.{repeat}.stderr.txt",
+                        cwd=output_dir)
+                finally:
+                    retain_profiler_log(repeat)
+                measured = _read_probe_files(stdout_path, stderr_path,
+                                             profile_binary, manifest, harness_source)
                 require(measured == validated_probe, "probe-output", f"repeat {repeat} output differs from correctness validation")
                 raw = safe_read(raw_path, RAW_MAX_BYTES, "raw-file")
                 ir = parse_cachegrind_ir(raw, raw_name)
@@ -1068,6 +1172,7 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
                 raw_records.append({"name": raw_name, "sha256": sha256_bytes(raw), "ir": ir})
                 commands.append([
                     "valgrind", "--tool=cachegrind", "--cache-sim=no",
+                    f"--log-file=cachegrind.ir.{repeat}.log",
                     f"--cachegrind-out-file={raw_name}", "$MEASURE_BIN", "--measure",
                 ])
                 receipt["raw_files"] = copy.deepcopy(raw_records)
@@ -1103,17 +1208,25 @@ def run_qualification(repo, rev, output_dir, environment=None, runner=run_bounde
             write_json_atomic(receipt_path, receipt)
         raise
     finally:
+        if profile_binary is not None:
+            try:
+                profile_binary.unlink()
+            except FileNotFoundError:
+                pass
         if scratch_root is not None:
             shutil.rmtree(scratch_root, ignore_errors=False)
 
 
 class _SyntheticRunner:
-    def __init__(self, repo, rev, manifest, harness_source, legacy_path):
+    def __init__(self, repo, rev, manifest, harness_source, legacy_path,
+                 target_stderr_repeat=None, profiler_log=None):
         self.repo = Path(repo)
         self.rev = rev
         self.manifest = manifest
         self.harness_source = harness_source
         self.legacy_path = Path(legacy_path)
+        self.target_stderr_repeat = target_stderr_repeat
+        self.profiler_log = profiler_log or b"Cachegrind tool log for ./measure_ppu\n"
         self.calls = []
 
     def __call__(self, argv, cwd, stdout_path, stderr_path, deadline, env):
@@ -1124,6 +1237,7 @@ class _SyntheticRunner:
         stderr_path.parent.mkdir(parents=True, exist_ok=True)
         self.calls.append((argv, str(cwd)))
         stdout = ""
+        stderr = b""
         if argv[:3] == ["bash", "tests/scripts/run-perf-gate.sh", "--gate"]:
             self.legacy_path.parent.mkdir(parents=True, exist_ok=True)
             self.legacy_path.write_text('{"schema":"synthetic-legacy-self-test"}\n', encoding="utf-8")
@@ -1148,11 +1262,21 @@ class _SyntheticRunner:
             raw_arg = next((arg for arg in argv if arg.startswith("--cachegrind-out-file=")), "")
             require(raw_arg, "driver-controls", "synthetic Cachegrind call omitted its raw path")
             raw_path = Path(raw_arg.split("=", 1)[1])
+            if not raw_path.is_absolute():
+                raw_path = Path(cwd) / raw_path
             repeat = 1 if raw_path.name.endswith("1.out") else 2
             raw_path.write_bytes(_cachegrind_raw(1_250_000 + repeat))
+            log_arg = next((arg for arg in argv if arg.startswith("--log-file=")), "")
+            require(log_arg, "driver-controls", "synthetic Cachegrind call omitted its dedicated tool log")
+            log_path = Path(log_arg.split("=", 1)[1])
+            if not log_path.is_absolute():
+                log_path = Path(cwd) / log_path
+            log_path.write_bytes(self.profiler_log)
             stdout = json.dumps(_probe_from_manifest(self.manifest, self.harness_source)) + "\n"
+            if repeat == self.target_stderr_repeat:
+                stderr = b"target diagnostic on stderr\n"
         stdout_path.write_text(stdout, encoding="utf-8")
-        stderr_path.write_text("", encoding="utf-8")
+        stderr_path.write_bytes(stderr)
         return {"exit_code": 0, "timed_out": False}
 
 
@@ -1183,8 +1307,41 @@ def self_test_driver(repo, rev, scratch_parent=None):
         profiles = [call for call, _cwd in fake.calls
                     if call[:2] == ["valgrind", "--tool=cachegrind"]]
         require(len(legacy_calls) == 1 and len(profiles) == 2 and
-                all(call[1:3] == ["--tool=cachegrind", "--cache-sim=no"] for call in profiles),
+                all(call[1:3] == ["--tool=cachegrind", "--cache-sim=no"] and
+                    f"--log-file=cachegrind.ir.{index}.log" in call and
+                    f"--cachegrind-out-file=cachegrind.ir.{index}.out" in call and
+                    "./measure_ppu" in call
+                    for index, call in enumerate(profiles, 1)),
                 "driver-controls", "collector skipped the unchanged legacy gate or full-process Ir repeats")
+        require([item["name"] for item in receipt["profiler_logs"]] == [
+                    "cachegrind.ir.1.log", "cachegrind.ir.2.log"],
+                "driver-controls", "tool-only Cachegrind logs were not retained and bound by digest")
+        for record in receipt["profiler_logs"]:
+            raw = (output_dir / record["name"]).read_bytes()
+            require(record["bytes"] == len(raw) and record["sha256"] == sha256_bytes(raw),
+                    "driver-controls", "retained Cachegrind log record differs from the tool output")
+
+        failure_output = root / "failure-output"
+        failure_fake = _SyntheticRunner(
+            repo, rev, manifest, sources["tests/measure_ppu.c"], root / "failure-build/perf-gate-receipt.json",
+            target_stderr_repeat=2)
+        try:
+            run_qualification(repo, rev, failure_output, environment=env, runner=failure_fake,
+                              synthetic=True, legacy_receipt_path=root / "failure-build/perf-gate-receipt.json")
+        except WorkloadError as error:
+            require(error.code == "probe-run", "driver-controls",
+                    f"target stderr was rejected as {error.code}, expected probe-run")
+        else:
+            raise WorkloadError("driver-controls", "collector accepted target stderr on the profiled path")
+        require((failure_output / "cachegrind.ir.1.log").is_file() and
+                (failure_output / "cachegrind.ir.2.log").is_file() and
+                (failure_output / "cachegrind.ir.1.log").read_bytes() ==
+                (output_dir / "cachegrind.ir.1.log").read_bytes() and
+                (failure_output / "cachegrind.ir.2.log").read_bytes() ==
+                (output_dir / "cachegrind.ir.2.log").read_bytes() and
+                (failure_output / "probe-measure.2.stderr.txt").read_bytes() ==
+                b"target diagnostic on stderr\n",
+                "driver-controls", "failed target stderr did not retain both independent tool logs and child stderr")
         require(deadline := QUALIFY_DEADLINE_SECONDS, "driver-controls", "parent deadline is missing")
         require(deadline == 600, "driver-controls", "parent deadline changed from 600 seconds")
 
@@ -1207,7 +1364,7 @@ def self_test_driver(repo, rev, scratch_parent=None):
                 break
             time.sleep(0.05)
         require(child_gone, "driver-controls", "timed-out child process escaped owned-group cleanup")
-        print("ppu-cost driver controls pass synthetic=1 legacy=1 repeats=2 deadline=600 cleanup=pass")
+        print("ppu-cost driver controls pass synthetic=1 legacy=1 repeats=2 logs=2 target-stderr=probe-run deadline=600 cleanup=pass")
 
 
 def _revision_file(repo, rev, path, maximum=16 * 1024 * 1024):
@@ -1290,6 +1447,9 @@ def _check_ci_collection_inputs(ci, policy, timeout_raw, wrapper, verifier):
     profile_at = collector.find('"valgrind", "--tool=cachegrind"', correctness_at)
     require(correctness_at >= 0 and profile_at > correctness_at,
             "ci-collector", "full correctness validation must precede supplemental profiling")
+    require("--log-file=cachegrind.ir.{repeat}.log" in verifier and
+            "validate_public_profiler_log" in verifier,
+            "ci-profiler-log", "Cachegrind logs must be distinct, bounded, and privacy checked")
     require("--self-test-driver" in job and "--self-test-receipt" in job,
             "ci-controls", "existing receipt-reader control step omits production-path shim controls")
     require("--self-test-ci" in job,
@@ -1301,18 +1461,26 @@ def _check_ci_collection_inputs(ci, policy, timeout_raw, wrapper, verifier):
         "python3 -I tests/scripts/verify-release-gates.py --self-test --rev \"$GITHUB_SHA\"",
     ):
         require(required in job, "ci-controls", f"existing required perf-gate control is missing: {required}")
+    privacy = job.find("name: Verify privacy-safe Cachegrind logs")
     upload = job.find("name: Retain the perf-gate receipt on pass or failure")
     gate_at = job.find(route)
     seeded_at = job.find("bash tests/scripts/run-perf-gate.sh --seeded-regression")
-    require(upload >= 0 and gate_at < upload < seeded_at,
-            "ci-retention", "same-run artifact is not retained after collection and before seeded controls")
+    require(privacy >= 0 and upload >= 0 and gate_at < privacy < upload < seeded_at,
+            "ci-retention", "privacy check and same-run artifact retention must follow collection before seeded controls")
+    privacy_block = job[privacy:upload]
+    require("id: perf_privacy" in privacy_block and "if: always()" in privacy_block and
+            'run: python3 -I tests/scripts/verify-ppu-cost.py --check-public-logs --repo . --output-dir build/phase28/perf'
+            in privacy_block,
+            "ci-profiler-log", "the exact privacy checker must run before the perf artifact upload")
     artifact_block = job[upload:seeded_at]
     for retained in (
-        "if: always()", "build/perf-gate-receipt.json",
+        "if: ${{ always() && steps.perf_privacy.outcome == 'success' }}", "build/perf-gate-receipt.json",
         "build/phase28/perf/ppu-cost-receipt.json",
         "build/phase28/perf/legacy-perf-gate-receipt.json",
         "build/phase28/perf/cachegrind.ir.1.out",
         "build/phase28/perf/cachegrind.ir.2.out",
+        "build/phase28/perf/cachegrind.ir.1.log",
+        "build/phase28/perf/cachegrind.ir.2.log",
         "build/phase28/perf/probe-validate.stdout.txt",
         "build/phase28/perf/probe-measure.1.stdout.txt",
         "build/phase28/perf/probe-measure.2.stdout.txt",
@@ -1356,6 +1524,8 @@ def self_test_ci_contract(repo):
                                  "run: echo collector removed", 1), policy, timeout_raw, wrapper, verifier)),
         ("retention", "ci-retention", (ci.replace("build/phase28/perf/cachegrind.ir.1.out", "build/phase28/perf/cachegrind.ir.missing.out", 1),
                                         policy, timeout_raw, wrapper, verifier)),
+        ("privacy-gate", "ci-profiler-log", (ci.replace("steps.perf_privacy.outcome == 'success'", "steps.perf_privacy.outcome == 'failure'", 1),
+                                                policy, timeout_raw, wrapper, verifier)),
         ("deadline", "ci-collector", (ci, policy, timeout_raw, wrapper,
                                         verifier.replace("QUALIFY_DEADLINE_SECONDS = 600", "QUALIFY_DEADLINE_SECONDS = 601"))),
         ("correctness", "ci-collector", (ci, policy, timeout_raw, wrapper,
@@ -1370,7 +1540,7 @@ def self_test_ci_contract(repo):
                     f"{label} mutation rejected as {error.code}, expected {expected_code}")
         else:
             raise WorkloadError("ci-controls", f"CI contract parser accepted {label} mutation")
-    print("ppu-cost CI parser controls pass positive=1 mutations=4")
+    print("ppu-cost CI parser controls pass positive=1 mutations=5")
 
 
 def check_ci_contract(repo, rev):
@@ -1614,6 +1784,7 @@ def main():
     modes.add_argument("--self-test-receipt", action="store_true")
     modes.add_argument("--check-ci", action="store_true")
     modes.add_argument("--self-test-ci", action="store_true")
+    modes.add_argument("--check-public-logs", action="store_true")
     modes.add_argument("--_qualify", action="store_true", help=argparse.SUPPRESS)
     modes.add_argument("--_self-test-driver", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--controls", action="store_true")
@@ -1636,6 +1807,11 @@ def main():
             return 0
         if args.self_test_ci:
             self_test_ci_contract(args.repo)
+            return 0
+        if args.check_public_logs:
+            if args.output_dir is None:
+                parser.error("--output-dir is required for --check-public-logs")
+            check_public_profiler_logs(args.repo, args.output_dir)
             return 0
         if args.check_receipt:
             if not args.rev or args.receipt is None or args.raw_dir is None:
