@@ -87,6 +87,11 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 # D-20/D-21: every workflow-policy control from plans 16-02 to 16-04 is reachable from CTest.
 gbb_add_ci_lane_test(workflow_policy_check 0 "PASS: workflow privilege and trust wiring residual_write_jobs=[0-9]+" 60 ""
   "${GBB_WORKFLOW_POLICY}" --check --root "${PROJECT_SOURCE_DIR}")
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=negative_controls -DGBB_EXPECT_MIN_VALUE=1)
+gbb_add_ci_lane_test(workflow_yaml_syntax_controls 0
+  "PASS: workflow YAML syntax controls positive=1 negative_controls=[1-9][0-9]*" 30 ""
+  "${GBB_WORKFLOW_POLICY}" --self-test-yaml-syntax --root "${PROJECT_SOURCE_DIR}")
+set(GBB_CI_LANE_EXTRA_ARGS)
 # The control registry is generated from immutable baseline 70d3e422. Each group emits a fresh completion file only
 # after its completed stable IDs equal the registry slice. All groups use the existing exit-plus-marker wrapper and
 # retain the unchanged 180-second ceiling. The legacy --self-test with no --group still runs the complete suite.

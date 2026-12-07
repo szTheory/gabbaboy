@@ -1537,6 +1537,7 @@ classify_changes_src_rejected
 required_native_controls
 wait_exact_head_ci_controls
 workflow_policy_check
+workflow_yaml_syntax_controls
 workflow_policy_group_ci
 workflow_policy_group_release_jobs
 workflow_policy_group_release_support

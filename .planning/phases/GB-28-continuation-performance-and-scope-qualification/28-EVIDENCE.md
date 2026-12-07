@@ -228,11 +228,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "a258b2c5611d19b57124fe860d2bc93189448873",
+      "blob": "44a487039ad354889f8b3d1ac2321694a5f78dfb",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "776729e4d762739dcf0664146dd3ce01ea9751f4",
+      "blob": "9391c3030dbdf3c6699299becdf602c45d65c58e",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "cafcc8ffe7a6478afbefa8161d398e808c242150",
+      "blob": "88989cf444dcccbf8ba68586f6a3668630a5d51d",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -292,7 +292,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "97b00d04c38fbe1582441ec7d3f9f8791b27c52b",
+      "blob": "57b824401debc4ea922a77931dde4bbf6ec884df",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
@@ -355,6 +355,10 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "blob": "d32967a96b834a2ea6e95953bdaa6107093d7fed",
       "mode": "100644"
     },
+    "tests/cmake/ci-lanes.cmake": {
+      "blob": "a3883c5f74a703d5dbd2768a40ac2e90cb7ea748",
+      "mode": "100644"
+    },
     "tests/data/cgb-ppu-baseline.json": {
       "blob": "e5c90469ece3cf610f3358034c6d19c78ae3f726",
       "mode": "100644"
@@ -372,7 +376,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/expected-tests.txt": {
-      "blob": "a33b4e1e6b7126634b6b99b69b0696ea046d7703",
+      "blob": "8acd1e37a5bf1a740e1f01ccb5eaf0e8e95e6a0a",
       "mode": "100644"
     },
     "tests/fuzz_core.c": {
@@ -420,7 +424,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "f1b6f4bf4481d2cbaa462d2d46156bca5e160f08",
+      "blob": "bdd2062730df45425ffa444871f7a7f77d1984f5",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -499,6 +503,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "src/core/gbb_accept_input.h",
     "tests/CMakeLists.txt",
     "tests/baseline/perf-gate-v1.txt",
+    "tests/cmake/ci-lanes.cmake",
     "tests/data/cgb-ppu-baseline.json",
     "tests/data/ppu-cost-workload.json",
     "tests/data/state-compatibility.json",
@@ -527,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "d4a97e699cb9fc2c9d72a71a8779bc1397ab7cd9089f24b0ea38dda8dd7ddf7d"
+  "source_tree_digest": "045453d669b264e5bf7ad8f62ea520f93de80a46be3c39506438335ea4a694b5"
 }
 ```

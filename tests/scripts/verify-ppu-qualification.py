@@ -113,6 +113,7 @@ SOURCE_PATHS = tuple(sorted({
     ".github/scripts/verify-workflow-policy.py",
     ".github/workflows/ci.yml",
     PREFLIGHT_WORKFLOW,
+    "tests/cmake/ci-lanes.cmake",
     ".planning/context/DECISIONS.md",
     ".planning/milestones/v0.4-REQUIREMENTS.md",
     ".planning/milestones/v0.4-ROADMAP.md",
@@ -1029,9 +1030,9 @@ def _preflight_log_text(raw: bytes) -> str:
 
 
 def workflow_run_path_matches(value: object, workflow_path: str, branch: str) -> bool:
-    """Match GitHub's workflow-run path form while binding its ref to the push branch."""
+    """Match GitHub's bare or ref-qualified workflow path forms exactly."""
     return isinstance(value, str) and value in {
-        f"{workflow_path}@{branch}", f"{workflow_path}@refs/heads/{branch}",
+        workflow_path, f"{workflow_path}@{branch}", f"{workflow_path}@refs/heads/{branch}",
     }
 
 
@@ -1341,14 +1342,14 @@ def self_test_preflight() -> int:
     records = {
         PREFLIGHT_API_FILES[0]: {
             "id": run_id, "workflow_id": workflow_id, "head_sha": rev, "head_branch": PREFLIGHT_BRANCH,
-            "event": "push", "path": f"{PREFLIGHT_WORKFLOW}@{PREFLIGHT_BRANCH}",
+            "event": "push", "path": PREFLIGHT_WORKFLOW,
             "run_attempt": 1, "status": "completed",
             "conclusion": "success", "repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
             "head_repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
         },
         PREFLIGHT_API_FILES[1]: {
             "id": run_id, "workflow_id": workflow_id, "head_sha": rev, "head_branch": PREFLIGHT_BRANCH,
-            "event": "push", "path": f"{PREFLIGHT_WORKFLOW}@{PREFLIGHT_BRANCH}",
+            "event": "push", "path": PREFLIGHT_WORKFLOW,
             "run_attempt": 1, "status": "completed",
             "conclusion": "success", "repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
             "head_repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
@@ -1389,9 +1390,13 @@ def self_test_preflight() -> int:
     receipt = validate_preflight_records(records, rev, logs_raw, artifact_zip)
     if receipt.get("status") != "pass" or receipt.get("run_id") != run_id:
         raise SystemExit("preflight positive control did not bind the expected exact run")
+    if not workflow_run_path_matches(PREFLIGHT_WORKFLOW, PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH):
+        raise SystemExit("bare preflight workflow path was not accepted")
+    if not workflow_run_path_matches(QUALIFICATION_WORKFLOW, QUALIFICATION_WORKFLOW, QUALIFICATION_BRANCH):
+        raise SystemExit("bare qualification workflow path was not accepted")
     if not workflow_run_path_matches(
             f"{PREFLIGHT_WORKFLOW}@{PREFLIGHT_BRANCH}", PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH):
-        raise SystemExit("documented workflow-run path form was not accepted")
+        raise SystemExit("branch-qualified workflow-run path form was not accepted")
     if not workflow_run_path_matches(
             f"{PREFLIGHT_WORKFLOW}@{PREFLIGHT_REF}", PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH):
         raise SystemExit("fully-qualified workflow-run ref form was not accepted")
@@ -1399,9 +1404,14 @@ def self_test_preflight() -> int:
         ("empty-jobs", lambda r: r[PREFLIGHT_API_FILES[3]].update(total_count=0, jobs=[]), "exactly one authenticated job"),
         ("wrong-run-id", lambda r: r[PREFLIGHT_API_FILES[1]].update(id=run_id + 1), "successful attempt-1 push"),
         ("wrong-attempt", lambda r: r[PREFLIGHT_API_FILES[1]].update(run_attempt=2), "successful attempt-1 push"),
-        ("bare-workflow-path", lambda r: r[PREFLIGHT_API_FILES[0]].update(path=PREFLIGHT_WORKFLOW), "successful attempt-1 push"),
+        ("wrong-workflow-run-path", lambda r: r[PREFLIGHT_API_FILES[0]].update(
+            path=".github/workflows/other.yml"), "successful attempt-1 push"),
         ("wrong-workflow-ref", lambda r: r[PREFLIGHT_API_FILES[1]].update(
             path=f"{PREFLIGHT_WORKFLOW}@other"), "successful attempt-1 push"),
+        ("wrong-event", lambda r: r[PREFLIGHT_API_FILES[1]].update(event="workflow_dispatch"),
+         "successful attempt-1 push"),
+        ("wrong-workflow-id", lambda r: r[PREFLIGHT_API_FILES[1]].update(workflow_id=workflow_id + 1),
+         "successful attempt-1 push"),
         ("wrong-sha", lambda r: r[PREFLIGHT_API_FILES[0]].update(head_sha="b" * 40), "not the successful attempt-1 push"),
         ("wrong-ref", lambda r: r[PREFLIGHT_API_FILES[0]].update(head_branch="other"), "not the successful attempt-1 push"),
         ("wrong-workflow", lambda r: r[PREFLIGHT_API_FILES[2]].update(path=".github/workflows/ci.yml"), "workflow definition differs"),

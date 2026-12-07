@@ -189,7 +189,7 @@ jobs:
         id: required_inventory
         if: always()
         run: bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed
-      - name: Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}
+      - name: "Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}"
         id: attest_installed_inventory
         if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' }}
         env:

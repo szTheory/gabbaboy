@@ -154,3 +154,51 @@ CR-03 is resolved: the path matcher accepts only the exact workflow filename wit
 CR-04 is resolved for concurrent invocations: the `O_CREAT | O_EXCL` claim is created and fsynced before the first API request. A competing invocation cannot claim or write terminal evidence; only the claimant writes the receipt or failure terminal.
 
 The refreshed evidence binding names the candidate verifier blob `f1b6f4bf4481d2cbaa462d2d46156bca5e160f08`. I checked that all 61 declared source blob identities match the exact candidate commit and that their canonical digest equals the report's `d4a97e699cb9fc2c9d72a71a8779bc1397ab7cd9089f24b0ea38dda8dd7ddf7d` value. No tests were run.
+
+## D-317 Candidate Review — working tree based on `5f14afec8a6f60f6777f51cb8a6cb11d8424e265`
+
+**Reviewed:** 2026-12-07T18:40:16Z
+**Depth:** standard
+**Files reviewed:** 5
+**Working-tree state:** The five scoped source/configuration files were modified and unstaged against the recorded base. `.planning/config.json` was also modified in the worktree but was unrelated and excluded from this review.
+**Findings:** 0 blocker, 0 warning, 0 info, 0 necessity
+**Verdict:** clean
+
+Reviewed only the current D-317 diff in these files:
+
+- `.github/scripts/verify-workflow-policy.py`
+- `.github/workflows/ci.yml`
+- `tests/cmake/ci-lanes.cmake`
+- `tests/expected-tests.txt`
+- `tests/scripts/verify-ppu-qualification.py`
+
+The bare-path matcher is exact and is used by the preflight run-list filter, preflight run/attempt validation, and hosted qualification validation. Each caller still independently checks the expected workflow identity and path, run and attempt, event, branch, SHA, jobs/checks, logs, artifacts, and records. The parser rejects a plain scalar with a colon-space ambiguity while preserving quoted values and block scalars. Its positive and malformed-colon controls are registered as a separate CTest and expected-inventory entry. The CI step name is quoted without changing its value. No finding was established in the scoped diff.
+
+_Reviewed: 2026-12-07T18:40:16Z_
+_Reviewer: the agent (gsd-code-reviewer)_
+_Depth: standard_
+
+## D-317 Follow-up Review — source-bound report refresh
+
+**Reviewed:** 2026-12-07T18:43:40Z
+**Depth:** standard
+**Files reviewed:** 6
+**Base:** `5f14afec8a6f60f6777f51cb8a6cb11d8424e265`
+**Working-tree state:** The same five D-317 source/configuration files remain modified with the same diff as the initial D-317 review. `28-EVIDENCE.md` is refreshed; `.planning/config.json` remains an unrelated local modification and is excluded.
+**Findings:** 0 blocker, 0 warning, 0 info, 0 necessity
+**Verdict:** clean
+
+Reviewed these exact files:
+
+- `.github/scripts/verify-workflow-policy.py`
+- `.github/workflows/ci.yml`
+- `tests/cmake/ci-lanes.cmake`
+- `tests/expected-tests.txt`
+- `tests/scripts/verify-ppu-qualification.py`
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md`
+
+The five code/configuration diffs are unchanged from the initial D-317 review. The refreshed report contains 62 unique, sorted source paths and 62 matching source identity entries; both `tests/cmake/ci-lanes.cmake` and `tests/expected-tests.txt` are present. All 62 recorded blob IDs and file modes match the current worktree, and the reported canonical source-tree digest recomputes exactly. The report continues to mark the final receipt `not-collected`, says the preflight is diagnostic-only, and preserves the pending/unqualified limits for PPU-07 through PPU-10. No residual finding or scope expansion was found; the follow-up review is clean.
+
+_Reviewed: 2026-12-07T18:43:40Z_
+_Reviewer: the agent (gsd-code-reviewer)_
+_Depth: standard_

@@ -604,7 +604,10 @@ def _scalar(raw: str, name: str) -> str:
             raise _unsupported(name, f"unsupported quoted value {value[:30]!r}")
         return value[1:end]
     cut = value.find(" #")
-    return value[:cut].rstrip() if cut >= 0 else value
+    plain = value[:cut].rstrip() if cut >= 0 else value
+    if re.search(r":(?:\s|$)", plain):
+        raise _unsupported(name, f"unquoted scalar contains a colon followed by whitespace: {plain[:40]!r}")
+    return plain
 
 
 def _flow_list(raw: str, name: str) -> list[str]:
@@ -700,25 +703,57 @@ class _Reader:
                 self.i += 1
 
 
+def _parse_workflow(text: str, name: str) -> dict:
+    reader = _Reader(text, name)
+    tree = reader.mapping(0)
+    if reader.peek() is not None:
+        raise _unsupported(name, "content after the root mapping")
+    jobs = tree.get("jobs")
+    if not isinstance(jobs, dict) or not jobs:
+        raise _unsupported(name, "missing jobs mapping")
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            raise _unsupported(name, f"job {job_id} is not a mapping")
+        steps = job.get("steps", [])
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            raise _unsupported(name, f"job {job_id} steps are not a list of mappings")
+    return tree
+
+
 def read_workflow(path: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise Reject("workflow-unavailable", f"cannot read {path.name}: {exc.strerror}") from exc
-    reader = _Reader(text, path.name)
-    tree = reader.mapping(0)
-    if reader.peek() is not None:
-        raise _unsupported(path.name, "content after the root mapping")
-    jobs = tree.get("jobs")
-    if not isinstance(jobs, dict) or not jobs:
-        raise _unsupported(path.name, "missing jobs mapping")
-    for job_id, job in jobs.items():
-        if not isinstance(job, dict):
-            raise _unsupported(path.name, f"job {job_id} is not a mapping")
-        steps = job.get("steps", [])
-        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
-            raise _unsupported(path.name, f"job {job_id} steps are not a list of mappings")
-    return tree
+    return _parse_workflow(text, path.name)
+
+
+def self_test_yaml_syntax(root: Path) -> None:
+    positive = """name: syntax positive
+on:
+  push:
+jobs:
+  syntax:
+    steps:
+      - name: "Attest installed CTest inventory outcome: ${{ steps.check.outcome }}"
+        run: echo ok
+"""
+    tree = _parse_workflow(positive, "positive.yml")
+    steps = tree.get("jobs", {}).get("syntax", {}).get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise SystemExit("workflow YAML syntax positive control did not produce a parsed job")
+    negative = positive.replace(
+        '"Attest installed CTest inventory outcome: ${{ steps.check.outcome }}"',
+        "Attest installed CTest inventory outcome: ${{ steps.check.outcome }}")
+    try:
+        _parse_workflow(negative, "negative.yml")
+    except Reject as error:
+        if error.code != "workflow-unsupported-yaml" or "colon followed by whitespace" not in str(error):
+            raise SystemExit(f"workflow YAML syntax negative control rejected for the wrong reason: {error}") from None
+    else:
+        raise SystemExit("workflow YAML syntax negative control accepted an unquoted colon")
+    read_workflow(root / ".github/workflows/ci.yml")
+    print("PASS: workflow YAML syntax controls positive=1 negative_controls=1")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -6928,6 +6963,8 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--check", action="store_true", help="judge the workflow files under --root")
     modes.add_argument("--self-test", action="store_true", help="run positive and intended-defect controls through the CLI")
+    modes.add_argument("--self-test-yaml-syntax", action="store_true",
+                       help="check workflow YAML parser syntax controls and the current CI workflow")
     modes.add_argument("--check-product-archive", type=Path, metavar="ARCHIVE",
                        help="safely extract and validate one downloaded product archive")
     parser.add_argument("--group", choices=(*_POLICY_PARTITION_GROUPS, "all"), default="all",
@@ -6956,6 +6993,9 @@ def main() -> int:
     try:
         if args.self_test:
             run_policy_self_test(root, args.group, args.completed_file, args.build_dir)
+            return 0
+        if args.self_test_yaml_syntax:
+            self_test_yaml_syntax(root)
             return 0
         if args.check_product_archive is not None:
             if not args.expected_name or args.destination is None:
