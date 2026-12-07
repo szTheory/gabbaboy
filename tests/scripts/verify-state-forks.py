@@ -1657,6 +1657,12 @@ MALFORMED_TARGET_REASONS = {
         "At the native_pipeline CGB cut, wram_bank is greater than one and the accepted-state invariant requires it to equal SVBK; raw SVBK zero only aliases effective bank one, so no distinct valid SVBK value exists and canonical save rejects the omitted target.",
     ("ppu_fetch_source", "generated:dmg_fetch_map_address:dmg"):
         "At the DMG map-address cut, the active fetch source is the window and ppu_window_started is set; the accepted-state invariant requires ppu_fetch_source and ppu_window_started to agree, so omitting the source latch rejects the target at canonical save.",
+    ("ppu_fetch_stage", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_fetch_stage is MAP_DATA (1) while the sampled map address is 0x9801 and the window source is 1. Omitting the stage leaves the initialized MAP_ADDRESS stage (0) with nonzero map/source latches, violating the accepted-state stage/latch ordering invariant and rejecting canonical save.",
+    ("ppu_fine_scroll", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_fine_scroll is 3, ppu_transfer_age is 11 and ppu_output_x is 2. The accepted-state bound requires DMG transfer age to be at most 8 plus fine scroll (and, after output starts, at least that value); omitting fine scroll leaves its initialized value 0, so age 11 exceeds the bound 8 and canonical save rejects.",
+    ("ppu_window_started", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_fetch_stage is MAP_DATA (1), ppu_fetch_source is the window (1), and ppu_window_started is set (1). The accepted-state invariant requires those source/window-started values to agree; omitting ppu_window_started leaves its initialized value 0 and rejects canonical save.",
     ("ppu_object_fetch_stage", "generated:dmg_object_low_data:dmg"):
         "At the dmg_object_low_data cut, LOW_DATA is active with a captured low-plane address, object ownership and four stages remaining; omitting the stage leaves the target IDLE while these active bytes remain, violating the idle-object invariant and causing canonical save rejection.",
     ("ppu_object_fetch_slot", "generated:dmg_object_overlap:dmg"):
