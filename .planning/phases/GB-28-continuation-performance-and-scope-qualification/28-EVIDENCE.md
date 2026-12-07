@@ -228,7 +228,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "00daff502ee87df25fddafd08dba2bf8af0a187d",
+      "blob": "ec7ca99c3dad2c02b3628f6d919a3607ef302683",
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "b78f224a5a51fa480b69a4f52f6fa7c3e8d3616ba1a116157d3eb77eee450540"
+  "source_tree_digest": "b206594d9a9d4e120799a237814fe8b49a4771d45cb00b8711bb323114ba99b6"
 }
 ```
