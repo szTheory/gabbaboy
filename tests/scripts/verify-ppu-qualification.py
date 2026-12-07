@@ -1192,15 +1192,23 @@ def validate_hosted_archive(data: bytes, api: dict[str, Any], expected: set[str]
     return read_hosted_members(data, expected)
 
 
-def certificate_from_workflow(root: Path, rev: str) -> bytes:
-    text = git_bytes(root, ["show", f"{rev}:{QUALIFICATION_WORKFLOW}"]).decode("utf-8")
+def certificate_from_workflow_text(text: str) -> bytes:
     matches = re.findall(
         r"(?m)^          GBB_PPU_SUITE_CERTIFICATE: \|\n"
         r"((?:^ {12}[^\n]+\n)+)", text,
     )
-    if len(matches) != 1:
-        raise Reject("frozen workflow does not declare one Phase 28 evidence certificate")
-    return "".join(line[12:] + "\n" for line in matches[0].splitlines()).encode("ascii")
+    if not matches:
+        raise Reject("frozen workflow does not declare a Phase 28 evidence certificate")
+    certificates = ["".join(line[12:] + "\n" for line in match.splitlines()).encode("ascii")
+                    for match in matches]
+    if any(certificate != certificates[0] for certificate in certificates[1:]):
+        raise Reject("frozen workflow declares conflicting Phase 28 evidence certificates")
+    return certificates[0]
+
+
+def certificate_from_workflow(root: Path, rev: str) -> bytes:
+    text = git_bytes(root, ["show", f"{rev}:{QUALIFICATION_WORKFLOW}"]).decode("utf-8")
+    return certificate_from_workflow_text(text)
 
 
 def hosted_tests(expected: list[str], inventory_raw: bytes, junit_raw: bytes) -> tuple[list[str], list[dict]]:
@@ -1533,6 +1541,35 @@ def self_test(root: Path) -> int:
     validate_report(report, snapshot)
     positives = 1
     controls = 0
+
+    def certificate_declaration(certificate: bytes) -> str:
+        lines = certificate.decode("ascii").rstrip("\n").splitlines()
+        return "          GBB_PPU_SUITE_CERTIFICATE: |\n" + "".join(
+            f"            {line}\n" for line in lines)
+
+    certificate = b"-----BEGIN CERTIFICATE-----\nAQ==\n-----END CERTIFICATE-----\n"
+    if certificate_from_workflow_text(certificate_declaration(certificate)) != certificate:
+        raise Reject("single workflow certificate self-test failed")
+    positives += 1
+    duplicate = certificate_declaration(certificate) + certificate_declaration(certificate)
+    if certificate_from_workflow_text(duplicate) != certificate:
+        raise Reject("identical duplicate workflow certificate self-test failed")
+    positives += 1
+    frozen_certificate = certificate_from_workflow(root, head)
+    if (not frozen_certificate.startswith(b"-----BEGIN CERTIFICATE-----\n") or
+            not frozen_certificate.rstrip().endswith(b"-----END CERTIFICATE-----")):
+        raise Reject("frozen workflow certificate extraction self-test failed")
+    positives += 1
+    expect_reject("conflicting duplicate workflow certificates",
+                  lambda: certificate_from_workflow_text(
+                      duplicate + certificate_declaration(
+                          b"-----BEGIN CERTIFICATE-----\nAg==\n-----END CERTIFICATE-----\n")),
+                  "conflicting Phase 28 evidence certificates")
+    controls += 1
+    expect_reject("missing workflow certificate",
+                  lambda: certificate_from_workflow_text("jobs: {}\n"),
+                  "does not declare a Phase 28 evidence certificate")
+    controls += 1
 
     def mutated_report(mutator):
         changed = copy.deepcopy(report)
