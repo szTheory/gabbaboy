@@ -388,7 +388,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "73167702713de3706dfbd28426bb7bff15198003",
+      "blob": "9899920bcc646d7ed99a6aeca1d00e1234aff45c",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "395d0a4ed1a95a1faf7052dcbeb98b6c55c9598f8793c7836e1ee8d7af4e45f8"
+  "source_tree_digest": "0b6670ab06f0da25dcd957e9c2cb1ff930143b45d9a29371acb7080a58dc8d09"
 }
 ```
