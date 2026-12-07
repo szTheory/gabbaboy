@@ -1146,14 +1146,24 @@ def validate_native_diagnostics_workflow(records: dict[str, dict], rev: str) -> 
                                    else installed_outcome)
     require(capture_conclusion == expected_capture_conclusion,
             "native diagnostic installed-inventory outcome differs from its capture step")
+    required_outcome = step_map["Verify required test inventory from the same CTest output"]["conclusion"]
+    ctest_conclusion = step_map["Run the full CTest stream once"]["conclusion"]
+    full_gate_conclusion = step_map["Require the full CTest run to pass"]["conclusion"]
+    require(required_outcome in {"success", "failure", "cancelled", "skipped"} and
+            ctest_conclusion in {"success", "cancelled", "skipped"} and
+            full_gate_conclusion in {"success", "failure"},
+            "native diagnostic outcome steps have invalid authenticated conclusions")
+    if ctest_conclusion in {"cancelled", "skipped"}:
+        require(full_gate_conclusion == "failure",
+                "native diagnostic skipped or cancelled CTest lacks its failing required gate")
+        full_ctest_outcome = ctest_conclusion
+    else:
+        full_ctest_outcome = full_gate_conclusion
     outcomes = {
         "installed_inventory": installed_outcome,
-        "required_inventory": step_map["Verify required test inventory from the same CTest output"]["conclusion"],
-        "full_ctest": step_map["Require the full CTest run to pass"]["conclusion"],
+        "required_inventory": required_outcome,
+        "full_ctest": full_ctest_outcome,
     }
-    require(all(outcome in {"success", "failure", "cancelled", "skipped"}
-                for outcome in outcomes.values()),
-            "native diagnostic outcome steps have invalid authenticated conclusions")
     for name in ("Record Phase 28 native failure diagnostics",
                  "Verify privacy-safe Phase 28 failure diagnostics",
                  "Retain Phase 28 native failure diagnostics"):
@@ -1582,6 +1592,7 @@ def native_diagnostics_control_records(rev: str, archive_bytes: bytes,
     selected = dict(run)
     run_list = {"total_count": 1, "workflow_runs": [selected]}
     full_gate = "success" if outcomes["full_ctest"] == "success" else "failure"
+    installed_outcome = outcomes["installed_inventory"]
     names = [
         "Capture installed CTest inventory for Phase 28",
         f"Attest installed CTest inventory outcome: {outcomes['installed_inventory']}",
@@ -1592,9 +1603,12 @@ def native_diagnostics_control_records(rev: str, archive_bytes: bytes,
         "Require Phase 28 qualification inventory capture",
     ]
     conclusions = {
-        "Capture installed CTest inventory for Phase 28": "success",
+        "Capture installed CTest inventory for Phase 28": (
+            "success" if installed_outcome in {"success", "failure"} else installed_outcome),
         f"Attest installed CTest inventory outcome: {outcomes['installed_inventory']}":
             "success" if outcomes["installed_inventory"] == "success" else "failure",
+        "Run the full CTest stream once": (
+            outcomes["full_ctest"] if outcomes["full_ctest"] in {"cancelled", "skipped"} else "success"),
         "Verify required test inventory from the same CTest output": outcomes["required_inventory"],
         "Record Phase 28 native failure diagnostics": "success",
         "Verify privacy-safe Phase 28 failure diagnostics": "success",
@@ -1660,6 +1674,32 @@ class QualificationDriverTests(unittest.TestCase):
             records = native_diagnostics_control_records(revision, archive, outcomes)
             _, authenticated_identity = validate_native_diagnostics_workflow(records, revision)
             self.assertEqual(authenticated_identity["outcomes"], outcomes)
+            skipped_outcomes = {"installed_inventory": "skipped", "required_inventory": "failure",
+                                "full_ctest": "skipped"}
+            skipped_manifest, skipped_cms = build_native_diagnostics_payload(
+                source, revision, 123, 2, nonce, skipped_outcomes, cert.read_bytes())
+            skipped_archive = pack_originals({
+                "diagnostics.json": json.dumps(skipped_manifest).encode(),
+                "diagnostics-originals.cms": skipped_cms,
+            })
+            skipped_records = native_diagnostics_control_records(revision, skipped_archive, skipped_outcomes)
+            _, skipped_identity = validate_native_diagnostics_workflow(skipped_records, revision)
+            self.assertEqual(skipped_identity["outcomes"], skipped_outcomes)
+
+            mismatched_skip_records = copy.deepcopy(skipped_records)
+            next(row for row in mismatched_skip_records["workflow-jobs"]["jobs"][0]["steps"]
+                 if row["name"] == "Run the full CTest stream once")["conclusion"] = "success"
+            rejected_skip_root = scratch_root / "rejected-skip-outcome"
+            rejected_skip_root.mkdir(mode=0o700)
+            with patch(__name__ + ".cms_suite") as decrypt:
+                with self.assertRaisesRegex(
+                        QualificationError, "outcomes differ from the observed workflow step results"):
+                    retain_decrypted_native_diagnostics(
+                        rejected_skip_root, revision, mismatched_skip_records, skipped_archive,
+                        cert.read_bytes(), key)
+                decrypt.assert_not_called()
+            self.assertFalse((rejected_skip_root / "native-diagnostics").exists())
+
             evidence = scratch_root / "evidence"
             evidence.mkdir(mode=0o700)
             retained = retain_decrypted_native_diagnostics(evidence, revision, records, archive,
