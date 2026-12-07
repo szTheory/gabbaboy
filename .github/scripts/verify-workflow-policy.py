@@ -4482,7 +4482,7 @@ def report_red_replay_controls(root: Path) -> int:
 # --------------------------------------------------------------------------- self-test
 WORKFLOWS = ("release-rehearsal.yml", "release.yml", "release-please.yml", "version-pr-gate.yml", "ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "nightly-asan.yml", "libbet-repro.yml", PHASE28_PREFLIGHT)
 
-_POLICY_PARTITION_GROUPS = ("ci", "release_jobs", "release_support", "rehearsal", "ledger", "helpers", "preflight")
+_POLICY_PARTITION_GROUPS = ("ci", "release_jobs", "release_support", "rehearsal", "ledger", "helpers")
 _ACTIVE_POLICY_GROUP: str | None = None
 _ACTIVE_POLICY_CONTROLS: dict[str, dict] = {}
 _COMPLETED_POLICY_CONTROLS: set[str] = set()
@@ -6505,7 +6505,7 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
 def self_test(root: Path, build_dir: Path) -> None:
     rejected = 0
     run_helpers = _ACTIVE_POLICY_GROUP is None or _ACTIVE_POLICY_GROUP in ("all", "helpers")
-    run_preflight = _ACTIVE_POLICY_GROUP in (None, "all", "preflight")
+    run_preflight = run_helpers
     if run_helpers:
         _incomplete_subject_control()
     if _ACTIVE_POLICY_GROUP in (None, "all", "release_jobs"):
