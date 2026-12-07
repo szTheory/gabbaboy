@@ -240,12 +240,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-07T04:29:38.202Z
-**Stopped at:** Phase 28 Plan 28-06 D-313 hosted diagnostic complete; parallel-context failure not reproduced; no candidate or qualification authorized
+**Last session:** 2026-12-07T07:52:30Z
+**Stopped at:** Phase 28 Plan 28-06 Task 2 passed its review and source/report gates; the sole D-310 qualification attempt at `c52e01be` ended in Actions run 47772880290 attempt 1 failure with no jobs, checks, artifacts, or logs. Phase 28 remains incomplete; the cause is unavailable and the attempt is spent.
 **Next command:** `$gsd-discuss-phase 28`.
 **Resume file:** .planning/.continue-here.md
 
 ### Blockers
 
-- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` remains historical. D-310’s sole recovery attempt at `c52e01be` ended in Actions run 47772880290 attempt 1 failure; authenticated readbacks returned no jobs, checks, artifacts, or run log, so the cause is unavailable. No receipt or PR exists. The attempt is spent; any further qualification requires a new owner-approved scope.
-- D-313’s four-worker no-change disposition remains: the omission invariant is unchanged and the historical cause is unknown. The D-310 recovery qualification attempt is now spent. No diagnostic artifact exists for run 47772880290, so hosted originals and a specific terminal cause are unavailable. Further recovery requires a new owner-approved scope; no retry, push, dispatch, or PR is authorized.
+- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` remains historical. D-313’s four-worker no-change disposition remains: the omission invariant is unchanged and its historical cause is unknown. D-310’s sole recovery attempt at `c52e01be` ended in Actions run 47772880290 attempt 1 failure; authenticated readbacks returned no jobs, checks, artifacts, or run log, so neither diagnostic originals nor a specific cause are available. No receipt or PR exists. The attempt is spent; any further qualification requires a new owner-approved scope. No retry or additional push/dispatch is authorized under the current scope.
