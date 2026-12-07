@@ -3006,10 +3006,9 @@
       "field": "ppu_stat_line"
     },
     {
-      "case": "generated:accepted_dma_phase:dmg",
-      "expected_observations": [
-        "post-load-canonical-state-bytes-or-save-status"
-      ],
+      "case": "generated:dmg_ppu_pipeline:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "malformed_target_reason": "At the DMG pipeline cut, ppu_transfer_age is 11, ppu_fine_scroll is 3 and ppu_output_x is 2. Once output has begun, the accepted-state invariant requires DMG transfer age to be at least 8 plus fine scroll (11); omitting transfer age leaves its initialized value 0 and rejects canonical save.",
       "field": "ppu_transfer_age"
     },
     {
