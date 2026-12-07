@@ -135,3 +135,9 @@ The one approved four-worker run selected the omission controls with the contemp
 
 **User's choice:** “Approve this diagnostic rescope.”
 **Notes:** One `ubuntu-22.04` workflow run, 15-minute cap, exact child status and separate streams, full CTest log, run-bound 30-day artifact, then exact branch deletion. No full suite, Cachegrind, perf gate, candidate freeze, qualification attempt, PR, merge, or retry is included. If a cause is established, only the existing D-310 fix/review/qualification allowances may follow; otherwise stop.
+
+## Owner-approved correction continuation — D-314
+
+The owner approved following the bounded recommendation after D-313. Continue only inside Plan 28-06's single existing implementation/review/fix round, applying corrections backed by the retained D-309 failures: the `dmg_ppu_pipeline` required-field mismatch, missing exact Phase 28 core exception in the immutable PPU boundary checker, and Valgrind output incorrectly treated as probe stderr. Preserve the omission invariant and do not run another diagnostic. D-313 passed the exact same four-worker overlap with expected mutation/discrepancy/continuation behavior; retain that as a no-change disposition, while keeping the historical cause explicitly unknown.
+
+Keep the one D-310 exact-head qualification attempt conditional on directly correcting every other recorded D-309 failure group. D-313's exact same-context pass is the retained no-change disposition for the omission invariant; it does not explain the historical cause. Do not create the recovery key or enter Task 3 if any other failure group remains unsupported; retain the pre-freeze fixes and stop with PPU-07–PPU-10 pending. Existing suite/perf/Cachegrind/PR caps and protections are unchanged.
