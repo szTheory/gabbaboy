@@ -420,7 +420,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "c2ed703eb471c0eb2e8bde69d6b4d10da6d2d8f3",
+      "blob": "f1b6f4bf4481d2cbaa462d2d46156bca5e160f08",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -527,6 +527,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "12fa77c9e6eba36365629367658a766acca1df14ba8d75d82453dad2220d83ba"
+  "source_tree_digest": "d4a97e699cb9fc2c9d72a71a8779bc1397ab7cd9089f24b0ea38dda8dd7ddf7d"
 }
 ```
