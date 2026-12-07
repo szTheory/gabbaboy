@@ -21,6 +21,38 @@ findings:
   total: 2
   necessity: 0
 status: issues_found
+d316_candidate_review:
+  reviewed: 2026-12-07T17:05:14Z
+  depth: standard
+  candidate: 0580eac86ccc77f08433e01f6af9de17c0aba0f2
+  base: 16956a6e62f4c4481e20e348b3207a285190190c
+  files_reviewed: 5
+  files_reviewed_list:
+    - .github/scripts/verify-workflow-policy.py
+    - .github/workflows/ci.yml
+    - .github/workflows/phase28-observability-preflight.yml
+    - tests/scripts/verify-ppu-qualification.py
+    - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md
+  findings:
+    critical: 2
+    warning: 0
+    info: 0
+    total: 2
+  status: issues_found
+d316_followup_review:
+  reviewed: 2026-12-07T17:20:10Z
+  candidate: 2dd070f6d81f722667b31dde88f09599b5f33df6
+  base: 0580eac86ccc77f08433e01f6af9de17c0aba0f2
+  files_reviewed: 2
+  files_reviewed_list:
+    - tests/scripts/verify-ppu-qualification.py
+    - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md
+  findings:
+    critical: 0
+    warning: 0
+    info: 0
+    total: 0
+  status: clean
 ---
 
 # Phase 28: Code Review Report
@@ -63,3 +95,62 @@ The two original blockers were addressed within the accepted fix round. CR-01 no
 Focused evidence: source fixes are in `8ce5a7e2` and `f7d76df2`; the skipped/cancelled mapping and mismatch control are in `2f634a2e`. The exact 38-test Task 2 slice passed 37/38; its sole failure was the subsequently corrected undefined `require()` helper in `state_fetch_omission_controls`. The bounded retest of `state_fetch_omission_controls` plus required `state_fetch_forks` passed 2/2. Final collector self-test passed 22/22; workflow policy passed 112 negative and 1 positive control. The final source-bound report at `b506d928` passes its immutable contract and self-test with 60 source paths and digest `0b6670ab06f0da25dcd957e9c2cb1ff930143b45d9a29371acb7080a58dc8d09`.
 
 D-313 remains the no-change disposition for the omission invariant: its same-context run passed, but the historical rejection cause remains unknown. No acceptance or invariant change was made. The root gate audit accepted the scoped fixes and activated the existing single D-310 qualification attempt; the attempt has not yet been dispatched in this disposition.
+
+## D-316 Candidate Review — 0580eac86ccc77f08433e01f6af9de17c0aba0f2
+
+**Reviewed:** 2026-12-07T17:05:14Z
+**Base:** `16956a6e62f4c4481e20e348b3207a285190190c`
+**Files Reviewed:** 5
+**Status:** issues_found
+
+Reviewed the exact D-316 candidate commit against its specified parent. The preflight cannot accept a legitimate GitHub run because its run-path comparisons discard GitHub's `@ref` suffix. The one-use evidence guard is also not atomic, so concurrent invocations can leave both pass and failure terminal records while one process returns success. No tests were run and no implementation files were changed during review.
+
+### Critical Issues
+
+#### CR-03: Workflow-run path comparison rejects GitHub's documented `@ref` form
+
+**Severity:** BLOCKER
+**File:** `tests/scripts/verify-ppu-qualification.py:1046-1053, 1209-1211, 1224-1227`
+
+**Issue:** The run-list filter and subsequent run/attempt validator require `path == .github/workflows/phase28-observability-preflight.yml`. GitHub's workflow-runs API represents this field with the workflow ref appended (for example, `.github/workflows/build.yml@main` in the [official response example](https://docs.github.com/en/rest/actions/workflow-runs)). Therefore an otherwise successful run for the dedicated branch is filtered out at line 1209; if only that filter were adjusted, lines 1046-1053 would still reject the run and attempt. `check_preflight` writes a terminal failure and the approved qualification push is blocked on every valid run.
+
+**Fix:** Parse the API run path into workflow filename and ref, and require the exact expected workflow plus the dedicated branch's API ref representation. Keep the workflow-definition endpoint check against its bare filename. Apply the same helper to the run list, run, and attempt records, and make the fixtures use the actual API shape.
+
+```python
+def is_preflight_run_path(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    workflow_path, sep, ref = value.rpartition("@")
+    return sep == "@" and workflow_path == PREFLIGHT_WORKFLOW and ref in {
+        PREFLIGHT_BRANCH, PREFLIGHT_REF,
+    }
+```
+
+#### CR-04: Concurrent readbacks can produce conflicting terminal outcomes
+
+**Severity:** BLOCKER
+**File:** `tests/scripts/verify-ppu-qualification.py:1165-1181, 1276-1292`
+
+**Issue:** The receipt/terminal check and the directory scan are separate, non-exclusive operations. If two invocations start before either writes evidence, both pass the one-use guard and perform the authenticated readback. One can write `terminal.json` after a transient API/readback failure while the other later writes `preflight-receipt.json` and returns success; the success path never checks whether a terminal record appeared meanwhile. The directory can then contain both outcomes, and a passing process can authorize qualification despite the other invocation having failed. This violates D-316's single-attempt, fail-stop condition.
+
+**Fix:** Atomically claim the preflight before the first API request with exclusive creation (`O_CREAT | O_EXCL`). Refuse a second process without changing the first process's evidence, and let only the claimant write either the receipt or the terminal failure record. Keep the claim as a spent marker so interrupted attempts cannot silently restart.
+
+```python
+claim_fd = os.open(claim_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+with os.fdopen(claim_fd, "w", encoding="utf-8") as claim:
+    json.dump({"qualification_revision": rev}, claim)
+    claim.write("\n")
+```
+
+## D-316 Exact-Head Follow-up — 2dd070f6d81f722667b31dde88f09599b5f33df6
+
+**Reviewed:** 2026-12-07T17:20:10Z
+**Base:** `0580eac86ccc77f08433e01f6af9de17c0aba0f2`
+**Checked files:** `tests/scripts/verify-ppu-qualification.py`, `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md`
+**Verdict:** CR-03 and CR-04 are resolved; no new blocker was found in this changed slice.
+
+CR-03 is resolved: the path matcher accepts only the exact workflow filename with the dedicated branch suffix or its full `refs/heads/` form, and it is applied to the run listing, run record, and attempt record. The workflow-definition endpoint still checks the bare workflow filename, and the run record must match the listing's path exactly.
+
+CR-04 is resolved for concurrent invocations: the `O_CREAT | O_EXCL` claim is created and fsynced before the first API request. A competing invocation cannot claim or write terminal evidence; only the claimant writes the receipt or failure terminal.
+
+The refreshed evidence binding names the candidate verifier blob `f1b6f4bf4481d2cbaa462d2d46156bca5e160f08`. I checked that all 61 declared source blob identities match the exact candidate commit and that their canonical digest equals the report's `d4a97e699cb9fc2c9d72a71a8779bc1397ab7cd9089f24b0ea38dda8dd7ddf7d` value. No tests were run.
