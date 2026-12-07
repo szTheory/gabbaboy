@@ -6415,9 +6415,10 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
     positive = _run_cli(fixture, work)
     if positive.returncode != 0 or "PASS: workflow privilege and trust wiring" not in positive.stdout:
         raise SystemExit(f"Phase 28 preflight positive control failed: exit={positive.returncode} stderr={positive.stderr.strip()!r}")
+    _mark_policy_control("helper", "phase28-preflight", "manual workflow baseline accepted")
     rejected = 0
 
-    def expect_reject(label: str, path: Path, original: str, changed: str, code: str) -> None:
+    def expect_reject(label: str, control: str, path: Path, original: str, changed: str, code: str) -> None:
         nonlocal rejected
         text = path.read_text(encoding="utf-8")
         if original not in text:
@@ -6431,6 +6432,7 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
         finally:
             path.write_text(text, encoding="utf-8")
         rejected += 1
+        _mark_policy_control("helper", "phase28-preflight", control)
         print(f"rejected: Phase 28 preflight {label}: {result.stderr.strip()}")
 
     intruder = fixture / ".github/workflows/phase28-intruder.yml"
@@ -6442,30 +6444,31 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
     finally:
         intruder.unlink(missing_ok=True)
     rejected += 1
+    _mark_policy_control("helper", "phase28-preflight", "unknown workflow")
     print(f"rejected: Phase 28 preflight unlisted workflow: {result.stderr.strip()}")
 
-    expect_reject("manual dispatch broadened to main push", workflow, "  workflow_dispatch:\n",
+    expect_reject("manual dispatch broadened to main push", "added push trigger", workflow, "  workflow_dispatch:\n",
                   "  workflow_dispatch:\n  push:\n    branches: [main]\n", "workflow-trigger")
-    expect_reject("legacy push-only trigger", workflow, "  workflow_dispatch:\n",
+    expect_reject("legacy push-only trigger", "legacy push-only trigger", workflow, "  workflow_dispatch:\n",
                   "  push:\n    branches: [gsd/phase-28-observability-preflight]\n", "workflow-trigger")
-    expect_reject("dispatch input added", workflow, "  workflow_dispatch:\n",
+    expect_reject("dispatch input added", "added dispatch input", workflow, "  workflow_dispatch:\n",
                   "  workflow_dispatch:\n    inputs:\n      candidate:\n        required: false\n", "phase28-preflight-inputs")
-    expect_reject("write permission", workflow, "permissions:\n  contents: read\n",
+    expect_reject("write permission", "broadened permissions", workflow, "permissions:\n  contents: read\n",
                   "permissions:\n  contents: write\n", "phase28-preflight-permissions")
-    expect_reject("record job renamed", workflow, "  record:\n", "  observer:\n", "phase28-preflight-job")
-    expect_reject("extra checkout step", workflow, "    steps:\n      - name: Write the run-bound preflight record\n",
+    expect_reject("record job renamed", "renamed record job", workflow, "  record:\n", "  observer:\n", "phase28-preflight-job")
+    expect_reject("extra checkout step", "added checkout step", workflow, "    steps:\n      - name: Write the run-bound preflight record\n",
                   "    steps:\n      - name: Check out source\n        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n"
                   "      - name: Write the run-bound preflight record\n", "checkout-credentials")
-    expect_reject("extra command step", workflow, "    steps:\n      - name: Write the run-bound preflight record\n",
+    expect_reject("extra command step", "added command step", workflow, "    steps:\n      - name: Write the run-bound preflight record\n",
                   "    steps:\n      - name: Run an unrelated command\n        run: cmake --build build\n"
                   "      - name: Write the run-bound preflight record\n", "phase28-preflight-steps")
-    expect_reject("workflow path changed", workflow,
+    expect_reject("workflow path changed", "changed record path", workflow,
                   '    "workflow_path": ".github/workflows/phase28-observability-preflight.yml",\n',
                   '    "workflow_path": ".github/workflows/other.yml",\n', "phase28-preflight-record")
-    expect_reject("artifact retention changed", workflow, "          retention-days: 7\n", "          retention-days: 8\n",
+    expect_reject("artifact retention changed", "changed artifact retention", workflow, "          retention-days: 7\n", "          retention-days: 8\n",
                   "phase28-preflight-artifact")
-    expect_reject("diagnostic timeout missing", workflow, "    timeout-minutes: 15\n", "", "timeout-ledger-diagnostic")
-    expect_reject("diagnostic timeout changed", workflow, "    timeout-minutes: 15\n", "    timeout-minutes: 16\n",
+    expect_reject("diagnostic timeout missing", "absent diagnostic timeout", workflow, "    timeout-minutes: 15\n", "", "timeout-ledger-diagnostic")
+    expect_reject("diagnostic timeout changed", "changed diagnostic timeout", workflow, "    timeout-minutes: 15\n", "    timeout-minutes: 16\n",
                   "timeout-ledger-diagnostic")
 
     ledger_path = fixture / LEDGER_PATH
@@ -6480,11 +6483,12 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
     finally:
         ledger_path.write_text(ledger_baseline, encoding="utf-8")
     rejected += 1
+    _mark_policy_control("helper", "phase28-preflight", "conflicting ledger entry")
     print(f"rejected: Phase 28 preflight conflicting ledger row: {result.stderr.strip()}")
 
     ci = fixture / ".github/workflows/ci.yml"
     ci_baseline = ci.read_text(encoding="utf-8")
-    expect_reject("CI push selector overlaps recovery branch", ci, "    branches: [main]\n",
+    expect_reject("CI push selector overlaps recovery branch", "CI push selector overlap", ci, "    branches: [main]\n",
                   "    branches: [main, gsd/phase-28-observability-preflight]\n", "workflow-trigger")
     renamed = fixture / ".github/workflows/phase28-observability-preflight.yaml"
     workflow.rename(renamed)
@@ -6497,6 +6501,7 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
         workflow.write_text(baseline, encoding="utf-8")
         ci.write_text(ci_baseline, encoding="utf-8")
     rejected += 1
+    _mark_policy_control("helper", "phase28-preflight", "renamed workflow file")
     print(f"rejected: Phase 28 preflight changed workflow path: {result.stderr.strip()}")
     print(f"PASS: Phase 28 preflight focused controls negative_controls={rejected}")
     return rejected
