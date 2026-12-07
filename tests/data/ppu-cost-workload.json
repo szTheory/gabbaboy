@@ -4793,7 +4793,7 @@
     "tests/CMakeLists.txt": "d4b4ad5a48438b98883b4f9ef47d460a85f9ce29",
     "tests/expected-tests.txt": "a33b4e1e6b7126634b6b99b69b0696ea046d7703",
     "tests/measure_ppu.c": "59fbc00c9ec1c41fc1449eec56765f0cfebdd371",
-    "tests/scripts/verify-ppu-cost.py": "4c2ebcc9e0e28b9b15528242a97aaef95a94bbce"
+    "tests/scripts/verify-ppu-cost.py": "3797d2a45a2e5b24488f76c95020811e3e44ee3d"
   },
   "source_sha256": "db5a6340cd2597622770535ac3eac05384fbd75e5d2e23c2effa52119efbcf85",
   "timing_digest": "4177fec522aa9187",
