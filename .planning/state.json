@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-progress",
-    "label": "Show progress",
-    "reason": "Unsure of state — showing progress"
+    "command": "$gsd-discuss-phase 28",
+    "label": "Discuss Phase 28 recovery",
+    "reason": "The D-316 preflight readback failed terminally; the owner must authorize a new bounded scope."
   },
-  "updated_at": "2026-12-07T16:22:35.055Z"
+  "updated_at": "2026-12-07T17:33:56Z"
 }

@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Plan 28-06 was replanned under D-316 and Task 3 is ready. The preflight and conditional qualification attempt have not started.
-stopped_at: Plan 28-06 replanned under D-316; Task 3 is ready
-last_updated: "2026-12-07T16:25:22.047Z"
+status: Plan 28-06 Task 3 stopped terminal after the D-316 preflight readback failed; the qualification push was not made.
+stopped_at: Phase 28 Plan 28-06 Task 3 stopped after the terminal D-316 preflight readback failure; no qualification push.
+last_updated: "2026-12-07T17:31:05.674Z"
 last_activity: 2026-12-07
-state_head: 0f7b1287aff13987c35fba9f7c0c36d74e8b84b3
+state_head: e11ce1aae896558eef3e99cdcda0869939d46ceb
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: Plan 28-06 replanned under D-316; the preflight and qualification attempt have not started.
+last_activity_desc: The D-316 preflight push/readback ended terminally; the qualification push was not made.
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification) — READY TO EXECUTE
+Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE; D-316 STOP
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2 are complete; Task 3 is replanned under D-316 and ready. Neither push has started.)
-Status: Plan 28-06 was replanned under D-316 and Task 3 is ready. The preflight and conditional qualification attempt have not started.
+Plan: 6 of 7 (Tasks 1–2 are complete. Task 3's single preflight push/readback is terminal; the qualification push was not made.)
+Status: Plan 28-06 Task 3 stopped terminal after the D-316 preflight readback failed; the qualification push was not made. PPU-07–PPU-10 remain pending.
 Last activity: 2026-12-07
 
 Progress: [████████░░] 75%
@@ -65,11 +65,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, and Plan 28-07 are complete. The D-310 attempt at c52e01be failed without jobs, artifacts, or accessible logs; it remains historical.
-**Next plan:** Phase 28 Plan 28-06 Task 3 under D-316: one isolated no-test Actions preflight, then one additional same-SHA qualification attempt only if exact authenticated run, job, log, and artifact readbacks pass.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, and Plan 28-07 are complete. Plan 28-06 Task 3's one D-316 preflight push/readback ended terminally; the qualification push was not made.
+**Next plan:** None authorized. The D-316 preflight attempt is spent; no retry, qualification push, diagnostics, PR, or merge is permitted under that scope.
 **Next phase:** None; Phase 28 is the current incomplete phase.
-**Who acts next:** The GSD executor runs the approved Task 3 plan. No owner input is outstanding. A failed or ambiguous gate stops the route without retry or PR, with PPU-07–PPU-10 pending.
-**Next command:** $gsd-execute-phase 28 --wave 6
+**Who acts next:** The owner decides whether to authorize a new bounded Phase 28 recovery scope. The preflight run succeeded, but its authenticated readback did not pass and an unexpected `ci.yml` run also appeared; PPU-07–PPU-10 remain pending. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
+**Next command:** $gsd-discuss-phase 28
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -241,7 +241,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 ## Session
 
 **Last session:** 2026-12-07T16:24:03.722Z
-**Stopped at:** Plan 28-06 replanned under D-316; Task 3 is ready
+**Stopped at:** Phase 28 Plan 28-06 Task 3 stopped after the terminal D-316 preflight readback failure; no qualification push.
 **Next command:** `$gsd-execute-phase 28 --wave 6`.
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
 
