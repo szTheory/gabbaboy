@@ -6,11 +6,11 @@ current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
 status: D-310 qualification attempt 1 failed; no cause established; no retry or PR is authorized.
-stopped_at: Phase 28 Plan 28-06 Task 3 D-310 attempt 1 failed at c52e01; no jobs, artifacts, or run log; cause unavailable
-last_updated: "2026-12-07T07:45:43Z"
+stopped_at: Phase 28 context updated under D-316
+last_updated: "2026-12-07T15:45:02.770Z"
 last_activity: 2026-12-07
 last_activity_desc: D-310 qualification run 47772880290 attempt 1 failed; authenticated readbacks exposed no jobs, artifacts, or log.
-state_head: c52e01bee73862ba65f7e6d5f2af5e39daeb6da0
+state_head: fb13794d72cfe6a118eadd27dfde8810decd26a1
 progress:
   total_phases: 4
   completed_phases: 3
@@ -240,10 +240,10 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-07T07:52:30Z
-**Stopped at:** Phase 28 Plan 28-06 Task 2 passed its review and source/report gates; the sole D-310 qualification attempt at `c52e01be` ended in Actions run 47772880290 attempt 1 failure with no jobs, checks, artifacts, or logs. Phase 28 remains incomplete; the cause is unavailable and the attempt is spent.
+**Last session:** 2026-12-07T15:45:02.299Z
+**Stopped at:** Phase 28 context updated under D-316
 **Next command:** `$gsd-discuss-phase 28`.
-**Resume file:** .planning/.continue-here.md
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md
 
 ### Blockers
 

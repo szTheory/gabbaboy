@@ -1,7 +1,7 @@
 # Phase 28: Continuation, Performance, and Scope Qualification - Context
 
-**Gathered:** 2026-12-06 (recovery scope added)
-**Status:** Ready for planning
+**Gathered:** 2026-12-07 (D-316 recovery scope)
+**Status:** Updated under D-316; ready for bounded replan
 
 <domain>
 ## Phase Boundary
@@ -46,6 +46,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - **D-313:** D-312's isolated hosted run passed but did not explain the prior rejection. The owner authorized one additional same-source diagnostic under the original four-worker CTest schedule, selecting only `state_fetch_omission_controls`, `phase23_docs_controls_shard_01`, and `state_fork_inventory_controls`, plus the omission test's required `state_fetch_forks` fixture. Retain exact child streams/status and CTest log. Keep the 15-minute `ubuntu-22.04` cap, one workflow attempt, no full suite/perf/Cachegrind/qualification retry, and delete the exact isolated branch after artifact verification. If it establishes a cause, use only the remaining D-310 correction/review/qualification allowances; otherwise stop.
 - **D-313 outcome:** The exact four-worker overlap ran once and passed all four selected/required tests. The expected mutant discrepancy and continuation were present in separate streams, but the historical rejection did not recur; no cause was established. Preserve the stop before candidate or qualification. Exact run and artifact evidence are in [28-06-STOP.md](28-06-STOP.md) and `build/phase28/qualification-recovery/d313/`.
 - **D-314:** The owner approved following the bounded recovery recommendation. Amend only Plan 28-06 and use its single correction/review round for failure causes already supported by retained evidence: remove the vacuous `ppu_fifo` scalar witness requirement while retaining the real boundary and array-omission controls; add the exact Phase 28 core pin to the immutable PPU boundary checker; and separate Valgrind's own Cachegrind output from `measure_ppu` stderr while retaining the profiler log. Keep `ppu_fetch_high_address` acceptance/invariant unchanged and do not run another diagnostic. D-313 passed the exact same four-worker overlap with the expected discrepancy/continuation behavior; retain this as a no-change disposition without claiming the historical cause is known. The one qualification attempt is conditional on directly correcting every other recorded failure group. If any other group lacks support, stop before key creation, candidate push, full CI, perf, or Cachegrind; preserve all PPU requirements as pending.
+- **D-20 (central D-316):** D-315 spent D-310's sole qualification attempt and recorded that the failed run had no jobs, artifacts, or accessible run log. The owner authorized one new bounded recovery sequence in the existing Plan 28-06 slot: first run exactly one isolated, push-only Actions record preflight workflow on a dedicated branch that cannot trigger the normal `ci.yml`, with a 15-minute job cap and no emulator tests, CTest, or Cachegrind. Continue only if authenticated readbacks prove the exact preflight run has a job record, accessible logs, and its expected artifact. If any record or readback is missing, ambiguous, or failed, preserve the evidence and stop before qualification. After a successful preflight, allow exactly one new full exact-head qualification attempt through the existing native and performance lanes, retaining the 60-minute native job, 40-minute performance job, 600-second Cachegrind process, and all existing per-test limits. No other diagnostic or retry is authorized. An incomplete/failed/indeterminate qualification or unavailable evidence leaves PPU-07–PPU-10 pending and produces no PR. Only after a passing exact-head receipt and independent verification may the already-required protected PR review, checks, and merge proceed. Preserve D-313's no-change disposition for the omission invariant, all prior evidence and v0.4 limits, and both disabled auto-advance flags.
 ### the agent's Discretion
 - Organize the bounded work into plans and choose exact CTest names and implementation seams that follow the existing project patterns.
 - Select the precise pre-change commit from repository history and bind it immutably before generating CGB comparison expectations.
@@ -72,7 +73,9 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 
 ### Phase 28 research and final Phase 27 evidence
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-RESEARCH.md` — reconciled field census, continuation gaps, CGB boundary, legacy and supplemental performance evidence, and support wording.
-- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md` — exact first hosted failure, scoped failure list, retained evidence, and spent-attempt boundary that D-16–D-18 reopen once.
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md` — exact hosted failures, retained evidence, D-315 terminal stop, and current D-316 preflight/qualification boundary.
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md` — existing Plan 28-06 slot whose bounded recovery will be revised under D-316.
+- `.planning/context/DECISIONS.md` D-315 and D-316 — spent-attempt stop and the newly owner-approved, one-preflight/one-qualification recovery sequence.
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-SUMMARY.md` — earlier gap repair and focused evidence; not a substitute for the newly authorized recovery.
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-PATTERNS.md` — closest source/test/report patterns and missing seams.
 - `.planning/phases/GB-27-window-and-object-timing/27-VERIFICATION.md` — final Phase 27 goal verification and current requirement status.
@@ -89,7 +92,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 ### CGB, cost, and support-report patterns
 - `tests/test_cgb_hdma_partition.c`, `tests/test_cgb_speed_fixture.c`, `tests/test_cgb_colour.c`, and `tests/test_cgb_colour_internal.c` — existing CGB output, speed, HDMA, partition, and state controls.
 - `tests/measure_core.c`, `tests/scripts/run-perf-gate.sh`, `tests/scripts/verify-perf-gate.py`, and `tests/baseline/perf-gate-v1.txt` — existing deterministic cost workloads, immutable policy, and receipt evaluation.
-- `.github/workflows/ci.yml` — existing Linux Valgrind installation and performance gate route.
+- `.github/workflows/ci.yml` — existing Linux Valgrind/performance route and encrypted job-failure diagnostics, which run only after the native job starts and cannot capture a run that produces no jobs.
 - `tests/scripts/verify-ppu-fixtures.py`, `tests/scripts/verify-support-ledger.py`, `docs/ppu-corpus.md`, and `docs/support/unreleased.md` — corpus evidence, support claims, and managed current/unreleased documentation.
 - `tests/scripts/verify-state-forks.py`, `tests/scripts/verify-ppu-cost.py`, and `tests/scripts/run-ppu-qualification.py` — hosted failure causes and the bounded positive/failure artifact contracts to repair.
 - `tests/CMakeLists.txt` and `tests/expected-tests.txt` — automated test registration and immutable inventory patterns.
@@ -104,6 +107,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - The fork harness can run uninterrupted and restored instances through identical future inputs; it already poisons receiving instances and tests field omissions.
 - Existing CGB color, speed, state, HDMA, frame-digest, and partition tests provide regression controls for the preserved CGB path.
 - The existing Cachegrind driver/evaluator and Linux CI job already produce the unchanged legacy performance qualification.
+- The CI job records encrypted failure diagnostics after the native job starts. The D-315 run had no jobs or artifacts in authenticated readback, so no in-job collector could run; the separate D-316 preflight must establish run/job/log/artifact observability before spending the full qualification attempt.
 - The Phase 25 fixture checker and support-ledger validator provide source-bound report and claim-validation patterns.
 
 ### Established Patterns
@@ -118,6 +122,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Compare the focused CGB shared-boundary observations against an explicit immutable pre-change source.
 - Add the supplemental PPU-heavy workload and receipt through the existing test/performance tooling and CI Valgrind path.
 - Bind the Phase 28 report to final source/results and update the current corpus/support wording without rewriting Phase 25 evidence or archived v0.4 documents.
+- Add one isolated no-test Actions record preflight before the single additional exact-head qualification attempt; use authenticated run/job/log/artifact readbacks and stop if any are unavailable.
 
 </code_context>
 
@@ -127,6 +132,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - The owner prefers source, rights, provenance, and forensic work to be handled independently. Ask for gameplay only if a true hands-on observation is needed, and explain that action in plain terms.
 - Treat software tests as evidence about this emulator's declared model. They do not show what a physical console does or prove broad game compatibility.
 - Keep failed corpus results visible as failures; admission and checker success do not turn them into passing emulator behavior.
+- The owner approved one 15-minute-capped no-test preflight followed, only after complete authenticated readback, by exactly one additional full qualification attempt under existing limits. No retry follows either failure.
 
 </specifics>
 
