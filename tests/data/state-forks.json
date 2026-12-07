@@ -2870,7 +2870,7 @@
       "field": "ppu_fetch_tile"
     },
     {
-      "case": "generated:accepted_dma_phase:dmg",
+      "case": "generated:dmg_fetch_low_data:dmg",
       "expected_observations": [
         "post-load-canonical-state-bytes-or-save-status"
       ],
