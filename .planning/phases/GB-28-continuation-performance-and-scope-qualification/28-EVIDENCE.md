@@ -360,7 +360,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/state-forks.json": {
-      "blob": "d5aa14c38168e1c1594e920cfbed5c67c0403608",
+      "blob": "44a14eb3d5cd0ef1a3aaa42fbbc7e2636bd70b0c",
       "mode": "100644"
     },
     "tests/expected-tests.txt": {
@@ -420,7 +420,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-state-forks.py": {
-      "blob": "572dace5eee7882a12539d9e3a6e7e4175c43e2c",
+      "blob": "4696ff4f5e529f9f53d59be2f6ead4d954b7e87e",
       "mode": "100644"
     },
     "tests/scripts/verify-state-pins.py": {
@@ -518,6 +518,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "f895e403b491f3f48520a362aaee5f3313950a2cd939576f1e7ac67bb50ef8f2"
+  "source_tree_digest": "2f9dade8eae690e3aeddf262bb56d06007549a7f512a8c6e05af0cab7fcd2821"
 }
 ```
