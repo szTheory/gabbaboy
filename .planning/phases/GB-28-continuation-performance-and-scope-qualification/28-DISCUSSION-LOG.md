@@ -39,3 +39,17 @@
 ## Deferred Ideas
 
 None — discussion stayed within the Phase 28 boundary.
+
+## Recovery scope after D-316
+
+The owner authorized a new bounded recovery and then approved one narrow exception to the Phase 28 review-fix cap. The D-316 preflight job and artifact were successful, but the checker rejected GitHub's bare workflow path. The same candidate's `ci.yml` failed YAML parsing at its unquoted step-name colon and created no jobs.
+
+| Decision | Selected scope |
+|---|---|
+| Existing-plan handling | Update context and replan the existing Plan 28-06 slot; do not add a plan or phase. |
+| Review cap | One third review-fix round only, after the two rounds already used by D-314 and D-316. This is an exception, not a reset. |
+| Source fixes | Accept only the exact bare workflow path with all current independent identity checks intact; correct the CI YAML and add a dependency-free syntax guard plus positive/negative controls in CTest and the expected inventory. |
+| Hosted qualification | Exactly one fresh 15-minute-capped, push-only, no-test preflight; only a full authenticated readback at the same candidate permits one full qualification attempt. No retry or extra diagnostic. |
+| Autonomy | Continue through remaining v0.5 work without routine phase approvals. Keep auto-advance flags false and preserve all actual verification, protected-PR, resource, correctness, and milestone gates. |
+
+The owner's approval was: “Follow your recommendations. Yeah, I approve that.” If one follow-up review leaves any blocker, or finds an issue outside this exact scope, stop for a new owner decision. Keep PPU-07–PPU-10 pending until exact-head qualification and the protected handoff pass.

@@ -133,8 +133,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
 - [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
 
-**Wave 6** *(D-316 scope approved; preflight and one additional qualification attempt remain unstarted)*
-- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete; Task 3 requires one no-test Actions observability preflight and, only after authenticated readbacks pass, one additional qualification attempt at the same immutable SHA; see [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md))
+**Wave 6** *(D-317 scope approved; one third review-fix round, one fresh preflight, and one conditional qualification attempt authorized)*
+- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete; Task 3 fixes the two D-316 causes, runs one fresh no-test Actions preflight, and proceeds to one qualification attempt only after every authenticated readback passes at the same immutable SHA; see [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md))
 
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
@@ -155,13 +155,13 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 
 ## Next
 
-**Current stage:** Plan 28-07 and Plan 28-06 Tasks 1–2 passed their focused checks and review. The D-309 hosted qualification at `57c79e6b` failed. The later D-310 attempt at `c52e01b` failed with no jobs, artifacts, or accessible log; exact readbacks remain in `28-06-STOP.md`. D-316 now authorizes one isolated no-test Actions observability preflight and one additional full qualification attempt only after complete authenticated readbacks.
+**Current stage:** The D-316 preflight ended terminally: its exact preflight job and artifact succeeded, but the checker rejected GitHub's bare workflow path; the candidate's invalid CI YAML failed before creating jobs. D-317 authorizes exactly one final Phase 28 review-fix round for these two evidenced defects, one new no-test preflight, and one full qualification attempt only after complete authenticated readbacks. Plans 28-01–28-05, 28-07, and Plan 28-06 Tasks 1–2 remain complete.
 
 **Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, and Plan 28-07. Plan 28-06 Task 3 and Phase 28 remain incomplete.
 
-**Next plan:** Phase 28 Plan 28-06 Task 3 — establish the Actions record preflight, then conditionally run the one additional exact-head qualification attempt under D-316.
+**Next plan:** Replan the existing Phase 28 Plan 28-06 Task 3 for D-317, then execute the reviewed recovery within its single review-fix exception.
 
-**Next route:** Prepare one clean, reviewed candidate with the isolated no-test preflight workflow. Push its exact SHA once to the dedicated preflight ref and require authenticated run, job, accessible-log, and expected-artifact evidence. Push the identical SHA once to the Phase 28 qualification ref only after the preflight passes. Stop on any failure or missing evidence; do not retry or open a PR. Keep both automatic advance flags false.
+**Next route:** Correct only the bare-path readback and invalid CI YAML, validate them with focused positive/negative controls, complete the single independent review-fix round, and refresh the source-bound report. Push one exact candidate to the dedicated preflight ref and require authenticated run, workflow, job, accessible-log, and expected-artifact readbacks. Push the identical SHA once to the qualification ref only after the full preflight passes. Any failure or missing evidence is terminal; no retry or PR follows a failed qualification. After a passing exact-head receipt, proceed through independent receipt verification, required protected PR review/checks/merge, and the remaining authorized v0.5 milestone gates. Keep both automatic advance flags false.
 
 **Next command:** `$gsd-execute-phase 28 --wave 6`.
 

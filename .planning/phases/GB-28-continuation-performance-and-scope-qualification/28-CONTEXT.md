@@ -1,7 +1,7 @@
 # Phase 28: Continuation, Performance, and Scope Qualification - Context
 
-**Gathered:** 2026-12-07 (D-316 recovery scope)
-**Status:** Updated under D-316; ready for bounded replan
+**Gathered:** 2026-12-07 (D-317 recovery scope)
+**Status:** Updated under D-317; ready to replan the existing 28-06 slot
 
 <domain>
 ## Phase Boundary
@@ -47,6 +47,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - **D-313 outcome:** The exact four-worker overlap ran once and passed all four selected/required tests. The expected mutant discrepancy and continuation were present in separate streams, but the historical rejection did not recur; no cause was established. Preserve the stop before candidate or qualification. Exact run and artifact evidence are in [28-06-STOP.md](28-06-STOP.md) and `build/phase28/qualification-recovery/d313/`.
 - **D-314:** The owner approved following the bounded recovery recommendation. Amend only Plan 28-06 and use its single correction/review round for failure causes already supported by retained evidence: remove the vacuous `ppu_fifo` scalar witness requirement while retaining the real boundary and array-omission controls; add the exact Phase 28 core pin to the immutable PPU boundary checker; and separate Valgrind's own Cachegrind output from `measure_ppu` stderr while retaining the profiler log. Keep `ppu_fetch_high_address` acceptance/invariant unchanged and do not run another diagnostic. D-313 passed the exact same four-worker overlap with the expected discrepancy/continuation behavior; retain this as a no-change disposition without claiming the historical cause is known. The one qualification attempt is conditional on directly correcting every other recorded failure group. If any other group lacks support, stop before key creation, candidate push, full CI, perf, or Cachegrind; preserve all PPU requirements as pending.
 - **D-20 (central D-316):** D-315 spent D-310's sole qualification attempt and recorded that the failed run had no jobs, artifacts, or accessible run log. The owner authorized one new bounded recovery sequence in the existing Plan 28-06 slot: first run exactly one isolated, push-only Actions record preflight workflow on a dedicated branch that cannot trigger the normal `ci.yml`, with a 15-minute job cap and no emulator tests, CTest, or Cachegrind. Continue only if authenticated readbacks prove the exact preflight run has a job record, accessible logs, and its expected artifact. If any record or readback is missing, ambiguous, or failed, preserve the evidence and stop before qualification. After a successful preflight, allow exactly one new full exact-head qualification attempt through the existing native and performance lanes, retaining the 60-minute native job, 40-minute performance job, 600-second Cachegrind process, and all existing per-test limits. No other diagnostic or retry is authorized. An incomplete/failed/indeterminate qualification or unavailable evidence leaves PPU-07–PPU-10 pending and produces no PR. Only after a passing exact-head receipt and independent verification may the already-required protected PR review, checks, and merge proceed. Preserve D-313's no-change disposition for the omission invariant, all prior evidence and v0.4 limits, and both disabled auto-advance flags.
+- **D-317 — One bounded correction after D-316:** The owner approved one third and final review-fix round in Phase 28, beyond the two normal rounds already used by D-314 and D-316. Fix only the exact bare-workflow-path matcher while retaining independent run/workflow ID, path, event, branch/ref, SHA, job, log, and artifact checks; correct the invalid CI step-name YAML and add a dependency-free parser guard with positive and negative controls wired into CTest and the expected-test inventory. Do not add a phase or plan; replan only the existing 28-06 slot. After focused checks, one independent review and one follow-up, refresh the source-bound report and run exactly one fresh 15-minute-capped, push-only, no-test preflight. If every authenticated exact-run/workflow/job/log/artifact readback passes for the same immutable candidate, make exactly one full exact-head qualification attempt under D-317's unchanged 60-minute native, 40-minute performance, 600-second Cachegrind, and per-test limits. Any failed or ambiguous gate is terminal; no retry, extra diagnostic, or PR after failed qualification. A new/out-of-scope review finding or unresolved finding at the follow-up stops the phase for a new owner decision. Keep PPU-07–PPU-10 Pending until the exact-head receipt and protected PR gates pass.
 ### the agent's Discretion
 - Organize the bounded work into plans and choose exact CTest names and implementation seams that follow the existing project patterns.
 - Select the precise pre-change commit from repository history and bind it immutably before generating CGB comparison expectations.
@@ -107,7 +108,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - The fork harness can run uninterrupted and restored instances through identical future inputs; it already poisons receiving instances and tests field omissions.
 - Existing CGB color, speed, state, HDMA, frame-digest, and partition tests provide regression controls for the preserved CGB path.
 - The existing Cachegrind driver/evaluator and Linux CI job already produce the unchanged legacy performance qualification.
-- The CI job records encrypted failure diagnostics after the native job starts. The D-315 run had no jobs or artifacts in authenticated readback, so no in-job collector could run; the separate D-316 preflight must establish run/job/log/artifact observability before spending the full qualification attempt.
+- The CI job records encrypted failure diagnostics after the native job starts. D-315 had no jobs/artifacts/log. D-316's preflight job and artifact succeeded, but its consumer rejected GitHub's bare workflow path; the candidate CI workflow also failed YAML parsing before creating jobs. D-317 fixes those two proven causes before one fresh preflight can gate the full qualification attempt.
 - The Phase 25 fixture checker and support-ledger validator provide source-bound report and claim-validation patterns.
 
 ### Established Patterns
@@ -122,7 +123,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Compare the focused CGB shared-boundary observations against an explicit immutable pre-change source.
 - Add the supplemental PPU-heavy workload and receipt through the existing test/performance tooling and CI Valgrind path.
 - Bind the Phase 28 report to final source/results and update the current corpus/support wording without rewriting Phase 25 evidence or archived v0.4 documents.
-- Add one isolated no-test Actions record preflight before the single additional exact-head qualification attempt; use authenticated run/job/log/artifact readbacks and stop if any are unavailable.
+- Correct the two D-316 causes, then run one isolated no-test Actions record preflight before the one conditional exact-head qualification attempt; use authenticated run/workflow/job/log/artifact readbacks and stop if any are unavailable.
 
 </code_context>
 
@@ -132,7 +133,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - The owner prefers source, rights, provenance, and forensic work to be handled independently. Ask for gameplay only if a true hands-on observation is needed, and explain that action in plain terms.
 - Treat software tests as evidence about this emulator's declared model. They do not show what a physical console does or prove broad game compatibility.
 - Keep failed corpus results visible as failures; admission and checker success do not turn them into passing emulator behavior.
-- The owner approved one 15-minute-capped no-test preflight followed, only after complete authenticated readback, by exactly one additional full qualification attempt under existing limits. No retry follows either failure.
+- The owner approved one fresh 15-minute-capped no-test preflight followed, only after complete authenticated readback, by exactly one full qualification attempt under existing limits. D-317 spends one explicit third review-fix round; no further round or retry follows a failure.
 
 </specifics>
 

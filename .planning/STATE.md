@@ -6,10 +6,10 @@ current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
 status: Plan 28-06 Task 3 stopped terminal after the D-316 preflight readback failed; the qualification push was not made.
-stopped_at: Phase 28 Plan 28-06 Task 3 stopped after the terminal D-316 preflight readback failure; no qualification push.
-last_updated: "2026-12-07T17:31:05.674Z"
+stopped_at: D-317 context and plan are complete; independent plan review passed; Phase 28 Plan 28-06 is ready for execution.
+last_updated: "2026-12-07T18:27:46.014Z"
 last_activity: 2026-12-07
-state_head: e11ce1aae896558eef3e99cdcda0869939d46ceb
+state_head: 1731b287f4abe408d332998333b7215aef1b0888
 progress:
   total_phases: 4
   completed_phases: 3
@@ -65,11 +65,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, and Plan 28-07 are complete. Plan 28-06 Task 3's one D-316 preflight push/readback ended terminally; the qualification push was not made.
-**Next plan:** None authorized. The D-316 preflight attempt is spent; no retry, qualification push, diagnostics, PR, or merge is permitted under that scope.
-**Next phase:** None; Phase 28 is the current incomplete phase.
-**Who acts next:** The owner decides whether to authorize a new bounded Phase 28 recovery scope. The preflight run succeeded, but its authenticated readback did not pass and an unexpected `ci.yml` run also appeared; PPU-07–PPU-10 remain pending. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
-**Next command:** $gsd-discuss-phase 28
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the D-316 forensic investigation, and the D-317 context/plan review are complete. The revised Plan 28-06 Task 3 passed its independent plan check.
+**Next plan:** Execute the existing Phase 28 Plan 28-06 Task 3 under D-317's one third-and-final review-fix round, two source corrections, one fresh no-test preflight, and one conditional exact-head qualification attempt.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase.
+**Who acts next:** The engineering agent continues; no owner action is needed. D-316's preflight is spent and must not be retried. D-317's approved scope is recorded in [DECISIONS.md](context/DECISIONS.md) and the [forensic report](forensics/report-20261207-175154.md). PPU-07–PPU-10 remain pending until exact-head qualification and protected handoff gates pass.
+**Next command:** `$gsd-execute-phase 28 --wave 6`
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -240,11 +240,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-07T16:24:03.722Z
-**Stopped at:** Phase 28 Plan 28-06 Task 3 stopped after the terminal D-316 preflight readback failure; no qualification push.
+**Last session:** 2026-12-07T18:27:45.499Z
+**Stopped at:** D-317 context and plan are complete; independent plan review passed; Phase 28 Plan 28-06 is ready for execution.
 **Next command:** `$gsd-execute-phase 28 --wave 6`.
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
 
 ### Blockers
 
-- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` and D-310 attempt at `c52e01be` remain historical; the latter ended in Actions run 47772880290 attempt 1 failure with no jobs, artifacts, or accessible log. D-313’s no-change disposition remains: the omission invariant is unchanged and its historical cause is unknown. D-316 authorizes exactly one isolated push-only Actions preflight capped at 15 minutes, then one additional full exact-head qualification attempt only if authenticated run, non-empty job, accessible log, and expected artifact readbacks pass at the same immutable SHA. The preflight and qualification pushes have not started. Any failed, incomplete, or ambiguous gate is terminal with no retry or PR; keep the requirements pending. No owner input is outstanding for the approved scope.
+- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` and D-310 attempt at `c52e01be` remain historical; D-313's omission invariant is unchanged and its original cause remains unknown. D-316's preflight push is spent: its hosted run succeeded, but the checker rejected GitHub's bare workflow path; the same candidate's CI workflow was invalid YAML and produced no jobs. No qualification push was made. D-317 authorizes one final review-fix round for exactly the path matcher and YAML syntax guard, then one fresh no-test preflight and one conditional exact-head qualification attempt. Any failed, incomplete, or ambiguous gate is terminal, with no retry or PR; preserve branch protection and all requirements as Pending.

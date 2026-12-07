@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 28",
-    "label": "Discuss Phase 28 recovery",
-    "reason": "The D-316 preflight readback failed terminally; the owner must authorize a new bounded scope."
+    "command": "$gsd-execute-phase 28 --wave 6",
+    "label": "Execute the D-317 Phase 28 recovery",
+    "reason": "The D-317 plan passed independent review; execute one final review-fix round, one fresh no-test preflight, and at most one conditional qualification attempt."
   },
-  "updated_at": "2026-12-07T17:33:56Z"
+  "updated_at": "2026-12-07T18:26:53Z"
 }

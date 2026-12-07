@@ -23,9 +23,9 @@ GabbaBoy is an original, portable C17 emulator core for Game Boy (DMG) and Game 
 
 **Diagnostic results:** The Acid2 lane ran once: DMG-on-DMG and CGB-on-CGB matched; DMG-on-CGB differed at all 19,840 compared pixels. The cross-model result remains a failure with no proven cause. One `div_inc_timing_a` case passed for the DMG-CPU-B software model; one case was eligible/executed and 512 remain excluded. [Phase 24 closeout](phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-CLOSEOUT.md) retains the full scope.
 
-**v0.5 phase status:** Phases 25–27 are complete. PPU-01/02 and PPU-03–06 are complete within their declared admission and supported DMG software scopes. The four required Mooneye cases remain 4/4 executed and 0/4 passing; no external ROM was replayed during Phase 27. Phase 28 remains unstarted and owns final-head continuation, CGB regression, performance/cost, and support-scope qualification. No physical-hardware or gameplay claim is made.
+**v0.5 phase status:** Phases 25–27 are complete. PPU-01/02 and PPU-03–06 are complete within their declared admission and supported DMG software scopes. The four required Mooneye cases remain 4/4 executed and 0/4 passing; no external ROM was replayed during Phase 27. Phase 28 is in progress: Plans 28-01–28-05, 28-07, and Plan 28-06 Tasks 1–2 are complete; Task 3 continues under D-317's one bounded correction/review cycle, fresh preflight, and conditional exact-head qualification. No physical-hardware or gameplay claim is made.
 
-**Active work:** Continue Phase 28 from its existing research, capture phase context, and plan final continuation, model-regression, cost, and evidence-scope qualification. Preserve the v0.4 accepted gaps and exact archived roadmap/requirements bytes.
+**Active work:** Continue Phase 28 Plan 28-06 from its existing evidence. D-317 permits one final review-fix round to correct the authenticated workflow-path matcher and invalid CI YAML, then one fresh no-test preflight and one qualification attempt only if the preflight passes. Preserve all v0.4 accepted gaps, prior evidence, resource limits, and protected handoff gates. The owner authorized autonomous continuation through the remaining v0.5 milestone without routine phase approvals.
 
 ## Closed Milestone: v0.4 Evidence Floor
 
