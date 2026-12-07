@@ -1473,8 +1473,10 @@ def _check_ci_collection_inputs(ci, policy, timeout_raw, wrapper, verifier):
             in privacy_block,
             "ci-profiler-log", "the exact privacy checker must run before the perf artifact upload")
     artifact_block = job[upload:seeded_at]
+    require("if: ${{ always() && steps.perf_privacy.outcome == 'success' }}" in artifact_block,
+            "ci-profiler-log", "public Cachegrind artifact upload is not gated on its privacy check")
     for retained in (
-        "if: ${{ always() && steps.perf_privacy.outcome == 'success' }}", "build/perf-gate-receipt.json",
+        "build/perf-gate-receipt.json",
         "build/phase28/perf/ppu-cost-receipt.json",
         "build/phase28/perf/legacy-perf-gate-receipt.json",
         "build/phase28/perf/cachegrind.ir.1.out",
