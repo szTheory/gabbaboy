@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.5 \u2014 DMG PPU Timing",
+  "milestone": "v0.5 — DMG PPU Timing",
   "phases": [
     {
       "number": "25",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 28",
-    "label": "Define a new bounded Phase 28 recovery scope",
-    "reason": "D-313 did not reproduce the omission-control failure or establish a cause; Phase 28 remains incomplete and candidate/qualification are stopped pending new scope."
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-07T04:31:59Z"
+  "updated_at": "2026-12-07T16:22:35.055Z"
 }

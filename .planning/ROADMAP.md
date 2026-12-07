@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is in progress: Plans 28-01 through 28-05 have scoped continuation, CGB software regression, cost controls, and source-bound support evidence; the exact-final-head integrated qualification remains. No physical-hardware, broad compatibility, or gameplay claim is made.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is incomplete: Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The D-309 hosted qualification at `57c79e6b` and D-310 attempt at `c52e01b` remain failures; the latter had no jobs, artifacts, or accessible log. Under D-316, Plan 28-06 Task 3 may run one isolated push-only Actions observability preflight capped at 15 minutes, then exactly one additional full exact-head qualification attempt only if authenticated run, job, log, and artifact readbacks pass. Any failed or ambiguous gate stops without retry or PR. PPU-07–PPU-10 remain pending. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -133,8 +133,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
 - [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
 
-**Wave 6** *(follows 28-07 completion)*
-- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Task 1 committed; Tasks 2 and 3 resume under D-309)
+**Wave 6** *(D-316 scope approved; preflight and one additional qualification attempt remain unstarted)*
+- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete; Task 3 requires one no-test Actions observability preflight and, only after authenticated readbacks pass, one additional qualification attempt at the same immutable SHA; see [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md))
 
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
@@ -155,13 +155,13 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 
 ## Next
 
-**Current stage:** The Phase 28 gap repair and focused review passed. The original local qualification remains recorded as a stopped failure.
+**Current stage:** Plan 28-07 and Plan 28-06 Tasks 1–2 passed their focused checks and review. The D-309 hosted qualification at `57c79e6b` failed. The later D-310 attempt at `c52e01b` failed with no jobs, artifacts, or accessible log; exact readbacks remain in `28-06-STOP.md`. D-316 now authorizes one isolated no-test Actions observability preflight and one additional full qualification attempt only after complete authenticated readbacks.
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Task 1, and Plan 28-07.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, and Plan 28-07. Plan 28-06 Task 3 and Phase 28 remain incomplete.
 
-**Next plan:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification, resuming at Task 2.
+**Next plan:** Phase 28 Plan 28-06 Task 3 — establish the Actions record preflight, then conditionally run the one additional exact-head qualification attempt under D-316.
 
-**Next route:** Qualify the frozen revision in the one hosted push, independently verify its receipt, then continue the authorized v0.5 route through its protected handoff gates. Keep both automatic advance flags false.
+**Next route:** Prepare one clean, reviewed candidate with the isolated no-test preflight workflow. Push its exact SHA once to the dedicated preflight ref and require authenticated run, job, accessible-log, and expected-artifact evidence. Push the identical SHA once to the Phase 28 qualification ref only after the preflight passes. Stop on any failure or missing evidence; do not retry or open a PR. Keep both automatic advance flags false.
 
 **Next command:** `$gsd-execute-phase 28 --wave 6`.
 

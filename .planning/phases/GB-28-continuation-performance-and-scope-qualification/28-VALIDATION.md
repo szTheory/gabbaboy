@@ -9,7 +9,7 @@ created: "2026-12-05"
 
 # Phase 28 — Validation Strategy
 
-> Validation contract for continuation, CGB regression, measured cost, and evidence limits. Plan 28-01's focused continuation, omission, codec, and pin checks passed. The 1,993-test integrated suite and actual cost qualification remain reserved for the exact final Phase 28 head.
+> Validation contract for continuation, CGB regression, measured cost, and evidence limits. Plan 28-01's focused continuation, omission, codec, and pin checks passed. The complete configured integrated suite and actual cost qualification remain reserved for the exact final Phase 28 head; the D-316 no-test observability preflight must pass first.
 
 ## Test Infrastructure
 
@@ -19,13 +19,13 @@ created: "2026-12-05"
 | **Config file** | `CMakePresets.json`, `tests/CMakeLists.txt`, `tests/expected-tests.txt`, `.github/workflows/ci.yml` |
 | **Quick run command** | `python3 -I tests/scripts/run-ppu-qualification.py --self-test && python3 -I tests/scripts/verify-ppu-qualification.py --self-test` |
 | **Full suite command** | `python3 -I tests/scripts/run-ppu-qualification.py --run-suite --rev "$(git rev-parse HEAD)" --artifact-dir build/phase28/qualification` |
-| **Estimated runtime** | Focused CTests are individually capped at 60 seconds; final suite and owned cost process trees use the existing 600-second ceiling. Actual Phase 28 timings are pending. |
+| **Estimated runtime** | The isolated Actions observability preflight is capped at 15 minutes; the final native and performance jobs retain 60- and 40-minute caps, Cachegrind keeps its 600-second ceiling, and focused CTests remain capped at 60 seconds. |
 
 ## Sampling Rate
 
 - After each implementation task commit, run that task's `<automated>` command and record the exact revision in its summary.
 - After each wave, run the affected continuation, CGB, workload, or report controls from the owning plans. Keep immutable `--rev` checks in a task that runs after the commit containing the inputs it reads.
-- Run the complete integrated suite and actual Linux cost collection only after all tracked inputs are committed and the exact final Phase 28 head is frozen.
+- Run the isolated no-test observability preflight once after all tracked inputs are committed. Run the complete integrated suite and actual Linux cost collection only at the same exact frozen Phase 28 head, and only after authenticated preflight run, job, log, and artifact readbacks pass.
 - Before phase verification, validate the final qualification receipt and generate/check the shared automated UAT closure. No human gameplay, hardware, or perceptual checkpoint is expected.
 - **Maximum feedback latency:** 600 seconds for the bounded final process tree; newly registered individual CTests are limited to 60 seconds.
 
@@ -46,9 +46,10 @@ created: "2026-12-05"
 | 28-05 Task 1 | 4 | PPU-10 | T-28-10, T-28-11, T-28-12 | The local checker controls reject false report mutations; immutable report checking waits until the report inputs are committed. | `python3 -I tests/scripts/verify-ppu-qualification.py --self-test` | New report/checker pending | pending |
 | 28-05 Task 2 | 4 | PPU-10 | T-28-10, T-28-11, T-28-12 | Current support wording preserves all historical failures, exclusions, v0.4 gaps, and software-only limits. | `python3 -I tests/scripts/verify-ppu-qualification.py --self-test` | Support/report edits pending | pending |
 | 28-05 Task 3 | 4 | PPU-10 | T-28-10, T-28-11, T-28-12 | Immutable report and support checks read the commit containing the new text and checker inputs. | `python3 -I tests/scripts/verify-ppu-qualification.py --check-contract --rev "$(git rev-parse HEAD)" && python3 -I tests/scripts/verify-support-ledger.py --check-ppu-unreleased --rev "$(git rev-parse HEAD)"` | New checker/support mode pending | pending |
-| 28-06 Task 1 | 5 | PPU-07–10 | T-28-13, T-28-14 | Positive and negative controls prove the final collector refuses stale or forged evidence without launching the full suite or profiler. | `python3 -I tests/scripts/run-ppu-qualification.py --self-test && python3 -I tests/scripts/verify-ppu-qualification.py --self-test` | New collector/checker pending | pending |
-| 28-06 Task 2 | 5 | PPU-07–10 | T-28-13, T-28-14 | The exact frozen head passes every integrated test and produces actual Linux legacy/supplemental cost receipts within the cap. | Run the `--run-suite` and `--assemble` commands in `28-06-PLAN.md` Task 2. | New collector pending; test suite exists | pending |
-| 28-06 Task 3 | 5 | PPU-07–10 | T-28-13, T-28-14, T-28-15 | Final receipt, exact source, test inventory, cost evidence, and automated closure all agree. | Run the `--check-final` and `verify-uat-closure.py` commands in `28-06-PLAN.md` Task 3. | New checker/receipt pending | pending |
+| 28-06 Task 1 | 5 | PPU-07–10 | T-28-13, T-28-14 | Positive and negative controls prove the final collector refuses stale or forged evidence without launching the full suite or profiler. | `python3 -I tests/scripts/run-ppu-qualification.py --self-test && python3 -I tests/scripts/verify-ppu-qualification.py --self-test` | Completed collector/checker and source-bound inputs | pass |
+| 28-06 Task 2 | 5 | PPU-07–10 | T-28-13, T-28-14, T-28-23 | Evidence-backed corrections to the other recorded failure groups, focused controls, independent review, and immutable report check pass; the omission invariant remains unchanged. | See the focused commands and exact revisions recorded in `28-06-REVIEW.md`; do not replay the D-310 reproduction or D-312/D-313 diagnostics. | Completed corrections and review; hosted qualification remains pending | pass |
+| 28-06 Task 3 — preflight | 6 | PPU-07–10 | T-28-24 | One push-only no-test workflow outside the ci.yml allowlist returns an exact run, one job, accessible logs, and its expected run-bound artifact. | `python3 -I .github/scripts/verify-workflow-policy.py --check --root . && python3 -I .github/scripts/verify-workflow-policy.py --self-test --group preflight && python3 -I tests/scripts/verify-ppu-qualification.py --self-test-preflight` | New workflow and readback checker pending | pending |
+| 28-06 Task 3 — qualification | 6 | PPU-07–10 | T-28-13, T-28-14, T-28-15 | The identical frozen head passes the complete configured CTest inventory and actual Linux legacy/supplemental cost checks; exact receipt and automated closure validate independently. | Run the `--assemble`, `--check-final`, and shared `verify-uat-closure.py` commands in `28-06-PLAN.md` Task 3 only after the full preflight receipt passes. | Additional one qualification attempt not yet spent | pending |
 
 ## Wave 0 Requirements
 
@@ -66,7 +67,7 @@ All Phase 28 behavior is machine-observable. No gameplay, hardware, screenshot, 
 - [ ] Each task has an automated positive and causal-negative check or a named Wave 0 dependency.
 - [ ] New CTests have explicit timeouts and exact inventory entries.
 - [ ] Immutable checks point at a committed revision containing their deliverables.
-- [ ] Full 1,993-test suite and actual cost receipts pass at the exact final Phase 28 head.
+- [ ] Complete configured suite and actual cost receipts pass at the exact final Phase 28 head after the required D-316 preflight.
 - [ ] Final receipt and shared automated UAT closure pass.
 - [ ] No unsupported ROM, hardware, gameplay, or broad compatibility claim is introduced.
 - [ ] `nyquist_compliant: true` is set only after the validation and final-head gates complete.

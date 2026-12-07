@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: D-310 qualification attempt 1 failed; no cause established; no retry or PR is authorized.
-stopped_at: Phase 28 context updated under D-316
-last_updated: "2026-12-07T15:45:02.770Z"
+status: Plan 28-06 was replanned under D-316 and Task 3 is ready. The preflight and conditional qualification attempt have not started.
+stopped_at: Plan 28-06 replanned under D-316; Task 3 is ready
+last_updated: "2026-12-07T16:25:22.047Z"
 last_activity: 2026-12-07
-last_activity_desc: D-310 qualification run 47772880290 attempt 1 failed; authenticated readbacks exposed no jobs, artifacts, or log.
-state_head: fb13794d72cfe6a118eadd27dfde8810decd26a1
+state_head: 0f7b1287aff13987c35fba9f7c0c36d74e8b84b3
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
+last_activity_desc: Plan 28-06 replanned under D-316; the preflight and qualification attempt have not started.
 ---
 
 # Project State
@@ -30,12 +30,12 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: GB-28 (Continuation, Performance, and Scope Qualification) — EXECUTING
+Phase: 28 (Continuation, Performance, and Scope Qualification) — READY TO EXECUTE
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (the single D-310 qualification attempt ended in failure; Task 3 is terminal and Plan 28-06 remains incomplete.)
-Status: D-310 qualification attempt 1 failed; no cause established; no retry, further diagnostic, or PR is authorized.
-Last activity: 2026-12-07 — Actions run 47772880290 attempt 1 failed; jobs, checks, artifacts, and run log were unavailable.
+Plan: 6 of 7 (Tasks 1–2 are complete; Task 3 is replanned under D-316 and ready. Neither push has started.)
+Status: Plan 28-06 was replanned under D-316 and Task 3 is ready. The preflight and conditional qualification attempt have not started.
+Last activity: 2026-12-07
 
 Progress: [████████░░] 75%
 
@@ -65,11 +65,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plan 28-06 Task 2 review-fix gates passed; Task 3 spent its one D-310 qualification attempt, which failed at exact candidate c52e01be with no cause evidence.
-**Next plan:** Phase 28 Plan 28-06 remains incomplete. The D-310 attempt is spent; no retry or PR is authorized. A new owner-approved recovery scope is required.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, and Plan 28-07 are complete. The D-310 attempt at c52e01be failed without jobs, artifacts, or accessible logs; it remains historical.
+**Next plan:** Phase 28 Plan 28-06 Task 3 under D-316: one isolated no-test Actions preflight, then one additional same-SHA qualification attempt only if exact authenticated run, job, log, and artifact readbacks pass.
 **Next phase:** None; Phase 28 is the current incomplete phase.
-**Who acts next:** The owner authorizes any new bounded recovery scope; no routine GSD step is waiting.
-**Next command:** $gsd-discuss-phase 28
+**Who acts next:** The GSD executor runs the approved Task 3 plan. No owner input is outstanding. A failed or ambiguous gate stops the route without retry or PR, with PPU-07–PPU-10 pending.
+**Next command:** $gsd-execute-phase 28 --wave 6
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -240,11 +240,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-07T15:45:02.299Z
-**Stopped at:** Phase 28 context updated under D-316
-**Next command:** `$gsd-discuss-phase 28`.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md
+**Last session:** 2026-12-07T16:24:03.722Z
+**Stopped at:** Plan 28-06 replanned under D-316; Task 3 is ready
+**Next command:** `$gsd-execute-phase 28 --wave 6`.
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
 
 ### Blockers
 
-- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` remains historical. D-313’s four-worker no-change disposition remains: the omission invariant is unchanged and its historical cause is unknown. D-310’s sole recovery attempt at `c52e01be` ended in Actions run 47772880290 attempt 1 failure; authenticated readbacks returned no jobs, checks, artifacts, or run log, so neither diagnostic originals nor a specific cause are available. No receipt or PR exists. The attempt is spent; any further qualification requires a new owner-approved scope. No retry or additional push/dispatch is authorized under the current scope.
+- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` and D-310 attempt at `c52e01be` remain historical; the latter ended in Actions run 47772880290 attempt 1 failure with no jobs, artifacts, or accessible log. D-313’s no-change disposition remains: the omission invariant is unchanged and its historical cause is unknown. D-316 authorizes exactly one isolated push-only Actions preflight capped at 15 minutes, then one additional full exact-head qualification attempt only if authenticated run, non-empty job, accessible log, and expected artifact readbacks pass at the same immutable SHA. The preflight and qualification pushes have not started. Any failed, incomplete, or ambiguous gate is terminal with no retry or PR; keep the requirements pending. No owner input is outstanding for the approved scope.
