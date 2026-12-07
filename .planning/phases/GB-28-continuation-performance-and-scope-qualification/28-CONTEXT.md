@@ -1,6 +1,6 @@
 # Phase 28: Continuation, Performance, and Scope Qualification - Context
 
-**Gathered:** 2026-12-05
+**Gathered:** 2026-12-06 (recovery scope added)
 **Status:** Ready for planning
 
 <domain>
@@ -38,6 +38,13 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - **D-14:** No owner gameplay, image-reading, or physical-hardware action is planned. Source, rights, provenance, and test investigations are handled by the engineering team. Ask the owner for a hands-on observation only if a real perceptual or hardware requirement cannot be answered through available software evidence.
 - **D-15:** Stay within the roadmap's Phase 28 plan cap of eight, including its reserved gap slot. No new phase, fixture, dependency, external test, or CGB timing rewrite is added.
 
+### Owner-authorized recovery cycle
+- **D-16:** The owner authorized one bounded recovery cycle after the first hosted qualification failed. Continue within the existing incomplete Plan 28-06 slot; do not add a plan or phase. Repair the observed state-fork fixture/verifier mismatch, isolate the `ppu_fetch_high_address` omission-control failure with one focused Linux reproduction and bounded child-output diagnostics, add only the exact Phase 28 source pin to the PPU boundary checker, and separate Valgrind's own log from the probe's stderr. Retain a distinct failure-diagnostics artifact even when CTest or inventory fails, while keeping the successful qualification artifact and final receipt gated on a fully passing run.
+- **D-17:** After one implementation/review/fix round and its focused checks, update the source-bound Phase 28 report and make exactly one new hosted qualification attempt at the reviewed exact head. Create a fresh local artifact-encryption keypair for this attempt: publish only its certificate in the workflow, keep the private key ignored at mode 0600 in a mode 0700 task-owned directory, verify the pair before push, and remove only that key after evidence capture/decryption. Keep the native Linux job at 60 minutes, `perf-gate` at 40 minutes, and the Cachegrind process at 600 seconds. Do not replay the failed local suite, run local Cachegrind, rerun the four historical ROM cases, or retry the new hosted attempt. If it fails, retain evidence and stop for a new owner decision.
+- **D-18:** The new qualification must still pass the full unfiltered suite and real cost gates. Failure diagnostics are not a qualification receipt and cannot satisfy PPU-07–PPU-10. If qualification passes, continue independent receipt verification and the already-required protected PR review/check/merge gates. Preserve corpus history, v0.4 dispositions, hardware/gameplay limits, and both disabled automatic-advance settings.
+- **D-19:** After the D-310 focused command stopped before invoking the mutant because its pinned cached image lacked CMake, the owner approved a narrow runner correction. For that one focused historical reproduction only, use the already-cached Linux AMD64 image `libfuturo-phase7-toolchain:20261121221028-45707` pinned by image ID `sha256:41af4faa1fb80ece04cf401bb607c70b906f75b1bed2e04035ef57d1b7d46d91` (CMake 3.28.3 and GCC 13.3.0). Keep `--pull never`, `--network none`, the same source/case/budget/output bounds, and no package installation. This local diagnostic image does not change the hosted qualification runner or any suite, Cachegrind, review, or phase limit. The earlier setup attempt produced no mutant observation; exactly one actual invocation remains authorized.
+- **D-313:** D-312's isolated hosted run passed but did not explain the prior rejection. The owner authorized one additional same-source diagnostic under the original four-worker CTest schedule, selecting only `state_fetch_omission_controls`, `phase23_docs_controls_shard_01`, and `state_fork_inventory_controls`, plus the omission test's required `state_fetch_forks` fixture. Retain exact child streams/status and CTest log. Keep the 15-minute `ubuntu-22.04` cap, one workflow attempt, no full suite/perf/Cachegrind/qualification retry, and delete the exact isolated branch after artifact verification. If it establishes a cause, use only the remaining D-310 correction/review/qualification allowances; otherwise stop.
+- **D-313 outcome:** The exact four-worker overlap ran once and passed all four selected/required tests. The expected mutant discrepancy and continuation were present in separate streams, but the historical rejection did not recur; no cause was established. Preserve the stop before candidate or qualification. Exact run and artifact evidence are in [28-06-STOP.md](28-06-STOP.md) and `build/phase28/qualification-recovery/d313/`.
 ### the agent's Discretion
 - Organize the bounded work into plans and choose exact CTest names and implementation seams that follow the existing project patterns.
 - Select the precise pre-change commit from repository history and bind it immutably before generating CGB comparison expectations.
@@ -57,11 +64,15 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - `.planning/context/DECISIONS.md` D-297 — exact four-case/five-exclusion corpus, authorized v0.5 scope, and preserved v0.4 limits.
 - `.planning/context/DECISIONS.md` D-298 — adopted 1/1-to-2/2 native-state break and strict old-state rejection.
 - `.planning/context/DECISIONS.md` D-308 — final Phase 27 requirement disposition and declared DMG software boundary.
+- `.planning/context/DECISIONS.md` D-311 — approved cached CMake-equipped runner for the one focused reproduction; no qualification-lane or resource-cap change.
+- `.planning/context/DECISIONS.md` D-312 and D-313 — isolated diagnosis followed by one approved four-worker overlap reproduction; both are separate from the one D-310 recovery qualification attempt.
 - `.planning/STATE.md` §Preserved Limits and §Owner Handoff — retained v0.4 gaps, current phase, and no-hardware/no-gameplay boundary.
 - `AGENTS.md` — test/resource limits, immutable evidence, protected merge, state and milestone workflow requirements.
 
 ### Phase 28 research and final Phase 27 evidence
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-RESEARCH.md` — reconciled field census, continuation gaps, CGB boundary, legacy and supplemental performance evidence, and support wording.
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md` — exact first hosted failure, scoped failure list, retained evidence, and spent-attempt boundary that D-16–D-18 reopen once.
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-SUMMARY.md` — earlier gap repair and focused evidence; not a substitute for the newly authorized recovery.
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-PATTERNS.md` — closest source/test/report patterns and missing seams.
 - `.planning/phases/GB-27-window-and-object-timing/27-VERIFICATION.md` — final Phase 27 goal verification and current requirement status.
 - `.planning/phases/GB-27-window-and-object-timing/27-CONTEXT.md` — DMG-only implementation boundary, evidence rules, and state contract carried into this phase.
@@ -79,6 +90,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - `tests/measure_core.c`, `tests/scripts/run-perf-gate.sh`, `tests/scripts/verify-perf-gate.py`, and `tests/baseline/perf-gate-v1.txt` — existing deterministic cost workloads, immutable policy, and receipt evaluation.
 - `.github/workflows/ci.yml` — existing Linux Valgrind installation and performance gate route.
 - `tests/scripts/verify-ppu-fixtures.py`, `tests/scripts/verify-support-ledger.py`, `docs/ppu-corpus.md`, and `docs/support/unreleased.md` — corpus evidence, support claims, and managed current/unreleased documentation.
+- `tests/scripts/verify-state-forks.py`, `tests/scripts/verify-ppu-cost.py`, and `tests/scripts/run-ppu-qualification.py` — hosted failure causes and the bounded positive/failure artifact contracts to repair.
 - `tests/CMakeLists.txt` and `tests/expected-tests.txt` — automated test registration and immutable inventory patterns.
 
 </canonical_refs>
@@ -127,4 +139,4 @@ No new ideas were added. Existing future requirements for physical DMG qualifica
 ---
 
 *Phase: 28-Continuation, Performance, and Scope Qualification*
-*Context gathered: 2026-12-05*
+*Context gathered: 2026-12-06*

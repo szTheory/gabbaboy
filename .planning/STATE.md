@@ -5,12 +5,12 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: executing
-stopped_at: Plan 28-07 complete; Plan 28-06 Task 2 is next
-last_updated: "2026-12-06T21:10:02Z"
-last_activity: 2026-12-06
-last_activity_desc: Phase 28 gap repairs passed focused checks and review; hosted qualification remains pending
-state_head: 84b4992c9aa75c4f6184f9e33efb5323640b9221
+status: D-313 no-cause stop; no candidate, full suite, perf, Cachegrind, or qualification is authorized.
+stopped_at: Phase 28 Plan 28-06 D-313 hosted diagnostic complete; parallel-context failure not reproduced; no candidate or qualification authorized
+last_updated: "2026-12-07T04:30:29.581Z"
+last_activity: 2026-12-07
+last_activity_desc: D-313 four-worker diagnostic passed; the historical hosted rejection was not reproduced.
+state_head: 57c79e6b481fb3375da03f3334da4b770e963ebb
 progress:
   total_phases: 4
   completed_phases: 3
@@ -33,9 +33,9 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: GB-28 (Continuation, Performance, and Scope Qualification) — EXECUTING
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (resuming Task 2 after completing Plan 28-07)
-Status: D-309 hosted qualification next
-Last activity: 2026-12-06 — Gap repairs passed focused checks and review
+Plan: 6 of 7 (D-313 parallel-context diagnostic passed without reproducing the historical rejection; Task 3 remains stopped.)
+Status: D-313 no-cause stop; no candidate, full suite, perf, Cachegrind, or qualification is authorized.
+Last activity: 2026-12-07 — D-313 four-worker diagnostic passed; the historical hosted rejection was not reproduced.
 
 Progress: [████████░░] 75%
 
@@ -65,11 +65,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plan 28-07 repaired the retained failures and passed focused checks and review. Plan 28-06 Task 1 is committed and its partial local result is retained.
-**Next plan:** Phase 28 Plan 28-06 — Exact-final-head integrated software qualification, resuming at Task 2.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification (in progress).
-**Who acts next:** The orchestrator runs the one approved hosted qualification and independently verifies its receipt. No routine confirmation or gameplay/hardware action is needed.
-**Next command:** `$gsd-execute-phase 28 --wave 6`.
+**Completed stage:** Phase 28 Plan 28-07 and D-313 parallel-context diagnostic complete; no cause established, so Phase 28 remains stopped before candidate or qualification.
+**Next plan:** Phase 28 Plan 28-06 remains incomplete. D-313 is spent; D-310's recovery qualification remains unused and prohibited under the no-cause stop.
+**Next phase:** None; Phase 28 is the current incomplete phase.
+**Who acts next:** The owner authorizes any new bounded recovery scope; no routine GSD step is waiting.
+**Next command:** $gsd-discuss-phase 28
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -240,11 +240,12 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-06T21:10:02Z
-**Stopped at:** Plan 28-07 complete with focused verification and review.
-**Next command:** `$gsd-execute-phase 28 --wave 6`.
-**Resume file:** [.continue-here.md](.continue-here.md)
+**Last session:** 2026-12-07T04:29:38.202Z
+**Stopped at:** Phase 28 Plan 28-06 D-313 hosted diagnostic complete; parallel-context failure not reproduced; no candidate or qualification authorized
+**Next command:** `$gsd-discuss-phase 28`.
+**Resume file:** .planning/.continue-here.md
 
 ### Blockers
 
-- PPU-07–PPU-10 require the repaired revision's complete hosted suite, real cost receipts, and their native requirement gate. D-309's one hosted qualification is next.
+- PPU-07–PPU-10 remain pending. The D-309 hosted attempt at `57c79e6b` failed: 21 tests failed, two dependent tests were not run, and `perf-gate` produced no valid cost measurement. The suite artifact was not published because its record/upload steps were skipped. The one-attempt allowance is spent; any further qualification requires a new owner-authorized scope.
+- D-313 parallel-context diagnostic: all four approved CTests passed under CTEST_PARALLEL_LEVEL=4 and the expected mutant output was verified, but the historical omission rejection was not reproduced. D-313 therefore stops before candidate creation or qualification; D-310's recovery qualification remains unused and PPU-07–PPU-10 remain pending. A new owner-authorized scope is required to continue Phase 28 recovery.
