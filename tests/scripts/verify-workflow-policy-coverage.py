@@ -938,6 +938,7 @@ def manifest_for(source: bytes) -> dict:
         for row in (_helper_row("phase28-preflight", "_phase28_preflight_controls", label)
                     for label in PHASE28_PREFLIGHT_CONTROL_LABELS)
     )
+    rows.sort(key=lambda row: row["id"])
     return {
         "schema_version": 1,
         "baseline_commit": BASELINE_COMMIT,
