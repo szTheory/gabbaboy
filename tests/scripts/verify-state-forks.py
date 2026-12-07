@@ -951,7 +951,8 @@ def run_fetch_omission_controls(args: argparse.Namespace) -> None:
             decoded_stderr = decode_fetch_child_output(child_stderr, "stderr", item["field"])
         except ForkError as exc:
             raise ForkError(f"{exc}\n{detail}") from exc
-        require(child["reaped"], "fetch omission child was not reaped after completion")
+        if not child["reaped"]:
+            raise ForkError("fetch omission child was not reaped after completion")
         return returncode, decoded_stdout, decoded_stderr
 
     for item in manifest:
