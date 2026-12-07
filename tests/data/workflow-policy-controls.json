@@ -4829,6 +4829,150 @@
         "posix",
         "windows"
       ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-29764c1ce9260f7e0bf5",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-6ee011d9a040f4697519",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-c7d55f4a59c3e4c5ad5c",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-d13a048683f759243068",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-f7d93fcb0f81770bcc21",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-6688eb3d2951f3337f59",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-0524c3c2cb217f277877",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-8f34fbf6702170ea5d2b",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-0fe037208616c6a477f4",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-d8974e9d5d598f4c3178",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-a783253e475a956a4c51",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-1317cc5c0dca97120cd5",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-04d6ee1e76b60fa597d6",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-9c44f7b6cf1e0e8a5052",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-5d88cf604b0826ecc04f",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-01dbc7c7c03563b1adf7",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
     }
   ],
   "groups": {
