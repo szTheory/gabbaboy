@@ -1,0 +1,48 @@
+name: phase28-observability-preflight
+
+on:
+  push:
+    branches: [gsd/phase-28-observability-preflight]
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: record
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Write the run-bound preflight record
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          record = {
+              "schema": "gabbaboy.phase28-observability-preflight.v1",
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "workflow_path": ".github/workflows/phase28-observability-preflight.yml",
+              "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "event": os.environ["GITHUB_EVENT_NAME"],
+              "ref": os.environ["GITHUB_REF"],
+              "sha": os.environ["GITHUB_SHA"],
+          }
+          target = Path("build/phase28/preflight/preflight-record.json")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          raw = json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n"
+          target.write_text(raw, encoding="utf-8")
+          print("PHASE28_PREFLIGHT_RECORD " + raw.rstrip())
+          PY
+      - name: Upload the run-bound preflight record
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase28-observability-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/phase28/preflight/preflight-record.json
+          if-no-files-found: error
+          retention-days: 7
