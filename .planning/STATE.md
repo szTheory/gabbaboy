@@ -5,12 +5,12 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Phase 28 Plan 28-06 is ready to execute under D-333. The one bounded pin correction and preflight/qualification gates remain unspent; any failed gate stops the cycle.
-stopped_at: Phase 28 planning complete; execute Plan 28-06 Task 3 next
-last_updated: "2026-12-08T19:47:54.380Z"
+status: Phase 28 remains incomplete. The D-333 candidate passed local checks and exact-head review, then stopped terminally before preflight-ref update because exact default-branch workflow bytes could not be verified. No retry or later gate is authorized under D-333.
+stopped_at: D-333 terminal preflight-admission stop; Phase 28 remains incomplete
+last_updated: "2026-12-08T20:11:55.718Z"
 last_activity: 2026-12-08
-last_activity_desc: Phase 28 planning complete
-state_head: bf42f3baf03f9e3e287eab704128d052f418c61d
+last_activity_desc: D-333 terminal preflight-admission stop
+state_head: 0620ac3ba4f3bdae762c11c7bd9df69578f3c57c
 progress:
   total_phases: 4
   completed_phases: 3
@@ -30,12 +30,12 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification) — READY TO EXECUTE
+Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Plans 28-01–28-05 and 28-07 plus Plan 28-06 Tasks 1–2 are complete. D-332 remains a terminal historical failure. D-333 authorizes one new bounded recovery cycle; the revised Task 3 passed plan review, with execution not yet started.)
-Status: Phase 28 Plan 28-06 is ready to execute under D-333. The one bounded pin correction and preflight/qualification gates remain unspent; any failed gate stops the cycle.
-Last activity: 2026-12-08 — Phase 28 planning complete
+Plan: 6 of 7 (Plans 28-01–28-05 and 28-07 plus Plan 28-06 Tasks 1–2 are complete. The sole D-333 candidate passed local checks and review, but terminally stopped at workflow-byte admission before any preflight update or dispatch.)
+Status: D-333 is spent. PPU-07–PPU-10 remain Pending; no ref update, dispatch, qualification, or product PR occurred. Further Phase 28 work requires a new bounded owner scope.
+Last activity: 2026-12-08 — D-333 terminal preflight-admission stop
 
 Progress: [████████░░] 75%
 
@@ -65,11 +65,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, Plan 28-06 Tasks 1–2, and the D-333 context and plan review are complete. D-332's failed qualification remains terminal history.
-**Next plan:** Execute the revised Plan 28-06 Task 3 under D-333: correct only the stale workload blob pin, prepare one fresh report/key-bound candidate, pass focused checks and the inline exact-head review, then use at most one preflight and one conditional qualification attempt under the existing limits.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, Plan 28-06 Tasks 1–2, and the D-333 candidate's local checks and exact-head review are complete. Task 3 stopped terminally before the preflight-ref update because exact default-branch workflow bytes could not be verified. D-332 remains terminal historical evidence.
+**Next plan:** No work remains under D-333. The owner must decide whether to define a new bounded recovery scope; do not retry the candidate, ref update, dispatch, or qualification.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; no later v0.5 phase is available.
-**Who acts next:** Codex continues autonomously through Task 3. No user action is needed unless a gate fails or the route reaches a protected PR decision.
-**Next command:** `$gsd-execute-phase 28` to execute the sole remaining Plan 28-06 task and its conditional gates.
+**Who acts next:** The owner decides whether to authorize a new bounded Phase 28 recovery scope. Codex has no further D-333 operation to perform.
+**Next command:** `$gsd-discuss-phase 28` to decide whether any new bounded recovery is authorized.
 
 Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
@@ -242,11 +242,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-08T19:47:53.958Z
-**Stopped at:** Phase 28 planning complete; execute Plan 28-06 Task 3 next
-**Next command:** `$gsd-autonomous --from 28` after an independent collaborator records one approving GitHub review on PR #163's unchanged head.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
+**Last session:** 2026-12-08T20:11:55.379Z
+**Stopped at:** D-333 terminal preflight-admission stop; Phase 28 remains incomplete
+**Next command:** `$gsd-discuss-phase 28` to decide whether any new bounded recovery is authorized.
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md
 
 ### Blockers
 
-- PPU-07–PPU-10 remain Pending. D-322 attempt 2 passed on the unchanged PR head and all three strict required contexts are green. The gate-preserving merge-commit route is selected; the squash projection did not preserve the required source ancestry. GitHub requires one approval, but the authenticated user is also PR author and sole repository collaborator, so no independent reviewer is available. The owner must add an eligible reviewer; do not self-approve or bypass protection. D-318 remains terminal and is not retried.
+- D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` passed local checks and exact-head review, then stopped before the single preflight-ref update because exact default-branch workflow bytes could not be verified (`binascii.Error: Only base64 data is allowed`). No intent, update, dispatch, terminal readback, qualification push, or product PR occurred. PPU-07–PPU-10 remain Pending. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md); any further work requires a new owner-defined bounded scope.
