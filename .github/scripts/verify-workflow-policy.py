@@ -2235,8 +2235,78 @@ def check_rehearsal(root: Path) -> None:
 # Read-only workflows must not leave the checkout token in .git/config for later steps (IN-08). A job that truly
 # needs the persisted credential is listed here as (workflow file, job id) -> reason; none does today, because the
 # jobs authenticate gh through an explicit step-level token and fetch only public sources.
-READONLY_WORKFLOWS = ("ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "libbet-repro.yml")
+READONLY_WORKFLOWS = ("ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "libbet-repro.yml",
+                      "phase28-observability-preflight.yml")
 CREDENTIAL_EXEMPT: dict[tuple[str, str], str] = {}
+
+
+PHASE28_PREFLIGHT = "phase28-observability-preflight.yml"
+PHASE28_PREFLIGHT_TIMEOUTS = {f"{PHASE28_PREFLIGHT}:record": 15}
+PHASE28_PREFLIGHT_RECORD_RUN = """python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+
+record = {
+    "schema": "gabbaboy.phase28-observability-preflight.v1",
+    "repository": os.environ["GITHUB_REPOSITORY"],
+    "workflow_path": ".github/workflows/phase28-observability-preflight.yml",
+    "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
+    "run_id": int(os.environ["GITHUB_RUN_ID"]),
+    "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+    "event": os.environ["GITHUB_EVENT_NAME"],
+    "ref": os.environ["GITHUB_REF"],
+    "sha": os.environ["GITHUB_SHA"],
+}
+target = Path("build/phase28/preflight/preflight-record.json")
+target.parent.mkdir(parents=True, exist_ok=True)
+raw = json.dumps(record, sort_keys=True, separators=(",", ":")) + "\\n"
+target.write_text(raw, encoding="utf-8")
+print("PHASE28_PREFLIGHT_RECORD " + raw.rstrip())
+PY"""
+
+
+def check_phase28_preflight(root: Path) -> None:
+    """Keep the recovery preflight manual, read-only, bounded and limited to one run-bound record."""
+    workflow = PHASE28_PREFLIGHT
+    tree = read_workflow(root / ".github/workflows" / workflow)
+    if set(tree) != {"name", "on", "permissions", "jobs"} or tree.get("name") != "phase28-observability-preflight":
+        raise Reject("phase28-preflight-contract", f"{workflow} must keep its exact workflow identity and top-level shape")
+    if _trigger_names(tree) != {"workflow_dispatch"}:
+        raise Reject("workflow-trigger", f"{workflow} must trigger on workflow_dispatch only; push selectors overlap normal CI runs")
+    dispatch = tree.get("on", {}).get("workflow_dispatch") if isinstance(tree.get("on"), dict) else None
+    if dispatch != "":
+        raise Reject("phase28-preflight-inputs", f"{workflow} workflow_dispatch must not define inputs")
+    if tree.get("permissions") != {"contents": "read"}:
+        raise Reject("phase28-preflight-permissions", f"{workflow} top-level permissions must be exactly contents: read")
+    jobs = tree.get("jobs")
+    if not isinstance(jobs, dict) or set(jobs) != {"record"}:
+        raise Reject("phase28-preflight-job", f"{workflow} must contain only the record job")
+    job = jobs["record"]
+    if set(job) - {"timeout-minutes"} != {"name", "runs-on", "permissions", "steps"} \
+            or job.get("name") != "record" or job.get("runs-on") != "ubuntu-22.04":
+        raise Reject("phase28-preflight-job", f"{workflow}:record must keep its exact name, runner and job shape")
+    if job.get("permissions") != {"contents": "read"}:
+        raise Reject("phase28-preflight-permissions", f"{workflow}:record permissions must be exactly contents: read")
+    steps = job.get("steps")
+    if not isinstance(steps, list) or len(steps) != 2:
+        raise Reject("phase28-preflight-steps", f"{workflow}:record must have exactly the record writer and pinned artifact upload steps")
+    record, upload = steps
+    if set(record) != {"name", "run"} or record.get("name") != "Write the run-bound preflight record" \
+            or record.get("run") != PHASE28_PREFLIGHT_RECORD_RUN:
+        raise Reject("phase28-preflight-record", f"{workflow}:record must write only the fixed run-bound JSON record")
+    expected_upload = {
+        "name": "Upload the run-bound preflight record",
+        "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+        "with": {
+            "name": "phase28-observability-preflight-${{ github.run_id }}-${{ github.run_attempt }}",
+            "path": "build/phase28/preflight/preflight-record.json",
+            "if-no-files-found": "error",
+            "retention-days": "7",
+        },
+    }
+    if upload != expected_upload:
+        raise Reject("phase28-preflight-artifact", f"{workflow}:record must upload the exact run-bound artifact with seven-day retention")
 
 
 def check_readonly_workflows(root: Path, exempt=None) -> None:
@@ -3525,8 +3595,14 @@ def check_timeout_ledger(root: Path, release_head: bool = False, git_root: Path 
                 if not raw.isdigit():
                     raise Reject("timeout-ledger-schema", f"{path.name}:{job_id} timeout-minutes must be an integer literal")
                 yaml_timeouts[f"{path.name}:{job_id}"] = int(raw)
+    for key, expected in PHASE28_PREFLIGHT_TIMEOUTS.items():
+        if key not in yaml_timeouts or yaml_timeouts[key] != expected:
+            raise Reject("timeout-ledger-diagnostic", f"{key} must keep its policy-registered diagnostic timeout of {expected} minutes")
+        if key in ledger:
+            raise Reject("timeout-ledger-diagnostic", f"{key} is diagnostic-only and must not have a ledger row")
+    ledger_timeouts = {key: minutes for key, minutes in yaml_timeouts.items() if key not in PHASE28_PREFLIGHT_TIMEOUTS}
     gating = {f"ci.yml:{need}" for need in _needs(trees["ci.yml"]["jobs"]["required-native"])} if "ci.yml" in trees else set()
-    judge_timeout_ledger(ledger, yaml_timeouts, gating, _project_version(root), release_head)
+    judge_timeout_ledger(ledger, ledger_timeouts, gating, _project_version(root), release_head)
     check_ledger_git_objects(ledger, git_root or root, main_ref, release_head,
                              disclosure_base=disclosure_base, workflow_root=root)
 
@@ -4240,6 +4316,7 @@ def check_all(root: Path, release_head: bool = False, git_root: Path | None = No
     check_perf_attribution(root)
     check_nightly(root)
     check_readonly_workflows(root)
+    check_phase28_preflight(root)
     check_preview_player_lane(root)
     check_release(root)
     check_fixture_admission_workflows(root)
@@ -4403,7 +4480,7 @@ def report_red_replay_controls(root: Path) -> int:
 
 
 # --------------------------------------------------------------------------- self-test
-WORKFLOWS = ("release-rehearsal.yml", "release.yml", "release-please.yml", "version-pr-gate.yml", "ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "nightly-asan.yml", "libbet-repro.yml")
+WORKFLOWS = ("release-rehearsal.yml", "release.yml", "release-please.yml", "version-pr-gate.yml", "ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "nightly-asan.yml", "libbet-repro.yml", PHASE28_PREFLIGHT)
 
 _POLICY_PARTITION_GROUPS = ("ci", "release_jobs", "release_support", "rehearsal", "ledger", "helpers")
 _ACTIVE_POLICY_GROUP: str | None = None
@@ -6331,9 +6408,109 @@ git() {
     return 1
 
 
+def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
+    """Exercise the diagnostic-only preflight through the public CLI with focused negative controls."""
+    workflow = fixture / ".github/workflows" / PHASE28_PREFLIGHT
+    baseline = workflow.read_text(encoding="utf-8")
+    positive = _run_cli(fixture, work)
+    if positive.returncode != 0 or "PASS: workflow privilege and trust wiring" not in positive.stdout:
+        raise SystemExit(f"Phase 28 preflight positive control failed: exit={positive.returncode} stderr={positive.stderr.strip()!r}")
+    _mark_policy_control("helper", "phase28-preflight", "manual workflow baseline accepted")
+    rejected = 0
+
+    def expect_reject(label: str, control: str, path: Path, original: str, changed: str, code: str) -> None:
+        nonlocal rejected
+        text = path.read_text(encoding="utf-8")
+        if original not in text:
+            raise SystemExit(f"Phase 28 preflight self-test anchor missing for {label!r}: {original[:70]!r}")
+        path.write_text(text.replace(original, changed, 1), encoding="utf-8")
+        try:
+            result = _run_cli(fixture, work)
+            if result.returncode != 1 or f"REJECT {code}:" not in result.stderr or "PASS:" in result.stdout:
+                raise SystemExit(f"Phase 28 preflight negative {label!r} failed: want REJECT {code}, exit={result.returncode}, "
+                                 f"stdout={result.stdout!r}, stderr={result.stderr.strip()!r}")
+        finally:
+            path.write_text(text, encoding="utf-8")
+        rejected += 1
+        _mark_policy_control("helper", "phase28-preflight", control)
+        print(f"rejected: Phase 28 preflight {label}: {result.stderr.strip()}")
+
+    intruder = fixture / ".github/workflows/phase28-intruder.yml"
+    intruder.write_text("name: intruder\non:\n  workflow_dispatch:\njobs:\n  intruder:\n    runs-on: ubuntu-22.04\n    steps:\n      - run: true\n", encoding="utf-8")
+    try:
+        result = _run_cli(fixture, work)
+        if result.returncode != 1 or "REJECT workflow-unlisted:" not in result.stderr or "PASS:" in result.stdout:
+            raise SystemExit(f"Phase 28 preflight negative unlisted workflow failed: {result.stderr.strip()!r}")
+    finally:
+        intruder.unlink(missing_ok=True)
+    rejected += 1
+    _mark_policy_control("helper", "phase28-preflight", "unknown workflow")
+    print(f"rejected: Phase 28 preflight unlisted workflow: {result.stderr.strip()}")
+
+    expect_reject("manual dispatch broadened to main push", "added push trigger", workflow, "  workflow_dispatch:\n",
+                  "  workflow_dispatch:\n  push:\n    branches: [main]\n", "workflow-trigger")
+    expect_reject("legacy push-only trigger", "legacy push-only trigger", workflow, "  workflow_dispatch:\n",
+                  "  push:\n    branches: [gsd/phase-28-observability-preflight]\n", "workflow-trigger")
+    expect_reject("dispatch input added", "added dispatch input", workflow, "  workflow_dispatch:\n",
+                  "  workflow_dispatch:\n    inputs:\n      candidate:\n        required: false\n", "phase28-preflight-inputs")
+    expect_reject("write permission", "broadened permissions", workflow, "permissions:\n  contents: read\n",
+                  "permissions:\n  contents: write\n", "phase28-preflight-permissions")
+    expect_reject("record job renamed", "renamed record job", workflow, "  record:\n", "  observer:\n", "phase28-preflight-job")
+    expect_reject("extra checkout step", "added checkout step", workflow, "    steps:\n      - name: Write the run-bound preflight record\n",
+                  "    steps:\n      - name: Check out source\n        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683\n"
+                  "      - name: Write the run-bound preflight record\n", "checkout-credentials")
+    expect_reject("extra command step", "added command step", workflow, "    steps:\n      - name: Write the run-bound preflight record\n",
+                  "    steps:\n      - name: Run an unrelated command\n        run: cmake --build build\n"
+                  "      - name: Write the run-bound preflight record\n", "phase28-preflight-steps")
+    expect_reject("workflow path changed", "changed record path", workflow,
+                  '    "workflow_path": ".github/workflows/phase28-observability-preflight.yml",\n',
+                  '    "workflow_path": ".github/workflows/other.yml",\n', "phase28-preflight-record")
+    expect_reject("artifact retention changed", "changed artifact retention", workflow, "          retention-days: 7\n", "          retention-days: 8\n",
+                  "phase28-preflight-artifact")
+    expect_reject("diagnostic timeout missing", "absent diagnostic timeout", workflow, "    timeout-minutes: 15\n", "", "timeout-ledger-diagnostic")
+    expect_reject("diagnostic timeout changed", "changed diagnostic timeout", workflow, "    timeout-minutes: 15\n", "    timeout-minutes: 16\n",
+                  "timeout-ledger-diagnostic")
+
+    ledger_path = fixture / LEDGER_PATH
+    ledger_baseline = ledger_path.read_text(encoding="utf-8")
+    ledger = json.loads(ledger_baseline)
+    ledger[f"{PHASE28_PREFLIGHT}:record"] = {}
+    ledger_path.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    try:
+        result = _run_cli(fixture, work)
+        if result.returncode != 1 or "REJECT timeout-ledger-diagnostic:" not in result.stderr or "PASS:" in result.stdout:
+            raise SystemExit(f"Phase 28 preflight negative conflicting ledger row failed: {result.stderr.strip()!r}")
+    finally:
+        ledger_path.write_text(ledger_baseline, encoding="utf-8")
+    rejected += 1
+    _mark_policy_control("helper", "phase28-preflight", "conflicting ledger entry")
+    print(f"rejected: Phase 28 preflight conflicting ledger row: {result.stderr.strip()}")
+
+    ci = fixture / ".github/workflows/ci.yml"
+    ci_baseline = ci.read_text(encoding="utf-8")
+    expect_reject("CI push selector overlaps recovery branch", "CI push selector overlap", ci, "    branches: [main]\n",
+                  "    branches: [main, gsd/phase-28-observability-preflight]\n", "workflow-trigger")
+    renamed = fixture / ".github/workflows/phase28-observability-preflight.yaml"
+    workflow.rename(renamed)
+    try:
+        result = _run_cli(fixture, work)
+        if result.returncode != 1 or "REJECT workflow-unlisted:" not in result.stderr or "PASS:" in result.stdout:
+            raise SystemExit(f"Phase 28 preflight negative changed workflow path failed: {result.stderr.strip()!r}")
+    finally:
+        renamed.rename(workflow)
+        workflow.write_text(baseline, encoding="utf-8")
+        ci.write_text(ci_baseline, encoding="utf-8")
+    rejected += 1
+    _mark_policy_control("helper", "phase28-preflight", "renamed workflow file")
+    print(f"rejected: Phase 28 preflight changed workflow path: {result.stderr.strip()}")
+    print(f"PASS: Phase 28 preflight focused controls negative_controls={rejected}")
+    return rejected
+
+
 def self_test(root: Path, build_dir: Path) -> None:
     rejected = 0
     run_helpers = _ACTIVE_POLICY_GROUP is None or _ACTIVE_POLICY_GROUP in ("all", "helpers")
+    run_preflight = run_helpers
     if run_helpers:
         _incomplete_subject_control()
     if _ACTIVE_POLICY_GROUP in (None, "all", "release_jobs"):
@@ -6366,6 +6543,8 @@ def self_test(root: Path, build_dir: Path) -> None:
             routing_accepted = 0
             resolver_accepted = 0
             accepted = 0
+        if run_preflight:
+            rejected += _phase28_preflight_controls(fixture, work)
         baselines = {item: (fixture / ".github/workflows" / item).read_text(encoding="utf-8") for item in WORKFLOWS}
         baselines["script"] = (fixture / PRODUCER_SCRIPT).read_text(encoding="utf-8")
         baselines["config"] = (fixture / WINDOW_CONFIG).read_text(encoding="utf-8")

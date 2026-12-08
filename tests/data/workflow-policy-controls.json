@@ -12,6 +12,15 @@
       ]
     },
     {
+      "group": "helpers",
+      "id": "helper-01dbc7c7c03563b1adf7",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
       "group": "release_jobs",
       "id": "helper-0281f6d8129515a6700d",
       "kind": "helper",
@@ -32,6 +41,24 @@
     {
       "group": "helpers",
       "id": "helper-04481c0b9dc38825237e",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-04d6ee1e76b60fa597d6",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-0524c3c2cb217f277877",
       "kind": "helper",
       "platforms": [
         "posix",
@@ -70,6 +97,24 @@
       "kind": "helper",
       "platforms": [
         "posix"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-0fe037208616c6a477f4",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-1317cc5c0dca97120cd5",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
       ]
     },
     {
@@ -138,6 +183,15 @@
     {
       "group": "helpers",
       "id": "helper-27f0a3c2fef990961da3",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-29764c1ce9260f7e0bf5",
       "kind": "helper",
       "platforms": [
         "posix",
@@ -317,6 +371,15 @@
     },
     {
       "group": "helpers",
+      "id": "helper-5d88cf604b0826ecc04f",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
       "id": "helper-5e818dad399928ab10b1",
       "kind": "helper",
       "platforms": [
@@ -351,6 +414,15 @@
     },
     {
       "group": "helpers",
+      "id": "helper-6688eb3d2951f3337f59",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
       "id": "helper-68dca8743d6a8d32bd15",
       "kind": "helper",
       "platforms": [
@@ -369,6 +441,15 @@
     {
       "group": "helpers",
       "id": "helper-6af5def0c51a3b4bd195",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-6ee011d9a040f4697519",
       "kind": "helper",
       "platforms": [
         "posix",
@@ -507,6 +588,15 @@
     },
     {
       "group": "helpers",
+      "id": "helper-8f34fbf6702170ea5d2b",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
       "id": "helper-91bd9b82e0e557c362e7",
       "kind": "helper",
       "platforms": [
@@ -541,6 +631,15 @@
     {
       "group": "helpers",
       "id": "helper-9ba632cda16ddf2c4b3a",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-9c44f7b6cf1e0e8a5052",
       "kind": "helper",
       "platforms": [
         "posix",
@@ -586,6 +685,15 @@
     {
       "group": "helpers",
       "id": "helper-a617692153c89058800d",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-a783253e475a956a4c51",
       "kind": "helper",
       "platforms": [
         "posix",
@@ -708,6 +816,15 @@
     },
     {
       "group": "helpers",
+      "id": "helper-c7d55f4a59c3e4c5ad5c",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
       "id": "helper-c82bd2b6bd3785e32dd3",
       "kind": "helper",
       "platforms": [
@@ -752,6 +869,15 @@
     },
     {
       "group": "helpers",
+      "id": "helper-d13a048683f759243068",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
       "id": "helper-d43ffe484087909acd9e",
       "kind": "helper",
       "platforms": [
@@ -770,6 +896,15 @@
     {
       "group": "release_jobs",
       "id": "helper-d54b317b90b8134a3d08",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-d8974e9d5d598f4c3178",
       "kind": "helper",
       "platforms": [
         "posix",
@@ -848,6 +983,15 @@
     {
       "group": "helpers",
       "id": "helper-f504bcf64e491d60a14a",
+      "kind": "helper",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "helpers",
+      "id": "helper-f7d93fcb0f81770bcc21",
       "kind": "helper",
       "platforms": [
         "posix",
