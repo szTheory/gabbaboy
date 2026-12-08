@@ -2385,89 +2385,6 @@ def check_readonly_workflows(root: Path, exempt=None) -> None:
         _check_checkout_credentials(workflow, tree, [job_id for job_id in tree["jobs"] if (workflow, job_id) not in exempt])
 
 
-def check_observability_preflight(root: Path) -> None:
-    """Keep the diagnostic record probe isolated from every emulator and qualification lane."""
-    workflow = "phase28-observability-preflight.yml"
-    name = "phase28-observability-preflight"
-    tree = read_workflow(root / ".github/workflows" / workflow)
-    if _trigger_names(tree) != {"push"}:
-        raise Reject("preflight-trigger", f"{workflow} must be push-only")
-    push = tree["on"].get("push") if isinstance(tree.get("on"), dict) else None
-    if not isinstance(push, dict) or push.get("branches") != ["gsd/phase-28-observability-preflight"]:
-        raise Reject("preflight-trigger", f"{workflow} must match only its dedicated preflight branch")
-    ci = read_workflow(root / ".github/workflows/ci.yml")
-    ci_push = ci.get("on", {}).get("push", {}) if isinstance(ci.get("on"), dict) else {}
-    if "gsd/phase-28-observability-preflight" in ci_push.get("branches", []):
-        raise Reject("preflight-isolation", "the dedicated preflight branch must not trigger ci.yml")
-    if (set(tree) != {"name", "on", "permissions", "jobs"} or tree.get("name") != name or
-            tree.get("permissions") != {"contents": "read"}):
-        raise Reject("preflight-permissions", f"{workflow} must use the fixed name and read-only contents permission")
-    if set(tree["jobs"]) != {"record"}:
-        raise Reject("preflight-job", f"{workflow} must contain only the record job")
-    job = tree["jobs"]["record"]
-    if (set(job) != {"name", "runs-on", "timeout-minutes", "permissions", "steps"} or
-            job.get("name") != "record" or job.get("runs-on") != "ubuntu-22.04" or
-            str(job.get("timeout-minutes")) != "15" or job.get("permissions") != {"contents": "read"}):
-        raise Reject("preflight-job", "preflight record job must be read-only, Ubuntu 22.04 and capped at 15 minutes")
-    steps = job.get("steps", [])
-    if len(steps) != 2 or steps[0].get("name") != "Write the run-bound preflight record" or \
-            steps[1].get("name") != "Upload the run-bound preflight record":
-        raise Reject("preflight-steps", "preflight must only write and upload one run-bound record")
-    if set(steps[0]) != {"name", "run"} or set(steps[1]) != {"name", "uses", "with"}:
-        raise Reject("preflight-steps", "preflight steps cannot add inputs, conditions, environment or other actions")
-    run = str(steps[0].get("run", ""))
-    required_record_fields = (
-        '"schema": "gabbaboy.phase28-observability-preflight.v1"',
-        '"repository": os.environ["GITHUB_REPOSITORY"]',
-        '"workflow_path": ".github/workflows/phase28-observability-preflight.yml"',
-        '"workflow_ref": os.environ["GITHUB_WORKFLOW_REF"]',
-        '"run_id": int(os.environ["GITHUB_RUN_ID"])',
-        '"run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"])',
-        '"event": os.environ["GITHUB_EVENT_NAME"]',
-        '"ref": os.environ["GITHUB_REF"]',
-        '"sha": os.environ["GITHUB_SHA"]',
-        '"PHASE28_PREFLIGHT_RECORD "',
-    )
-    if any(field not in run for field in required_record_fields):
-        raise Reject("preflight-record", "preflight must log and write every run, workflow, ref and SHA identity")
-    if re.search(r"(?i)\b(ctest|cachegrind|valgrind|cmake --build|pytest|unittest)\b", run):
-        raise Reject("preflight-work", "preflight must not run tests, builds or profilers")
-    expected_run = '''python3 - <<'PY'
-import json
-import os
-from pathlib import Path
-
-record = {
-    "schema": "gabbaboy.phase28-observability-preflight.v1",
-    "repository": os.environ["GITHUB_REPOSITORY"],
-    "workflow_path": ".github/workflows/phase28-observability-preflight.yml",
-    "workflow_ref": os.environ["GITHUB_WORKFLOW_REF"],
-    "run_id": int(os.environ["GITHUB_RUN_ID"]),
-    "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
-    "event": os.environ["GITHUB_EVENT_NAME"],
-    "ref": os.environ["GITHUB_REF"],
-    "sha": os.environ["GITHUB_SHA"],
-}
-target = Path("build/phase28/preflight/preflight-record.json")
-target.parent.mkdir(parents=True, exist_ok=True)
-raw = json.dumps(record, sort_keys=True, separators=(",", ":")) + "\\n"
-target.write_text(raw, encoding="utf-8")
-print("PHASE28_PREFLIGHT_RECORD " + raw.rstrip())
-PY'''
-    if run.strip() != expected_run:
-        raise Reject("preflight-work", "preflight record step must execute only the fixed run-record writer")
-    upload = steps[1]
-    inputs = upload.get("with", {})
-    expected_name = "phase28-observability-preflight-${{ github.run_id }}-${{ github.run_attempt }}"
-    if (set(inputs) != {"name", "path", "if-no-files-found", "retention-days"} or
-            upload.get("uses") != "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" or
-            inputs.get("name") != expected_name or
-            inputs.get("path") != "build/phase28/preflight/preflight-record.json" or
-            inputs.get("if-no-files-found") != "error" or str(inputs.get("retention-days")) != "7"):
-        raise Reject("preflight-artifact", "preflight must upload only its exact run-bound record with failure on absence")
-    _check_actions(name, tree)
-
-
 # preview.yml player smoke vs the planning-only lane (D-21): a kind=planning exact-head CI run skips
 # macos-player-package, so the wait excuses exactly that skip (and only for a planning run, which the wait reads from the
 # run's own job results) and the three download/verify/upload steps are skipped when the wait reports kind=planning.
@@ -4676,7 +4593,6 @@ def check_all(root: Path, release_head: bool = False, git_root: Path | None = No
     _check_macos_qualification_runners(root)
     check_perf_attribution(root)
     check_nightly(root)
-    check_observability_preflight(root)
     check_readonly_workflows(root)
     check_phase28_preflight(root)
     check_preview_player_lane(root)
@@ -4959,59 +4875,6 @@ def _workflow_subject_inputs() -> tuple[str, ...]:
             LIFECYCLE_SCRIPT, PERF_GATE_SCRIPT, RELEASE_GATES_CLI,
             "tests/scripts/verify-release-candidate.sh", "tests/scripts/run-ppu-cost.sh",
             "tests/scripts/verify-ppu-cost.py", PRODUCER_SCRIPT)
-
-
-def observability_preflight_policy_controls(root: Path) -> int:
-    source = root / ".github/workflows"
-    workflow_raw = (source / "phase28-observability-preflight.yml").read_text(encoding="utf-8")
-    ci_raw = (source / "ci.yml").read_text(encoding="utf-8")
-    cases = (
-        ("branch-filter", "branches: [gsd/phase-28-observability-preflight]",
-         "branches: [gsd/phase-28-observability-preflight, '*']", "workflow", "preflight-trigger"),
-        ("non-push-trigger", "  push:\n", "  pull_request:\n", "workflow", "preflight-trigger"),
-        ("extra-job", "jobs:\n  record:",
-         "jobs:\n  extra:\n    runs-on: ubuntu-22.04\n    steps:\n      - run: true\n  record:",
-         "workflow", "preflight-job"),
-        ("extra-step", "      - name: Upload the run-bound preflight record",
-         "      - name: Extra work\n        run: true\n      - name: Upload the run-bound preflight record",
-         "workflow", "preflight-steps"),
-        ("job-timeout", "timeout-minutes: 15", "timeout-minutes: 16", "workflow", "preflight-job"),
-        ("test-command", "python3 - <<'PY'", "ctest -R emulator\n          python3 - <<'PY'", "workflow", "preflight-work"),
-        ("missing-artifact", "if-no-files-found: error", "if-no-files-found: warn", "workflow", "preflight-artifact"),
-        ("extra-artifact-path", "path: build/phase28/preflight/preflight-record.json",
-         "path: build/phase28/preflight/preflight-record.json extra.json", "workflow", "preflight-artifact"),
-        ("missing-sha", '"sha": os.environ["GITHUB_SHA"],', "", "workflow", "preflight-record"),
-        ("missing-run", '"run_id": int(os.environ["GITHUB_RUN_ID"]),', "", "workflow", "preflight-record"),
-        ("missing-attempt", '"run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),', "", "workflow", "preflight-record"),
-        ("ci-overlap", "branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification]",
-         "branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification, gsd/phase-28-observability-preflight]",
-         "ci", "preflight-isolation"),
-    )
-    with tempfile.TemporaryDirectory(prefix="gbb-preflight-policy.") as directory:
-        fixture = Path(directory)
-        workflows = fixture / ".github/workflows"
-        workflows.mkdir(parents=True)
-        (workflows / "phase28-observability-preflight.yml").write_text(workflow_raw, encoding="utf-8")
-        (workflows / "ci.yml").write_text(ci_raw, encoding="utf-8")
-        check_observability_preflight(fixture)
-        completed = 0
-        for label, old, replacement, selected, expected_code in cases:
-            target = workflows / ("ci.yml" if selected == "ci" else "phase28-observability-preflight.yml")
-            original = ci_raw if selected == "ci" else workflow_raw
-            if old not in original:
-                raise SystemExit(f"preflight policy control anchor missing: {label}")
-            target.write_text(original.replace(old, replacement, 1), encoding="utf-8")
-            try:
-                check_observability_preflight(fixture)
-            except Reject as error:
-                if error.code != expected_code:
-                    raise SystemExit(f"preflight policy control {label} rejected for wrong reason: {error}") from None
-                completed += 1
-            else:
-                raise SystemExit(f"preflight policy negative control accepted: {label}")
-            target.write_text(original, encoding="utf-8")
-    print(f"PASS: Phase 28 preflight policy controls positives=1 negative_controls={completed}")
-    return completed
 
 
 def _copy_fixture(root: Path, target: Path) -> None:
@@ -6945,8 +6808,6 @@ def self_test(root: Path, build_dir: Path) -> None:
         work = Path(directory) / "work"
         work.mkdir()
         _copy_fixture(root, fixture)
-        if _ACTIVE_POLICY_GROUP in (None, "all", "ci"):
-            observability_preflight_policy_controls(root)
         if run_helpers:
             positive = _run_cli(fixture, work)
             if positive.returncode != 0 or "PASS: workflow privilege and trust wiring" not in positive.stdout:
