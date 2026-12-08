@@ -42,8 +42,9 @@ PHASE28_POLICY_SOURCE_COMMIT = "e035e1e2faf65e1048608e73b9a30e4e15bdb944"
 PHASE28_POLICY_SOURCE_SHA256 = "e5f916e28b2f3d7a5dea822c7718d948013ee6d40887f243d6aaa2973aecc9b3"
 D321_POLICY_SOURCE_COMMIT = "08bf30443c30880f941408cdadba26692dc13813"
 D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f4da785a6a9e73"
-RECONCILED_POLICY_SOURCE_COMMIT = "8a6eeecdf189baad5953509048b1bb397fedf8dd"
-RECONCILED_POLICY_SOURCE_SHA256 = "4a141a9baca8f238e2989e4ff6718467458c4368294fcb33cd5ccedd9d6fe96b"
+RECONCILED_POLICY_SOURCE_COMMIT = "81acc5f11c115e399c1c507a199aa11357d11b58"
+RECONCILED_POLICY_SOURCE_SHA256 = "325b1ec50002c75dbbb6b0c4c8daf3bf4d11ac1a55cee7bfe8d891a868a7e579"
+RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
 RECONCILED_POLICY_CHANGED_FUNCTIONS = {"check_all", "check_timeout_ledger", "self_test"}
@@ -403,10 +404,18 @@ def _compare_reconciled_policy_ast(phase28: bytes, d321: bytes, candidate: bytes
     }
     if changed_globals != RECONCILED_POLICY_CHANGED_GLOBALS:
         reject(f"reconciled workflow-policy global delta is unexpected: {sorted(changed_globals)}")
-    if any(name not in d321_functions or ast.dump(candidate_functions[name], include_attributes=False)
-           != ast.dump(d321_functions[name], include_attributes=False)
-           for name in RECONCILED_POLICY_ADDED_FUNCTIONS):
-        reject("reconciled D-321 preflight functions differ from the immutable bootstrap source")
+    if "check_phase28_preflight" not in d321_functions or ast.dump(
+            candidate_functions["check_phase28_preflight"], include_attributes=False) != ast.dump(
+                d321_functions["check_phase28_preflight"], include_attributes=False):
+        reject("reconciled D-321 manual preflight guard differs from the immutable bootstrap source")
+    adapted_helper = candidate_functions.get("_phase28_preflight_controls")
+    candidate_lines = candidate.splitlines(keepends=True)
+    adapted_helper_source = (b"".join(candidate_lines[adapted_helper.lineno - 1:adapted_helper.end_lineno])
+                             if adapted_helper is not None else b"")
+    adapted_helper_digest = hashlib.sha256(adapted_helper_source).hexdigest()
+    if "_phase28_preflight_controls" not in d321_functions \
+            or adapted_helper_digest != RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256:
+        reject("reconciled Phase 28 preflight controls differ from the pinned branch-aware fixture")
     if any(name not in d321_assignments or ast.dump(candidate_assignments[name], include_attributes=False)
            != ast.dump(d321_assignments[name], include_attributes=False)
            for name in RECONCILED_POLICY_ADDED_GLOBALS | {"READONLY_WORKFLOWS", "WORKFLOWS"}):
