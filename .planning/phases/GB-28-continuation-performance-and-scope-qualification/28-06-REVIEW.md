@@ -260,3 +260,56 @@ The escape-sequence option is added only when the caller opts in and only for a 
 The workflow diff replaces the same public certificate in exactly two existing declarations. The candidate key-binding check passed and confirmed that the matching private key remains local and unread. The source-bound report check passed for 63 paths and the committed tree digest; the report keeps final qualification unclaimed and PPU-07 through PPU-10 Pending. D-328's one authorized retry of `workflow_policy_coverage_controls` passed on this unchanged candidate. The review excluded `.planning/config.json` and the post-candidate progress/stop notes; no candidate source change was made.
 
 This is an inline local review record, not a GitHub approving review. The sole-developer route requires no separate reviewer; the main approval count remains zero while protected required checks and admin enforcement remain active.
+
+## D-331 Key-Bound Successor Inline Review — e64f28b464cb60e8cc59c3c71507249c71738e3d
+
+**Reviewed:** 2026-12-08
+**Base:** `f6c6bbf9c3d9ca1cb4da7b632e99917142145985`
+**Review mode:** Inline no-fix review by the task agent, following the owner's sole-developer direction.
+**Files reviewed:** The complete candidate diff, including the preflight verifier, CI certificate declarations, source-bound evidence report, and recovery status records.
+**Findings:** 1 blocker, 0 warning, 0 info
+**Verdict:** Blocked; no fixes or remote operations performed.
+
+### BLOCKER — Symlink guard checks the retired preflight directory
+
+**File:** `tests/scripts/verify-ppu-qualification.py` (`check_preflight`)
+
+The candidate requires evidence under `build/phase28/qualification-recovery/preflight-d330`, but its component-by-component symlink check still walks `build/phase28/qualification-recovery/preflight-d319`. A symlink at the actual `preflight-d330` destination is therefore not rejected. `mkdir(exist_ok=True)` and subsequent evidence writes can follow that link and place authenticated records outside the exact ignored recovery directory.
+
+The path guard must be derived from the same expected directory used by the exact-path check, and the new destination must be rejected when any component is a symlink. The current D-331 scope permits no additional code correction, so this finding is terminal for candidate `e64f28b464cb60e8cc59c3c71507249c71738e3d`; it was not edited, pushed, or dispatched.
+
+The source-bound report contract and fresh recovery-key binding passed at this exact candidate. The four policy CTests passed across the D-330 slice and D-331's one authorized retry. These checks do not clear the path-safety finding or qualify Phase 28. PPU-07 through PPU-10 remain Pending.
+
+This is an inline local review record, not a GitHub approving review. No separate reviewer was requested or required.
+
+## D-332 Candidate Inline Review — b00b0f8bf89fbd1c996e67213df3777548ebd9b4
+
+**Reviewed:** 2026-12-08
+**Base:** `e64f28b464cb60e8cc59c3c71507249c71738e3d`
+**Review mode:** Inline no-fix exact-head review by the task agent, following the owner's sole-developer direction.
+**Files reviewed:** The complete five-file candidate diff.
+**Findings:** 0 blocker, 0 warning, 0 info
+**Verdict:** Clean; no fixes needed.
+
+The verifier derives the guarded path from the same fixed `preflight-d330` directory used by the exact destination check. It checks each component before directory creation, claim creation, or API access. The focused negative control simulates a symlink at the actual evidence destination and confirms rejection before the checker creates evidence or reaches external reads; the ordinary exact path remains accepted. The terminal failure writer is claim-gated, so this early refusal does not write through the rejected path.
+
+The candidate changes only the two existing matching public certificate declarations, the verifier, the source-bound evidence report, the active plan, and D-332. The immutable report check passed for all 63 declared paths with digest `ce66a338c5968f8a1b0057e5aa931c26b7004af7a035045215546188fcd989fd`; the recovery-key checker confirmed the private key matches the frozen certificate and remains local. Focused preflight controls passed with 30 negative controls, and the existing `ppu_qualification_controls` CTest and workflow YAML syntax control passed. No private-key bytes were staged or emitted. No residual finding or scope expansion was found.
+
+This is an inline local review record, not a GitHub approving review. Main remains protected with strict required checks and admin enforcement; the approval-count setting remains zero.
+
+## D-333 Candidate Inline Review — e12a42e8fb32579b1c43b201aefe1dead95e21fe
+
+**Reviewed:** 2026-12-08
+**Base:** `9ce2a67bfe6d543077341a2501b6fd5eb5c8365c`
+**Review mode:** Inline no-fix exact-head review by the task agent, following the sole-developer route.
+**Files reviewed:** `.github/workflows/ci.yml`, `tests/data/ppu-cost-workload.json`, and the refreshed `28-EVIDENCE.md`.
+**Findings:** 0 blocker, 0 warning, 0 info
+**Verdict:** Clean; no fixes needed.
+
+The complete candidate diff contains only the workload manifest, its two matching CI certificate declarations, and the regenerated report. In the manifest, the sole value change is `source_blobs["tests/expected-tests.txt"]`, from the stale D-332 pin `a33b4e1e6b7126634b6b99b69b0696ea046d7703` to the exact candidate-input blob `8acd1e37a5bf1a740e1f01ccb5eaf0e8e95e6a0a`. Replacing the new value with the old one restores the base manifest byte-for-byte. The retained D-332 performance receipt identifies `source-identity` for that file and contains no raw measurements, so it supports only this source-pin correction.
+
+No native inventory, CTest, evaluator, diagnostics, continuation, CGB, or timeout behavior changed. The authenticated D-332 artifact list contains no encrypted native-failure archive, so the native failure cause remains unresolved. The two CI certificate blocks match exactly; restoring the prior blocks makes `ci.yml` byte-identical to the base. The new key matches the new certificate, differs from the prior recipient, is ignored and mode 0600 in its mode-0700 directory, and passed the recovery-key checker. The private key was not read into terminal output or staged.
+
+The refreshed report binds 63 source paths at digest `fccd577e0136ba392465c8e63c6bbdd6a965695e1a27fc4a9e8fa770f0175ebe`. Its immutable contract check passed; the machine-readable contract remains intact and the narrative records D-333 while leaving the final receipt `not-collected` and PPU-07–PPU-10 Pending. Focused cost receipt controls (1 positive, 12 mutations), the unchanged legacy CI contract and 600-second cap, YAML syntax control, preflight controls (1 positive, 30 negatives), and recovery-key binding passed. The preflight run/path artifacts and remote ref have not been created or updated; no dispatch or qualification operation has occurred.
+
+No candidate source change was made after review. This is a local inline source review, not a GitHub approving review; protected required checks and merge conditions remain in force.
