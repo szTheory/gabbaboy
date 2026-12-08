@@ -1,8 +1,7 @@
 name: phase28-observability-preflight
 
 on:
-  push:
-    branches: [gsd/phase-28-observability-preflight]
+  workflow_dispatch:
 
 permissions:
   contents: read

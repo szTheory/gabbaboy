@@ -38,6 +38,8 @@ REVIEWED_POLICY_SHA256 = "77d78361fd8005d61c9cb605549293ec6869cc40b4cfb5cc92a4d2
 # The only live successor adds the reviewed Phase 28 native/perf route. Keep
 # the historical publisher and its baseline mutation inventory pinned.
 PHASE28_POLICY_SHA256 = "67c821a21909129e732945ed29d47c9a2ee8437177ac3fb993dd188261380735"
+D321_POLICY_SOURCE_COMMIT = "08bf30443c30880f941408cdadba26692dc13813"
+D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f4da785a6a9e73"
 REVIEWED_ARCHIVE_HELPER_COMMIT = "37de7e8a9afee6b2b8a263e543279704cbfc1d56"
 REVIEWED_ARCHIVE_HELPER_SHA256 = "54fcfd4869ca2f3d085cfac690804858b42c37d73e7032ff6912a4e972123ce5"
 GROUPS = {
@@ -135,6 +137,20 @@ REVIEWED_CHANGED_POLICY_FUNCTIONS = {
     "_check_ci_planning_lane", "_copy_fixture", "_ledger_mutations", "_mutations",
     "check_version_window", "check_version_pr_gate", "main", "self_test",
 }
+D321_ADDED_POLICY_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
+D321_ADDED_POLICY_GLOBALS = {
+    "PHASE28_PREFLIGHT", "PHASE28_PREFLIGHT_TIMEOUTS", "PHASE28_PREFLIGHT_RECORD_RUN",
+}
+D321_CHANGED_POLICY_FUNCTIONS = {"check_all", "check_timeout_ledger"}
+D321_CHANGED_POLICY_ASSIGNMENTS = {"READONLY_WORKFLOWS", "WORKFLOWS"}
+PHASE28_PREFLIGHT_CONTROL_LABELS = (
+    "manual workflow baseline accepted", "unknown workflow", "renamed workflow file",
+    "added push trigger", "legacy push-only trigger", "added dispatch input",
+    "broadened permissions", "renamed record job", "added checkout step",
+    "added command step", "changed record path", "changed artifact retention",
+    "absent diagnostic timeout", "changed diagnostic timeout",
+    "conflicting ledger entry", "CI push selector overlap",
+)
 ADDED_MUTATION_CONTROLS = (
     ("P20 isolated Linux product verifier is removed", "release.yml", "fixture-product-trust"),
     ("P20 Linux stage gate prefixes an untrusted PATH assignment", "release.yml", "fixture-product-stage"),
@@ -316,6 +332,37 @@ def reviewed_policy_source(root: Path) -> bytes:
     return result.stdout
 
 
+def d321_policy_source(root: Path) -> bytes:
+    result = subprocess.run(["git", "show", f"{D321_POLICY_SOURCE_COMMIT}:{POLICY_PATH}"], cwd=root,
+                            capture_output=True, check=False, timeout=15)
+    if result.returncode != 0:
+        reject(f"D-321 workflow-policy source pin is unavailable: {result.stderr.decode(errors='replace').strip()}")
+    digest = hashlib.sha256(result.stdout).hexdigest()
+    if digest != D321_POLICY_SOURCE_SHA256:
+        reject(f"D-321 workflow-policy source pin has the wrong digest: {digest}")
+    return result.stdout
+
+
+def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | None = None, *,
+                                source_commit: str = D321_POLICY_SOURCE_COMMIT,
+                                source_digest: str = D321_POLICY_SOURCE_SHA256) -> None:
+    pinned = subprocess.run(["git", "show", f"{source_commit}:{POLICY_PATH}"], cwd=root,
+                            capture_output=True, check=False, timeout=15)
+    if pinned.returncode != 0:
+        reject("D-321 workflow-policy source commit is unavailable")
+    digest = hashlib.sha256(pinned.stdout).hexdigest()
+    if digest != source_digest:
+        reject(f"D-321 workflow-policy source commit digest differs from its pin: {digest}")
+    if candidate != pinned.stdout:
+        reject("candidate workflow-policy source differs from the exact D-321 pinned blob")
+    if revision is not None:
+        candidate_commit = resolve_commit(root, revision)
+        reachable = subprocess.run(["git", "merge-base", "--is-ancestor", source_commit, candidate_commit],
+                                   cwd=root, capture_output=True, check=False, timeout=15)
+        if reachable.returncode != 0:
+            reject("D-321 workflow-policy source commit is not reachable from the candidate revision")
+
+
 def reviewed_archive_helper_source(root: Path) -> bytes:
     result = subprocess.run(["git", "show", f"{REVIEWED_ARCHIVE_HELPER_COMMIT}:{ARCHIVE_HELPER_PATH}"], cwd=root,
                             capture_output=True, check=False, timeout=15)
@@ -334,8 +381,7 @@ def publisher_corrected_policy(reviewed: bytes | None) -> bytes:
     if reviewed_digest != REVIEWED_POLICY_SHA256:
         reject(f"reviewed workflow-policy source identity has the wrong digest: {reviewed_digest}")
     # Preserve the complete historical reviewed blob, allowing only the missing
-    # publisher option spelling and the player's existing archive wrapper. The
-    # extracted inner tree still reaches the unchanged product policy checker.
+    # publisher option spelling and the player's existing archive wrapper.
     original = b'parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2],'
     corrected = b'parser.add_argument("--root", "--repo-root", type=Path, default=Path(__file__).resolve().parents[2],'
     if reviewed.count(original) != 1:
@@ -891,6 +937,12 @@ def baseline_controls(source: bytes) -> list[dict]:
 def manifest_for(source: bytes) -> dict:
     baseline_rows = baseline_controls(source)
     rows = [{key: row[key] for key in ("id", "kind", "group", "platforms")} for row in baseline_rows]
+    rows.extend(
+        {key: row[key] for key in ("id", "kind", "group", "platforms")}
+        for row in (_helper_row("phase28-preflight", "_phase28_preflight_controls", label)
+                    for label in PHASE28_PREFLIGHT_CONTROL_LABELS)
+    )
+    rows.sort(key=lambda row: row["id"])
     return {
         "schema_version": 1,
         "baseline_commit": BASELINE_COMMIT,
@@ -985,7 +1037,7 @@ class _StripMarkersAndSelectors(ast.NodeTransformer):
         return node
 
 
-def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
+def _compare_baseline_source_identity(baseline: bytes, current: bytes, *, d321_source: bytes | None = None) -> None:
     try:
         baseline_tree = ast.parse(baseline, filename=POLICY_PATH)
         current_tree = ast.parse(current, filename=POLICY_PATH)
@@ -1000,13 +1052,17 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
 
     baseline_functions = unique_functions(baseline_tree, "immutable workflow-policy source")
     current_functions = unique_functions(current_tree, "candidate workflow-policy source")
+    d321_mode = d321_source is not None
+    added_policy_functions = ADDED_POLICY_FUNCTIONS | (D321_ADDED_POLICY_FUNCTIONS if d321_mode else set())
+    changed_policy_functions = REVIEWED_CHANGED_POLICY_FUNCTIONS | (D321_CHANGED_POLICY_FUNCTIONS if d321_mode else set())
+    d321_tree = ast.parse(d321_source, filename=POLICY_PATH) if d321_source is not None else None
     missing_functions = set(baseline_functions) - set(current_functions)
     added_functions = set(current_functions) - set(baseline_functions)
     if missing_functions:
         reject(f"baseline checker functions were removed: {sorted(missing_functions)}")
-    if added_functions != ADDED_POLICY_FUNCTIONS:
+    if added_functions != added_policy_functions:
         reject(f"workflow-policy selector functions differ from the approved set: {sorted(added_functions)}")
-    for name in ADDED_POLICY_FUNCTIONS:
+    for name in added_policy_functions:
         function = current_functions[name]
         if function.decorator_list:
             reject(f"new selector function {name} has an unapproved import-time decorator")
@@ -1066,7 +1122,7 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
         reject("workflow-policy group/completion CLI selectors differ from their approved defaults and semantics")
 
     for name, baseline_node in baseline_functions.items():
-        if name in REVIEWED_CHANGED_POLICY_FUNCTIONS:
+        if name in changed_policy_functions:
             continue
         transform = _StripMarkersAndSelectors(
             strip_cli_selectors=(name == "main"), normalize_self_test=(name == "self_test"),
@@ -1102,6 +1158,25 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
         "_SAFE_ARCHIVE = _load_trusted_archive_helper()\n"
     ).body
     expected_assignment_dumps = [ast.dump(node, include_attributes=False) for node in expected_assignments]
+    def named_assignments(tree: ast.Module) -> dict[str, ast.stmt]:
+        result: dict[str, ast.stmt] = {}
+        for item in tree.body:
+            target = item.targets[0] if isinstance(item, ast.Assign) and len(item.targets) == 1 else (
+                item.target if isinstance(item, ast.AnnAssign) else None)
+            if isinstance(target, ast.Name):
+                result[target.id] = item
+        return result
+    baseline_assignments = named_assignments(baseline_tree)
+    current_assignments = named_assignments(current_tree)
+    d321_assignments = named_assignments(d321_tree) if d321_tree is not None else {}
+    if d321_mode:
+        if not D321_ADDED_POLICY_GLOBALS <= set(d321_assignments):
+            reject("pinned D-321 workflow-policy source is missing its preflight constants")
+        if not D321_CHANGED_POLICY_ASSIGNMENTS <= set(d321_assignments) or not D321_CHANGED_POLICY_ASSIGNMENTS <= set(baseline_assignments):
+            reject("pinned D-321 workflow-policy source is missing its exact workflow tuple delta")
+        for name in D321_ADDED_POLICY_GLOBALS | D321_CHANGED_POLICY_ASSIGNMENTS:
+            if name not in current_assignments or ast.dump(current_assignments[name], include_attributes=False) != ast.dump(d321_assignments[name], include_attributes=False):
+                reject(f"workflow-policy D-321 assignment differs from its pinned source: {name}")
     if len(expected_assignment_dumps) != len(ADDED_POLICY_GLOBALS):
         reject("internal selector-constant contract is malformed")
     expected_assignment_by_dump = {value: index for index, value in enumerate(expected_assignment_dumps)}
@@ -1117,8 +1192,20 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
     consumed_selector_assignments: set[int] = set()
     consumed_hash_import = False
     normalized_current_body: list[ast.stmt] = []
+    consumed_d321_added_globals: set[str] = set()
+    consumed_d321_changed_globals: set[str] = set()
     for node in current_tree.body:
         dumped = ast.dump(node, include_attributes=False)
+        target = node.targets[0] if isinstance(node, ast.Assign) and len(node.targets) == 1 else (
+            node.target if isinstance(node, ast.AnnAssign) else None)
+        assignment_name = target.id if isinstance(target, ast.Name) else None
+        if d321_mode and assignment_name in D321_ADDED_POLICY_GLOBALS:
+            consumed_d321_added_globals.add(assignment_name)
+            continue
+        if d321_mode and assignment_name in D321_CHANGED_POLICY_ASSIGNMENTS:
+            consumed_d321_changed_globals.add(assignment_name)
+            normalized_current_body.append(copy.deepcopy(baseline_assignments[assignment_name]))
+            continue
         if isinstance(node, (ast.Import, ast.ImportFrom)) and dumped == expected_hash_import and not consumed_hash_import:
             consumed_hash_import = True
             continue
@@ -1131,9 +1218,9 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
             if assignment_index not in consumed_selector_assignments:
                 consumed_selector_assignments.add(assignment_index)
                 continue
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ADDED_POLICY_FUNCTIONS:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in added_policy_functions:
             continue
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in REVIEWED_CHANGED_POLICY_FUNCTIONS:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in changed_policy_functions:
             normalized_current_body.append(copy.deepcopy(baseline_functions[node.name]))
             continue
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -1143,21 +1230,30 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes) -> None:
             )
             node = transform.visit(copy.deepcopy(node))
         normalized_current_body.append(node)
+    if d321_mode and consumed_d321_added_globals != D321_ADDED_POLICY_GLOBALS:
+        reject("workflow-policy D-321 preflight constants are incomplete")
+    if d321_mode and consumed_d321_changed_globals != D321_CHANGED_POLICY_ASSIGNMENTS:
+        reject("workflow-policy D-321 workflow tuple delta is incomplete")
     if not consumed_hash_import:
         reject("workflow-policy is missing its approved stable-ID hash import")
     if consumed_archive_imports != expected_archive_imports:
         reject("workflow-policy trusted archive imports differ from the approved set")
     if len(consumed_selector_assignments) != len(expected_assignment_dumps):
         reject("workflow-policy selector constants differ from the approved set")
-    if len(ADDED_POLICY_FUNCTIONS & set(current_functions)) != len(ADDED_POLICY_FUNCTIONS):
+    if len(added_policy_functions & set(current_functions)) != len(added_policy_functions):
         reject("workflow-policy selector function set is incomplete")
     normalized_current = ast.Module(body=normalized_current_body, type_ignores=current_tree.type_ignores)
     if ast.dump(normalized_current, include_attributes=False) != ast.dump(baseline_tree, include_attributes=False):
         reject("ordered workflow-policy module differs from the immutable baseline after approved selector normalization")
 
 
-def verify_source_identity(root: Path, candidate: bytes) -> None:
-    """Require the exact reviewed instrumented blob, then retain the independent baseline AST proof."""
+def verify_source_identity(root: Path, candidate: bytes, revision: str | None = None) -> None:
+    """Accept the historical reviewed lineage or exact reachable D-321 source, then prove baseline AST identity."""
+    pinned = d321_policy_source(root)
+    if candidate == pinned:
+        verify_d321_policy_identity(root, candidate, revision)
+        _compare_baseline_source_identity(baseline_source(root), candidate, d321_source=pinned)
+        return
     reviewed = reviewed_policy_source(root)
     publisher = publisher_corrected_policy(reviewed)
     if candidate != publisher and hashlib.sha256(candidate).hexdigest() != PHASE28_POLICY_SHA256:
@@ -1625,6 +1721,29 @@ def _self_test(root: Path, revision: str) -> int:
 
     validate_manifest(expected, expected)
     verify_archive_helper_identity(root, candidate_helper)
+    preflight_ids = {stable_id("helper", "phase28-preflight", label)
+                     for label in PHASE28_PREFLIGHT_CONTROL_LABELS}
+    preflight_rows = [row for row in expected["controls"] if row["id"] in preflight_ids]
+    if len(preflight_rows) != 16 or {row["id"] for row in preflight_rows} != preflight_ids:
+        reject("generated registry does not contain the exact 16 Phase 28 preflight controls")
+    for control_id in sorted(preflight_ids):
+        mutant = copy.deepcopy(expected)
+        mutant["controls"] = [row for row in mutant["controls"] if row["id"] != control_id]
+        rejected(f"missing Phase 28 preflight control: {control_id}",
+                 lambda mutant=mutant: validate_manifest(mutant, expected))
+    duplicate_preflight = copy.deepcopy(expected)
+    duplicate_preflight["controls"].append(copy.deepcopy(preflight_rows[0]))
+    rejected("duplicate Phase 28 preflight control", lambda: validate_manifest(duplicate_preflight, expected))
+    for label, field, value in (("group", "group", "ci"), ("platform", "platforms", ["posix"])):
+        mutant = copy.deepcopy(expected)
+        target = next(row for row in mutant["controls"] if row["id"] == preflight_rows[0]["id"])
+        target[field] = value
+        rejected(f"changed Phase 28 preflight control {label}",
+                 lambda mutant=mutant: validate_manifest(mutant, expected))
+    changed_historical = copy.deepcopy(expected)
+    historical = next(row for row in changed_historical["controls"] if row["id"] not in preflight_ids)
+    historical["platforms"] = ["windows"] if "windows" not in historical["platforms"] else ["posix"]
+    rejected("changed historical workflow-policy row", lambda: validate_manifest(changed_historical, expected))
     for label, version in (("schema-boolean-true", True), ("schema-boolean-false", False),
                            ("schema-float", 1.0), ("schema-string", "1"),
                            ("schema-null", None), ("schema-array", [])):
@@ -2023,7 +2142,13 @@ def _self_test(root: Path, revision: str) -> int:
     reviewed = reviewed_policy_source(root)
     publisher_source = publisher_corrected_policy(reviewed)
     verify_reviewed_policy_identity(publisher_source, reviewed)
-    verify_source_identity(root, candidate_source)
+    verify_source_identity(root, candidate_source, candidate)
+    verify_d321_policy_identity(root, candidate_source, candidate)
+    rejected("altered D-321 policy source digest pin",
+             lambda: verify_d321_policy_identity(root, candidate_source, candidate,
+                                                source_digest=D321_POLICY_SOURCE_SHA256 + "0"))
+    rejected("unreachable D-321 policy source commit",
+             lambda: verify_d321_policy_identity(root, candidate_source, BASELINE_COMMIT))
     verify_archive_helper_identity(root, candidate_helper)
 
     missing_alias = publisher_source.replace(b'"--root", "--repo-root", type=Path', b'"--root", type=Path', 1)
@@ -2227,6 +2352,8 @@ def _self_test(root: Path, revision: str) -> int:
     rejected("missing reviewed source reference", lambda: verify_reviewed_policy_identity(candidate_source, None))
     rejected("wrong reviewed source digest", lambda: verify_reviewed_policy_identity(candidate_source, reviewed + b"\n"))
     rejected("wrong candidate reviewed identity", lambda: verify_source_identity(root, candidate_source + b"\n"))
+    rejected("wrong reviewed publisher identity",
+             lambda: verify_reviewed_policy_identity(publisher_source + b"\n", reviewed))
 
     candidate_namespace = {"__name__": "candidate_workflow_policy", "__file__": str(root / POLICY_PATH)}
     exec(compile(candidate_source, POLICY_PATH, "exec"), candidate_namespace)
@@ -2989,9 +3116,10 @@ def _self_test(root: Path, revision: str) -> int:
             reject(f"runtime completion negative {name} was accepted")
     # Preserve the 640 original cases plus both recovery profiles, the receipt
     # runner regression controls, and four real-Git byte controls.
-    # Retain the original 694 refusals, seven publisher identity mutants, the
-    # D-209 trusted-checker refusal, and two Phase 25 checker refusals.
-    if controls != 704:
+    # Retain the original 704 refusals. D-321 adds 16 omission controls, a
+    # duplicate, group/platform mutations, a historical-row mutation, a bad
+    # source digest pin, and an unreachable source commit.
+    if controls != 726:
         reject(f"workflow-policy coverage self-test has an unexpected negative-control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the
@@ -3156,7 +3284,7 @@ def _check(root: Path, build_dir: Path, revision: str) -> None:
     except (OSError, ValueError, UnicodeDecodeError) as error:
         reject(f"workflow-policy control registry is unreadable: {error}")
     validate_manifest(manifest, expected)
-    verify_source_identity(root, git_text(root, candidate, POLICY_PATH))
+    verify_source_identity(root, git_text(root, candidate, POLICY_PATH), candidate)
     verify_archive_helper_identity(root, git_text(root, candidate, ARCHIVE_HELPER_PATH))
     candidate_namespace = load_baseline_namespace(reviewed_policy_source(root))
     candidate_ci = git_text(root, candidate, ".github/workflows/ci.yml").decode("utf-8")
