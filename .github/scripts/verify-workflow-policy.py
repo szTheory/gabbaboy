@@ -6776,8 +6776,16 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
 
     ci = fixture / ".github/workflows/ci.yml"
     ci_baseline = ci.read_text(encoding="utf-8")
-    expect_reject("CI push selector overlaps recovery branch", "CI push selector overlap", ci, "    branches: [main]\n",
-                  "    branches: [main, gsd/phase-28-observability-preflight]\n", "workflow-trigger")
+    ci_tree = read_workflow(ci)
+    ci_push = ci_tree.get("on", {}).get("push", {}) if isinstance(ci_tree.get("on"), dict) else {}
+    branches = ci_push.get("branches") if isinstance(ci_push, dict) else None
+    if not isinstance(branches, list) or not branches or "gsd/phase-28-observability-preflight" in branches:
+        raise SystemExit("Phase 28 preflight overlap control requires a nonempty CI push branch list without the preflight branch")
+    original_selector = "    branches: [" + ", ".join(branches) + "]\n"
+    overlapping_selector = "    branches: [" + ", ".join(
+        [*branches, "gsd/phase-28-observability-preflight"]) + "]\n"
+    expect_reject("CI push selector overlaps recovery branch", "CI push selector overlap", ci,
+                  original_selector, overlapping_selector, "workflow-trigger")
     renamed = fixture / ".github/workflows/phase28-observability-preflight.yaml"
     workflow.rename(renamed)
     try:
