@@ -155,16 +155,16 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 
 ## Next
 
-**Current stage:** D-333 scope is recorded and the revised existing Plan 28-06 passed independent planning review and decision coverage (26/26). No source change or hosted job has started. D-332 candidate `b00b0f8bf89fbd1c996e67213df3777548ebd9b4` and qualification run 48117869759 remain terminal history; the performance source-identity failure is understood from retained evidence, while the native CTest/inventory cause remains unknown because no encrypted diagnostic archive was retained.
+**Current stage:** The D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` passed focused local checks and exact-head review, then stopped at preflight admission because GitHub's authenticated workflow-content response could not be decoded to verify exact workflow bytes. No ref update, dispatch, readback, qualification, or product PR occurred. The terminal record and local-gate evidence are retained under `build/phase28/qualification-recovery/d333/`; D-332's failed run remains unchanged history.
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap handoff, and the D-333 replan/check of Plan 28-06 Task 3. Phase 28 remains incomplete.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap handoff, the D-333 replan/check, and the D-333 candidate's local checks/review. Phase 28 remains incomplete.
 
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; v0.5 has no later phase to enter before it closes.
 
-**Next command:** `$gsd-execute-phase 28` to execute the sole remaining D-333 recovery task under its existing limits.
+**Next command:** `$gsd-discuss-phase 28` to define whether any new bounded recovery is authorized after D-333's terminal preflight-admission stop.
 
-**Next plan:** Plan 28-06 Task 3 has one bounded D-333 recovery cycle. Correct only the stale `tests/expected-tests.txt` blob pin in the PPU cost workload; keep the native inventory and diagnostics contract unchanged without direct evidence. Focused checks and one no-fix review gate one leased preflight update/dispatch/readback. A complete readback gates one exact-SHA qualification rerun. Any failed or ambiguous gate ends the cycle with PPU-07–PPU-10 Pending and no product PR.
+**Next plan:** No work remains under D-333. Its only candidate passed local checks and review, but exact default-branch workflow bytes could not be verified at preflight admission. Preserve the candidate and retained evidence. Do not retry the decoder, update the preflight ref, dispatch, qualify, or open a product PR without a new owner-defined scope.
 
-**Next route:** Preserve D-332 and all earlier evidence. Execute D-333 only in its isolated checkout and evidence namespace, with the existing 15-minute preflight, 60-minute native, 40-minute performance, 600-second Cachegrind, and per-test caps. A pass still requires independent receipt verification and the protected product PR/check/merge gates. Branch protection and strict checks remain active; requirements stay Pending until all gates pass; both automatic-advance settings remain false.
+**Next route:** Preserve the D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` on `agent-d333-phase28`, its local-gate log, and the terminal admission record. PPU-07–PPU-10 remain Pending; Phase 28 remains incomplete. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance settings remain unchanged. The owner acts next only if defining a new bounded scope.
 
 PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.
