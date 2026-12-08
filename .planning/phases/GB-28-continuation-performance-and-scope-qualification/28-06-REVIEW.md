@@ -228,3 +228,14 @@ D-318 bounds the change to the fresh diagnostics key, the two public certificate
 _Reviewed: 2026-12-07T19:08:10Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
+
+
+## D-319 Candidate Inline Review — 6eb9ee4fd8313f0e7a840ca510cb7be35c9ee6e2
+
+**Base:** `c52e01bee73862ba65f7e6d5f2af5e39daeb6da0`
+**Review mode:** Inline no-fix review by the task agent, following the owner's direction that a separate independent reviewer is unnecessary for this sole-developer repository.
+**Verdict:** No actionable findings in the frozen candidate.
+
+The review checked the manual-only, read-only 15-minute preflight workflow and pinned artifact; authenticated run, attempt, repository, workflow, event, branch, SHA, sole-job, log and artifact bindings; the one-use intent/claim and terminal failure behavior; the D-321 policy lineage and D-324 removal of the obsolete push-only guard; and the active API response cap. The exact candidate's policy CTest slice, driver controls, preflight controls, report controls, immutable source contract and recovery-key binding passed. No source change was made after this review.
+
+This is a local source review record, not a GitHub approving review. The repository's `main` approval count is zero under D-323; required checks, strict branch protection and admin enforcement remain active.

@@ -1330,3 +1330,12 @@ This supersedes D-321/D-322's no-branch-protection-change instruction only for t
 ## D-324 — Remove the superseded push-only policy duplicate (2026-12-08)
 
 After PR #163's protected merge, the Phase 28 line still carried its older push-only `check_observability_preflight` guard beside the new protected `check_phase28_preflight` manual-dispatch guard. That duplicate rejected the active `workflow_dispatch` workflow and kept stale push-selector controls in the helper. Remove only the obsolete duplicate checker and its obsolete self-test; keep the D-321 manual guard, closed-world admission, diagnostic timeout gate, and all 16 registered preflight control IDs. Adapt the CI-overlap negative control to mutate the current exact branch list and pin that one helper's source bytes in the coverage checker. Commit the reconciled policy before its coverage pin. This is a pre-freeze source correction within Task 3B; it adds no workflow, attempt, retry, review round, resource allowance, requirement, plan, or phase. The one manual dispatch and conditional qualification push remain unspent.
+
+
+## D-325 — No separate reviewer for the sole-developer candidate (2026-12-08)
+
+The owner clarified that this sole-developer repository does not need a separate independent reviewer for the Phase 28 candidate. Keep the local exact-head source review, performed inline by the task agent, and retain strict required checks, branch protection, admin enforcement, source-pin ancestry, and all run/resource caps. D-323's zero required approving reviews remains limited to GitHub's approval-count setting. This clarification does not authorize a second preflight dispatch or reset any qualification allowance.
+
+## D-326 — Stop after the incomplete D-319 preflight readback (2026-12-08)
+
+The single authorized manual preflight run completed successfully, and its run-bound artifact matched GitHub's authenticated size and digest. The one local authenticated readback could not obtain the required job logs, so it wrote a terminal failure record and produced no preflight receipt. Spend the D-319 preflight allowance; do not retry the readback, dispatch another run, make the conditional qualification push, open a product PR, or change PPU-07 through PPU-10 from Pending. Phase 28 stays incomplete. A new attempt requires a new owner-defined bounded scope.

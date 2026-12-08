@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-autonomous --from 28",
-    "label": "Continue Phase 28 qualification",
-    "reason": "Re-render and amend the source-bound candidate after the runner-control fix, then rerun exact candidate checks and review"
+    "command": "$gsd-discuss-phase 28",
+    "label": "Define a new bounded Phase 28 recovery",
+    "reason": "The single D-319 preflight run succeeded, but its required authenticated log readback failed terminally; no qualification push is permitted under the spent scope."
   },
-  "updated_at": "2026-12-08T03:46:22Z"
+  "updated_at": "2026-12-08T04:16:41Z"
 }
