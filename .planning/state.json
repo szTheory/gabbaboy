@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 28",
-    "label": "Define a new bounded recovery scope for Phase 28",
-    "reason": "The one D-318 fresh preflight was terminalized when the authenticated Actions run listing returned no exact-candidate run. No qualification push occurred and PPU-07\u2013PPU-10 remain pending; further Phase 28 work requires a new owner-approved scope."
+    "command": "$gsd-autonomous --from 28",
+    "label": "Continue Phase 28 qualification",
+    "reason": "Re-render and amend the source-bound candidate after the runner-control fix, then rerun exact candidate checks and review"
   },
-  "updated_at": "2026-12-07T19:42:10Z"
+  "updated_at": "2026-12-08T03:46:22Z"
 }

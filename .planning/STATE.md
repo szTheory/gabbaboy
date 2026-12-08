@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Plan 28-06 Task 3 stopped at the terminal preflight gate. PPU-07–PPU-10 remain pending; no retry or qualification push is authorized.
-stopped_at: "Phase 28 Plan 28-06 Task 3 is terminal: the one D-318 preflight readback found no authenticated run for candidate 0a0873bf; no qualification push or retry occurred. Owner must authorize a new bounded scope before work resumes."
-last_updated: "2026-12-07T19:41:14.725Z"
-last_activity: 2026-12-07
-last_activity_desc: "D-318 preflight terminal: no authenticated Actions run appeared for candidate 0a0873bf; no qualification push occurred."
-state_head: 0a0873bf3e76ac727c09b135eb41f1789794b5bb
+status: Phase 28 Plan 28-06 Task 3 continues; a pre-review runner-control fix is being incorporated and the report must be rendered again before candidate freeze.
+stopped_at: No stop; PR #163 merged through protected merge commit b7f73d261591b33c91878d5cb7a7e1ca7b58992c; no candidate review or hosted attempt has started, and the one D-319 manual preflight and conditional D-317 qualification remain unspent.
+last_updated: "2026-12-08T03:46:22Z"
+last_activity: 2026-12-08
+state_head: e5dc8667751d564d58e0f6d03f4dc7c100eda6df
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
+last_activity_desc: Fixed the API bound control's captured-default issue; the minimized test and all 22 driver controls pass under configured Python 3.14. Re-rendering the report before the frozen review.
 ---
 
 # Project State
@@ -33,11 +33,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 28 (Continuation, Performance, and Scope Qualification)
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2, D-317 corrections, and the D-318 key-bound review are complete. The one fresh preflight push was terminalized with no authenticated run; no qualification push or retry occurred.)
-Status: Plan 28-06 Task 3 stopped at the terminal preflight gate. PPU-07–PPU-10 remain pending; no retry or qualification push is authorized.
-Last activity: 2026-12-07 — D-318 preflight terminal: no authenticated Actions run appeared for candidate 0a0873bf; no qualification push occurred.
+Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; D-321 bootstrap implementation and exact-head source review are complete; the one D-322 rerun passed; D-323 set only main's GitHub approval count to zero; PR #163 merged with its pinned source ancestry; D-324's reconciled policy CTest passed; candidate freeze and review precede the still-unspent preflight.)
+Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection and strict contexts remain active. The report is being refreshed after a pre-review runner-control fix; the final local review has not started. Manual preflight and conditional qualification are unspent.
+Last activity: 2026-12-08
 
-Progress: [████████░░] 75%
+Progress: [███████░░░] 75%
 
 ## Qualified Release
 
@@ -65,11 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the D-316 forensic investigation, the D-317 corrections/reviews, and the D-318 key-bound candidate review are complete. Plan 28-06 Task 3 reached its terminal preflight gate: the exact candidate had no authenticated run in the one permitted readback.
-**Next plan:** No further Plan 28-06 work is authorized under D-318. The preflight is terminal, no qualification push occurred, and PPU-07–PPU-10 remain pending. Any further Phase 28 recovery requires a new bounded owner-approved scope.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, and the D-319–D-324 planning, protected bootstrap merge, manual-guard reconciliation, and fresh four-test policy CTest slice are complete.
+**Next plan:** Finish Plan 28-06 Task 3 by freezing the source-bound report and candidate, running its one local no-fix source review, then performing the single manual preflight and only on a complete pass the conditional one-time qualification.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase.
-**Who acts next:** The owner acts next only if continuing Phase 28, by defining a new bounded recovery scope with `$gsd-discuss-phase 28`. Do not retry the preflight or push the qualification ref under the spent D-318 authorization. The D-316 evidence remains preserved separately; D-317/D-318 decisions and terminal evidence are recorded in [DECISIONS.md](context/DECISIONS.md) and [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
-**Next command:** `$gsd-discuss-phase 28`
+**Who acts next:** The GSD workflow continues autonomously. The owner authorized removing only the sole-developer GitHub approval-count gate; no owner action is currently needed.
+**Next command:** `$gsd-autonomous --from 28`.
+
+Preserve strict branch protection and required contexts, the local exact-head source review, the separate manual preflight and qualification caps, the v0.4 dispositions, and both disabled automatic-advance flags. D-323 removes only the server-side approval-count requirement for `main`; D-324 removes only the superseded push-only preflight duplicate and pins the adapted coverage control. The protected bootstrap merge is complete.
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -240,12 +242,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-07T19:39:11.945Z
-**Stopped at:** Phase 28 Plan 28-06 Task 3 is terminal: the one D-318 preflight readback found no authenticated run for candidate 0a0873bf; no qualification push or retry occurred. Owner must authorize a new bounded scope before work resumes.
-**Next command:** `$gsd-discuss-phase 28`.
+**Last session:** 2026-12-08T01:18:39Z
+**Stopped at:** D-323 changed only main required_approving_review_count from 1 to 0; all strict contexts and the unchanged PR head still pass; merge-commit is next after final readback.
+**Next command:** `$gsd-autonomous --from 28` after an independent collaborator records one approving GitHub review on PR #163's unchanged head.
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
 
 ### Blockers
 
-- PPU-07–PPU-10 remain pending. The D-309 run at `57c79e6b` and D-310 attempt at `c52e01be` remain historical; D-313's omission invariant is unchanged and its original cause remains unknown. D-316's preflight push is spent: its hosted run succeeded, but the checker rejected GitHub's bare workflow path; the same candidate's CI workflow was invalid YAML and produced no jobs. No qualification push was made. D-317 authorizes one final review-fix round for exactly the path matcher and YAML syntax guard, then one fresh no-test preflight and one conditional exact-head qualification attempt. Any failed, incomplete, or ambiguous gate is terminal, with no retry or PR; preserve branch protection and all requirements as Pending.
-- D-318 fresh preflight for exact candidate 0a0873bf3e76ac727c09b135eb41f1789794b5bb is terminal: authenticated Actions run listing returned total_count 0. Do not retry, dispatch another workflow, or push qualification; PPU-07–PPU-10 remain Pending. A new bounded Phase 28 scope requires owner authorization via $gsd-discuss-phase 28.
+- PPU-07–PPU-10 remain Pending. D-322 attempt 2 passed on the unchanged PR head and all three strict required contexts are green. The gate-preserving merge-commit route is selected; the squash projection did not preserve the required source ancestry. GitHub requires one approval, but the authenticated user is also PR author and sole repository collaborator, so no independent reviewer is available. The owner must add an eligible reviewer; do not self-approve or bypass protection. D-318 remains terminal and is not retried.

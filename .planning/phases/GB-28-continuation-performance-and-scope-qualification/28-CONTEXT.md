@@ -135,6 +135,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Treat software tests as evidence about this emulator's declared model. They do not show what a physical console does or prove broad game compatibility.
 - Keep failed corpus results visible as failures; admission and checker success do not turn them into passing emulator behavior.
 - The owner approved one fresh 15-minute-capped no-test preflight followed, only after complete authenticated readback, by exactly one full qualification attempt under existing limits. D-317 spends one explicit third review-fix round; D-318 permits one final no-fix review of the fresh diagnostics certificate binding, and any finding stops the attempt.
+- **D-319–D-321 — terminal preflight recovery:** D-318's push and zero-run readback remain terminal. The owner authorized autonomous milestone continuation and self-unblocking. Replan only existing Plan 28-06. D-321 supersedes D-320's two-file cap with exactly four bootstrap paths: the manual-only no-test preflight workflow, workflow-policy checker, policy-coverage checker, and stable control registry. Preserve both closed-world workflow and timeout checks, the immutable policy baseline, and all six CTest groups; register one positive and 15 negative controls by stable ID under the existing `helpers` group and its current 180-second test cap. Commit the instrumented policy source before the checker/registry pin its exact commit and digest. Prove that source remains reachable with matching bytes through the permitted protected merge mode; if not, stop before dispatch. Then create one reviewed exact-SHA candidate, with the checker accepting only the exact `workflow_dispatch` event while retaining all identity/job/log/artifact checks. Because the D-318 private key was removed, rotate to a fresh certificate before freezing the candidate, refresh the source-bound report, and use one independent no-fix source review; any finding stops before dispatch. After the bootstrap PR's normal protected merge, dispatch exactly one 15-minute no-test preflight against that candidate. Only a full authenticated pass permits the still-unspent single D-317 qualification attempt. No fallback push, second dispatch, diagnostic, or retry. Preserve the 60-minute native, 40-minute performance, 600-second Cachegrind and per-test caps, pending requirements, protected product PR gates, plan count, and both disabled auto-advance flags. The bootstrap PR's required checks are separate and do not qualify Phase 28.
 
 </specifics>
 
@@ -148,4 +149,9 @@ No new ideas were added. Existing future requirements for physical DMG qualifica
 ---
 
 *Phase: 28-Continuation, Performance, and Scope Qualification*
-*Context gathered: 2026-12-06*
+*Context gathered: 2026-12-07*
+
+
+## D-322 — Authorized one-time protected-check retry (2026-12-08)
+
+The owner authorized one CI-only recovery on PR #163 at its unchanged reviewed head, after same-head required CI run 47936219412 passed. Revalidate the exact PR base/head and preview workflow attempt 1 before the operation. Rerun only the failed preview workflow jobs once; this includes the two installed-package waiters and their dependent aggregate gate. The rerun uses the original SHA/ref. If it fails or is ambiguous, stop without another retry, source push, preflight, qualification, or product PR. If it passes, preserve D-321 branch protection and continue the existing Phase 28 route. This changes no code, qualification budget, preflight budget, test/resource cap, or plan count.

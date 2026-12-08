@@ -440,3 +440,129 @@ Research-plan seam selected Context7 for Valgrind and websearch for ASVS. Contex
 | Final evidence wording | HIGH for adopted constraints; MEDIUM for report interface | D-297/requirements fix allowed claims; actual corpus outputs remain future evidence. |
 
 **Research date:** 2026-12-05. Reconciled the existing research against the committed Phase 28 CONTEXT and immutable Phase 27 evidence; do not refresh unchanged upstream background or old qualification matrices. No source/test implementation, build or test execution was performed by this research agent. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:3-4; task scope and command record]
+
+## D-319 Recovery Research Addendum (2026-12-07)
+
+This dated addendum preserves the 2026-12-05 Phase 28 research above and adds only the newly authorized D-319 preflight route. The owner-locked route is to merge a protected PR containing only the manual preflight workflow, create and review one candidate on the existing dedicated preflight ref, rotate the removed diagnostics key, refresh the source-bound report, dispatch once, and proceed to the still-unspent qualification attempt only if the authenticated preflight readback fully passes. [VERIFIED: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md:138; .planning/context/DECISIONS.md:1292-1304]
+
+### Official GitHub Actions findings
+
+| Question | Verified behavior | Planning consequence |
+|---|---|---|
+| Does `workflow_dispatch` work before merge? | The trigger only receives events when its workflow file exists on the repository default branch; GitHub's manual-run page likewise requires the workflow on the default branch. [CITED: [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch); [Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)] | First merge the workflow-only bootstrap PR through the existing protected review and checks. Its required PR checks are a separate gate, not evidence for the qualification. The manual-only workflow itself does not run on that PR or merge. |
+| Can manual dispatch select a branch? | The Actions UI's Run workflow flow includes a Branch selector. For `workflow_dispatch`, `GITHUB_REF` is the branch or tag receiving dispatch, and `GITHUB_SHA` is the last commit on that selected ref. [CITED: [Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow); [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)] | Use the UI Branch selector for the one authorized preflight and choose the frozen dedicated candidate branch. Before dispatch, verify that branch resolves to the reviewed candidate; afterward require authenticated `head_branch`, full `head_sha`, and record `ref`/`sha` to match the exact expected branch and candidate. |
+| Can the dispatch request name a commit SHA directly? | The documented REST `ref` parameter is a branch or tag name; the docs do not define a raw commit SHA as a supported dispatch selector. GitHub also says the run uses the workflow version present at the event's associated SHA/ref. [CITED: [Create a workflow dispatch event](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event); [Workflows](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows)] | Treat the branch/tag as the dispatch selector and the full candidate SHA as a post-dispatch acceptance condition. Do not treat a branch name as proof of exact source. Keep the branch unchanged after review; if the run's SHA/ref or workflow source differs, terminalize without another dispatch. Ensure the candidate ref carries the exact reviewed manual-only workflow because GitHub runs the workflow version associated with that ref. |
+| Any dispatch-channel caveat? | The event reference says API/CLI can target any branch or tag once a workflow has run at least once; the manual UI instructions separately document selecting a branch. Running a workflow manually requires repository write access. [CITED: [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch); [Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)] | Prefer the documented UI branch selector so the single preflight does not depend on an extra first run through API/CLI. If the candidate branch is not selectable or write access is unavailable, stop; the D-319 budget does not authorize a setup dispatch or alternate trigger. |
+| What does a rerun change? | `GITHUB_RUN_ATTEMPT` increments on reruns while `GITHUB_RUN_ID` stays the same. [CITED: [Variables reference](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)] | Keep attempt 1 as an invariant. Do not rerun. A later attempt is not a substitute for the single authorized dispatch. |
+
+### D-319 implementation recommendations
+
+1. **Protected bootstrap PR:** Start from `main` and include only `.github/workflows/phase28-observability-preflight.yml`; configure it for `workflow_dispatch` only. Merge only after the ordinary exact-head required review/check gate. The repository's normal `ci.yml` also listens for `pull_request`, so its bootstrap PR checks remain distinct from the no-test preflight and cannot qualify Phase 28. [VERIFIED: `.planning/context/DECISIONS.md:1296-1298` quotes “First create a bootstrap branch from `main`” and “a protected PR containing only .github/workflows/phase28-observability-preflight.yml, configured for workflow_dispatch only”; `.github/workflows/ci.yml:3-7` quotes `on:`, `pull_request:`, `types: [opened, synchronize, reopened]`, `push:`, and `branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification]`]
+
+2. **One selected-ref dispatch:** After the protected merge, freeze the reviewed candidate on the existing dedicated ref and dispatch it exactly once from the UI. Do not enter the full SHA as a REST `ref`; select the dedicated branch and validate the resulting run against the full candidate SHA. The run must also identify the expected event and ref; any mismatch or unavailable readback is terminal. [CITED: [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch); [REST dispatch endpoint](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)]
+
+3. **Checker event change without weaker identity checks:** Change only the preflight's expected trigger from the prior push event to the documented manual event in the API query, authenticated run/attempt expectations, artifact record, and synthetic positive fixture. Change the wrong-event negative control to reject a push run. Keep the exact repository, workflow ID/path, dedicated branch/ref, full SHA, attempt 1, unique run, exactly one expected successful job, accessible logs, artifact ID/name/origin/size/digest/archive, and record-to-log-to-run equality checks. Add positive dispatch and negative push/wrong-ref/wrong-SHA controls; do not loosen the exact workflow-path matcher. [VERIFIED: `tests/scripts/verify-ppu-qualification.py:51-62` quotes `QUALIFICATION_REPOSITORY = "szTheory/gabbaboy"`, `PREFLIGHT_BRANCH = "gsd/phase-28-observability-preflight"`, `PREFLIGHT_REF = f"refs/heads/{PREFLIGHT_BRANCH}"`, `PREFLIGHT_WORKFLOW = ".github/workflows/phase28-observability-preflight.yml"`, `PREFLIGHT_JOB = "record"`, and `PREFLIGHT_API_FILES = (\"workflow-run.json\", \"workflow-attempt.json\", \"workflow.json\", \"workflow-jobs.json\", \"workflow-artifacts.json\")`; lines 1032-1035 define exact bare/ref-qualified path forms. Current run expectation is `\"head_branch\": PREFLIGHT_BRANCH, \"event\": \"push\"`, `\"run_attempt\": 1, \"status\": \"completed\", \"conclusion\": \"success\"` at lines 1062-1065; record expectation is `\"event\": \"push\", \"ref\": PREFLIGHT_REF, \"sha\": rev` at lines 1131-1140; the run query/filter is at lines 1230-1240; the synthetic current event and wrong-event control are `\"event\": \"push\"` and `event=\"workflow_dispatch\"` at lines 1330-1336 and 1403-1412.]
+
+4. **Keep the two resource gates separate:** The preflight stays one read-only, no-test job with the existing 15-minute cap, no checkout/build/emulator tests/CTest/profiler/Cachegrind, and a run-bound record artifact. GitHub documents `timeout-minutes` as the maximum job duration before cancellation and supports least-privilege token permissions; preserve the existing `contents: read` scopes without adding credentials or write scopes. Bootstrap PR required CI is still required but is not a preflight receipt. Only after a complete authenticated one-run preflight may the still-unspent single qualification attempt proceed, retaining its existing 60-minute native, 40-minute performance, 600-second Cachegrind, and per-test limits. [VERIFIED: `.github/workflows/phase28-observability-preflight.yml:3-16` values are quoted below; `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md:108` quotes “The preflight job has a 15-minute cap and runs no emulator tests, CTest, build, profiler, or Cachegrind”; `.planning/context/DECISIONS.md:1302` quotes “60-minute native Linux job, 40-minute performance job, 600-second Cachegrind cap, and all per-test limits.” [CITED: [Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)]]
+
+### In-repo values read for this addendum
+
+The existing workflow currently has this push-only trigger; replace its trigger with the manual event in the bootstrap/candidate source while keeping the remaining one-job record/artifact behavior under review:
+
+```yaml
+on:
+  push:
+    branches: [gsd/phase-28-observability-preflight]
+```
+
+[VERIFIED: `.github/workflows/phase28-observability-preflight.yml:3-5`]
+
+The current job-level setting is:
+
+```yaml
+permissions:
+  contents: read
+jobs:
+  record:
+    name: record
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+```
+
+Its project-defined steps write and upload the record; the current checker allows these exact names and runner-generated setup/post steps:
+
+```python
+required_steps = {
+    "Write the run-bound preflight record",
+    "Upload the run-bound preflight record",
+}
+allowed_runner_steps = {"Set up job", "Complete job", "Post Upload the run-bound preflight record"}
+```
+
+[VERIFIED: `.github/workflows/phase28-observability-preflight.yml:7-48`; `tests/scripts/verify-ppu-qualification.py:1093-1106`]
+
+The normal CI push allowlist is exactly:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification]
+```
+
+Thus the dedicated preflight branch is not in the current push allowlist; recheck the actual reviewed candidate before dispatch. [VERIFIED: `.github/workflows/ci.yml:3-7`]
+
+The checker currently requires the preflight run and artifact record to say `"event": "push"`, and its run listing asks for `event=push`. These are the event fields to change; preserve the other quoted identity values above and the record schema. It also requires the supplied revision to match `HEX40 = re.compile(r"^[0-9a-f]{40}$")` and returns a terminal error instead of permitting a second readback after receipt/terminal evidence exists. [VERIFIED: `tests/scripts/verify-ppu-qualification.py:101,1047-1071,1131-1143,1178-1186,1230-1242`]
+
+### Execution caveats and stop conditions
+
+- Confirm the repository Actions UI exposes the candidate branch after the workflow-only PR is merged. The actual repository write permission, UI availability, and live settings were not accessed during research. If dispatch cannot be made exactly once on the intended branch, stop without testing a fallback.
+- Because dispatch runs the workflow revision associated with the selected ref, include and review the exact manual workflow on the candidate branch and keep it covered by the source-bound report. Do not assume that merging the bootstrap copy alone makes a different candidate-ref copy identical.
+- A successful bootstrap PR check does not satisfy the preflight. A successful preflight only authorizes the one conditional full qualification attempt; it does not satisfy PPU-07–PPU-10 or waive independent receipt verification and protected product PR review/check/merge gates.
+- Missing, duplicated, failed, inaccessible, ambiguous, wrong-event, wrong-ref, wrong-SHA, wrong-workflow, wrong-job, or invalid artifact/log evidence is terminal. Preserve the actual evidence, leave the requirements pending, and do not retry, dispatch a diagnostic, fall back to push, or open the product PR.
+
+### Sources and confidence for this addendum
+
+- **Official GitHub documentation (MEDIUM confidence; primary sources checked 2026-12-07):** [workflow_dispatch event semantics](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch); [manual workflow execution and UI branch selection](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow); [REST dispatch `ref` parameter](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event); [workflow revision associated with event ref](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows); [run variables and attempt semantics](https://docs.github.com/en/actions/reference/workflows-and-actions/variables); [job timeout and permissions syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax). The research confidence seam classified verified websearch as MEDIUM; no claim here depends on an undocumented API behavior.
+- **Local constraints (HIGH confidence for the quoted source values):** D-319 decision and Phase 28 CONTEXT were opened directly; the workflow, normal CI filter, Plan 28-06, and checker source lines cited above were read this session. No tests, builds, Actions API calls, credentials, or external state changes were used.
+- **No new package install is required.** The workflow continues to use the existing pinned artifact action and Python standard library.
+
+## D-320 Bootstrap Policy-Guard Addendum (2026-12-07)
+
+**Supersedes the D-319 workflow-only bootstrap recommendation above for bootstrap file scope only.** The bootstrap PR must contain exactly two files: `.github/workflows/phase28-observability-preflight.yml` and the narrowly changed `.github/scripts/verify-workflow-policy.py`. D-320 records: “expand only the bootstrap PR to include `.github/workflows/phase28-observability-preflight.yml` and `.github/scripts/verify-workflow-policy.py` with narrowly scoped exact admission for the manual-only workflow and its existing diagnostic-only 15-minute cap.” The dispatch rules and one-run limit above are unchanged. [VERIFIED: `.planning/context/DECISIONS.md:1292-1294`]
+
+### Exact bootstrap policy delta
+
+- In the protected main-based policy, register only the exact preflight workflow path in the closed workflow set and the existing read-only workflow checks. Update its dedicated policy predicate to accept only the exact manual trigger, with no inputs, while continuing to require the existing workflow name/path, read-only permissions, one fixed record job, 15-minute timeout, fixed record/upload steps, and exact artifact contract. Do not add a general workflow exclusion or broaden the allowed trigger/job/action shapes. [VERIFIED: D-320 says “narrowly scoped exact admission for the manual-only workflow”; the current policy's exact workflow-set check compares `present != set(WORKFLOWS)` at `.github/scripts/verify-workflow-policy.py:4562-4568`. Its preflight predicate currently includes `_trigger_names(tree) != {"push"}`, `set(tree["jobs"]) != {"record"}`, `job.get("runs-on") != "ubuntu-22.04"`, `str(job.get("timeout-minutes")) != "15"`, and `job.get("permissions") != {"contents": "read"}` at lines 2324-2342. The plan specifies `on: workflow_dispatch` “with no inputs” at `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md:199`.]
+- Register the single `phase28-observability-preflight.yml:record` timeout in the policy checker's existing diagnostic-only treatment: require literal 15 minutes, label it diagnostic-only, and keep it outside measured timing claims. Preserve normal ledger coverage and rejection for all other timed jobs; do not add a fabricated sample/citation or weaken the ledger's closed-world checks. The Phase 28 source already documents the intended precedent: `# D-316 authorizes this one diagnostic-only 15-minute cap without timing claims or a fabricated citation.`, `preflight_key = "phase28-observability-preflight.yml:record"`, and `yaml_timeouts.pop(preflight_key) != 15 or preflight_key in ledger` [VERIFIED: `.github/scripts/verify-workflow-policy.py:3890-3896`]. D-320 requires the bootstrap policy to carry this exact treatment while leaving the timeout ledger active [VERIFIED: `.planning/context/DECISIONS.md:1294`].
+- Keep both protections active in the bootstrap PR: the exact closed workflow set and the ordinary timeout-ledger judgment. D-320 records that the observed main base rejects the workflow as unlisted and that the timeout gate also rejects it without its narrowly scoped diagnostic registration; these are correctness gates. [VERIFIED: `.planning/context/DECISIONS.md:1294` quotes “the workflow policy checker treats the new workflow as unlisted, and the timeout ledger requires an explicit row for its `record` job. These are correctness gates, not discretionary checks.”]
+
+### Required policy controls and limits
+
+Add focused policy-checker controls alongside the exact admission. The positive fixture uses the manual-only workflow with the fixed 15-minute diagnostic job. Negative fixtures must demonstrate rejection of an unknown or broadened workflow and mutations to its exact path, trigger/inputs, permissions, job/steps/artifact contract, or timeout; also reject a wider timeout and any ordinary timing-ledger row for the diagnostic-only job. Preserve the existing CI branch-overlap check. These controls establish that only the intended workflow is admitted while both gates still reject nearby unsafe variants. [VERIFIED: `.planning/context/DECISIONS.md:1294` quotes “Include focused positive and negative controls for the exact workflow path/trigger/permissions/job/timeout and unknown or broadened workflows. Keep the closed-world workflow policy and timeout ledger active”; `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md:192-203` details the intended positive/negative directions and protected bootstrap gate.]
+
+Keep the PR diff to those two files; do not edit `.github/ci-timeouts.json`, CI wiring, branch protection, or unrelated workflow rules. The plan requires “an exact two-file diff with no other changes,” and its timeout treatment says “literal 15 minutes and no ledger row.” The bootstrap must pass ordinary protected review and required checks. Its CI checks remain a prerequisite only, not a preflight receipt or qualification result. D-320 adds no plan, phase, retry, review-fix round, qualification attempt, or resource allowance. [VERIFIED: `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md:201-203`; `.planning/context/DECISIONS.md:1294`]
+
+### Dispatch semantics remain unchanged
+
+The manual workflow still must be present on the default branch before it can be dispatched. The UI Branch selector is documented; use it for the candidate branch unless retained authenticated evidence proves the workflow has already run and justifies the documented API/CLI branch selector. In either channel, the run must resolve to the reviewed full candidate SHA. The REST `ref` parameter remains a branch or tag name, and the API/CLI first-run caveat still applies. Choose the channel before submission. **No priming run, dispatch to the default branch, raw commit-SHA `ref`, alternate channel after submission, or second dispatch is authorized.** Make the one candidate dispatch only after the workflow and policy bootstrap PR has passed its protected gates and merged; if the needed branch cannot be selected, stop without an extra run. [CITED: [GitHub manual workflow execution](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow); [workflow_dispatch event and ref semantics](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch); [REST dispatch `ref` contract](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)] [VERIFIED: `.planning/context/DECISIONS.md:1294` keeps the protected bootstrap gates and one-dispatch route; `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md:215` explicitly prohibits priming, default-branch dispatch, literal SHA refs, alternate channel, and second submission while making CLI conditional on retained authenticated prior-run evidence.]
+
+**D-320 confidence:** HIGH for the recorded scope and local policy facts read this session; GitHub dispatch behavior remains MEDIUM-confidence primary-documentation evidence as cited in the D-319 addendum. No tests, external operations, or credentials were used for this addendum.
+
+## D-321 Coverage-Gate Review Addendum (2026-12-07)
+
+Independent review of the protected bootstrap candidate found that `tests/scripts/verify-workflow-policy-coverage.py` freezes the accepted policy-source AST and the exact six CTest group names. Therefore the D-320 two-file projection cannot pass coverage when the policy checker changes; a local follow-up that removed the seventh group also failed the exact-source coverage assertion. The reviewer additionally found that the proposed controls lacked stable IDs, so the helper group could report success without proving any preflight controls.
+
+The bounded correction keeps the existing six groups and uses the already registered `workflow_policy_group_helpers` test. Instrument the policy checker with stable completion markers for one positive and 15 negative controls, then add exactly those IDs to `tests/data/workflow-policy-controls.json`. Update `tests/scripts/verify-workflow-policy-coverage.py` to admit only the exact reviewed policy-source snapshot and scoped AST delta, independently derive the expected 16 helper rows, and retain the immutable baseline commit/hash, baseline controls, historical lineages, and existing group contract. Commit the policy source first; pin its immutable commit and blob digest from the later coverage/registry commit to avoid self-reference. The plan requires verifying commit reachability and digest both in a disposable projection of the permitted merge mode and from fresh main after protected merge. If branch protection cannot preserve the pin, stop before any dispatch.
+
+No change is made to CMake, `tests/expected-tests.txt`, policy group names, test timeout, workflow/timeout gates, dependency set, protected review/check/merge gates, number of plans, or the manual-preflight and conditional-qualification budgets. This is a four-path bootstrap correction only; the existing six groups and their ordinary gates remain active. The source review was read-only, and no new tests, pushes, merges, credentials, or workflow runs were used to produce this finding.
+
+**D-321 confidence:** HIGH for the repository coverage checker, existing CTest registration, local candidate result, and reviewer findings. Protected merge-method availability and source-pin reachability remain live conditions to verify before and after merge.
+
+
+## D-322 hosted rerun semantics (2026-12-08)
+
+The installed GitHub CLI documents `gh run rerun RUN_ID --failed` as rerunning failed jobs and their dependencies. GitHub's current documentation says a rerun keeps the original GITHUB_SHA and GITHUB_REF and reruns jobs that depend on the selected failed jobs; jobs outside the rerun retain their previous outputs. This means the D-322 operation is limited to the two failed installed-package jobs plus their dependent preview-package-smoke aggregate, while the successful player job is not rerun. Sources: [GitHub rerun workflow documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs), [GitHub CLI gh run rerun manual](https://cli.github.com/manual/gh_run_rerun). The live run must still be checked against the exact authorized run/head before invocation.

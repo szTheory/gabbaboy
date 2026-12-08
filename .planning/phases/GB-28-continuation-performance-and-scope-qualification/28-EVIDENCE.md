@@ -29,7 +29,7 @@ The Phase 27 implementation evidence covers its declared DMG software scope. Pha
 
 The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.
 
-Before the one additional qualification push, D-316 requires a separate push-only, no-test Actions record preflight. Its authenticated run, sole job, accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.
+Before the one additional qualification push, D-319 requires a separate manual workflow_dispatch no-test Actions record preflight. Its authenticated run, sole job, accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref, and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.
 
 The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.
 
@@ -101,8 +101,8 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "legacy_cost": "actual unchanged legacy evaluator receipt with pass verdict",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "next_plan_source_updates": [],
-    "preflight": "one separate no-test push record preflight must pass authenticated exact-run, single-job, accessible-log, and run-bound artifact checks before the qualification push; it is not qualification evidence",
-    "preflight_receipt": "build/phase28/qualification-recovery/preflight/preflight-receipt.json",
+    "preflight": "one separate no-test workflow_dispatch record preflight must pass authenticated exact-run, single-job, accessible-log, and run-bound artifact checks before the qualification push; it is not qualification evidence",
+    "preflight_receipt": "build/phase28/qualification-recovery/preflight-d319/preflight-receipt.json",
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
     "receipt_path": "build/phase28/qualification-recovery/final-receipt.json",
     "required_fields": [
@@ -228,19 +228,19 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "44a487039ad354889f8b3d1ac2321694a5f78dfb",
+      "blob": "1f99457cd1ae65d26fe5f3e60cf783e78a0e3999",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "fae8df8bb4e1e412c117086cec47a32d528085df",
+      "blob": "f22ebd94ec3b9f93c52a7bf31edff976d80a1e2f",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
-      "blob": "881d23961d17fcff0281266d8fd062de34f13f94",
+      "blob": "ad5dbf82f06ecca05b64b20dea88996bbe21c3a4",
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "ae0bee7b301c5f81c1492d9cc4c8086444a6c236",
+      "blob": "13be63598b65e69bf60881608dc2cf84fc64426d",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -292,7 +292,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "d282d28b193bb05b188de87acbec1a160dce19ff",
+      "blob": "59b9953c9661b620da1b257e320ad034803246e7",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
@@ -375,6 +375,10 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "blob": "44a14eb3d5cd0ef1a3aaa42fbbc7e2636bd70b0c",
       "mode": "100644"
     },
+    "tests/data/workflow-policy-controls.json": {
+      "blob": "cae2dbe77687b082d4bbe6d3cfcba8d426a18898",
+      "mode": "100644"
+    },
     "tests/expected-tests.txt": {
       "blob": "8acd1e37a5bf1a740e1f01ccb5eaf0e8e95e6a0a",
       "mode": "100644"
@@ -424,7 +428,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "bdd2062730df45425ffa444871f7a7f77d1984f5",
+      "blob": "f4ab70abe1ad15f8f99993718fedf4ce0d077148",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -444,7 +448,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
-      "blob": "f28622ca7c98955f89f5486e4789f6071f854934",
+      "blob": "8e0b50007385a3a3109b840921d3f0b8e2841147",
       "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
@@ -508,6 +512,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/data/ppu-cost-workload.json",
     "tests/data/state-compatibility.json",
     "tests/data/state-forks.json",
+    "tests/data/workflow-policy-controls.json",
     "tests/expected-tests.txt",
     "tests/fuzz_core.c",
     "tests/measure_core.c",
@@ -532,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "22869eda28504f264defb70478e240b98a725b7faa17fc5eda3bc53d276e62f1"
+  "source_tree_digest": "80609a606ad2818d54788716a6634858418a587f75f9c03b1f6af6f970f4af3a"
 }
 ```

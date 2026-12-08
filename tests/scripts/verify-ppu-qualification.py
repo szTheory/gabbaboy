@@ -57,6 +57,9 @@ PREFLIGHT_JOB = "record"
 PREFLIGHT_RECORD = "preflight-record.json"
 PREFLIGHT_ARTIFACT_PREFIX = "phase28-observability-preflight"
 PREFLIGHT_SCHEMA = "gabbaboy.phase28-observability-preflight.v1"
+PREFLIGHT_EVENT = "workflow_dispatch"
+PREFLIGHT_INTENT_SCHEMA = "gabbaboy.phase28-observability-preflight-intent.v2"
+PREFLIGHT_DISPATCH_CHANNELS = {"gh-cli", "actions-ui"}
 PREFLIGHT_API_FILES = (
     "workflow-run.json", "workflow-attempt.json", "workflow.json", "workflow-jobs.json", "workflow-artifacts.json",
 )
@@ -145,6 +148,7 @@ SOURCE_PATHS = tuple(sorted({
     "tests/data/ppu-cost-workload.json",
     "tests/data/state-compatibility.json",
     "tests/data/state-forks.json",
+    "tests/data/workflow-policy-controls.json",
     "tests/expected-tests.txt",
     "tests/fuzz_core.c",
     "tests/measure_core.c",
@@ -186,7 +190,8 @@ REQUIRED_GROUPS = {
     "support": {UNRELEASED_DOC_PATH, SUPPORT_CHECKER_PATH, "docs/support/v0.4.0.md"},
     "inventory": {"tests/CMakeLists.txt", "tests/expected-tests.txt"},
     "qualification": {"tests/scripts/run-ppu-qualification.py", "tests/scripts/verify-ppu-qualification.py",
-                       "tests/CMakeLists.txt", "tests/expected-tests.txt", PREFLIGHT_WORKFLOW},
+                       "tests/CMakeLists.txt", "tests/expected-tests.txt", "tests/data/workflow-policy-controls.json",
+                       PREFLIGHT_WORKFLOW},
 }
 
 EXPECTED_CASES = (
@@ -257,10 +262,10 @@ FINAL_RECEIPT_CONTRACT = {
         "bind native-linux-x64 and perf-gate to the same successful push"
     ),
     "preflight": (
-        "one separate no-test push record preflight must pass authenticated exact-run, single-job, accessible-log, "
+        "one separate no-test workflow_dispatch record preflight must pass authenticated exact-run, single-job, accessible-log, "
         "and run-bound artifact checks before the qualification push; it is not qualification evidence"
     ),
-    "preflight_receipt": "build/phase28/qualification-recovery/preflight/preflight-receipt.json",
+    "preflight_receipt": "build/phase28/qualification-recovery/preflight-d319/preflight-receipt.json",
     "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
     "contract_only_is_final_qualification": False,
     "next_plan_source_updates": [],
@@ -989,7 +994,7 @@ def github_api_bytes(endpoint: str, limit: int = MAX_RECEIPT_BYTES) -> bytes:
 
 def github_api_read(endpoint: str) -> dict[str, Any]:
     """Make one bounded, credential-safe JSON read using the local GitHub CLI."""
-    raw = github_api_bytes(endpoint)
+    raw = github_api_bytes(endpoint, MAX_RECEIPT_BYTES)
     try:
         return decode_json(raw, "GitHub API response", MAX_RECEIPT_BYTES)
     except (Reject, ValueError, RecursionError):
@@ -1036,6 +1041,38 @@ def workflow_run_path_matches(value: object, workflow_path: str, branch: str) ->
     }
 
 
+def preflight_run_list_matches(row: object, rev: str, workflow_id: int) -> bool:
+    """Select only the exact candidate's manual workflow run, including event identity."""
+    return (isinstance(row, dict) and row.get("head_sha") == rev and
+            row.get("head_branch") == PREFLIGHT_BRANCH and row.get("event") == PREFLIGHT_EVENT and
+            row.get("workflow_id") == workflow_id and
+            workflow_run_path_matches(row.get("path"), PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH))
+
+
+def validate_preflight_intent(intent: object, rev: str) -> dict[str, Any]:
+    """Bind the one dispatch to its reviewed candidate, workflow identity and pre-update ref."""
+    expected_keys = {
+        "schema", "qualification_revision", "preflight_ref", "event", "workflow_id",
+        "workflow_path", "prior_ref_sha", "expected_artifact", "dispatch_channel",
+    }
+    if not isinstance(intent, dict) or set(intent) != expected_keys:
+        raise Reject("durable preflight intent fields differ from the one-dispatch contract")
+    if (intent.get("schema") != PREFLIGHT_INTENT_SCHEMA or
+            intent.get("qualification_revision") != rev or
+            intent.get("preflight_ref") != PREFLIGHT_REF or
+            intent.get("event") != PREFLIGHT_EVENT or
+            intent.get("workflow_path") != PREFLIGHT_WORKFLOW or
+            intent.get("expected_artifact") != f"{PREFLIGHT_ARTIFACT_PREFIX}-<run-id>-1"):
+        raise Reject("durable preflight intent differs from the exact candidate, ref, event, workflow or artifact contract")
+    if not positive_id(intent.get("workflow_id")):
+        raise Reject("durable preflight intent has an invalid workflow ID")
+    if not HEX40.fullmatch(intent.get("prior_ref_sha", "")):
+        raise Reject("durable preflight intent has an invalid prior preflight ref SHA")
+    if intent.get("dispatch_channel") not in PREFLIGHT_DISPATCH_CHANNELS:
+        raise Reject("durable preflight intent has an unsupported dispatch channel")
+    return intent
+
+
 def open_preflight_claim(path: Path) -> int:
     """Exclusively claim the one preflight readback; a duplicate must not mutate evidence."""
     try:
@@ -1045,8 +1082,9 @@ def open_preflight_claim(path: Path) -> int:
 
 
 def validate_preflight_records(records: dict[str, dict[str, Any]], rev: str,
-                               logs_raw: bytes, artifact_zip: bytes) -> dict[str, Any]:
-    """Verify authenticated run/job/log/artifact snapshots and the run-produced record as one exact push."""
+                               logs_raw: bytes, artifact_zip: bytes,
+                               expected_workflow_id: int) -> dict[str, Any]:
+    """Verify authenticated run/job/log/artifact snapshots for one exact manual dispatch."""
     if not HEX40.fullmatch(rev):
         raise Reject("preflight revision must be a full immutable commit id")
     if set(records) != set(PREFLIGHT_API_FILES):
@@ -1059,16 +1097,18 @@ def validate_preflight_records(records: dict[str, dict[str, Any]], rev: str,
     if (not isinstance(repository, dict) or repository.get("full_name") != QUALIFICATION_REPOSITORY or
             not all(map(positive_id, (repository_id, run_id, workflow_id)))):
         raise Reject("preflight run is missing its repository, run or workflow identity")
+    if workflow_id != expected_workflow_id:
+        raise Reject("preflight workflow ID differs from the durable dispatch intent")
     expected_run = {
         "id": run_id, "workflow_id": workflow_id, "head_sha": rev,
-        "head_branch": PREFLIGHT_BRANCH, "event": "push",
+        "head_branch": PREFLIGHT_BRANCH, "event": PREFLIGHT_EVENT,
         "run_attempt": 1, "status": "completed", "conclusion": "success",
     }
     for row in (run, attempt):
         if (any(row.get(key) != value for key, value in expected_run.items()) or
                 not workflow_run_path_matches(row.get("path"), PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH) or
                 type(row.get("run_attempt")) is not int):
-            raise Reject("preflight run or attempt is not the successful attempt-1 push for the exact revision")
+            raise Reject(f"preflight run or attempt is not the successful attempt-1 {PREFLIGHT_EVENT} for the exact revision")
         head_repository = row.get("head_repository")
         run_repository = row.get("repository")
         if (not isinstance(run_repository, dict) or run_repository.get("id") != repository_id or
@@ -1135,7 +1175,7 @@ def validate_preflight_records(records: dict[str, dict[str, Any]], rev: str,
         "workflow_ref": f"{QUALIFICATION_REPOSITORY}/{PREFLIGHT_WORKFLOW}@{PREFLIGHT_REF}",
         "run_id": run_id,
         "run_attempt": 1,
-        "event": "push",
+        "event": PREFLIGHT_EVENT,
         "ref": PREFLIGHT_REF,
         "sha": rev,
     }
@@ -1177,7 +1217,7 @@ def _write_preflight_json(path: Path, value: dict[str, Any]) -> None:
 
 def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path) -> int:
     """Capture authenticated GitHub records and retain one terminal preflight result."""
-    expected_dir = root / "build/phase28/qualification-recovery/preflight"
+    expected_dir = root / "build/phase28/qualification-recovery/preflight-d319"
     evidence_dir = Path(os.path.abspath(str(evidence_dir if evidence_dir.is_absolute() else root / evidence_dir)))
     receipt_path = Path(os.path.abspath(str(receipt_path if receipt_path.is_absolute() else root / receipt_path)))
     terminal_path = evidence_dir / "terminal.json"
@@ -1190,7 +1230,7 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
         if evidence_dir != expected_dir or receipt_path != expected_dir / "preflight-receipt.json":
             raise Reject("preflight evidence must use its exact ignored Phase 28 recovery path")
         cursor = root
-        for part in PurePosixPath("build/phase28/qualification-recovery/preflight").parts:
+        for part in PurePosixPath("build/phase28/qualification-recovery/preflight-d319").parts:
             cursor = cursor / part
             if cursor.is_symlink():
                 raise Reject("preflight evidence path contains a symlink")
@@ -1211,16 +1251,10 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
             claim.write("\n")
             claim.flush()
             os.fsync(claim.fileno())
-        intent = decode_json(read_bounded_file(intent_path, 16 * 1024, "preflight intent"), "preflight intent", 16 * 1024)
-        expected_intent = {
-            "schema": "gabbaboy.phase28-observability-preflight-intent.v1",
-            "qualification_revision": rev,
-            "preflight_ref": PREFLIGHT_REF,
-            "workflow_path": PREFLIGHT_WORKFLOW,
-            "expected_artifact": f"{PREFLIGHT_ARTIFACT_PREFIX}-<run-id>-1",
-        }
-        if intent != expected_intent:
-            raise Reject("durable preflight intent differs from the exact candidate, ref, workflow or artifact contract")
+        intent = validate_preflight_intent(
+            decode_json(read_bounded_file(intent_path, 16 * 1024, "preflight intent"),
+                        "preflight intent", 16 * 1024), rev)
+        expected_workflow_id = intent["workflow_id"]
         if not HEX40.fullmatch(rev):
             raise Reject("preflight revision must be a full immutable commit id")
         user = github_api_read("user")
@@ -1228,16 +1262,13 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
         if not positive_id(user.get("id")):
             raise Reject("authenticated GitHub API read did not identify the active account")
         run_list = github_api_read(
-            f"repos/{QUALIFICATION_REPOSITORY}/actions/runs?head_sha={rev}&event=push&per_page=100")
+            f"repos/{QUALIFICATION_REPOSITORY}/actions/runs?head_sha={rev}&event={PREFLIGHT_EVENT}&per_page=100")
         _write_preflight_json(evidence_dir / "workflow-runs.json", run_list)
         candidates = run_list.get("workflow_runs")
         if (not isinstance(candidates, list) or run_list.get("total_count") != len(candidates) or
                 any(not isinstance(row, dict) for row in candidates)):
             raise Reject("authenticated preflight run listing is malformed or incomplete")
-        matches = [row for row in candidates
-                   if workflow_run_path_matches(row.get("path"), PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH) and
-                   row.get("head_sha") == rev and row.get("head_branch") == PREFLIGHT_BRANCH and
-                   row.get("event") == "push"]
+        matches = [row for row in candidates if preflight_run_list_matches(row, rev, expected_workflow_id)]
         if len(matches) != 1:
             raise Reject("authenticated preflight run listing is missing or ambiguous for the exact candidate")
         listed_run = matches[0]
@@ -1295,7 +1326,7 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
             raise Reject("; ".join(readback_errors))
         if logs_raw is None or artifact_zip is None:
             raise Reject("preflight logs or artifact archive were not captured")
-        result = validate_preflight_records(records, rev, logs_raw, artifact_zip)
+        result = validate_preflight_records(records, rev, logs_raw, artifact_zip, expected_workflow_id)
         result["authenticated_user_id"] = user["id"]
         for name in PREFLIGHT_API_FILES:
             result.setdefault("api_sha256", {})[name] = hashlib.sha256(
@@ -1327,12 +1358,25 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
 def self_test_preflight() -> int:
     repository_id, run_id, workflow_id, job_id, artifact_id = 77, 123, 88, 456, 789
     rev = "a" * 40
+    intent = {
+        "schema": PREFLIGHT_INTENT_SCHEMA,
+        "qualification_revision": rev,
+        "preflight_ref": PREFLIGHT_REF,
+        "event": PREFLIGHT_EVENT,
+        "workflow_id": workflow_id,
+        "workflow_path": PREFLIGHT_WORKFLOW,
+        "prior_ref_sha": "b" * 40,
+        "expected_artifact": f"{PREFLIGHT_ARTIFACT_PREFIX}-<run-id>-1",
+        "dispatch_channel": "gh-cli",
+    }
+    if validate_preflight_intent(intent, rev) != intent:
+        raise SystemExit("valid one-use preflight dispatch intent was not accepted")
     record = {
         "schema": PREFLIGHT_SCHEMA,
         "repository": QUALIFICATION_REPOSITORY,
         "workflow_path": PREFLIGHT_WORKFLOW,
         "workflow_ref": f"{QUALIFICATION_REPOSITORY}/{PREFLIGHT_WORKFLOW}@{PREFLIGHT_REF}",
-        "run_id": run_id, "run_attempt": 1, "event": "push", "ref": PREFLIGHT_REF, "sha": rev,
+        "run_id": run_id, "run_attempt": 1, "event": PREFLIGHT_EVENT, "ref": PREFLIGHT_REF, "sha": rev,
     }
     record_raw = (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     archive_buffer = io.BytesIO()
@@ -1342,14 +1386,14 @@ def self_test_preflight() -> int:
     records = {
         PREFLIGHT_API_FILES[0]: {
             "id": run_id, "workflow_id": workflow_id, "head_sha": rev, "head_branch": PREFLIGHT_BRANCH,
-            "event": "push", "path": PREFLIGHT_WORKFLOW,
+            "event": PREFLIGHT_EVENT, "path": PREFLIGHT_WORKFLOW,
             "run_attempt": 1, "status": "completed",
             "conclusion": "success", "repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
             "head_repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
         },
         PREFLIGHT_API_FILES[1]: {
             "id": run_id, "workflow_id": workflow_id, "head_sha": rev, "head_branch": PREFLIGHT_BRANCH,
-            "event": "push", "path": PREFLIGHT_WORKFLOW,
+            "event": PREFLIGHT_EVENT, "path": PREFLIGHT_WORKFLOW,
             "run_attempt": 1, "status": "completed",
             "conclusion": "success", "repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
             "head_repository": {"id": repository_id, "full_name": QUALIFICATION_REPOSITORY},
@@ -1387,7 +1431,7 @@ def self_test_preflight() -> int:
         archive.writestr("record.txt", b"PHASE28_PREFLIGHT_RECORD " +
                          json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n")
     logs_raw = log_buffer.getvalue()
-    receipt = validate_preflight_records(records, rev, logs_raw, artifact_zip)
+    receipt = validate_preflight_records(records, rev, logs_raw, artifact_zip, workflow_id)
     if receipt.get("status") != "pass" or receipt.get("run_id") != run_id:
         raise SystemExit("preflight positive control did not bind the expected exact run")
     if not workflow_run_path_matches(PREFLIGHT_WORKFLOW, PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH):
@@ -1400,42 +1444,81 @@ def self_test_preflight() -> int:
     if not workflow_run_path_matches(
             f"{PREFLIGHT_WORKFLOW}@{PREFLIGHT_REF}", PREFLIGHT_WORKFLOW, PREFLIGHT_BRANCH):
         raise SystemExit("fully-qualified workflow-run ref form was not accepted")
+    if not preflight_run_list_matches(records[PREFLIGHT_API_FILES[0]], rev, workflow_id):
+        raise SystemExit("exact manual-dispatch preflight run was not selected from its authenticated listing")
+    same_sha_push_listing = {**records[PREFLIGHT_API_FILES[0]], "event": "push"}
+    if preflight_run_list_matches(same_sha_push_listing, rev, workflow_id):
+        raise SystemExit("same-SHA push run was accepted as the manual preflight")
+    wrong_id_listing = {**records[PREFLIGHT_API_FILES[0]], "workflow_id": workflow_id + 1}
+    if preflight_run_list_matches(wrong_id_listing, rev, workflow_id):
+        raise SystemExit("run listing with a different workflow ID was accepted as the manual preflight")
+    rejected = 1
+    intent_controls = (
+        ("wrong-intent-event", "event", "push", "candidate, ref, event, workflow"),
+        ("invalid-intent-workflow", "workflow_id", 0, "invalid workflow ID"),
+        ("wrong-intent-prior-ref", "prior_ref_sha", "not-a-commit", "prior preflight ref SHA"),
+        ("wrong-intent-channel", "dispatch_channel", "push", "dispatch channel"),
+        ("missing-intent-field", "prior_ref_sha", None, "fields differ"),
+    )
+    for label, field, value, expected in intent_controls:
+        candidate_intent = copy.deepcopy(intent)
+        if value is None:
+            candidate_intent.pop(field)
+        else:
+            candidate_intent[field] = value
+        try:
+            validate_preflight_intent(candidate_intent, rev)
+        except Reject as error:
+            if expected not in str(error):
+                raise SystemExit(f"preflight intent negative control {label} rejected for the wrong reason: {error}") from None
+            rejected += 1
+        else:
+            raise SystemExit(f"preflight intent negative control accepted: {label}")
     controls = (
         ("empty-jobs", lambda r: r[PREFLIGHT_API_FILES[3]].update(total_count=0, jobs=[]), "exactly one authenticated job"),
-        ("wrong-run-id", lambda r: r[PREFLIGHT_API_FILES[1]].update(id=run_id + 1), "successful attempt-1 push"),
-        ("wrong-attempt", lambda r: r[PREFLIGHT_API_FILES[1]].update(run_attempt=2), "successful attempt-1 push"),
+        ("wrong-run-id", lambda r: r[PREFLIGHT_API_FILES[1]].update(id=run_id + 1), f"successful attempt-1 {PREFLIGHT_EVENT}"),
+        ("wrong-attempt", lambda r: r[PREFLIGHT_API_FILES[1]].update(run_attempt=2), f"successful attempt-1 {PREFLIGHT_EVENT}"),
         ("wrong-workflow-run-path", lambda r: r[PREFLIGHT_API_FILES[0]].update(
-            path=".github/workflows/other.yml"), "successful attempt-1 push"),
+            path=".github/workflows/other.yml"), f"successful attempt-1 {PREFLIGHT_EVENT}"),
         ("wrong-workflow-ref", lambda r: r[PREFLIGHT_API_FILES[1]].update(
-            path=f"{PREFLIGHT_WORKFLOW}@other"), "successful attempt-1 push"),
-        ("wrong-event", lambda r: r[PREFLIGHT_API_FILES[1]].update(event="workflow_dispatch"),
-         "successful attempt-1 push"),
+            path=f"{PREFLIGHT_WORKFLOW}@other"), f"successful attempt-1 {PREFLIGHT_EVENT}"),
+        ("wrong-run-list-workflow-id", lambda r: r[PREFLIGHT_API_FILES[0]].update(workflow_id=workflow_id + 1),
+         "workflow ID differs from the durable dispatch intent"),
+        ("wrong-run-event", lambda r: r[PREFLIGHT_API_FILES[0]].update(event="push"),
+         f"successful attempt-1 {PREFLIGHT_EVENT}"),
+        ("wrong-attempt-event", lambda r: r[PREFLIGHT_API_FILES[1]].update(event="push"),
+         f"successful attempt-1 {PREFLIGHT_EVENT}"),
         ("wrong-workflow-id", lambda r: r[PREFLIGHT_API_FILES[1]].update(workflow_id=workflow_id + 1),
-         "successful attempt-1 push"),
-        ("wrong-sha", lambda r: r[PREFLIGHT_API_FILES[0]].update(head_sha="b" * 40), "not the successful attempt-1 push"),
-        ("wrong-ref", lambda r: r[PREFLIGHT_API_FILES[0]].update(head_branch="other"), "not the successful attempt-1 push"),
+         f"successful attempt-1 {PREFLIGHT_EVENT}"),
+        ("wrong-sha", lambda r: r[PREFLIGHT_API_FILES[0]].update(head_sha="b" * 40),
+         f"not the successful attempt-1 {PREFLIGHT_EVENT}"),
+        ("wrong-ref", lambda r: r[PREFLIGHT_API_FILES[0]].update(head_branch="other"),
+         f"not the successful attempt-1 {PREFLIGHT_EVENT}"),
         ("wrong-workflow", lambda r: r[PREFLIGHT_API_FILES[2]].update(path=".github/workflows/ci.yml"), "workflow definition differs"),
         ("wrong-job", lambda r: r[PREFLIGHT_API_FILES[3]]["jobs"][0].update(name="other"), "job identity"),
         ("wrong-artifact", lambda r: r[PREFLIGHT_API_FILES[4]]["artifacts"][0].update(name="other"), "artifact name, run binding"),
         ("wrong-artifact-origin", lambda r: r[PREFLIGHT_API_FILES[4]]["artifacts"][0]["workflow_run"].update(head_sha="b" * 40), "artifact name, run binding"),
         ("empty-logs", None, "logs are empty"),
         ("wrong-log-record", "log", "job log record differs"),
+        ("wrong-log-event", "log-event", "job log record differs"),
     )
-    rejected = 0
     for label, mutate, expected in controls:
         candidate = copy.deepcopy(records)
         candidate_logs = logs_raw
         if mutate is None:
             candidate_logs = b""
-        elif mutate == "log":
+        elif mutate in ("log", "log-event"):
             logged = copy.deepcopy(record)
-            logged["sha"] = "b" * 40
+            if mutate == "log":
+                logged["sha"] = "b" * 40
+            else:
+                logged["event"] = "push"
             candidate_logs = b"PHASE28_PREFLIGHT_RECORD " + json.dumps(
                 logged, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
         else:
             mutate(candidate)
         try:
-            validate_preflight_records(candidate, rev, candidate_logs, artifact_zip)
+            validate_preflight_records(candidate, rev, candidate_logs, artifact_zip, workflow_id)
         except Reject as error:
             if expected not in str(error):
                 raise SystemExit(f"preflight negative control {label} rejected for the wrong reason: {error}") from None
@@ -1449,13 +1532,31 @@ def self_test_preflight() -> int:
     candidate[PREFLIGHT_API_FILES[4]]["artifacts"][0]["size_in_bytes"] = len(bad_zip.getvalue())
     candidate[PREFLIGHT_API_FILES[4]]["artifacts"][0]["digest"] = "sha256:" + hashlib.sha256(bad_zip.getvalue()).hexdigest()
     try:
-        validate_preflight_records(candidate, rev, logs_raw, bad_zip.getvalue())
+        validate_preflight_records(candidate, rev, logs_raw, bad_zip.getvalue(), workflow_id)
     except Reject as error:
         if "record differs" not in str(error):
             raise SystemExit(f"preflight record negative control rejected for the wrong reason: {error}") from None
         rejected += 1
     else:
         raise SystemExit("preflight negative control accepted a mismatched artifact record")
+    wrong_event_buffer = io.BytesIO()
+    wrong_event_record = {**record, "event": "push"}
+    with zipfile.ZipFile(wrong_event_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(PREFLIGHT_RECORD,
+                         (json.dumps(wrong_event_record, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    wrong_event_zip = wrong_event_buffer.getvalue()
+    candidate = copy.deepcopy(records)
+    candidate_artifact = candidate[PREFLIGHT_API_FILES[4]]["artifacts"][0]
+    candidate_artifact["size_in_bytes"] = len(wrong_event_zip)
+    candidate_artifact["digest"] = "sha256:" + hashlib.sha256(wrong_event_zip).hexdigest()
+    try:
+        validate_preflight_records(candidate, rev, logs_raw, wrong_event_zip, workflow_id)
+    except Reject as error:
+        if "artifact record differs" not in str(error):
+            raise SystemExit(f"preflight artifact-event control rejected for the wrong reason: {error}") from None
+        rejected += 1
+    else:
+        raise SystemExit("preflight negative control accepted a push-event artifact record")
     with tempfile.TemporaryDirectory(prefix="gbb-ppu-preflight-claim-") as temporary:
         claim_path = Path(temporary) / "preflight-claim.json"
         barrier = threading.Barrier(2)
@@ -1944,7 +2045,7 @@ def render_report(report: dict[str, Any]) -> bytes:
         "",
         "The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.",
         "",
-        "Before the one additional qualification push, D-316 requires a separate push-only, no-test Actions record preflight. Its authenticated run, sole job, accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
+        "Before the one additional qualification push, D-319 requires a separate manual workflow_dispatch no-test Actions record preflight. Its authenticated run, sole job, accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref, and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
         "",
         "The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.",
         "",
