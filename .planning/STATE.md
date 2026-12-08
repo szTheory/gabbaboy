@@ -7,9 +7,9 @@ current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
 status: Phase 28 remains incomplete. D-334 stopped after the exact-workflow admission and focused local checks; the inline review report was not established and the preflight intent schema cannot bind main_sha without a prohibited validator change.
 stopped_at: "D-334 terminal gate: intent contract cannot bind main_sha and inline review report is absent"
-last_updated: "2026-12-08T23:45:59.838Z"
+last_updated: "2026-12-08T23:53:30.329Z"
 last_activity: 2026-12-08
-state_head: 53bab0d9a22f738ec7da797b6836cfbf22bc8858
+state_head: f5812be0027478f85cd97cc567c9325d22eadf9d
 progress:
   total_phases: 4
   completed_phases: 3
@@ -65,7 +65,7 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 ## Owner Handoff
 
 **Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The single D-334 candidate passed its focused local checks but stopped before any intent or ref write; the inline review report was absent and was not rerun.
-**Next plan:** Execute the existing Plan 28-06 Task 3 under D-334's one-cycle scope. Exact workflow-byte admission must pass before any preflight update; all failed, unavailable, incomplete, or ambiguous gates are terminal. Preserve the existing candidate, run, time, resource, review, receipt, and branch-protection limits.
+**Next plan:** Do not resume D-334; wait for owner authorization of a new bounded Phase 28 scope.
 **Next phase:** Phase 28 remains the active incomplete phase. Do not start Phase 29 until a new reviewed bounded scope resolves the terminal D-334 contract conflict and Phase 28 gates pass.
 **Who acts next:** The owner decides whether to authorize a new bounded Phase 28 scope. No further D-334 attempt is authorized under the current scope.
 **Next command:** $gsd-discuss-phase 28
@@ -248,5 +248,4 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ### Blockers
 
-- D-333's exact-workflow-byte admission stop remains terminal and unchanged. D-334 is a separately authorized one-cycle recovery; it has not yet produced a candidate or hosted operation. The next fail-closed gate is authenticated workflow-byte admission at the exact current `main` SHA. PPU-07–PPU-10 remain Pending until the exact qualification receipt and protected handoff pass. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
 - D-334 stopped at the preflight intent contract: the reviewed plan requires main_sha, but the unchanged v2 validator accepts exactly nine fields and rejects additions. The expected single inline review report was also absent and was not rerun. No preflight intent/ref/dispatch, qualification, PR, or requirement change occurred; PPU-07–PPU-10 remain Pending. See .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md and build/phase28/qualification-recovery/d334/.
