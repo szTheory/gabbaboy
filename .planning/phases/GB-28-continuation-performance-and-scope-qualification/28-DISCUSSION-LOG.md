@@ -88,3 +88,19 @@ At the owner's direction, changed only classic `main` branch protection's requir
 ## D-324 — Reconcile the manual preflight policy on the Phase 28 line (2026-12-08)
 
 The protected bootstrap's manual-only workflow exposed an obsolete push-only guard retained by the older Phase 28 branch. The live policy check rejected the protected workflow before any preflight dispatch. Removed that duplicate guard and its stale self-test, kept D-321's exact manual guard and all 16 stable controls, and made the CI-overlap mutation operate on the branch list actually configured on this line. The branch-aware helper's exact source bytes and the sole allowed policy-function removals are pinned in `verify-workflow-policy-coverage.py`. The policy source commit is `81acc5f11c115e399c1c507a199aa11357d11b58`; its SHA-256 is `325b1ec50002c75dbbb6b0c4c8daf3bf4d11ac1a55cee7bfe8d891a868a7e579`. The fresh configured four-test policy CTest slice passed. This pre-freeze correction uses no dispatch or qualification attempt and changes no resource or phase cap.
+
+
+## D-333 — One bounded recovery cycle after the D-332 qualification failure (2026-12-08)
+
+The owner authorized one new bounded cycle in the existing Plan 28-06 slot. Retained evidence proves that the performance gate stopped before measurement because the `tests/expected-tests.txt` source pin in `tests/data/ppu-cost-workload.json` is stale. The native failure archive is absent, so its CTest/inventory cause remains unknown and must not be guessed.
+
+| Decision | Selected scope |
+|---|---|
+| Existing-plan handling | Update context and replan only existing Plan 28-06; keep seven plans and the phase count unchanged. |
+| Evidence and correction | Use retained evidence only; update only the proven stale manifest blob pin. Preserve the native inventory and diagnostics contract without unsupported edits. |
+| Candidate gates | Prepare one fresh diagnostics key/certificate and source-bound report, run focused checks, and complete one inline exact-head no-fix review. |
+| Preflight | After local gates pass, make one leased preflight-ref update and one 15-minute-capped no-test dispatch/readback at the corrected exact SHA. |
+| Qualification | Only a complete authenticated preflight pass permits one qualification rerun at that same SHA under the existing 60-minute native, 40-minute performance, 600-second Cachegrind, and per-test caps. Any failed, missing, or ambiguous gate is terminal. |
+| Handoff | On qualification pass, continue exact-receipt verification and the existing protected product PR/check/merge route. Otherwise leave PPU-07–PPU-10 Pending and open no product PR. |
+
+The owner selected the recommended bounded recovery and confirmed the fresh preflight scope. This does not add a plan or phase, reset a resource limit, or permit another retry after failure.

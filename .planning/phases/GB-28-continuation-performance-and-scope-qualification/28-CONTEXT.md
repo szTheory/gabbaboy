@@ -1,7 +1,7 @@
 # Phase 28: Continuation, Performance, and Scope Qualification - Context
 
-**Gathered:** 2026-12-07 (D-317 recovery scope)
-**Status:** Updated under D-317; ready to replan the existing 28-06 slot
+**Gathered:** 2026-12-08 (D-333 bounded recovery scope)
+**Status:** Updated under D-333; ready to replan the existing 28-06 slot
 
 <domain>
 ## Phase Boundary
@@ -55,6 +55,8 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Choose the smallest existing project-owned guest fixture/generator that can provide the fixed non-vacuous PPU cost workload and independent output checks.
 - Decide whether the missing window-restart cut can be added to an existing fork fixture or needs a narrowly scoped fixture row, while preserving its evidence origin and the phase cap.
 
+- **D-333 — One bounded recovery cycle after the D-332 qualification failure:** Continue only in the existing Plan 28-06 slot; add no plan or phase. Inspect only retained evidence for the failed performance and native Linux gates. Correct only the evidence-proven stale `tests/expected-tests.txt` source pin in `tests/data/ppu-cost-workload.json`; preserve the unrelated native inventory/CTest contract because its detailed diagnostic archive was unavailable. Prepare one fresh diagnostics key/certificate and report-bound candidate, run focused checks and one inline exact-head no-fix review, then make one leased preflight-ref update and exactly one 15-minute no-test dispatch/readback for that SHA. Only a complete authenticated preflight pass permits exactly one qualification rerun at the same SHA under the existing 60-minute native, 40-minute performance, 600-second Cachegrind, and per-test caps. Any failed, missing, or ambiguous gate is terminal for this cycle. If qualification passes, continue through exact-receipt verification and the existing protected product PR/check/merge gates; otherwise do not open a product PR or change PPU status. Keep all requirements Pending until their evidence and protected handoff pass.
+
 </decisions>
 
 <canonical_refs>
@@ -75,9 +77,10 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 
 ### Phase 28 research and final Phase 27 evidence
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-RESEARCH.md` — reconciled field census, continuation gaps, CGB boundary, legacy and supplemental performance evidence, and support wording.
-- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md` — exact hosted failures, retained evidence, D-315 terminal stop, and current D-316 preflight/qualification boundary.
-- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md` — existing Plan 28-06 slot whose bounded recovery will be revised under D-316.
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md` — exact hosted failures, retained evidence, and D-332/D-333 recovery boundaries.
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md` — existing Plan 28-06 slot revised under D-333.
 - `.planning/context/DECISIONS.md` D-315 and D-316 — spent-attempt stop and the newly owner-approved, one-preflight/one-qualification recovery sequence.
+- `.planning/context/DECISIONS.md` D-332 and D-333 — exact path-guard candidate outcome and the newly authorized one-cycle recovery boundary.
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-SUMMARY.md` — earlier gap repair and focused evidence; not a substitute for the newly authorized recovery.
 - `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-PATTERNS.md` — closest source/test/report patterns and missing seams.
 - `.planning/phases/GB-27-window-and-object-timing/27-VERIFICATION.md` — final Phase 27 goal verification and current requirement status.
@@ -97,6 +100,8 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - `.github/workflows/ci.yml` — existing Linux Valgrind/performance route and encrypted job-failure diagnostics, which run only after the native job starts and cannot capture a run that produces no jobs.
 - `tests/scripts/verify-ppu-fixtures.py`, `tests/scripts/verify-support-ledger.py`, `docs/ppu-corpus.md`, and `docs/support/unreleased.md` — corpus evidence, support claims, and managed current/unreleased documentation.
 - `tests/scripts/verify-state-forks.py`, `tests/scripts/verify-ppu-cost.py`, and `tests/scripts/run-ppu-qualification.py` — hosted failure causes and the bounded positive/failure artifact contracts to repair.
+- `tests/data/ppu-cost-workload.json` — exact source-blob pins consumed by the failing performance receipt; the retained receipt identifies the stale expected-test pin.
+- `.github/scripts/verify-test-inventory.sh` — full native CTest inventory contract; the failed run's detailed diagnostic archive was unavailable, so its cause must not be guessed.
 - `tests/CMakeLists.txt` and `tests/expected-tests.txt` — automated test registration and immutable inventory patterns.
 
 </canonical_refs>
@@ -110,6 +115,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Existing CGB color, speed, state, HDMA, frame-digest, and partition tests provide regression controls for the preserved CGB path.
 - The existing Cachegrind driver/evaluator and Linux CI job already produce the unchanged legacy performance qualification.
 - The CI job records encrypted failure diagnostics after the native job starts. D-315 had no jobs/artifacts/log. D-316's preflight job and artifact succeeded, but its consumer rejected GitHub's bare workflow path; the candidate CI workflow also failed YAML parsing before creating jobs. D-317 fixes those two proven causes before one fresh preflight can gate the full qualification attempt.
+- The retained D-332 cost receipt proves that only `tests/expected-tests.txt` differs from the exact blob pinned by `tests/data/ppu-cost-workload.json`; its source-identity gate exits before the performance measurement starts. The native job has no encrypted diagnostic artifact in the authenticated listing, so the full CTest/inventory cause remains unknown.
 - The Phase 25 fixture checker and support-ledger validator provide source-bound report and claim-validation patterns.
 
 ### Established Patterns
@@ -125,6 +131,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Add the supplemental PPU-heavy workload and receipt through the existing test/performance tooling and CI Valgrind path.
 - Bind the Phase 28 report to final source/results and update the current corpus/support wording without rewriting Phase 25 evidence or archived v0.4 documents.
 - Correct the two D-316 causes, then run one isolated no-test Actions record preflight before the one conditional exact-head qualification attempt; use authenticated run/workflow/job/log/artifact readbacks and stop if any are unavailable.
+- Under D-333, correct only the one stale cost-manifest blob pin; keep the native inventory and diagnostics policy unchanged without direct evidence. Use one fresh candidate-bound diagnostics certificate, one exact-head review, one new preflight at that SHA, and one qualification rerun; any failed or ambiguous gate is terminal.
 
 </code_context>
 
@@ -135,6 +142,7 @@ Qualify the completed DMG fetch/window/object pipeline at the final v0.5 head. P
 - Treat software tests as evidence about this emulator's declared model. They do not show what a physical console does or prove broad game compatibility.
 - Keep failed corpus results visible as failures; admission and checker success do not turn them into passing emulator behavior.
 - The owner approved one fresh 15-minute-capped no-test preflight followed, only after complete authenticated readback, by exactly one full qualification attempt under existing limits. D-317 spends one explicit third review-fix round; D-318 permits one final no-fix review of the fresh diagnostics certificate binding, and any finding stops the attempt.
+- D-333 authorizes one bounded recovery in the existing 28-06 slot: inspect retained evidence only, correct the proven stale cost-manifest pin, refresh the report and diagnostics key, complete focused checks and an inline exact-head no-fix review, then use one leased preflight update/dispatch/readback and one exact-SHA qualification rerun under unchanged limits. The native CTest cause is unresolved because its failure archive is absent. Failure at any gate ends this cycle; no further retry, diagnostics, PR, or requirement change follows.
 - **D-319–D-321 — terminal preflight recovery:** D-318's push and zero-run readback remain terminal. The owner authorized autonomous milestone continuation and self-unblocking. Replan only existing Plan 28-06. D-321 supersedes D-320's two-file cap with exactly four bootstrap paths: the manual-only no-test preflight workflow, workflow-policy checker, policy-coverage checker, and stable control registry. Preserve both closed-world workflow and timeout checks, the immutable policy baseline, and all six CTest groups; register one positive and 15 negative controls by stable ID under the existing `helpers` group and its current 180-second test cap. Commit the instrumented policy source before the checker/registry pin its exact commit and digest. Prove that source remains reachable with matching bytes through the permitted protected merge mode; if not, stop before dispatch. Then create one reviewed exact-SHA candidate, with the checker accepting only the exact `workflow_dispatch` event while retaining all identity/job/log/artifact checks. Because the D-318 private key was removed, rotate to a fresh certificate before freezing the candidate, refresh the source-bound report, and use one independent no-fix source review; any finding stops before dispatch. After the bootstrap PR's normal protected merge, dispatch exactly one 15-minute no-test preflight against that candidate. Only a full authenticated pass permits the still-unspent single D-317 qualification attempt. No fallback push, second dispatch, diagnostic, or retry. Preserve the 60-minute native, 40-minute performance, 600-second Cachegrind and per-test caps, pending requirements, protected product PR gates, plan count, and both disabled auto-advance flags. The bootstrap PR's required checks are separate and do not qualify Phase 28.
 
 </specifics>
@@ -149,7 +157,7 @@ No new ideas were added. Existing future requirements for physical DMG qualifica
 ---
 
 *Phase: 28-Continuation, Performance, and Scope Qualification*
-*Context gathered: 2026-12-07*
+*Context gathered: 2026-12-08*
 
 
 ## D-322 — Authorized one-time protected-check retry (2026-12-08)
