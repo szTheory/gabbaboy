@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: D-331's one same-candidate retry of `workflow_policy_coverage_controls` passed with temporary Git worktree write permission. The three other CTests had passed on the first slice. One fresh key/certificate successor and inline review remain before the still-unspent preflight update and dispatch.
-stopped_at: The combined four-test policy slice is green across the original three passes and D-331's sole retry pass. The D-330 key was removed; a fresh D-331 key/certificate is prepared and the source-bound report refreshed. Freeze and review one successor candidate before any remote ref update or dispatch.
-last_updated: "2026-12-08T16:32:39Z"
+status: The single D-332 qualification attempt failed at the performance and native Linux gates. Stop with Phase 28 incomplete; any further recovery needs a new bounded owner scope.
+stopped_at: Phase 28 context gathered
+last_updated: "2026-12-08T19:21:29.859Z"
 last_activity: 2026-12-08
-state_head: 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e
+state_head: 4d702498dff687da3f9a36240998bfbb02587882
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: D-331's sole retry of workflow_policy_coverage_controls passed on the unchanged candidate. All four policy CTests now have passing results; the fresh key/certificate successor and source-bound report are prepared, with focused checks and inline review still due.
+last_activity_desc: D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 passed local gates, review, and preflight run 48116970772. Its one qualification run 48117869759 failed the performance and native Linux gates; no retry or PR followed.
 ---
 
 # Project State
@@ -33,11 +33,11 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 28 (Continuation, Performance, and Scope Qualification)
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the protected D-321 bootstrap and D-322 rerun are completed evidence; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and D-328's earlier CTest result are retained; D-319 and D-327 preflights remain terminal; D-330 stopped at its failed local policy CTest gate.)
-Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. D-327 candidate f6c6bbf9c3d9ca1cb4da7b632e99917142145985 and run 48085713235 remain terminal. D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e passed source/report, parser, YAML and key checks, but its policy CTest coverage control failed during Git worktree creation. The failure is terminal under D-330; no review, preflight-ref update, dispatch or qualification push occurred. PPU-07–10 remain Pending and Phase 28 remains incomplete.
+Plan: 6 of 7 (Plans 28-01–28-05 and 28-07 plus Plan 28-06 Tasks 1–2 are complete. D-332 local gates and exact-head review passed; its preflight passed, but the one qualification attempt failed.)
+Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. Candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 passed its local gates, inline review, and preflight. The single qualification run 48117869759 failed: perf-gate failed during bounded Linux PPU cost collection, and native-linux-x64 failed the full CTest/inventory and diagnostic gates after 57m48s. Run-bound artifacts and API snapshots are retained in build/phase28/qualification-recovery/d330-qualification/; no encrypted native-failure archive was available. No retry, product PR, or requirement change occurred. PPU-07–10 remain Pending and Phase 28 remains incomplete.
 Last activity: 2026-12-08
 
-Progress: [███████░░░] 75%
+Progress: [████████░░] 75%
 
 ## Qualified Release
 
@@ -65,13 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, and the D-319/D-327/D-330 preflight outcomes remain recorded.
-**Next plan:** Rotate the removed recovery key/certificate in exactly two existing `ci.yml` declarations, refresh the report, freeze one successor candidate and perform its focused checks plus one inline no-fix review. Then use the one leased preflight-ref update and one manual dispatch/readback; qualification remains conditional on a complete pass.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, Plan 28-06 Tasks 1–2, and the D-332 correction, exact-head review, and successful preflight are recorded. The one qualification attempt failed.
+**Next plan:** Phase 28 Plan 28-06 remains incomplete. D-332's single qualification allowance is spent after run 48117869759 failed at the performance and native Linux gates. Preserve its artifacts; no retry, additional diagnostics, or product PR is authorized under D-332.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains incomplete; no later v0.5 phase is available.
-**Who acts next:** The current agent continues under D-331; no further user action is needed.
-**Next command:** `$gsd-autonomous --from 28` if interrupted.
+**Who acts next:** The owner acts next to define a new bounded recovery scope for the failed qualification gates. No remote job is in progress.
+**Next command:** `$gsd-discuss-phase 28` to define any new bounded recovery scope before resuming autonomous execution.
 
-Preserve terminal D-319 and D-327 evidence, D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. D-330 stopped after the local CTest coverage control failed during worktree creation. Retain its failure log; no D-330 ref update or dispatch occurred.
+Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. Branch protection, zero required approvals, strict required checks, all PPU requirements as Pending, v0.4 dispositions, and disabled automatic-advance flags remain unchanged. D-332's preflight passed once; its sole qualification run failed, so no retry or product PR followed.
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -242,10 +242,10 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-08T01:18:39Z
-**Stopped at:** D-323 changed only main required_approving_review_count from 1 to 0; all strict contexts and the unchanged PR head still pass; merge-commit is next after final readback.
+**Last session:** 2026-12-08T19:21:29.440Z
+**Stopped at:** Phase 28 context gathered
 **Next command:** `$gsd-autonomous --from 28` after an independent collaborator records one approving GitHub review on PR #163's unchanged head.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md
 
 ### Blockers
 
