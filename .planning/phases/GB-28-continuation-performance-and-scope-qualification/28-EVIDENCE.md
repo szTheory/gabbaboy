@@ -29,7 +29,7 @@ The Phase 27 implementation evidence covers its declared DMG software scope. Pha
 
 The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.
 
-Before the one additional qualification push, D-330 permits a separate manual workflow_dispatch no-test Actions record preflight because D-327's authenticated readback is terminal. The new run, sole job, timestamped output record and run-bound artifact must agree on the same full candidate SHA and dedicated ref; echoed workflow source is excluded and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.
+Before the one additional qualification push, D-332 permits one narrow path-guard correction after the D-331 review finding, then the still-unspent D-330 manual workflow_dispatch no-test Actions record preflight because D-327's authenticated readback is terminal. The new run, sole job, timestamped output record and run-bound artifact must agree on the same full candidate SHA and dedicated ref; echoed workflow source is excluded and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.
 
 The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.
 
@@ -101,7 +101,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "legacy_cost": "actual unchanged legacy evaluator receipt with pass verdict",
     "legacy_receipt": "path, SHA-256, and exact workflow run/attempt response validated by verify-perf-gate.py",
     "next_plan_source_updates": [],
-    "preflight": "D-330 permits one fresh no-test workflow_dispatch record preflight after the terminal D-327 readback. Its authenticated exact-run, single-job, timestamped output-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence",
+    "preflight": "D-332 permits one narrow path-guard correction after the D-331 review finding, then the still-unspent single D-330 no-test workflow_dispatch record preflight after the terminal D-327 readback. Its authenticated exact-run, single-job, timestamped output-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence",
     "preflight_receipt": "build/phase28/qualification-recovery/preflight-d330/preflight-receipt.json",
     "raw_artifacts": "artifact-dir-relative paths with SHA-256 values checked against retained bytes",
     "receipt_path": "build/phase28/qualification-recovery/final-receipt.json",
@@ -232,7 +232,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "5618be17ea2c75bf3cdb5631169e0b7b089dcc62",
+      "blob": "db0aae8279154f1a832223ceace70267074c5e18",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "396b37b21dfccc88f6745baf39c89cd76259341a",
+      "blob": "677c02a2a300df37ee2188db095da41dd1f3191d",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -292,7 +292,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "cd5ec9edaf52aaebdb0bb88d156e3fb15afefcbf",
+      "blob": "d2e6a47a30b11236d8fd9c7bb099d9b409b419a1",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
@@ -428,7 +428,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "ab27bed59746a23947cb907fb98551ef3b46b443",
+      "blob": "d0f2018282cb3623c2330b8d2a35d9edbafaca19",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "2e8e4e771a0ff08c4c1db84d147ffa0e7492f08322b00276c0ccc2082e0b4d33"
+  "source_tree_digest": "ce66a338c5968f8a1b0057e5aa931c26b7004af7a035045215546188fcd989fd"
 }
 ```

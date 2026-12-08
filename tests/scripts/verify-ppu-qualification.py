@@ -25,6 +25,7 @@ import tempfile
 import threading
 import time
 from typing import Any
+from unittest import mock
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -55,6 +56,9 @@ PREFLIGHT_REF = f"refs/heads/{PREFLIGHT_BRANCH}"
 PREFLIGHT_WORKFLOW = ".github/workflows/phase28-observability-preflight.yml"
 PREFLIGHT_JOB = "record"
 PREFLIGHT_RECORD = "preflight-record.json"
+PREFLIGHT_EVIDENCE_DIRECTORY = PurePosixPath(
+    "build/phase28/qualification-recovery/preflight-d330"
+)
 PREFLIGHT_ARTIFACT_PREFIX = "phase28-observability-preflight"
 PREFLIGHT_SCHEMA = "gabbaboy.phase28-observability-preflight.v1"
 PREFLIGHT_EVENT = "workflow_dispatch"
@@ -262,7 +266,7 @@ FINAL_RECEIPT_CONTRACT = {
         "bind native-linux-x64 and perf-gate to the same successful push"
     ),
     "preflight": (
-        "D-330 permits one fresh no-test workflow_dispatch record preflight after the terminal D-327 readback. Its authenticated exact-run, single-job, timestamped output-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence"
+        "D-332 permits one narrow path-guard correction after the D-331 review finding, then the still-unspent single D-330 no-test workflow_dispatch record preflight after the terminal D-327 readback. Its authenticated exact-run, single-job, timestamped output-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence"
     ),
     "preflight_receipt": "build/phase28/qualification-recovery/preflight-d330/preflight-receipt.json",
     "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
@@ -1235,9 +1239,20 @@ def _write_preflight_json(path: Path, value: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
+def validate_preflight_evidence_path(root: Path, evidence_dir: Path, receipt_path: Path) -> None:
+    """Bind evidence writes to the exact D-330 directory and reject symlink components."""
+    expected_dir = root.joinpath(*PREFLIGHT_EVIDENCE_DIRECTORY.parts)
+    if evidence_dir != expected_dir or receipt_path != expected_dir / "preflight-receipt.json":
+        raise Reject("preflight evidence must use its exact ignored Phase 28 recovery path")
+    cursor = root
+    for part in expected_dir.relative_to(root).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise Reject("preflight evidence path contains a symlink")
+
+
 def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path) -> int:
     """Capture authenticated GitHub records and retain one terminal preflight result."""
-    expected_dir = root / "build/phase28/qualification-recovery/preflight-d330"
     evidence_dir = Path(os.path.abspath(str(evidence_dir if evidence_dir.is_absolute() else root / evidence_dir)))
     receipt_path = Path(os.path.abspath(str(receipt_path if receipt_path.is_absolute() else root / receipt_path)))
     terminal_path = evidence_dir / "terminal.json"
@@ -1247,13 +1262,7 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
     intent_path = evidence_dir / "preflight-intent.json"
     claimed = False
     try:
-        if evidence_dir != expected_dir or receipt_path != expected_dir / "preflight-receipt.json":
-            raise Reject("preflight evidence must use its exact ignored Phase 28 recovery path")
-        cursor = root
-        for part in PurePosixPath("build/phase28/qualification-recovery/preflight-d319").parts:
-            cursor = cursor / part
-            if cursor.is_symlink():
-                raise Reject("preflight evidence path contains a symlink")
+        validate_preflight_evidence_path(root, evidence_dir, receipt_path)
         evidence_dir.mkdir(parents=True, exist_ok=True)
         unexpected = sorted(path.name for path in evidence_dir.iterdir()
                             if path.name != "preflight-intent.json")
@@ -1431,6 +1440,34 @@ def self_test_github_log_escape_option() -> int:
     return 1
 
 
+def self_test_preflight_symlink_guard() -> int:
+    with tempfile.TemporaryDirectory(prefix="gbb-ppu-preflight-path-") as temporary:
+        root = Path(temporary)
+        evidence_dir = root.joinpath(*PREFLIGHT_EVIDENCE_DIRECTORY.parts)
+        receipt_path = evidence_dir / "preflight-receipt.json"
+        validate_preflight_evidence_path(root, evidence_dir, receipt_path)
+        evidence_dir.parent.mkdir(parents=True)
+
+        observed: list[Path] = []
+
+        def report_symlink(candidate: Path) -> bool:
+            observed.append(candidate)
+            return candidate == evidence_dir
+
+        with mock.patch.object(type(evidence_dir), "is_symlink", autospec=True,
+                               side_effect=report_symlink):
+            try:
+                check_preflight(root, "a" * 40, evidence_dir, receipt_path)
+            except Reject as error:
+                if "preflight evidence path contains a symlink" not in str(error):
+                    raise SystemExit(f"preflight symlink control rejected for the wrong reason: {error}") from None
+            else:
+                raise SystemExit("preflight symlink control accepted the exact evidence destination")
+        if evidence_dir not in observed or evidence_dir.exists() or any(evidence_dir.parent.iterdir()):
+            raise SystemExit("preflight symlink control wrote a claim or followed the evidence destination")
+    return 1
+
+
 def self_test_preflight() -> int:
     repository_id, run_id, workflow_id, job_id, artifact_id = 77, 123, 88, 456, 789
     rev = "a" * 40
@@ -1533,7 +1570,7 @@ def self_test_preflight() -> int:
     wrong_id_listing = {**records[PREFLIGHT_API_FILES[0]], "workflow_id": workflow_id + 1}
     if preflight_run_list_matches(wrong_id_listing, rev, workflow_id):
         raise SystemExit("run listing with a different workflow ID was accepted as the manual preflight")
-    rejected = 1
+    rejected = 1 + self_test_preflight_symlink_guard()
     rejected += self_test_github_log_escape_option()
     intent_controls = (
         ("wrong-intent-event", "event", "push", "candidate, ref, event, workflow"),
@@ -2132,7 +2169,7 @@ def render_report(report: dict[str, Any]) -> bytes:
         "",
         "The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.",
         "",
-        "Before the one additional qualification push, D-330 permits a separate manual workflow_dispatch no-test Actions record preflight because D-327's authenticated readback is terminal. The new run, sole job, timestamped output record and run-bound artifact must agree on the same full candidate SHA and dedicated ref; echoed workflow source is excluded and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
+        "Before the one additional qualification push, D-332 permits one narrow path-guard correction after the D-331 review finding, then the still-unspent D-330 manual workflow_dispatch no-test Actions record preflight because D-327's authenticated readback is terminal. The new run, sole job, timestamped output record and run-bound artifact must agree on the same full candidate SHA and dedicated ref; echoed workflow source is excluded and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
         "",
         "The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.",
         "",
