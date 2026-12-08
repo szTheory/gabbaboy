@@ -42,9 +42,10 @@ PHASE28_POLICY_SOURCE_COMMIT = "e035e1e2faf65e1048608e73b9a30e4e15bdb944"
 PHASE28_POLICY_SOURCE_SHA256 = "e5f916e28b2f3d7a5dea822c7718d948013ee6d40887f243d6aaa2973aecc9b3"
 D321_POLICY_SOURCE_COMMIT = "08bf30443c30880f941408cdadba26692dc13813"
 D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f4da785a6a9e73"
-RECONCILED_POLICY_SOURCE_COMMIT = "ca75122349aa35ad0eef53d32f4f1d5ae5c0aae4"
-RECONCILED_POLICY_SOURCE_SHA256 = "834a87f9a5741e62a2600e8650bb5a1d0d0e09b0f6c2b66a853e2c8ab35e6e65"
+RECONCILED_POLICY_SOURCE_COMMIT = "8a6eeecdf189baad5953509048b1bb397fedf8dd"
+RECONCILED_POLICY_SOURCE_SHA256 = "4a141a9baca8f238e2989e4ff6718467458c4368294fcb33cd5ccedd9d6fe96b"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
+RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
 RECONCILED_POLICY_CHANGED_FUNCTIONS = {"check_all", "check_timeout_ledger", "self_test"}
 RECONCILED_POLICY_ADDED_GLOBALS = {
     "PHASE28_PREFLIGHT", "PHASE28_PREFLIGHT_RECORD_RUN", "PHASE28_PREFLIGHT_TIMEOUTS",
@@ -376,14 +377,14 @@ def _policy_ast_maps(source: bytes, label: str) -> tuple[ast.Module, dict[str, a
 
 
 def _compare_reconciled_policy_ast(phase28: bytes, d321: bytes, candidate: bytes) -> None:
-    """Allow only the exact D-321 AST delta on the pinned Phase 28 policy line."""
+    """Allow the exact D-321 AST delta and remove the obsolete push-only preflight duplicate."""
     phase_tree, phase_functions, phase_assignments = _policy_ast_maps(phase28, "pre-bootstrap Phase 28")
     d321_tree, d321_functions, d321_assignments = _policy_ast_maps(d321, "D-321 bootstrap")
     candidate_tree, candidate_functions, candidate_assignments = _policy_ast_maps(candidate, "reconciled candidate")
     if set(candidate_functions) - set(phase_functions) != RECONCILED_POLICY_ADDED_FUNCTIONS:
         reject("reconciled workflow-policy function additions differ from the exact D-321 set")
-    if set(phase_functions) - set(candidate_functions):
-        reject("reconciled workflow-policy source removed a Phase 28 function")
+    if set(phase_functions) - set(candidate_functions) != RECONCILED_POLICY_REMOVED_FUNCTIONS:
+        reject("reconciled workflow-policy removals differ from the obsolete push-only preflight guard")
     changed_functions = {
         name for name in set(phase_functions) & set(candidate_functions)
         if ast.dump(phase_functions[name], include_attributes=False)
@@ -423,8 +424,8 @@ def _compare_reconciled_policy_ast(phase28: bytes, d321: bytes, candidate: bytes
         reject("reconciled workflow-policy source is missing check_all")
     calls = [node.func.id for node in ast.walk(check_all)
              if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
-    if calls.count("check_phase28_preflight") != 1 or calls.count("check_observability_preflight") != 1:
-        reject("reconciled check_all must run both the protected D-321 and existing Phase 28 preflight guards once")
+    if calls.count("check_phase28_preflight") != 1 or "check_observability_preflight" in calls:
+        reject("reconciled check_all must run the protected manual preflight guard exactly once")
 
     normalized: list[ast.stmt] = []
     for node in candidate_tree.body:
@@ -443,9 +444,15 @@ def _compare_reconciled_policy_ast(phase28: bytes, d321: bytes, candidate: bytes
                 normalized.append(copy.deepcopy(phase_assignments[name]))
                 continue
         normalized.append(copy.deepcopy(node))
+    expected_phase_body = [
+        copy.deepcopy(node) for node in phase_tree.body
+        if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and node.name in RECONCILED_POLICY_REMOVED_FUNCTIONS)
+    ]
     normalized_tree = ast.Module(body=normalized, type_ignores=candidate_tree.type_ignores)
-    if ast.dump(normalized_tree, include_attributes=False) != ast.dump(phase_tree, include_attributes=False):
-        reject("reconciled workflow-policy module differs outside the exact D-321 AST delta")
+    expected_phase = ast.Module(body=expected_phase_body, type_ignores=phase_tree.type_ignores)
+    if ast.dump(normalized_tree, include_attributes=False) != ast.dump(expected_phase, include_attributes=False):
+        reject("reconciled workflow-policy module differs outside the exact D-321 delta and obsolete guard removal")
 
 
 def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | None = None, *,
