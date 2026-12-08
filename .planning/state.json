@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-autonomous --from 28",
-    "label": "Continue the authorized D-327 Phase 28 recovery",
-    "reason": "D-319 remains terminal history. D-327 permits one reviewed candidate, one manual preflight dispatch/readback, and the conditional qualification attempt only after a complete preflight pass."
+    "label": "Complete the one D-330 marker-parser correction and candidate",
+    "reason": "The offline D-330 inspection proved the echoed-source marker false positive. Prepare one corrected candidate with fresh evidence paths; only a clean review permits the one leased preflight-ref update, dispatch and authenticated readback."
   },
-  "updated_at": "2026-12-08T04:30:30Z"
+  "updated_at": "2026-12-08T16:03:01Z"
 }

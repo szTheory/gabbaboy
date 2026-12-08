@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Phase 28 Plan 28-06 Task 3 resumed under D-327 after the D-319 job-log CLI refusal was diagnosed and a focused regression passed; no new preflight or qualification run has started.
-stopped_at: D-319 run 47983065165 remains terminal history. D-327 authorizes one new candidate, one manual preflight/readback, and the conditional D-317 qualification push only after a complete preflight pass.
-last_updated: "2026-12-08T04:30:30Z"
+status: The D-330 offline inspection proved the D-327 marker matcher counted an echoed source line and the actual timestamped record. One parser correction and fresh candidate are in progress; no new ref update or workflow dispatch has occurred.
+stopped_at: D-327 run 48085713235 remains terminal with no receipt. D-330 inspection evidence is conclusive; only the timestamped marker parser correction, fresh reviewed candidate, leased preflight-ref update, one manual dispatch/readback and conditional qualification route are in scope.
+last_updated: "2026-12-08T16:03:01Z"
 last_activity: 2026-12-08
-state_head: 6eb9ee4fd8313f0e7a840ca510cb7be35c9ee6e2
+state_head: f6c6bbf9c3d9ca1cb4da7b632e99917142145985
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: Diagnosed D-319's suppressed `gh api` escape-sequence refusal; added a job-log-only opt-in and positive/negative regression, recorded D-327 in the existing Plan 28-06 slot, and preserved the terminal D-319 evidence. A new candidate is not yet frozen or dispatched.
+last_activity_desc: The one offline D-330 inspection proved an echoed-source marker false positive; the artifact projection mismatch was not a production contract failure. The timestamp-anchored parser correction and fresh candidate are being prepared. No old evidence reread, external request, preflight ref update, dispatch, or qualification push has occurred.
 ---
 
 # Project State
@@ -33,8 +33,8 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 28 (Continuation, Performance, and Scope Qualification)
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the protected D-321 bootstrap and D-322 rerun are completed evidence; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and the final four policy CTests passed; D-319 remains terminal; D-327 root cause is diagnosed and its focused regression passes.)
-Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. Candidate 6eb9ee4 and D-319 run 47983065165 remain terminal history: its run/job and artifact passed, but local `gh api` rejected the logs' terminal escape sequences. D-327 authorizes one new exact candidate, one manual preflight/readback, and the conditional qualification push only after a complete preflight pass. The new candidate has not been frozen or dispatched; PPU-07–10 remain Pending.
+Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the protected D-321 bootstrap and D-322 rerun are completed evidence; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and the final four policy CTests passed; D-319 remains terminal; D-328 local retry, D-329 leased update and D-327 preflight/readback are terminal; D-330 authorizes one evidence-backed parser correction and fresh preflight.)
+Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. D-327 candidate f6c6bbf9c3d9ca1cb4da7b632e99917142145985 and run 48085713235 remain terminal, with no preflight receipt or qualification push. The one D-330 offline inspection proved the matcher counted an echoed source line and actual record; the artifact mismatch was only an inspection projection error. One parser correction and fresh candidate are in progress. PPU-07–10 remain Pending and Phase 28 remains incomplete.
 Last activity: 2026-12-08
 
 Progress: [███████░░░] 75%
@@ -65,13 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, D-324 policy reconciliation, final candidate checks/review, and D-319's terminal manual preflight are complete. The log retrieval root cause is diagnosed and the D-327 local regression passes.
-**Next plan:** Continue Plan 28-06 Task 3 under D-327: finish the bounded code/report/key candidate, inline no-fix review, one new manual preflight/readback, then the conditional one-time qualification and protected product handoff only if each gate passes.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, D-324 policy reconciliation, D-319 terminal preflight, D-328 local retry, D-329 leased update, D-327 inline review, and D-327 terminal preflight readback are complete.
+**Next plan:** Finish the single D-330 timestamped marker-parser correction, fresh source-bound report/key candidate, focused checks and inline no-fix review. If those pass, update the preflight ref once by lease, dispatch once, and read back once. Only a complete pass permits the existing D-317 qualification attempt.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains incomplete; no later v0.5 phase is available.
-**Who acts next:** The current agent continues autonomously; no user action is needed unless a genuinely new scope or safety boundary appears.
-**Next command:** `$gsd-autonomous --from 28` if this active recovery is interrupted and needs resuming.
+**Who acts next:** The current agent continues the owner-authorized D-330 recovery; no user action is needed.
+**Next command:** `$gsd-autonomous --from 28` if this active continuation is interrupted.
 
-Preserve the terminal D-319 evidence and candidate SHA, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. D-327 permits only the new one-shot preflight and the existing conditional qualification attempt described in Plan 28-06; any failure or ambiguity stops before the next gate.
+Preserve terminal D-319 and D-327 evidence, candidate SHA, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. The D-330 offline inspection is complete and proves only the marker-parser defect described in 28-06-STOP.md. One correction and one fresh candidate are authorized; no D-330 ref update or dispatch has occurred.
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 

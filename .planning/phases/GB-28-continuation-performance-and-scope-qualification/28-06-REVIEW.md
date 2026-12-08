@@ -239,3 +239,24 @@ _Depth: standard_
 The review checked the manual-only, read-only 15-minute preflight workflow and pinned artifact; authenticated run, attempt, repository, workflow, event, branch, SHA, sole-job, log and artifact bindings; the one-use intent/claim and terminal failure behavior; the D-321 policy lineage and D-324 removal of the obsolete push-only guard; and the active API response cap. The exact candidate's policy CTest slice, driver controls, preflight controls, report controls, immutable source contract and recovery-key binding passed. No source change was made after this review.
 
 This is a local source review record, not a GitHub approving review. The repository's `main` approval count is zero under D-323; required checks, strict branch protection and admin enforcement remain active.
+
+## D-327 Candidate Inline Review — f6c6bbf9c3d9ca1cb4da7b632e99917142145985
+
+**Reviewed:** 2026-12-08T14:34:58Z
+**Base:** `a00afca7d94e0b4b5f1f0337398d38f8d741f51c`
+**Review mode:** Inline no-fix review by the task agent, following the owner's sole-developer direction.
+**Files reviewed:** 3
+**Findings:** 0 blocker, 0 warning, 0 info
+**Verdict:** Clean; no fixes needed.
+
+Reviewed the exact candidate diff in:
+
+- `.github/workflows/ci.yml`
+- `tests/scripts/verify-ppu-qualification.py`
+- `.planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md`
+
+The escape-sequence option is added only when the caller opts in and only for a full match of the repository's positive Actions job-log endpoint. The existing bounded stdout pipe, byte cap, deadline, and suppressed stderr remain in place, so the downloaded logs are captured without reaching the terminal. Artifact and other endpoint use of the option is rejected. The new control checks the flagged download bytes, the unflagged refusal, and the artifact-endpoint refusal. The preflight evidence directory changes to `preflight-d327`; the historical D-319 evidence path is untouched.
+
+The workflow diff replaces the same public certificate in exactly two existing declarations. The candidate key-binding check passed and confirmed that the matching private key remains local and unread. The source-bound report check passed for 63 paths and the committed tree digest; the report keeps final qualification unclaimed and PPU-07 through PPU-10 Pending. D-328's one authorized retry of `workflow_policy_coverage_controls` passed on this unchanged candidate. The review excluded `.planning/config.json` and the post-candidate progress/stop notes; no candidate source change was made.
+
+This is an inline local review record, not a GitHub approving review. The sole-developer route requires no separate reviewer; the main approval count remains zero while protected required checks and admin enforcement remain active.

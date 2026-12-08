@@ -262,9 +262,9 @@ FINAL_RECEIPT_CONTRACT = {
         "bind native-linux-x64 and perf-gate to the same successful push"
     ),
     "preflight": (
-        "D-327 requires one fresh no-test workflow_dispatch record preflight after the terminal D-319 readback. Its authenticated exact-run, single-job, bounded job-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence"
+        "D-330 permits one fresh no-test workflow_dispatch record preflight after the terminal D-327 readback. Its authenticated exact-run, single-job, timestamped output-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence"
     ),
-    "preflight_receipt": "build/phase28/qualification-recovery/preflight-d327/preflight-receipt.json",
+    "preflight_receipt": "build/phase28/qualification-recovery/preflight-d330/preflight-receipt.json",
     "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
     "contract_only_is_final_qualification": False,
     "next_plan_source_updates": [],
@@ -1044,6 +1044,16 @@ def _preflight_log_text(raw: bytes) -> str:
         raise Reject("preflight job logs are not UTF-8") from None
 
 
+def _preflight_logged_records(log_text: str) -> list[str]:
+    """Read timestamped Actions output lines, excluding echoed workflow source."""
+    without_sgr = re.sub(r"\x1b\[[0-?]*[ -/]*m", "", log_text)
+    return re.findall(
+        r"(?m)^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z[ \t]+"
+        r"PHASE28_PREFLIGHT_RECORD ([^\r\n]+)$",
+        without_sgr,
+    )
+
+
 def workflow_run_path_matches(value: object, workflow_path: str, branch: str) -> bool:
     """Match GitHub's bare or ref-qualified workflow path forms exactly."""
     return isinstance(value, str) and value in {
@@ -1192,7 +1202,7 @@ def validate_preflight_records(records: dict[str, dict[str, Any]], rev: str,
     if record != expected_record:
         raise Reject("preflight artifact record differs from the authenticated run, attempt, workflow, ref or SHA")
     log_text = _preflight_log_text(logs_raw)
-    matches = re.findall(r"PHASE28_PREFLIGHT_RECORD ([^\r\n]+)", log_text)
+    matches = _preflight_logged_records(log_text)
     if len(matches) != 1:
         raise Reject("preflight job logs are inaccessible, empty or missing the unique record marker")
     logged_record = decode_json(matches[0].encode("utf-8"), "preflight job log record", MAX_RECEIPT_BYTES)
@@ -1227,7 +1237,7 @@ def _write_preflight_json(path: Path, value: dict[str, Any]) -> None:
 
 def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path) -> int:
     """Capture authenticated GitHub records and retain one terminal preflight result."""
-    expected_dir = root / "build/phase28/qualification-recovery/preflight-d327"
+    expected_dir = root / "build/phase28/qualification-recovery/preflight-d330"
     evidence_dir = Path(os.path.abspath(str(evidence_dir if evidence_dir.is_absolute() else root / evidence_dir)))
     receipt_path = Path(os.path.abspath(str(receipt_path if receipt_path.is_absolute() else root / receipt_path)))
     terminal_path = evidence_dir / "terminal.json"
@@ -1493,9 +1503,14 @@ def self_test_preflight() -> int:
         },
     }
     log_buffer = io.BytesIO()
+    record_text = json.dumps(record, sort_keys=True, separators=(",", ":"))
     with zipfile.ZipFile(log_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("record.txt", b"PHASE28_PREFLIGHT_RECORD " +
-                         json.dumps(record, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n")
+        archive.writestr(
+            "record.txt",
+            b"2026-12-08T15:47:04.9957349Z \x1b[36;1mprint(\"PHASE28_PREFLIGHT_RECORD \" + raw.rstrip())\x1b[0m\n"
+            + b"2026-12-08T15:47:04.9957349Z PHASE28_PREFLIGHT_RECORD "
+            + record_text.encode("utf-8") + b"\n",
+        )
     logs_raw = log_buffer.getvalue()
     receipt = validate_preflight_records(records, rev, logs_raw, artifact_zip, workflow_id)
     if receipt.get("status") != "pass" or receipt.get("run_id") != run_id:
@@ -1568,20 +1583,25 @@ def self_test_preflight() -> int:
         ("empty-logs", None, "logs are empty"),
         ("wrong-log-record", "log", "job log record differs"),
         ("wrong-log-event", "log-event", "job log record differs"),
+        ("duplicate-log-record", "duplicate-log", "unique record marker"),
     )
     for label, mutate, expected in controls:
         candidate = copy.deepcopy(records)
         candidate_logs = logs_raw
         if mutate is None:
             candidate_logs = b""
-        elif mutate in ("log", "log-event"):
+        elif mutate in ("log", "log-event", "duplicate-log"):
             logged = copy.deepcopy(record)
             if mutate == "log":
                 logged["sha"] = "b" * 40
-            else:
+            elif mutate == "log-event":
                 logged["event"] = "push"
-            candidate_logs = b"PHASE28_PREFLIGHT_RECORD " + json.dumps(
-                logged, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
+            logged_line = (
+                b"2026-12-08T15:47:04.9957349Z PHASE28_PREFLIGHT_RECORD "
+                + json.dumps(logged, sort_keys=True, separators=(",", ":")).encode("utf-8")
+                + b"\n"
+            )
+            candidate_logs = logged_line * (2 if mutate == "duplicate-log" else 1)
         else:
             mutate(candidate)
         try:
@@ -2112,7 +2132,7 @@ def render_report(report: dict[str, Any]) -> bytes:
         "",
         "The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.",
         "",
-        "Before the one additional qualification push, D-327 requires a separate manual workflow_dispatch no-test Actions record preflight because D-319's authenticated readback is terminal. The new run, sole job, bounded accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref, and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
+        "Before the one additional qualification push, D-330 permits a separate manual workflow_dispatch no-test Actions record preflight because D-327's authenticated readback is terminal. The new run, sole job, timestamped output record and run-bound artifact must agree on the same full candidate SHA and dedicated ref; echoed workflow source is excluded and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
         "",
         "The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.",
         "",
