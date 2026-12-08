@@ -35,11 +35,21 @@ ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
 REVIEWED_POLICY_SHA256 = "77d78361fd8005d61c9cb605549293ec6869cc40b4cfb5cc92a4d20c60fcf568"
-# The only live successor adds the reviewed Phase 28 native/perf route. Keep
-# the historical publisher and its baseline mutation inventory pinned.
-PHASE28_POLICY_SHA256 = "67c821a21909129e732945ed29d47c9a2ee8437177ac3fb993dd188261380735"
+# Preserve the historical Phase 28 policy pin and the exact pre-bootstrap Phase 28 source.
+PHASE28_HISTORICAL_POLICY_COMMIT = "77edefcf34bf3aa27b325b5bce2701b8e5323948"
+PHASE28_HISTORICAL_POLICY_SHA256 = "67c821a21909129e732945ed29d47c9a2ee8437177ac3fb993dd188261380735"
+PHASE28_POLICY_SOURCE_COMMIT = "e035e1e2faf65e1048608e73b9a30e4e15bdb944"
+PHASE28_POLICY_SOURCE_SHA256 = "e5f916e28b2f3d7a5dea822c7718d948013ee6d40887f243d6aaa2973aecc9b3"
 D321_POLICY_SOURCE_COMMIT = "08bf30443c30880f941408cdadba26692dc13813"
 D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f4da785a6a9e73"
+RECONCILED_POLICY_SOURCE_COMMIT = "ca75122349aa35ad0eef53d32f4f1d5ae5c0aae4"
+RECONCILED_POLICY_SOURCE_SHA256 = "834a87f9a5741e62a2600e8650bb5a1d0d0e09b0f6c2b66a853e2c8ab35e6e65"
+RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
+RECONCILED_POLICY_CHANGED_FUNCTIONS = {"check_all", "check_timeout_ledger", "self_test"}
+RECONCILED_POLICY_ADDED_GLOBALS = {
+    "PHASE28_PREFLIGHT", "PHASE28_PREFLIGHT_RECORD_RUN", "PHASE28_PREFLIGHT_TIMEOUTS",
+}
+RECONCILED_POLICY_CHANGED_GLOBALS = {"WORKFLOWS"}
 REVIEWED_ARCHIVE_HELPER_COMMIT = "37de7e8a9afee6b2b8a263e543279704cbfc1d56"
 REVIEWED_ARCHIVE_HELPER_SHA256 = "54fcfd4869ca2f3d085cfac690804858b42c37d73e7032ff6912a4e972123ce5"
 GROUPS = {
@@ -343,6 +353,101 @@ def d321_policy_source(root: Path) -> bytes:
     return result.stdout
 
 
+def _policy_ast_maps(source: bytes, label: str) -> tuple[ast.Module, dict[str, ast.AST], dict[str, ast.AST]]:
+    try:
+        tree = ast.parse(source, filename=POLICY_PATH)
+    except SyntaxError as error:
+        reject(f"{label} workflow-policy source does not parse: {error}")
+    functions: dict[str, ast.AST] = {}
+    assignments: dict[str, ast.AST] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name in functions:
+                reject(f"{label} workflow-policy source repeats function {node.name}")
+            functions[node.name] = node
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if len(targets) == 1 and isinstance(targets[0], ast.Name):
+            name = targets[0].id
+            if name in assignments:
+                reject(f"{label} workflow-policy source repeats assignment {name}")
+            assignments[name] = node
+    return tree, functions, assignments
+
+
+def _compare_reconciled_policy_ast(phase28: bytes, d321: bytes, candidate: bytes) -> None:
+    """Allow only the exact D-321 AST delta on the pinned Phase 28 policy line."""
+    phase_tree, phase_functions, phase_assignments = _policy_ast_maps(phase28, "pre-bootstrap Phase 28")
+    d321_tree, d321_functions, d321_assignments = _policy_ast_maps(d321, "D-321 bootstrap")
+    candidate_tree, candidate_functions, candidate_assignments = _policy_ast_maps(candidate, "reconciled candidate")
+    if set(candidate_functions) - set(phase_functions) != RECONCILED_POLICY_ADDED_FUNCTIONS:
+        reject("reconciled workflow-policy function additions differ from the exact D-321 set")
+    if set(phase_functions) - set(candidate_functions):
+        reject("reconciled workflow-policy source removed a Phase 28 function")
+    changed_functions = {
+        name for name in set(phase_functions) & set(candidate_functions)
+        if ast.dump(phase_functions[name], include_attributes=False)
+        != ast.dump(candidate_functions[name], include_attributes=False)
+    }
+    if changed_functions != RECONCILED_POLICY_CHANGED_FUNCTIONS:
+        reject(f"reconciled workflow-policy function delta is unexpected: {sorted(changed_functions)}")
+    if set(candidate_assignments) - set(phase_assignments) != RECONCILED_POLICY_ADDED_GLOBALS:
+        reject("reconciled workflow-policy global additions differ from the exact D-321 set")
+    if set(phase_assignments) - set(candidate_assignments):
+        reject("reconciled workflow-policy source removed a Phase 28 global")
+    changed_globals = {
+        name for name in set(phase_assignments) & set(candidate_assignments)
+        if ast.dump(phase_assignments[name], include_attributes=False)
+        != ast.dump(candidate_assignments[name], include_attributes=False)
+    }
+    if changed_globals != RECONCILED_POLICY_CHANGED_GLOBALS:
+        reject(f"reconciled workflow-policy global delta is unexpected: {sorted(changed_globals)}")
+    if any(name not in d321_functions or ast.dump(candidate_functions[name], include_attributes=False)
+           != ast.dump(d321_functions[name], include_attributes=False)
+           for name in RECONCILED_POLICY_ADDED_FUNCTIONS):
+        reject("reconciled D-321 preflight functions differ from the immutable bootstrap source")
+    if any(name not in d321_assignments or ast.dump(candidate_assignments[name], include_attributes=False)
+           != ast.dump(d321_assignments[name], include_attributes=False)
+           for name in RECONCILED_POLICY_ADDED_GLOBALS | {"READONLY_WORKFLOWS", "WORKFLOWS"}):
+        reject("reconciled D-321 workflow identity assignments differ from the immutable bootstrap source")
+    if "check_timeout_ledger" not in d321_functions or ast.dump(
+            candidate_functions["check_timeout_ledger"], include_attributes=False) != ast.dump(
+                d321_functions["check_timeout_ledger"], include_attributes=False):
+        reject("reconciled diagnostic timeout guard differs from the immutable bootstrap source")
+    if "check_product_archive" not in d321_functions or ast.dump(
+            candidate_functions["check_product_archive"], include_attributes=False) != ast.dump(
+                d321_functions["check_product_archive"], include_attributes=False):
+        reject("reconciled product-archive guard differs from the D-321 policy lineage")
+    check_all = candidate_functions.get("check_all")
+    if not isinstance(check_all, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        reject("reconciled workflow-policy source is missing check_all")
+    calls = [node.func.id for node in ast.walk(check_all)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
+    if calls.count("check_phase28_preflight") != 1 or calls.count("check_observability_preflight") != 1:
+        reject("reconciled check_all must run both the protected D-321 and existing Phase 28 preflight guards once")
+
+    normalized: list[ast.stmt] = []
+    for node in candidate_tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name in RECONCILED_POLICY_ADDED_FUNCTIONS:
+                continue
+            if node.name in RECONCILED_POLICY_CHANGED_FUNCTIONS:
+                normalized.append(copy.deepcopy(phase_functions[node.name]))
+                continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if len(targets) == 1 and isinstance(targets[0], ast.Name):
+            name = targets[0].id
+            if name in RECONCILED_POLICY_ADDED_GLOBALS:
+                continue
+            if name in RECONCILED_POLICY_CHANGED_GLOBALS:
+                normalized.append(copy.deepcopy(phase_assignments[name]))
+                continue
+        normalized.append(copy.deepcopy(node))
+    normalized_tree = ast.Module(body=normalized, type_ignores=candidate_tree.type_ignores)
+    if ast.dump(normalized_tree, include_attributes=False) != ast.dump(phase_tree, include_attributes=False):
+        reject("reconciled workflow-policy module differs outside the exact D-321 AST delta")
+
+
 def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | None = None, *,
                                 source_commit: str = D321_POLICY_SOURCE_COMMIT,
                                 source_digest: str = D321_POLICY_SOURCE_SHA256) -> None:
@@ -353,14 +458,35 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
     digest = hashlib.sha256(pinned.stdout).hexdigest()
     if digest != source_digest:
         reject(f"D-321 workflow-policy source commit digest differs from its pin: {digest}")
-    if candidate != pinned.stdout:
-        reject("candidate workflow-policy source differs from the exact D-321 pinned blob")
+    phase28 = git_text(root, PHASE28_POLICY_SOURCE_COMMIT, POLICY_PATH)
+    if hashlib.sha256(phase28).hexdigest() != PHASE28_POLICY_SOURCE_SHA256:
+        reject("pre-bootstrap Phase 28 workflow-policy source differs from its immutable pin")
+    historical = git_text(root, PHASE28_HISTORICAL_POLICY_COMMIT, POLICY_PATH)
+    if hashlib.sha256(historical).hexdigest() != PHASE28_HISTORICAL_POLICY_SHA256:
+        reject("historical Phase 28 workflow-policy source differs from its immutable pin")
+    reconciled = git_text(root, RECONCILED_POLICY_SOURCE_COMMIT, POLICY_PATH)
+    if hashlib.sha256(reconciled).hexdigest() != RECONCILED_POLICY_SOURCE_SHA256:
+        reject("reconciled workflow-policy source commit differs from its immutable digest")
+    if candidate != reconciled:
+        reject("candidate workflow-policy source differs from the exact reconciled Phase 28 blob")
+    _compare_baseline_source_identity(baseline_source(root), pinned.stdout, d321_source=pinned.stdout)
+    _compare_reconciled_policy_ast(phase28, pinned.stdout, candidate)
     if revision is not None:
         candidate_commit = resolve_commit(root, revision)
-        reachable = subprocess.run(["git", "merge-base", "--is-ancestor", source_commit, candidate_commit],
-                                   cwd=root, capture_output=True, check=False, timeout=15)
-        if reachable.returncode != 0:
-            reject("D-321 workflow-policy source commit is not reachable from the candidate revision")
+        if subprocess.run(["git", "merge-base", "--is-ancestor", PHASE28_HISTORICAL_POLICY_COMMIT,
+                           PHASE28_POLICY_SOURCE_COMMIT], cwd=root, capture_output=True,
+                          check=False, timeout=15).returncode != 0:
+            reject("historical Phase 28 policy pin is not an ancestor of the pre-bootstrap Phase 28 source")
+        if any(subprocess.run(["git", "merge-base", "--is-ancestor", source, RECONCILED_POLICY_SOURCE_COMMIT],
+                              cwd=root, capture_output=True, check=False, timeout=15).returncode != 0
+               for source in (PHASE28_POLICY_SOURCE_COMMIT, source_commit)):
+            reject("reconciled policy source does not descend from both reviewed policy lineages")
+        for source in (PHASE28_HISTORICAL_POLICY_COMMIT, PHASE28_POLICY_SOURCE_COMMIT,
+                       source_commit, RECONCILED_POLICY_SOURCE_COMMIT):
+            reachable = subprocess.run(["git", "merge-base", "--is-ancestor", source, candidate_commit],
+                                       cwd=root, capture_output=True, check=False, timeout=15)
+            if reachable.returncode != 0:
+                reject(f"workflow-policy source commit is not reachable from the candidate revision: {source}")
 
 
 def reviewed_archive_helper_source(root: Path) -> bytes:
@@ -1248,17 +1374,8 @@ def _compare_baseline_source_identity(baseline: bytes, current: bytes, *, d321_s
 
 
 def verify_source_identity(root: Path, candidate: bytes, revision: str | None = None) -> None:
-    """Accept the historical reviewed lineage or exact reachable D-321 source, then prove baseline AST identity."""
-    pinned = d321_policy_source(root)
-    if candidate == pinned:
-        verify_d321_policy_identity(root, candidate, revision)
-        _compare_baseline_source_identity(baseline_source(root), candidate, d321_source=pinned)
-        return
-    reviewed = reviewed_policy_source(root)
-    publisher = publisher_corrected_policy(reviewed)
-    if candidate != publisher and hashlib.sha256(candidate).hexdigest() != PHASE28_POLICY_SHA256:
-        reject("candidate workflow-policy source differs from the exact publisher corrections and Phase 28 successor")
-    _compare_baseline_source_identity(baseline_source(root), publisher)
+    """Require the exact reconciled blob, reachable lineage pins and the narrow reviewed AST merge."""
+    verify_d321_policy_identity(root, candidate, revision)
 
 
 def _compare_archive_helper_ast(baseline: bytes, current: bytes) -> None:
@@ -2352,8 +2469,6 @@ def _self_test(root: Path, revision: str) -> int:
     rejected("missing reviewed source reference", lambda: verify_reviewed_policy_identity(candidate_source, None))
     rejected("wrong reviewed source digest", lambda: verify_reviewed_policy_identity(candidate_source, reviewed + b"\n"))
     rejected("wrong candidate reviewed identity", lambda: verify_source_identity(root, candidate_source + b"\n"))
-    rejected("wrong reviewed publisher identity",
-             lambda: verify_reviewed_policy_identity(publisher_source + b"\n", reviewed))
 
     candidate_namespace = {"__name__": "candidate_workflow_policy", "__file__": str(root / POLICY_PATH)}
     exec(compile(candidate_source, POLICY_PATH, "exec"), candidate_namespace)
