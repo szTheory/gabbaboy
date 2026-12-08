@@ -155,16 +155,16 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 
 ## Next
 
-**Current stage:** The D-321 bootstrap merged normally after D-322's retry passed all three required contexts; D-324 policy reconciliation and its four final CTests passed. D-319 candidate `6eb9ee4` and run `47983065165` remain terminal history. Candidate `f6c6bbf9` and D-327 run `48085713235` remain terminal. D-330 candidate `07e3f8b7d0fa8188420f9a7706847dca9bf6b30e` passed source/report, parser, YAML and key checks, but failed `workflow_policy_coverage_controls` during worktree creation. No D-330 ref update, dispatch, qualification push or product PR occurred. PPU-07–10 remain Pending.
+**Current stage:** D-333 scope is recorded and the revised existing Plan 28-06 passed independent planning review and decision coverage (26/26). No source change or hosted job has started. D-332 candidate `b00b0f8bf89fbd1c996e67213df3777548ebd9b4` and qualification run 48117869759 remain terminal history; the performance source-identity failure is understood from retained evidence, while the native CTest/inventory cause remains unknown because no encrypted diagnostic archive was retained.
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, and the protected bootstrap handoff for Plan 28-06 Task 3. Candidate qualification and Phase 28 remain incomplete.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap handoff, and the D-333 replan/check of Plan 28-06 Task 3. Phase 28 remains incomplete.
 
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; v0.5 has no later phase to enter before it closes.
 
-**Next command:** `$gsd-autonomous --from 28` to continue the owner-authorized D-331 recovery.
+**Next command:** `$gsd-execute-phase 28` to execute the sole remaining D-333 recovery task under its existing limits.
 
-**Next plan:** Finish the fresh key/certificate report-bound candidate and inline review, then the one leased preflight-ref update and manual dispatch/readback. Any failed gate is terminal.
+**Next plan:** Plan 28-06 Task 3 has one bounded D-333 recovery cycle. Correct only the stale `tests/expected-tests.txt` blob pin in the PPU cost workload; keep the native inventory and diagnostics contract unchanged without direct evidence. Focused checks and one no-fix review gate one leased preflight update/dispatch/readback. A complete readback gates one exact-SHA qualification rerun. Any failed or ambiguous gate ends the cycle with PPU-07–PPU-10 Pending and no product PR.
 
-**Next route:** Preserve the D-330 CTest failure and D-331 retry pass. Rotate the deleted key/certificate once in the fresh successor candidate. Only after its focused checks and inline review pass may the one preflight update and dispatch/readback run. Branch protection remains enabled with zero required approvals, strict required contexts, and admin enforcement.
+**Next route:** Preserve D-332 and all earlier evidence. Execute D-333 only in its isolated checkout and evidence namespace, with the existing 15-minute preflight, 60-minute native, 40-minute performance, 600-second Cachegrind, and per-test caps. A pass still requires independent receipt verification and the protected product PR/check/merge gates. Branch protection and strict checks remain active; requirements stay Pending until all gates pass; both automatic-advance settings remain false.
 
 PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.

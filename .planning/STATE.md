@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: The single D-332 qualification attempt failed at the performance and native Linux gates. Stop with Phase 28 incomplete; any further recovery needs a new bounded owner scope.
-stopped_at: Phase 28 context gathered
-last_updated: "2026-12-08T19:21:29.859Z"
+status: Phase 28 Plan 28-06 is ready to execute under D-333. The one bounded pin correction and preflight/qualification gates remain unspent; any failed gate stops the cycle.
+stopped_at: Phase 28 planning complete; execute Plan 28-06 Task 3 next
+last_updated: "2026-12-08T19:47:54.380Z"
 last_activity: 2026-12-08
-state_head: 4d702498dff687da3f9a36240998bfbb02587882
+last_activity_desc: Phase 28 planning complete
+state_head: bf42f3baf03f9e3e287eab704128d052f418c61d
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 passed local gates, review, and preflight run 48116970772. Its one qualification run 48117869759 failed the performance and native Linux gates; no retry or PR followed.
 ---
 
 # Project State
@@ -30,12 +30,12 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28 (Continuation, Performance, and Scope Qualification)
+Phase: 28 (Continuation, Performance, and Scope Qualification) — READY TO EXECUTE
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Plans 28-01–28-05 and 28-07 plus Plan 28-06 Tasks 1–2 are complete. D-332 local gates and exact-head review passed; its preflight passed, but the one qualification attempt failed.)
-Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. Candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 passed its local gates, inline review, and preflight. The single qualification run 48117869759 failed: perf-gate failed during bounded Linux PPU cost collection, and native-linux-x64 failed the full CTest/inventory and diagnostic gates after 57m48s. Run-bound artifacts and API snapshots are retained in build/phase28/qualification-recovery/d330-qualification/; no encrypted native-failure archive was available. No retry, product PR, or requirement change occurred. PPU-07–10 remain Pending and Phase 28 remains incomplete.
-Last activity: 2026-12-08
+Plan: 6 of 7 (Plans 28-01–28-05 and 28-07 plus Plan 28-06 Tasks 1–2 are complete. D-332 remains a terminal historical failure. D-333 authorizes one new bounded recovery cycle; the revised Task 3 passed plan review, with execution not yet started.)
+Status: Phase 28 Plan 28-06 is ready to execute under D-333. The one bounded pin correction and preflight/qualification gates remain unspent; any failed gate stops the cycle.
+Last activity: 2026-12-08 — Phase 28 planning complete
 
 Progress: [████████░░] 75%
 
@@ -65,13 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, Plan 28-06 Tasks 1–2, and the D-332 correction, exact-head review, and successful preflight are recorded. The one qualification attempt failed.
-**Next plan:** Phase 28 Plan 28-06 remains incomplete. D-332's single qualification allowance is spent after run 48117869759 failed at the performance and native Linux gates. Preserve its artifacts; no retry, additional diagnostics, or product PR is authorized under D-332.
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains incomplete; no later v0.5 phase is available.
-**Who acts next:** The owner acts next to define a new bounded recovery scope for the failed qualification gates. No remote job is in progress.
-**Next command:** `$gsd-discuss-phase 28` to define any new bounded recovery scope before resuming autonomous execution.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, Plan 28-06 Tasks 1–2, and the D-333 context and plan review are complete. D-332's failed qualification remains terminal history.
+**Next plan:** Execute the revised Plan 28-06 Task 3 under D-333: correct only the stale workload blob pin, prepare one fresh report/key-bound candidate, pass focused checks and the inline exact-head review, then use at most one preflight and one conditional qualification attempt under the existing limits.
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; no later v0.5 phase is available.
+**Who acts next:** Codex continues autonomously through Task 3. No user action is needed unless a gate fails or the route reaches a protected PR decision.
+**Next command:** `$gsd-execute-phase 28` to execute the sole remaining Plan 28-06 task and its conditional gates.
 
-Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. Branch protection, zero required approvals, strict required checks, all PPU requirements as Pending, v0.4 dispositions, and disabled automatic-advance flags remain unchanged. D-332's preflight passed once; its sole qualification run failed, so no retry or product PR followed.
+Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
@@ -242,10 +242,10 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-08T19:21:29.440Z
-**Stopped at:** Phase 28 context gathered
+**Last session:** 2026-12-08T19:47:53.958Z
+**Stopped at:** Phase 28 planning complete; execute Plan 28-06 Task 3 next
 **Next command:** `$gsd-autonomous --from 28` after an independent collaborator records one approving GitHub review on PR #163's unchanged head.
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
 
 ### Blockers
 

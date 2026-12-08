@@ -1,7 +1,7 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v0.5 \u2014 DMG PPU Timing",
+  "milestone": "v0.5 — DMG PPU Timing",
   "phases": [
     {
       "number": "25",
@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-autonomous --from 28",
-    "label": "Prepare the fresh key-bound D-331 candidate",
-    "reason": "The single D-331 coverage-control retry passed on the unchanged candidate. The old private key was removed, so create one fresh matching key/certificate successor, refresh the report, run focused checks and inline review, then continue only through the unspent preflight route."
+    "command": "$gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-08T16:29:54Z"
+  "updated_at": "2026-12-08T19:44:23.143Z"
 }
