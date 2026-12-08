@@ -5,18 +5,18 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: The D-330 offline inspection proved the D-327 marker matcher counted an echoed source line and the actual timestamped record. One parser correction and fresh candidate are in progress; no new ref update or workflow dispatch has occurred.
-stopped_at: D-327 run 48085713235 remains terminal with no receipt. D-330 inspection evidence is conclusive; only the timestamped marker parser correction, fresh reviewed candidate, leased preflight-ref update, one manual dispatch/readback and conditional qualification route are in scope.
-last_updated: "2026-12-08T16:03:01Z"
+status: D-331's one same-candidate retry of `workflow_policy_coverage_controls` passed with temporary Git worktree write permission. The three other CTests had passed on the first slice. One fresh key/certificate successor and inline review remain before the still-unspent preflight update and dispatch.
+stopped_at: The combined four-test policy slice is green across the original three passes and D-331's sole retry pass. The D-330 key was removed; a fresh D-331 key/certificate is prepared and the source-bound report refreshed. Freeze and review one successor candidate before any remote ref update or dispatch.
+last_updated: "2026-12-08T16:32:39Z"
 last_activity: 2026-12-08
-state_head: f6c6bbf9c3d9ca1cb4da7b632e99917142145985
+state_head: 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: The one offline D-330 inspection proved an echoed-source marker false positive; the artifact projection mismatch was not a production contract failure. The timestamp-anchored parser correction and fresh candidate are being prepared. No old evidence reread, external request, preflight ref update, dispatch, or qualification push has occurred.
+last_activity_desc: D-331's sole retry of workflow_policy_coverage_controls passed on the unchanged candidate. All four policy CTests now have passing results; the fresh key/certificate successor and source-bound report are prepared, with focused checks and inline review still due.
 ---
 
 # Project State
@@ -33,8 +33,8 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 28 (Continuation, Performance, and Scope Qualification)
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the protected D-321 bootstrap and D-322 rerun are completed evidence; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and the final four policy CTests passed; D-319 remains terminal; D-328 local retry, D-329 leased update and D-327 preflight/readback are terminal; D-330 authorizes one evidence-backed parser correction and fresh preflight.)
-Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. D-327 candidate f6c6bbf9c3d9ca1cb4da7b632e99917142145985 and run 48085713235 remain terminal, with no preflight receipt or qualification push. The one D-330 offline inspection proved the matcher counted an echoed source line and actual record; the artifact mismatch was only an inspection projection error. One parser correction and fresh candidate are in progress. PPU-07–10 remain Pending and Phase 28 remains incomplete.
+Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the protected D-321 bootstrap and D-322 rerun are completed evidence; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and D-328's earlier CTest result are retained; D-319 and D-327 preflights remain terminal; D-330 stopped at its failed local policy CTest gate.)
+Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. D-327 candidate f6c6bbf9c3d9ca1cb4da7b632e99917142145985 and run 48085713235 remain terminal. D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e passed source/report, parser, YAML and key checks, but its policy CTest coverage control failed during Git worktree creation. The failure is terminal under D-330; no review, preflight-ref update, dispatch or qualification push occurred. PPU-07–10 remain Pending and Phase 28 remains incomplete.
 Last activity: 2026-12-08
 
 Progress: [███████░░░] 75%
@@ -65,13 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, D-324 policy reconciliation, D-319 terminal preflight, D-328 local retry, D-329 leased update, D-327 inline review, and D-327 terminal preflight readback are complete.
-**Next plan:** Finish the single D-330 timestamped marker-parser correction, fresh source-bound report/key candidate, focused checks and inline no-fix review. If those pass, update the preflight ref once by lease, dispatch once, and read back once. Only a complete pass permits the existing D-317 qualification attempt.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, and the D-319/D-327/D-330 preflight outcomes remain recorded.
+**Next plan:** Rotate the removed recovery key/certificate in exactly two existing `ci.yml` declarations, refresh the report, freeze one successor candidate and perform its focused checks plus one inline no-fix review. Then use the one leased preflight-ref update and one manual dispatch/readback; qualification remains conditional on a complete pass.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains incomplete; no later v0.5 phase is available.
-**Who acts next:** The current agent continues the owner-authorized D-330 recovery; no user action is needed.
-**Next command:** `$gsd-autonomous --from 28` if this active continuation is interrupted.
+**Who acts next:** The current agent continues under D-331; no further user action is needed.
+**Next command:** `$gsd-autonomous --from 28` if interrupted.
 
-Preserve terminal D-319 and D-327 evidence, candidate SHA, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. The D-330 offline inspection is complete and proves only the marker-parser defect described in 28-06-STOP.md. One correction and one fresh candidate are authorized; no D-330 ref update or dispatch has occurred.
+Preserve terminal D-319 and D-327 evidence, D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. D-330 stopped after the local CTest coverage control failed during worktree creation. Retain its failure log; no D-330 ref update or dispatch occurred.
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 

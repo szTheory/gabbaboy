@@ -26,8 +26,8 @@
   ],
   "next": {
     "command": "$gsd-autonomous --from 28",
-    "label": "Complete the one D-330 marker-parser correction and candidate",
-    "reason": "The offline D-330 inspection proved the echoed-source marker false positive. Prepare one corrected candidate with fresh evidence paths; only a clean review permits the one leased preflight-ref update, dispatch and authenticated readback."
+    "label": "Prepare the fresh key-bound D-331 candidate",
+    "reason": "The single D-331 coverage-control retry passed on the unchanged candidate. The old private key was removed, so create one fresh matching key/certificate successor, refresh the report, run focused checks and inline review, then continue only through the unspent preflight route."
   },
-  "updated_at": "2026-12-08T16:03:01Z"
+  "updated_at": "2026-12-08T16:29:54Z"
 }

@@ -133,8 +133,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
 - [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
 
-**Wave 6** *(D-319–D-330 route; bootstrap merged; D-327 terminal; one evidence-backed D-330 correction in progress; see 28-06-STOP.md)*
-- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete; the protected bootstrap and D-322 retry are completed evidence. D-328's local retry and D-329's leased update passed. D-327 run 48085713235 remains terminal without a receipt. D-330 authorizes one timestamped marker-parser correction, fresh candidate and one new preflight; qualification remains conditional on a complete pass. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).)
+**Wave 6** *(D-319–D-330 route; bootstrap merged; D-327 terminal; D-331 one CTest retry authorized; see 28-06-STOP.md)*
+- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete; the protected bootstrap and D-322 retry are completed evidence. D-328's local retry and D-329's leased update passed. D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e passed source/report/key controls but failed `workflow_policy_coverage_controls` during Git worktree creation. D-331's one same-candidate retry passed; the other three policy CTests already passed. Rotate the deleted key/certificate once, refresh the report, review one successor candidate, then continue only through the unspent preflight route. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).)
 
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
@@ -155,16 +155,16 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 
 ## Next
 
-**Current stage:** The D-321 bootstrap merged normally after D-322's retry passed all three required contexts; D-324 policy reconciliation and its four final CTests passed. D-319 candidate `6eb9ee4` and run `47983065165` remain terminal history. Candidate `f6c6bbf9` passed local checks and inline review; D-328's local CTest retry and D-329's leased ref update passed. D-327 run `48085713235` remains terminal with no receipt. D-330's single offline inspection proves the marker matcher counted echoed source and the timestamped record; one parser correction and fresh candidate are in progress. No qualification push or product PR exists. PPU-07–10 remain Pending.
+**Current stage:** The D-321 bootstrap merged normally after D-322's retry passed all three required contexts; D-324 policy reconciliation and its four final CTests passed. D-319 candidate `6eb9ee4` and run `47983065165` remain terminal history. Candidate `f6c6bbf9` and D-327 run `48085713235` remain terminal. D-330 candidate `07e3f8b7d0fa8188420f9a7706847dca9bf6b30e` passed source/report, parser, YAML and key checks, but failed `workflow_policy_coverage_controls` during worktree creation. No D-330 ref update, dispatch, qualification push or product PR occurred. PPU-07–10 remain Pending.
 
 **Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, and the protected bootstrap handoff for Plan 28-06 Task 3. Candidate qualification and Phase 28 remain incomplete.
 
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; v0.5 has no later phase to enter before it closes.
 
-**Next command:** `$gsd-autonomous --from 28` to continue the authorized D-330 candidate and preflight route.
+**Next command:** `$gsd-autonomous --from 28` to continue the owner-authorized D-331 recovery.
 
-**Next plan:** Continue Plan 28-06 Task 3 under D-330. Complete one timestamped marker-parser correction, fresh report/key candidate, focused verification and inline no-fix review; then the single leased ref update, manual preflight and authenticated readback. Any failure is terminal.
+**Next plan:** Finish the fresh key/certificate report-bound candidate and inline review, then the one leased preflight-ref update and manual dispatch/readback. Any failed gate is terminal.
 
-**Next route:** Preserve D-319 and D-327 terminal records. D-330 authorizes one correction and fresh preflight attempt; do not repeat the old readback or inspect the old captures again. Only a complete new preflight pass may release the still-unspent D-317 qualification attempt. Branch protection remains enabled with zero required approvals, strict required contexts, and admin enforcement.
+**Next route:** Preserve the D-330 CTest failure and D-331 retry pass. Rotate the deleted key/certificate once in the fresh successor candidate. Only after its focused checks and inline review pass may the one preflight update and dispatch/readback run. Branch protection remains enabled with zero required approvals, strict required contexts, and admin enforcement.
 
 PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.

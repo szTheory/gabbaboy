@@ -204,24 +204,24 @@ jobs:
           CORPUS_RUN_NONCE: ${{ steps.corpus_run.outputs.run_nonce }}
           GBB_PPU_SUITE_CERTIFICATE: |
             -----BEGIN CERTIFICATE-----
-            MIIDMTCCAhmgAwIBAgIUFgwLBtXcCQYMQCm9u6l9wqHB35wwDQYJKoZIhvcNAQEL
+            MIIDMTCCAhmgAwIBAgIUUOeqKRJUcfIV+zURnaERnETjPXAwDQYJKoZIhvcNAQEL
             BQAwKDEmMCQGA1UEAwwdR2FiYmFCb3kgUGhhc2UgMjggRGlhZ25vc3RpY3MwHhcN
-            MjYxMjA4MTU1OTQ0WhcNMjcwMTA3MTU1OTQ0WjAoMSYwJAYDVQQDDB1HYWJiYUJv
+            MjYxMjA4MTYzMDUzWhcNMjcwMTA3MTYzMDUzWjAoMSYwJAYDVQQDDB1HYWJiYUJv
             eSBQaGFzZSAyOCBEaWFnbm9zdGljczCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
-            AQoCggEBAKZwvEhQCymJLgqytd34qfHOsvxku2rIXW2GMFzBIsZPlW0JLRzjMr/p
-            6FLyhNOfjoSRSmElx7uuFA6LX1YEkyiSpGgtmveNo6QvVgSEkBsPOe37e0sRJq1U
-            2xXl4tCOrY/PScgE0mJqeH5eS/Je/1vm3joI1ECBu5/zN+u28dKDCd/Hr7istKP1
-            Du5DzEp85zBQw0023ZlmiQafHTTPYtGgfQzgDIDza685KM5tJHPesuJU88aSfVIy
-            R0oV3m8/CooJcX9CPSGR8hP8nrczRNBEDAX4FtKDvrIvwWcefMqA6Vdmx/ZjI+ll
-            E0g/gOvthjtJHv5azj3Uy9VrP7ye+v8CAwEAAaNTMFEwHQYDVR0OBBYEFHRhyLlH
-            n0QnaUdgKcZkFRNEe5N8MB8GA1UdIwQYMBaAFHRhyLlHn0QnaUdgKcZkFRNEe5N8
-            MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBACO835DzSEPOFeM/
-            vZvPB6zL9f8X589Ykl+TB9Upal7OtSSvzK6vMSlNT8dBUWe5zIsN2cAPD4gPbAHu
-            nFhKHoF9qGMY/9W/QiCcjcYnrwvhy7HHAO41TRZfH4aUCyHko65Uy9jFYro4xpIb
-            dImcm+Q2atw2jzKj66pNgm3IKf326YU1372FBKsBhf18RWpDKLRgZLt06iCr1FYK
-            7iPvhppZ0RXP26XjaupX4Um7Ng979YpMiBII679VAZeOVbQvAIHHUR5LBcUjgOLs
-            ucF59qDZwRZW3inSJAbCZeeHE1iE4WGSbnwAkY/ctWN1Z8qzB8BAFd2xSYbmalI5
-            pgAraJE=
+            AQoCggEBAM9J7GmDKbNm+MdPi84KK8fzs3w4wAyyqjG1aGWTUOq9aSRhBSzfuAja
+            BOn+mRozKbDg0IE2eCOB+UTSj7qyuCY4WUUTvBMVDMIYS5kcS31Bvc8ft6CgEPkF
+            caVS+6KxgyYEYUgI8eTXaCu4GOEkaQzTHLiYIhzWt2a3VfqCjFPphInJk8wKgg5/
+            bFE2M/VyyDzM0y2lAxfOZVIhQchnYfzgbjT3NPp+tSH1YV1b+FGqTWQFqPVIzg0M
+            5EIDBo0dENCPw2BIQWecoKzbOppIuXrb8T2OXXMgRUj9et8Fc4O8UtUyhlWb+rIG
+            Jg7T2M5JDVm1+uR/g8OC4RbnD6mopSsCAwEAAaNTMFEwHQYDVR0OBBYEFMTzem4C
+            VU0ImcCwYQyRTsZLP9bTMB8GA1UdIwQYMBaAFMTzem4CVU0ImcCwYQyRTsZLP9bT
+            MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAEKqXmFYA1Z7EFqG
+            /hj4oBMBTpRotgH2J7ReOMUIUlTS3DggreiCP21C929Q3HkMgPDQe5CGufdii5N8
+            GLxvxf42XAA7pQRrxmS7K1LUj76iNinMRiy1u0JiRT2QXZRVE96oAW1EH6sokYtZ
+            Rr+YErzAWZteM44kV2MQD4FVAJmPAn4c/f+t4A+Pj5SGQgI0e8IkaLvb6iPJ44+F
+            1gjJnmdTar6csz1a3UdhHOwTRRlXkcg970oSQyrLfD6wYhmv40SH0kNtiKUVLiRl
+            2Kt7t28U25Jbh9ib3nl6BkVtIwjxtQHTHWbMwguP5jIYK0FcO2jO3DcShjLFYkCR
+            AxHj14o=
             -----END CERTIFICATE-----
         run: >-
           python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-diagnostics
@@ -300,24 +300,24 @@ jobs:
           CORPUS_RUN_NONCE: ${{ steps.corpus_run.outputs.run_nonce }}
           GBB_PPU_SUITE_CERTIFICATE: |
             -----BEGIN CERTIFICATE-----
-            MIIDMTCCAhmgAwIBAgIUFgwLBtXcCQYMQCm9u6l9wqHB35wwDQYJKoZIhvcNAQEL
+            MIIDMTCCAhmgAwIBAgIUUOeqKRJUcfIV+zURnaERnETjPXAwDQYJKoZIhvcNAQEL
             BQAwKDEmMCQGA1UEAwwdR2FiYmFCb3kgUGhhc2UgMjggRGlhZ25vc3RpY3MwHhcN
-            MjYxMjA4MTU1OTQ0WhcNMjcwMTA3MTU1OTQ0WjAoMSYwJAYDVQQDDB1HYWJiYUJv
+            MjYxMjA4MTYzMDUzWhcNMjcwMTA3MTYzMDUzWjAoMSYwJAYDVQQDDB1HYWJiYUJv
             eSBQaGFzZSAyOCBEaWFnbm9zdGljczCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
-            AQoCggEBAKZwvEhQCymJLgqytd34qfHOsvxku2rIXW2GMFzBIsZPlW0JLRzjMr/p
-            6FLyhNOfjoSRSmElx7uuFA6LX1YEkyiSpGgtmveNo6QvVgSEkBsPOe37e0sRJq1U
-            2xXl4tCOrY/PScgE0mJqeH5eS/Je/1vm3joI1ECBu5/zN+u28dKDCd/Hr7istKP1
-            Du5DzEp85zBQw0023ZlmiQafHTTPYtGgfQzgDIDza685KM5tJHPesuJU88aSfVIy
-            R0oV3m8/CooJcX9CPSGR8hP8nrczRNBEDAX4FtKDvrIvwWcefMqA6Vdmx/ZjI+ll
-            E0g/gOvthjtJHv5azj3Uy9VrP7ye+v8CAwEAAaNTMFEwHQYDVR0OBBYEFHRhyLlH
-            n0QnaUdgKcZkFRNEe5N8MB8GA1UdIwQYMBaAFHRhyLlHn0QnaUdgKcZkFRNEe5N8
-            MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBACO835DzSEPOFeM/
-            vZvPB6zL9f8X589Ykl+TB9Upal7OtSSvzK6vMSlNT8dBUWe5zIsN2cAPD4gPbAHu
-            nFhKHoF9qGMY/9W/QiCcjcYnrwvhy7HHAO41TRZfH4aUCyHko65Uy9jFYro4xpIb
-            dImcm+Q2atw2jzKj66pNgm3IKf326YU1372FBKsBhf18RWpDKLRgZLt06iCr1FYK
-            7iPvhppZ0RXP26XjaupX4Um7Ng979YpMiBII679VAZeOVbQvAIHHUR5LBcUjgOLs
-            ucF59qDZwRZW3inSJAbCZeeHE1iE4WGSbnwAkY/ctWN1Z8qzB8BAFd2xSYbmalI5
-            pgAraJE=
+            AQoCggEBAM9J7GmDKbNm+MdPi84KK8fzs3w4wAyyqjG1aGWTUOq9aSRhBSzfuAja
+            BOn+mRozKbDg0IE2eCOB+UTSj7qyuCY4WUUTvBMVDMIYS5kcS31Bvc8ft6CgEPkF
+            caVS+6KxgyYEYUgI8eTXaCu4GOEkaQzTHLiYIhzWt2a3VfqCjFPphInJk8wKgg5/
+            bFE2M/VyyDzM0y2lAxfOZVIhQchnYfzgbjT3NPp+tSH1YV1b+FGqTWQFqPVIzg0M
+            5EIDBo0dENCPw2BIQWecoKzbOppIuXrb8T2OXXMgRUj9et8Fc4O8UtUyhlWb+rIG
+            Jg7T2M5JDVm1+uR/g8OC4RbnD6mopSsCAwEAAaNTMFEwHQYDVR0OBBYEFMTzem4C
+            VU0ImcCwYQyRTsZLP9bTMB8GA1UdIwQYMBaAFMTzem4CVU0ImcCwYQyRTsZLP9bT
+            MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAEKqXmFYA1Z7EFqG
+            /hj4oBMBTpRotgH2J7ReOMUIUlTS3DggreiCP21C929Q3HkMgPDQe5CGufdii5N8
+            GLxvxf42XAA7pQRrxmS7K1LUj76iNinMRiy1u0JiRT2QXZRVE96oAW1EH6sokYtZ
+            Rr+YErzAWZteM44kV2MQD4FVAJmPAn4c/f+t4A+Pj5SGQgI0e8IkaLvb6iPJ44+F
+            1gjJnmdTar6csz1a3UdhHOwTRRlXkcg970oSQyrLfD6wYhmv40SH0kNtiKUVLiRl
+            2Kt7t28U25Jbh9ib3nl6BkVtIwjxtQHTHWbMwguP5jIYK0FcO2jO3DcShjLFYkCR
+            AxHj14o=
             -----END CERTIFICATE-----
         run: python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-suite --rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification
       - name: Retain the Phase 28 native suite
