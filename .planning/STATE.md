@@ -5,9 +5,9 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Phase 28 Plan 28-06 Task 3 stopped after its one D-319 manual preflight readback could not retrieve the required job logs; no qualification push was made.
-stopped_at: D-319 manual workflow run 47983065165 succeeded at candidate 6eb9ee4fd8313f0e7a840ca510cb7be35c9ee6e2, but the one authenticated readback failed on unavailable job logs and wrote a terminal record. No retry, qualification push, or product PR is authorized; PPU-07–10 remain Pending.
-last_updated: "2026-12-08T04:16:41Z"
+status: Phase 28 Plan 28-06 Task 3 resumed under D-327 after the D-319 job-log CLI refusal was diagnosed and a focused regression passed; no new preflight or qualification run has started.
+stopped_at: D-319 run 47983065165 remains terminal history. D-327 authorizes one new candidate, one manual preflight/readback, and the conditional D-317 qualification push only after a complete preflight pass.
+last_updated: "2026-12-08T04:30:30Z"
 last_activity: 2026-12-08
 state_head: 6eb9ee4fd8313f0e7a840ca510cb7be35c9ee6e2
 progress:
@@ -16,7 +16,7 @@ progress:
   total_plans: 28
   completed_plans: 27
   percent: 75
-last_activity_desc: Frozen candidate 6eb9ee4 passed focused tests and inline review. Its one manual preflight run and sole job succeeded, but authenticated log retrieval failed; the terminal readback is preserved and qualification was not pushed.
+last_activity_desc: Diagnosed D-319's suppressed `gh api` escape-sequence refusal; added a job-log-only opt-in and positive/negative regression, recorded D-327 in the existing Plan 28-06 slot, and preserved the terminal D-319 evidence. A new candidate is not yet frozen or dispatched.
 ---
 
 # Project State
@@ -33,8 +33,8 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 Phase: 28 (Continuation, Performance, and Scope Qualification)
 Current Plan: 6
 Total Plans in Phase: 7
-Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the D-321 bootstrap merged through protection; the D-322 rerun passed; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and the final four policy CTests passed; candidate 6eb9ee4 received an inline review; its one manual preflight was terminal because job logs were unavailable; qualification was not started.)
-Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. Candidate 6eb9ee4 was reviewed inline and dispatched once. Run 47983065165 and its job succeeded, but the one authenticated readback could not retrieve job logs and wrote terminal.json; no receipt or qualification run exists. PPU-07–10 remain Pending.
+Plan: 6 of 7 (Tasks 1–2 and Plan 28-07 are complete; the protected D-321 bootstrap and D-322 rerun are completed evidence; D-323 set only main's GitHub approval count to zero; D-324 reconciliation and the final four policy CTests passed; D-319 remains terminal; D-327 root cause is diagnosed and its focused regression passes.)
+Status: PR #163 merged as b7f73d261591b33c91878d5cb7a7e1ca7b58992c after all required checks passed. Branch protection, strict contexts, and admin enforcement remain active; required approval count is zero. Candidate 6eb9ee4 and D-319 run 47983065165 remain terminal history: its run/job and artifact passed, but local `gh api` rejected the logs' terminal escape sequences. D-327 authorizes one new exact candidate, one manual preflight/readback, and the conditional qualification push only after a complete preflight pass. The new candidate has not been frozen or dispatched; PPU-07–10 remain Pending.
 Last activity: 2026-12-08
 
 Progress: [███████░░░] 75%
@@ -65,13 +65,13 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, D-324 policy reconciliation, four final policy CTests, candidate review, and the one D-319 manual preflight run are complete. The authenticated preflight readback ended terminally because job logs could not be retrieved.
-**Next plan:** Plan 28-06 Task 3 requires a new bounded recovery discussion before any further preflight or qualification; the current one-use preflight allowance is spent.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap merge, D-324 policy reconciliation, final candidate checks/review, and D-319's terminal manual preflight are complete. The log retrieval root cause is diagnosed and the D-327 local regression passes.
+**Next plan:** Continue Plan 28-06 Task 3 under D-327: finish the bounded code/report/key candidate, inline no-fix review, one new manual preflight/readback, then the conditional one-time qualification and protected product handoff only if each gate passes.
 **Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains incomplete; no later v0.5 phase is available.
-**Who acts next:** The owner acts next to define a new bounded recovery scope or decide to leave PPU-07–10 pending. No routine execution step remains authorized under the current terminal result.
-**Next command:** `$gsd-discuss-phase 28`.
+**Who acts next:** The current agent continues autonomously; no user action is needed unless a genuinely new scope or safety boundary appears.
+**Next command:** `$gsd-autonomous --from 28` if this active recovery is interrupted and needs resuming.
 
-Preserve the terminal D-319 evidence, the candidate SHA, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. Do not retry the readback, dispatch another preflight, push the conditional qualification candidate, or open the product PR under this scope.
+Preserve the terminal D-319 evidence and candidate SHA, branch protection with zero required approvals and strict required checks, all PPU requirements as Pending, the v0.4 dispositions, and both disabled automatic-advance flags. D-327 permits only the new one-shot preflight and the existing conditional qualification attempt described in Plan 28-06; any failure or ambiguity stops before the next gate.
 
 D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 

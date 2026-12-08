@@ -25,9 +25,9 @@
     }
   ],
   "next": {
-    "command": "$gsd-discuss-phase 28",
-    "label": "Define a new bounded Phase 28 recovery",
-    "reason": "The single D-319 preflight run succeeded, but its required authenticated log readback failed terminally; no qualification push is permitted under the spent scope."
+    "command": "$gsd-autonomous --from 28",
+    "label": "Continue the authorized D-327 Phase 28 recovery",
+    "reason": "D-319 remains terminal history. D-327 permits one reviewed candidate, one manual preflight dispatch/readback, and the conditional qualification attempt only after a complete preflight pass."
   },
-  "updated_at": "2026-12-08T04:16:41Z"
+  "updated_at": "2026-12-08T04:30:30Z"
 }
