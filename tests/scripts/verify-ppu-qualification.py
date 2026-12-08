@@ -262,10 +262,9 @@ FINAL_RECEIPT_CONTRACT = {
         "bind native-linux-x64 and perf-gate to the same successful push"
     ),
     "preflight": (
-        "one separate no-test workflow_dispatch record preflight must pass authenticated exact-run, single-job, accessible-log, "
-        "and run-bound artifact checks before the qualification push; it is not qualification evidence"
+        "D-327 requires one fresh no-test workflow_dispatch record preflight after the terminal D-319 readback. Its authenticated exact-run, single-job, bounded job-log, and run-bound artifact checks must pass before the qualification push; it is not qualification evidence"
     ),
-    "preflight_receipt": "build/phase28/qualification-recovery/preflight-d319/preflight-receipt.json",
+    "preflight_receipt": "build/phase28/qualification-recovery/preflight-d327/preflight-receipt.json",
     "suite_deadline": "existing 60-minute native-linux job; separate 600-second Cachegrind cap",
     "contract_only_is_final_qualification": False,
     "next_plan_source_updates": [],
@@ -944,16 +943,27 @@ def positive_id(value: object) -> bool:
     return type(value) is int and value > 0
 
 
-def github_api_bytes(endpoint: str, limit: int = MAX_RECEIPT_BYTES) -> bytes:
+def github_api_bytes(
+        endpoint: str, limit: int = MAX_RECEIPT_BYTES, *, allow_escape_sequences: bool = False) -> bytes:
     """Make one bounded, credential-safe API download using the local GitHub CLI."""
     env = os.environ.copy()
     env.pop("GH_DEBUG", None)
     env["GH_PROMPT_DISABLED"] = "1"
     deadline = time.monotonic() + GITHUB_REQUEST_SECONDS
+    command = ["gh", "api"]
+    if allow_escape_sequences:
+        allowed_log_endpoint = (
+            rf"repos/{re.escape(QUALIFICATION_REPOSITORY)}/actions/jobs/[1-9][0-9]*/logs")
+        if not re.fullmatch(allowed_log_endpoint, endpoint):
+            raise Reject("terminal escape sequences are allowed only for bounded Actions job-log downloads")
+        command.append("--allow-escape-sequences")
+    command.extend([
+        "--hostname", "github.com", "--method", "GET",
+        "--header", "Accept: application/vnd.github+json", endpoint,
+    ])
     try:
         process = subprocess.Popen(
-            ["gh", "api", "--hostname", "github.com", "--method", "GET",
-             "--header", "Accept: application/vnd.github+json", endpoint],
+            command,
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )
     except OSError:
@@ -1217,7 +1227,7 @@ def _write_preflight_json(path: Path, value: dict[str, Any]) -> None:
 
 def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path) -> int:
     """Capture authenticated GitHub records and retain one terminal preflight result."""
-    expected_dir = root / "build/phase28/qualification-recovery/preflight-d319"
+    expected_dir = root / "build/phase28/qualification-recovery/preflight-d327"
     evidence_dir = Path(os.path.abspath(str(evidence_dir if evidence_dir.is_absolute() else root / evidence_dir)))
     receipt_path = Path(os.path.abspath(str(receipt_path if receipt_path.is_absolute() else root / receipt_path)))
     terminal_path = evidence_dir / "terminal.json"
@@ -1305,7 +1315,8 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
         logs_raw = None
         if isinstance(jobs, list) and len(jobs) == 1 and isinstance(jobs[0], dict) and positive_id(jobs[0].get("id")):
             try:
-                logs_raw = github_api_bytes(f"{base}/jobs/{jobs[0]['id']}/logs", MAX_RECEIPT_BYTES)
+                logs_raw = github_api_bytes(
+                    f"{base}/jobs/{jobs[0]['id']}/logs", MAX_RECEIPT_BYTES, allow_escape_sequences=True)
                 (evidence_dir / "job-logs.zip").write_bytes(logs_raw)
                 (evidence_dir / "job-logs.txt").write_text(_preflight_log_text(logs_raw), encoding="utf-8")
             except Exception as error:
@@ -1353,6 +1364,61 @@ def check_preflight(root: Path, rev: str, evidence_dir: Path, receipt_path: Path
             except OSError:
                 pass
         raise reason
+
+
+def self_test_github_log_escape_option() -> int:
+    fixture = (
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "if '--allow-escape-sequences' not in sys.argv:\n"
+        "    sys.stderr.write('the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway\\n')\n"
+        "    raise SystemExit(1)\n"
+        "sys.stdout.buffer.write(b'bounded log fixture \\x1b[31mred\\x1b[0m\\n')\n"
+    )
+    expected = b"bounded log fixture \x1b[31mred\x1b[0m\n"
+    with tempfile.TemporaryDirectory(prefix="gbb-gh-log-escape-") as temporary:
+        executable = Path(temporary) / "gh"
+        executable.write_text(fixture, encoding="utf-8")
+        executable.chmod(0o700)
+        previous_path = os.environ.get("PATH", "")
+        os.environ["PATH"] = temporary + os.pathsep + previous_path
+        try:
+            try:
+                raw = github_api_bytes(
+                    "repos/szTheory/gabbaboy/actions/jobs/456/logs", 1024, allow_escape_sequences=True)
+            except Reject as error:
+                raise SystemExit(f"GitHub log download did not pass the escape-sequence option: {error}") from None
+            if raw != expected:
+                raise SystemExit("GitHub log download changed captured bytes while allowing terminal escapes")
+            try:
+                github_api_bytes("repos/szTheory/gabbaboy/actions/jobs/456/logs", 1024)
+            except Reject:
+                pass
+            else:
+                raise SystemExit("GitHub log control accepted the terminal escape refusal without the opt-in")
+            try:
+                github_api_bytes("repos/szTheory/gabbaboy/actions/artifacts/456/zip", 1024,
+                                 allow_escape_sequences=True)
+            except Reject as error:
+                if "only for bounded Actions job-log downloads" not in str(error):
+                    raise SystemExit("GitHub artifact control was rejected for the wrong reason") from None
+            else:
+                raise SystemExit("GitHub artifact control accepted the log-only escape-sequence opt-in")
+            old_command = [
+                "gh", "api", "--hostname", "github.com", "--method", "GET",
+                "--header", "Accept: application/vnd.github+json",
+                "repos/szTheory/gabbaboy/actions/jobs/456/logs",
+            ]
+            negative = subprocess.run(
+                old_command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=3, check=False,
+            )
+            if (negative.returncode == 0 or
+                    b"the response contains terminal escape sequences" not in negative.stderr):
+                raise SystemExit("GitHub log negative control did not reproduce the CLI escape-sequence refusal")
+        finally:
+            os.environ["PATH"] = previous_path
+    return 1
 
 
 def self_test_preflight() -> int:
@@ -1453,6 +1519,7 @@ def self_test_preflight() -> int:
     if preflight_run_list_matches(wrong_id_listing, rev, workflow_id):
         raise SystemExit("run listing with a different workflow ID was accepted as the manual preflight")
     rejected = 1
+    rejected += self_test_github_log_escape_option()
     intent_controls = (
         ("wrong-intent-event", "event", "push", "candidate, ref, event, workflow"),
         ("invalid-intent-workflow", "workflow_id", 0, "invalid workflow ID"),
@@ -2045,7 +2112,7 @@ def render_report(report: dict[str, Any]) -> bytes:
         "",
         "The sorted `source_paths` allowlist and its mode/blob identities bind source and expectation inputs. Its canonical SHA-256 digest covers each sorted repository-relative path, mode, and Git blob identity. Only this report and the later generated receipt are outside the digest. Mutable GSD progress files are not evidence inputs because plan and phase bookkeeping changes them after this report is committed.",
         "",
-        "Before the one additional qualification push, D-319 requires a separate manual workflow_dispatch no-test Actions record preflight. Its authenticated run, sole job, accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref, and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
+        "Before the one additional qualification push, D-327 requires a separate manual workflow_dispatch no-test Actions record preflight because D-319's authenticated readback is terminal. The new run, sole job, bounded accessible log and run-bound artifact must agree on the same full candidate SHA and dedicated ref, and a push run at that SHA is rejected. The preflight is diagnostic-only and cannot satisfy a Phase 28 requirement or substitute for the final suite and performance receipt.",
         "",
         "The exact final-head receipt is `not-collected` here. It must bind the post-report commit, report blob, complete unfiltered suite inventory/results, four continuation categories, both CGB software modes, unchanged legacy and supplemental performance receipts, retained raw artifact hashes, process statuses, and cleanup. Without that receipt, final qualification remains unclaimed.",
         "",
