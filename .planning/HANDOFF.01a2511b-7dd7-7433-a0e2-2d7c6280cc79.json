@@ -1,0 +1,46 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-09T00:07:12.300Z",
+  "session_id": "01a2511b-7dd7-7433-a0e2-2d7c6280cc79",
+  "role": null,
+  "role_id": null,
+  "phase": "28",
+  "phase_name": "Continuation, Performance, and Scope Qualification",
+  "phase_dir": "GB-28-continuation-performance-and-scope-qualification",
+  "plan": 6,
+  "task": 3,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": 1, "name": "Prove the qualification collector, then finish all tracked inputs", "status": "done"},
+    {"id": 2, "name": "Resolve the observed failures and freeze the reviewed recovery inputs", "status": "done"}
+  ],
+  "remaining_tasks": [
+    {"id": 3, "name": "Admit and qualify one fresh D-337 candidate through reviewed intent and exact raw workflow evidence", "status": "in_progress", "progress": "D-334 ended terminally before intent/ref update. D-337 is authorized but its plan correction and confirming review have not started."}
+  ],
+  "blockers": [
+    {"description": "D-334's reviewed plan required authenticated main_sha, but the unchanged closed-world v2 intent validator accepts exactly nine fields and rejects additions.", "type": "technical", "workaround": "D-337 permits one plan-only correction and exact confirming review using the unchanged schema. Do not change or weaken the validator; if main_sha cannot be bound, stop before candidate creation."},
+    {"description": "D-334's expected inline exact-head review report was absent after its one invocation, so the review pass was not established.", "type": "technical", "workaround": "D-334 is terminal and must not be retried. A fresh D-337 candidate requires a durable exact-head no-fix review receipt."},
+    {"description": "D-334 candidate 378deddca45aeaee2acb63c42442a3e4462d2e9b and its one-shot review are spent.", "type": "technical", "workaround": "Preserve its branch and evidence; use one fresh candidate only after D-337's corrected plan passes exact review."}
+  ],
+  "async_jobs": [],
+  "human_actions_pending": [],
+  "decisions": [
+    {"decision": "D-334 remains terminal; its candidate cannot be reused and its absent review report cannot be inferred or rerun.", "rationale": "The existing one-attempt scope ended at a missing retained review artifact and an unsatisfiable main_sha binding under the unchanged nine-field validator.", "phase": "28"},
+    {"decision": "D-337 permits one plan-only correction and confirming review, then one fresh gated recovery cycle only if that review passes.", "rationale": "The owner authorized a narrow recovery while retaining the validator contract, exact review evidence, existing time caps, and terminal-on-failure rule.", "phase": "28"},
+    {"decision": "Pause before the D-337 plan correction and resume through GSD when ready.", "rationale": "The owner explicitly invoked $gsd-pause-work after authorizing the scope.", "phase": "28"}
+  ],
+  "uncommitted_files": [
+    " M .planning/PROJECT.md",
+    " M .planning/STATE.md",
+    " M .planning/config.json",
+    " M .planning/context/DECISIONS.md",
+    " M .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md",
+    " M .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-CONTEXT.md",
+    " M .planning/phases/GB-28-continuation-performance-and-scope-qualification/.continue-here.md",
+    "?? .planning/HANDOFF.01a2511b-7dd7-7433-a0e2-2d7c6280cc79.json",
+    "?? .planning/sessions/"
+  ],
+  "next_action": "On owner resume via $gsd-resume-work, read this handoff and required artifacts, make one D-337 plan-only correction, and obtain one exact confirming plan review before creating any candidate. If the unchanged nine-field schema cannot bind authenticated main_sha, stop before candidate creation.",
+  "context_notes": "Phase 28 remains incomplete. D-334 is terminal; no intent/ref update, dispatch, qualification, PR, or requirement change occurred. D-337 is authorized but has not started. After a successful plan review, every candidate, admission, operation, qualification, receipt, and protected handoff gate remains conditional and terminal on failure. Existing 60m native, 40m performance, 600s Cachegrind, per-test, and 15m preflight caps remain unchanged. PPU-07 through PPU-10 remain Pending until protected handoff passes. The user's edits to PROJECT.md and config.json are pre-existing and excluded from the handoff commit. No native apps or task-owned processes remain active."
+}

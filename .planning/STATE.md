@@ -6,10 +6,10 @@ current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
 status: Phase 28 remains incomplete. D-334 stopped after the exact-workflow admission and focused local checks; the inline review report was not established and the preflight intent schema cannot bind main_sha without a prohibited validator change.
-stopped_at: "D-334 terminal gate: intent contract cannot bind main_sha and inline review report is absent"
-last_updated: "2026-12-08T23:53:30.329Z"
+stopped_at: Paused before D-337 Plan 28-06 correction/review; one bounded scope is authorized and awaits resume.
+last_updated: "2026-12-09T00:01:00.097Z"
 last_activity: 2026-12-08
-state_head: f5812be0027478f85cd97cc567c9325d22eadf9d
+state_head: cfeada490bc8134a2a236e2244f85e7a7aff0376
 progress:
   total_phases: 4
   completed_phases: 3
@@ -65,10 +65,10 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 ## Owner Handoff
 
 **Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The single D-334 candidate passed its focused local checks but stopped before any intent or ref write; the inline review report was absent and was not rerun.
-**Next plan:** Do not resume D-334; wait for owner authorization of a new bounded Phase 28 scope.
+**Next plan:** D-337 plan correction and exact review remain; after pass, one bounded fresh candidate cycle under the recorded caps.
 **Next phase:** Phase 28 remains the active incomplete phase. Do not start Phase 29 until a new reviewed bounded scope resolves the terminal D-334 contract conflict and Phase 28 gates pass.
-**Who acts next:** The owner decides whether to authorize a new bounded Phase 28 scope. No further D-334 attempt is authorized under the current scope.
-**Next command:** $gsd-discuss-phase 28
+**Who acts next:** The owner resumes with $gsd-resume-work when ready; no further scope decision is needed for D-337.
+**Next command:** $gsd-resume-work
 
 Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
@@ -241,9 +241,9 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-08T23:43:42.577Z
-**Stopped at:** D-334 terminal gate: intent contract cannot bind main_sha and inline review report is absent
-**Next command:** `$gsd-discuss-phase 28`
+**Last session:** 2026-12-09T00:00:59.598Z
+**Stopped at:** Paused before D-337 Plan 28-06 correction/review; one bounded scope is authorized and awaits resume.
+**Next command:** `$gsd-resume-work`
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md
 
 ### Blockers
