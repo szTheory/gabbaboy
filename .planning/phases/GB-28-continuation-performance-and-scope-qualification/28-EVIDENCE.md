@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "fcec2442e869698cf9a298fe4e1594484eb89cf2",
+      "blob": "245e61c8cb005c7e3d2a97cb518d8e1349527836",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -368,7 +368,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
-      "blob": "6c94d05d78578449ff3d395f68a06a8d3c2d3171",
+      "blob": "2efa8a192e55c26dc2ab7db1d27d6a38af538a97",
       "mode": "100644"
     },
     "tests/data/state-forks.json": {
@@ -440,7 +440,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-state-pins.py": {
-      "blob": "6e30fd3b5e86456bc2bd273325cb2e1a04c97705",
+      "blob": "596024896761ff376218fba6c7eda8550edeb901",
       "mode": "100644"
     },
     "tests/scripts/verify-support-ledger.py": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "3109d33691924f761fc49392b7d20e4e01de022a02ca67e1c2cf0e8dd5552b4a"
+  "source_tree_digest": "8716bd5241e3cfd7fa1c8a0f66ce7a8f857cd0bf7cf0a31792358f84953fb781"
 }
 ```
