@@ -50,6 +50,10 @@ SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 PRE_PHASE_REV = "2e74c7455af72b88eaa0729d2c0b461d5ad2e405"
 QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
 QUALIFICATION_REPOSITORY = "szTheory/gabbaboy"
+# Command prefix for the local GitHub CLI. The Windows self-test overrides this
+# with an explicit interpreter invocation because Windows cannot execute an
+# extensionless PATH shim the way POSIX can.
+GITHUB_CLI: tuple[str, ...] = ("gh",)
 QUALIFICATION_WORKFLOW = ".github/workflows/ci.yml"
 PREFLIGHT_BRANCH = "gsd/phase-28-observability-preflight"
 PREFLIGHT_REF = f"refs/heads/{PREFLIGHT_BRANCH}"
@@ -959,7 +963,7 @@ def github_api_bytes(
     env.pop("GH_DEBUG", None)
     env["GH_PROMPT_DISABLED"] = "1"
     deadline = time.monotonic() + GITHUB_REQUEST_SECONDS
-    command = ["gh", "api"]
+    command = [*GITHUB_CLI, "api"]
     if allow_escape_sequences:
         allowed_log_endpoint = (
             rf"repos/{re.escape(QUALIFICATION_REPOSITORY)}/actions/jobs/[1-9][0-9]*/logs")
@@ -1406,6 +1410,10 @@ def self_test_github_log_escape_option() -> int:
         executable.chmod(0o700)
         previous_path = os.environ.get("PATH", "")
         os.environ["PATH"] = temporary + os.pathsep + previous_path
+        module = sys.modules[__name__]
+        previous_cli = module.GITHUB_CLI
+        if os.name == "nt":
+            module.GITHUB_CLI = (sys.executable, str(executable))
         try:
             try:
                 raw = github_api_bytes(
@@ -1429,7 +1437,7 @@ def self_test_github_log_escape_option() -> int:
             else:
                 raise SystemExit("GitHub artifact control accepted the log-only escape-sequence opt-in")
             old_command = [
-                "gh", "api", "--hostname", "github.com", "--method", "GET",
+                *module.GITHUB_CLI, "api", "--hostname", "github.com", "--method", "GET",
                 "--header", "Accept: application/vnd.github+json",
                 "repos/szTheory/gabbaboy/actions/jobs/456/logs",
             ]
@@ -1441,6 +1449,7 @@ def self_test_github_log_escape_option() -> int:
                     b"the response contains terminal escape sequences" not in negative.stderr):
                 raise SystemExit("GitHub log negative control did not reproduce the CLI escape-sequence refusal")
         finally:
+            module.GITHUB_CLI = previous_cli
             os.environ["PATH"] = previous_path
     return 1
 
