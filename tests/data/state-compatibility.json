@@ -236,6 +236,63 @@
           "patch": 0
         }
       }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "canonical native-state bytes include the fetched DMG PPU pipeline",
+        "version-1 native states are rejected before applying their serialized body"
+      ],
+      "approval_basis": "The owner adopted D-298 before Phase 26 implementation; this plan executes that decision.",
+      "approved_by": "phase-owner",
+      "base_revision": "7acd3a6e8888ab9d2e03276a9564bc2d015c92b1",
+      "decision": "D-298 advances both state compatibility tokens from 1/1 to 2/2 before fetched PPU state is serialized; this disposition records the same accepted transition against the current protected main base.",
+      "decision_refs": [
+        "DECISIONS.md#D-298",
+        "phase:GB-26-fetch-latched-dmg-pixels/26-07-PLAN.md#Task-1",
+        "phase:GB-26-fetch-latched-dmg-pixels/26-06-SUMMARY.md#focused-fetch-latch-omissions"
+      ],
+      "evidence": {
+        "description": "Completed Plan 26-06 pins nine fetch-latch fields, public continuations and target-only omission controls at implementation revision 459c953c05a64096735bc727d8fb3609cd18fa80.",
+        "revision": "2824491d470426bffee3ed2c78cdc6c9425d6711",
+        "summary_path": "phase:GB-26-fetch-latched-dmg-pixels/26-06-SUMMARY.md"
+      },
+      "current_phase_evidence": {
+        "expectations": {
+          "reference": "phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md",
+          "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
+        },
+        "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
+        "current_fork_source_revision": "a8d89a9e6617248fd632eb5220f38ba05c6c6c89",
+        "summary": {
+          "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
+          "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
+        }
+      },
+      "id": "dmg-fetch-latches-format-break-main-base",
+      "kind": "format-change",
+      "new_golden_sha256": "75a3deb228df54e7b7ba136a035f5c9a1a3fb327b30b915dc6e9de94546eb39e",
+      "old_golden_sha256": "97a54a14637052d63876cb36737adac57b0d7756d63931f1ab662faeaca34979",
+      "rationale": "The 1/1 layout has no safe migration for fetched tile, plane, source and FIFO latches. Version-1 native states are rejected before their body is applied; battery persistence remains unchanged.",
+      "required_token": "format_version",
+      "tokens_after": {
+        "behavior_version": 2,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 4,
+          "patch": 0
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 1,
+        "format_version": 1,
+        "release": {
+          "major": 0,
+          "minor": 4,
+          "patch": 0
+        }
+      }
     }
   ],
   "schema": "state-compatibility-v1"
