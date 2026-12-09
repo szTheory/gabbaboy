@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
 
+# Cancel superseded pull-request matrices; never cancel a push (qualification) run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -27,6 +32,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Cheap deterministic checks before the heavy matrix (D-069 / CI-efficiency).
+      - name: Check planning hygiene before the heavy matrix
+        run: |
+          python3 -I tests/scripts/verify-planning-hygiene.py --check plan-cap --rev "$GITHUB_SHA" --repo .
+          python3 -I tests/scripts/verify-planning-hygiene.py --check state-size --state .planning/STATE.md
       - name: Classify the change with the base commit's classifier
         id: classify
         env:
@@ -174,6 +184,32 @@ jobs:
         id: full_ctest
         continue-on-error: true
         run: ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 --output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"
+      - name: Summarize the first failing tests
+        if: always()
+        shell: bash
+        run: |
+          python3 -I - "${{ steps.corpus_run.outputs.run_nonce }}" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import sys, xml.etree.ElementTree as ET
+          nonce = sys.argv[1]
+          try:
+              root = ET.parse(f"build/cgb-corpus-ctest-{nonce}.xml").getroot()
+          except Exception:
+              print("## CTest summary\n\nNo JUnit XML was produced.")
+              raise SystemExit(0)
+          failed = []
+          for case in root.iter("testcase"):
+              if case.find("failure") is not None or case.find("error") is not None:
+                  failed.append((case.get("classname") or "") + ": " + (case.get("name") or ""))
+          print("## CTest summary\n")
+          if failed:
+              print(f"**{len(failed)} failing test(s):**\n")
+              for name in failed[:50]:
+                  print(f"- `{name.strip(': ')}`")
+              if len(failed) > 50:
+                  print(f"- … and {len(failed) - 50} more")
+          else:
+              print("No failing tests reported in the JUnit XML.")
+          PY
       - name: Build the CGB receipt from this CTest output
         if: always()
         run: python3 -I tests/scripts/verify-cgb-corpus-report.py --from-ctest --build-dir build --receipt build/cgb-corpus-receipt.json
