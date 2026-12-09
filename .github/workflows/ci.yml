@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     needs: changes
-    if: ${{ needs.changes.outputs.kind == 'full' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification')) }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification') || (github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full') }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -787,7 +787,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     needs: changes
-    if: ${{ needs.changes.outputs.kind == 'full' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification')) }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification') || (github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full') }}
     steps:
       - name: Check out source with full history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

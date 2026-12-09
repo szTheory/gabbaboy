@@ -228,11 +228,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "1f99457cd1ae65d26fe5f3e60cf783e78a0e3999",
+      "blob": "4e82f0a693741fef531e030bcb06bfd7b0cf1048",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "c1f6dd220821201976127a39a547ae635a55482c",
+      "blob": "b39df4ccbad8c9f043b76188b2a04ed18fbdf74c",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "fb6f547094ea131541a717e69e5f164037fec058",
+      "blob": "fcec2442e869698cf9a298fe4e1594484eb89cf2",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -292,7 +292,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "e988fbb62fad9165b22dc8eed06f9d8b7e4be18f",
+      "blob": "f7dfef13dd24b235fc0281ee4ccacc8ed96c6a64",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "62689d558a3c94b194f2cc385569afec3900c64e585539fb3acef742ef6b7530"
+  "source_tree_digest": "538a68c68bd38296b6aa54b30728ae6542a1d8c4e01afbf104c514690e9268ff"
 }
 ```

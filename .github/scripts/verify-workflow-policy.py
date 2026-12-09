@@ -2029,7 +2029,7 @@ CI_QUALIFICATION_PUSH = (
     f"github.event_name == 'push' && github.ref == 'refs/heads/{CI_QUALIFICATION_BRANCH}'"
 )
 CI_PERF_GATE_CONDITION = (
-    f"{CI_FULL_CONDITION} && (github.event_name == 'pull_request' || ({CI_QUALIFICATION_PUSH}))"
+    f"({CI_QUALIFICATION_PUSH}) || ({CI_PULL_REQUEST_FULL_CONDITION})"
 )
 CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
 # The classifier is the copy stored at the base commit, so a change cannot loosen the rule that judges it. A base
