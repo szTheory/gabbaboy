@@ -47,7 +47,7 @@ RECONCILED_POLICY_SOURCE_SHA256 = "a8c41c5a9ef9e3a0795972e0a91b35d738e6bf1c811e1
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
-RECONCILED_POLICY_CHANGED_FUNCTIONS = {"check_all", "check_timeout_ledger", "self_test"}
+RECONCILED_POLICY_CHANGED_FUNCTIONS = {"_mutations", "check_all", "check_timeout_ledger", "self_test"}
 RECONCILED_POLICY_ADDED_GLOBALS = {
     "PHASE28_PREFLIGHT", "PHASE28_PREFLIGHT_RECORD_RUN", "PHASE28_PREFLIGHT_TIMEOUTS",
 }
