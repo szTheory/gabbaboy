@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "245e61c8cb005c7e3d2a97cb518d8e1349527836",
+      "blob": "148d1f4abf2873e7aa6fa8bc499ae009df9ff4ad",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -404,7 +404,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "6819ee25b5226a6158690b26c16d7b7c545cad84",
+      "blob": "98b0c03e4367a922d705afe7e722c4ecb4d45026",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
@@ -424,11 +424,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-fixtures.py": {
-      "blob": "117a939036304322dd0fac5d22ff1c65d333515a",
+      "blob": "9efa4ab85218b232345ef7794d0626a3b1765d54",
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "d0f2018282cb3623c2330b8d2a35d9edbafaca19",
+      "blob": "0fc537a5c6d4ccab52cd81fcd7b9e462caf8f560",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -440,7 +440,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-state-pins.py": {
-      "blob": "596024896761ff376218fba6c7eda8550edeb901",
+      "blob": "efc819a533b7eda9a2fb0cf2beb9cf1779b99d06",
       "mode": "100644"
     },
     "tests/scripts/verify-support-ledger.py": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "8716bd5241e3cfd7fa1c8a0f66ce7a8f857cd0bf7cf0a31792358f84953fb781"
+  "source_tree_digest": "9b0fc0a824e8d5e5d2391e594559b6853da9574efc4835ddacfc6c68ce078fc3"
 }
 ```

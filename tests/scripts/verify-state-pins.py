@@ -718,7 +718,9 @@ def write_receipt(path, platform, result):
 def write_git_file(repo, path, content):
     target = os.path.join(repo, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "w", encoding="utf-8") as handle:
+    # Write LF exactly; Windows text mode would otherwise translate to CRLF and
+    # change the committed fixture bytes that the line-anchored checks inspect.
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(content)
 
 

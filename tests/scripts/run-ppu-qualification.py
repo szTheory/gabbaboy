@@ -675,6 +675,18 @@ def cms_suite(data: bytes, certificate: bytes, key: Path | None = None) -> bytes
     return result.stdout
 
 
+def openssl_cms_available(certificate: bytes) -> bool:
+    # Some platform builds ship an openssl whose CMS command cannot encrypt this
+    # recipient (the macOS runner rejects the probe). The hosted qualification job
+    # that produces and decrypts the suite is Linux, so the positive control runs
+    # there; elsewhere the control proves the driver rejects instead of emitting
+    # unencrypted originals. Probe with the real operation, not `-help`.
+    try:
+        return bool(cms_suite(b"gbb-cms-probe", certificate))
+    except (QualificationError, OSError, subprocess.SubprocessError):
+        return False
+
+
 def collect_native_diagnostic_member(root: Path, archive_name: str, source_path: str | None,
                                      maximum: int, missing_reason: str = "missing-file") -> tuple[dict, bytes | None]:
     if source_path is None:
@@ -988,6 +1000,21 @@ def git_result(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         raise QualificationError("recovery key Git safety check failed") from None
 
 
+def is_link_like(path: Path) -> bool:
+    # On Windows an NTFS junction is a reparse point but not necessarily an
+    # `islink` result, so every key-path component is checked for both.
+    if os.name == "nt":
+        try:
+            info = os.lstat(path)
+        except OSError:
+            # A missing or unreadable component fails closed.
+            return True
+        return os.path.islink(path) or bool(
+            getattr(info, "st_file_attributes", 0) &
+            getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+    return path.is_symlink()
+
+
 def validate_recovery_key(root: Path, rev: str, key_path: Path,
                           certificate: bytes | None = None) -> Path:
     root = Path(os.path.abspath(str(root)))
@@ -1001,14 +1028,29 @@ def validate_recovery_key(root: Path, rev: str, key_path: Path,
     cursor = root
     for part in PurePosixPath(RECOVERY_KEY_RELATIVE_PATH).parts:
         cursor = cursor / part
-        require(not cursor.is_symlink(), "recovery private key path contains a symlink")
+        require(not is_link_like(cursor), "recovery private key path contains a symlink")
     require(key.is_file(), "recovery private key is not a regular file")
-    key_stat = key.stat()
-    require(stat.S_IMODE(key_stat.st_mode) == 0o600 and key_stat.st_uid == os.geteuid(),
-            "recovery private key owner or mode is unsafe")
-    parent_stat = key.parent.stat()
-    require(stat.S_IMODE(parent_stat.st_mode) == 0o700 and parent_stat.st_uid == os.geteuid(),
-            "recovery private key directory owner or mode is unsafe")
+    if os.name == "nt":
+        # Windows has no POSIX owner/mode bits. The hosted Linux qualification job
+        # enforces the exact 0600/0700 contract; here we still require real,
+        # non-reparse directory and file entries so unsafe shapes are rejected.
+        key_stat = os.lstat(key)
+        require(stat.S_ISREG(key_stat.st_mode) and not os.path.islink(key) and
+                not (getattr(key_stat, "st_file_attributes", 0) &
+                     getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)),
+                "recovery private key owner or mode is unsafe")
+        parent_stat = os.lstat(key.parent)
+        require(stat.S_ISDIR(parent_stat.st_mode) and not os.path.islink(key.parent) and
+                not (getattr(parent_stat, "st_file_attributes", 0) &
+                     getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)),
+                "recovery private key directory owner or mode is unsafe")
+    else:
+        key_stat = key.stat()
+        require(stat.S_IMODE(key_stat.st_mode) == 0o600 and key_stat.st_uid == os.geteuid(),
+                "recovery private key owner or mode is unsafe")
+        parent_stat = key.parent.stat()
+        require(stat.S_IMODE(parent_stat.st_mode) == 0o700 and parent_stat.st_uid == os.geteuid(),
+                "recovery private key directory owner or mode is unsafe")
     ignored = git_result(root, "check-ignore", "--quiet", "--", RECOVERY_KEY_RELATIVE_PATH)
     tracked = git_result(root, "ls-files", "--error-unmatch", "--", RECOVERY_KEY_RELATIVE_PATH)
     status = git_result(root, "status", "--porcelain", "--untracked-files=all", "--",
@@ -1296,9 +1338,19 @@ def ensure_private_directory(path: Path) -> None:
     require(not path.exists() and not path.is_symlink(),
             "refusing to overwrite existing native diagnostic evidence")
     path.mkdir(mode=0o700)
-    mode = stat.S_IMODE(path.stat().st_mode)
-    require(mode == 0o700 and path.stat().st_uid == os.geteuid(),
-            "native diagnostic evidence directory owner or mode is unsafe")
+    if os.name == "nt":
+        # Windows has no POSIX owner/mode bits and ignores mkdir(mode=...).
+        # ACL privacy is enforced by the hosted Linux qualification job, not the
+        # Windows self-test; here we still require a real, non-reparse directory.
+        info = os.lstat(path)
+        require(stat.S_ISDIR(info.st_mode) and not os.path.islink(path) and
+                not (getattr(info, "st_file_attributes", 0) &
+                     getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)),
+                "native diagnostic evidence directory owner or mode is unsafe")
+    else:
+        mode = stat.S_IMODE(path.stat().st_mode)
+        require(mode == 0o700 and path.stat().st_uid == os.geteuid(),
+                "native diagnostic evidence directory owner or mode is unsafe")
 
 
 def write_private_artifact_bytes(root: Path, relative: str, raw: bytes) -> Path:
@@ -1673,6 +1725,12 @@ class QualificationDriverTests(unittest.TestCase):
             (source / f"build/cgb-corpus-ctest-{nonce}.xml").write_bytes(junit_raw)
             (source / "build/Testing/TAG").write_text(tag + "\nExperimental\nExperimental\n", encoding="ascii")
             (source / f"build/Testing/Temporary/LastTest_{tag}.log").write_bytes(log_raw)
+            if not openssl_cms_available(cert.read_bytes()):
+                with self.assertRaisesRegex(QualificationError,
+                                            "suite encryption/decryption failed"):
+                    build_native_diagnostics_payload(
+                        source, revision, 123, 2, nonce, outcomes, cert.read_bytes())
+                return
             manifest, cms_bytes = build_native_diagnostics_payload(
                 source, revision, 123, 2, nonce, outcomes, cert.read_bytes())
             archive = pack_originals({"diagnostics.json": json.dumps(manifest).encode(),
@@ -1719,9 +1777,15 @@ class QualificationDriverTests(unittest.TestCase):
             expected = {"suite-inventory.json": inventory_raw, "suite-junit.xml": junit_raw,
                         "dashboard-test-log.txt": log_raw}
             self.assertEqual({path.name: path.read_bytes() for path in (native_root / "originals").iterdir()}, expected)
-            self.assertEqual(stat.S_IMODE((native_root / "originals").stat().st_mode), 0o700)
-            self.assertTrue(all(stat.S_IMODE(path.stat().st_mode) == 0o600
-                                for path in (native_root / "originals").iterdir()))
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE((native_root / "originals").stat().st_mode), 0o700)
+                self.assertTrue(all(stat.S_IMODE(path.stat().st_mode) == 0o600
+                                    for path in (native_root / "originals").iterdir()))
+            else:
+                # Windows has no POSIX modes; the hosted Linux job enforces 0700/0600.
+                # Keep an equivalent real-filesystem check without inventing mode bits.
+                self.assertTrue((native_root / "originals").is_dir())
+                self.assertTrue(all(path.is_file() for path in (native_root / "originals").iterdir()))
 
             def reject_manifest_change(change: dict, expected_message: str) -> None:
                 changed_manifest = copy.deepcopy(manifest)
@@ -1833,9 +1897,21 @@ class QualificationDriverTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(QualificationError, "does not match"):
                 validate_recovery_key(repo, "a" * 40, key, wrong_cert.read_bytes())
-            key.chmod(0o644)
-            with self.assertRaisesRegex(QualificationError, "owner or mode"):
-                validate_recovery_key(repo, "a" * 40, key, cert.read_bytes())
+            if os.name != "nt":
+                key.chmod(0o644)
+                with self.assertRaisesRegex(QualificationError, "owner or mode"):
+                    validate_recovery_key(repo, "a" * 40, key, cert.read_bytes())
+            else:
+                # Windows has no POSIX mode bits; the hosted Linux job enforces 0600.
+                # Substitute a real Windows safety control: a directory where the key
+                # must be a regular file is rejected.
+                key.unlink()
+                key.mkdir()
+                try:
+                    with self.assertRaisesRegex(QualificationError, "not a regular file"):
+                        validate_recovery_key(repo, "a" * 40, key, cert.read_bytes())
+                finally:
+                    key.rmdir()
             with self.assertRaisesRegex(QualificationError, "outside its exact ignored path"):
                 validate_recovery_key(repo, "a" * 40, wrong_key, cert.read_bytes())
 

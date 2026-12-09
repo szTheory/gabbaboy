@@ -3481,7 +3481,10 @@ class Phase26EvidenceControls(unittest.TestCase):
             evidence_path = root.joinpath(*pathlib.PurePosixPath(
                 phase26_relative_path(PHASE26_EVIDENCE_REF)).parts)
             evidence_path.parent.mkdir(parents=True, exist_ok=True)
-            evidence_path.write_text(markdown, encoding="utf-8")
+            # Write LF exactly; Windows text mode would translate to CRLF and the
+            # line-anchored evidence-record parser requires LF literals.
+            with evidence_path.open("w", encoding="utf-8", newline="\n") as handle:
+                handle.write(markdown)
             git_run(root, "add", "--", phase26_relative_path(PHASE26_EVIDENCE_REF), env=fixture_env())
             git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 evidence", env=fixture_env())
             selected_revision = git_run(root, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()

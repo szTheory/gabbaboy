@@ -419,7 +419,12 @@ def working_snapshot(root: Path, base_rev: str) -> dict[str, dict[str, Any]]:
         if not target.is_file():
             raise Reject(f"live source input is missing: {path}")
         raw = read_bounded_file(target, MAX_BLOB_BYTES, f"live source input {path}")
-        mode = "100755" if os.access(target, os.X_OK) else "100644"
+        if os.name == "nt":
+            # Git for Windows stores no executable filesystem bit, so the tracked
+            # tree entry (not os.access) is the authoritative mode here.
+            mode = entries.get(path, {}).get("mode", "100644")
+        else:
+            mode = "100755" if os.access(target, os.X_OK) else "100644"
         oid = hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
         snapshot[path] = {"mode": mode, "blob": oid, "raw": raw}
     return snapshot
