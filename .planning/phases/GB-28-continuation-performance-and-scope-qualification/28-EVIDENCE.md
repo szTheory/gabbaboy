@@ -232,7 +232,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "66a80377fb2678210d39e5f13932172a65021929",
+      "blob": "5347e21c737923acdd05266e0c30da83e27967ae",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "e7529ecbe0f77050c55adc318c6232bb32e5b3dc69541a4122f2d728b09f2274"
+  "source_tree_digest": "d6f84c2f7999c7987667a1ea330bdd3fe78f6f82eeae32e6e26f81ecf9df8da2"
 }
 ```
