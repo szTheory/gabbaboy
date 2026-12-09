@@ -228,7 +228,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "4e82f0a693741fef531e030bcb06bfd7b0cf1048",
+      "blob": "547bb90a795dfb89e532cd7d4c20e7aaee0fd93b",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
@@ -448,7 +448,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
-      "blob": "a8dbb0a7d1dc6dcb417c6daa03f7b9d864891a30",
+      "blob": "3f016773ca7f6f84ea94de7d68b88aa066c36454",
       "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "49e91d8e6df09548fb83ff0a02dcb3054ff3ab007635a7be7c51ccfb0b8819c2"
+  "source_tree_digest": "c45336070d2b267deffce2f1788cc98cbedf94f5f6633d4733f4d66e853c8689"
 }
 ```
