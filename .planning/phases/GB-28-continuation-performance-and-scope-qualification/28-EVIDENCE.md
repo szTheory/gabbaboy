@@ -232,7 +232,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "db0aae8279154f1a832223ceace70267074c5e18",
+      "blob": "66a80377fb2678210d39e5f13932172a65021929",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "677c02a2a300df37ee2188db095da41dd1f3191d",
+      "blob": "43a54adc9d9a2d64d0941502a8e28d227b55f7a2",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -292,7 +292,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
-      "blob": "d2e6a47a30b11236d8fd9c7bb099d9b409b419a1",
+      "blob": "4846bcc74057c41768eee217a7e347c836695a10",
       "mode": "100644"
     },
     ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
@@ -364,7 +364,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/ppu-cost-workload.json": {
-      "blob": "0e8bc29a54cdeca33e4376ec04c92be2c5b70a10",
+      "blob": "821b7b0e5f3b8acc38ef2d9c414fdb27b3a78e97",
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "ce66a338c5968f8a1b0057e5aa931c26b7004af7a035045215546188fcd989fd"
+  "source_tree_digest": "60a73c66b3210459cdddf3cd418af7f46d1e6e4b3f4e8bf316f2d5f034c0127c"
 }
 ```
