@@ -5,12 +5,12 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Phase 28 remains incomplete. The D-339 retry stopped at 3A because the permission system requires the owner's direct approval, in their own message, to replace the CI certificate recipient; no key, candidate, intent, ref, dispatch, qualification, or PR exists.
-stopped_at: Stopped at Plan 28-06 Task 3A pending the owner's direct certificate-recipient approval.
-last_updated: "2026-12-09T01:30:00.000Z"
-last_activity: 2026-12-08
-last_activity_desc: D-339 retry denied at 3A; owner approval required
-state_head: 598b2177
+status: in_progress
+stopped_at: D-340 fix cycle; candidate re-frozen after correcting the STATE status token and the plan-cap preflight failure.
+last_updated: "2026-12-09T15:40:00.000Z"
+last_activity: 2026-12-09
+last_activity_desc: D-340 fix cycle; candidate re-frozen
+state_head: b2dbdfad
 progress:
   total_phases: 4
   completed_phases: 3
