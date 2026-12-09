@@ -432,8 +432,11 @@ def parse_cachegrind_ir(raw, name):
     summaries = re.findall(r"^summary:\s*(\d+)\s*$", text, re.MULTILINE)
     creators = re.findall(r"^creator:\s*(Cachegrind-[^\s]+)\s*$", text, re.MULTILINE)
     commands = re.findall(r"^cmd:\s*(.+?)\s*$", text, re.MULTILINE)
+    # Real Valgrind 3.22 with --cache-sim=no omits the creator line; the exact
+    # tool identity is recorded separately as valgrind_version. Accept zero or
+    # one creator line, but keep the command/events/summary contract.
     require(len(events) == 1 and events[0] == "Ir" and len(summaries) == 1 and
-            len(creators) == 1 and len(commands) == 1 and
+            len(creators) <= 1 and len(commands) == 1 and
             "measure_ppu" in commands[0] and "--measure" in commands[0],
             "raw-ir", f"{name} is not a full-process Cachegrind Ir output")
     value = int(summaries[0])
@@ -765,9 +768,9 @@ def _check_clean_measurement_inputs(repo, rev):
         raise WorkloadError("dirty-inputs", "untracked measurement inputs are present")
 
 
-def _cachegrind_raw(ir, version="3.21.0"):
-    return (f"version: 1\ncreator: Cachegrind-{version}\npid: 100\n"
-            "cmd: /tmp/measure_ppu --measure\npart: 1\nevents: Ir\n"
+def _cachegrind_raw(ir):
+    # Real Valgrind 3.22 --cache-sim=no shape: no creator/pid/part/desc lines.
+    return (f"cmd: /tmp/measure_ppu --measure\nevents: Ir\n"
             f"summary: {ir}\n").encode("ascii")
 
 
@@ -855,6 +858,10 @@ def self_test_receipt(repo, rev):
         root = Path(temporary)
         positive, raw_dir = _clone_synthetic_fixture(manifest, repo, rev, root / "positive")
         validate_receipt_data(positive, repo, rev, raw_dir, allow_synthetic=True)
+        require(parse_cachegrind_ir(
+            b"creator: Cachegrind-3.22.0\ncmd: ./measure_ppu --measure\nevents: Ir\nsummary: 5\n",
+            "legacy-creator") == 5,
+            "receipt-controls", "legacy creator-present Cachegrind output was rejected")
 
         def rejected(label, code, mutate, raw_mutate=None, allow_synthetic=True):
             case_dir = root / label

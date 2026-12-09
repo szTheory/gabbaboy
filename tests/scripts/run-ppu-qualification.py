@@ -697,6 +697,23 @@ def collect_native_diagnostic_member(root: Path, archive_name: str, source_path:
             "bytes": len(raw), "sha256": sha256(raw)}, raw
 
 
+def parse_ctest_tag(raw: bytes) -> str:
+    """Parse CTest's real TAG file: one timestamp line, then its model lines."""
+    try:
+        text = raw.decode("ascii")
+    except UnicodeDecodeError:
+        raise QualificationError("CTest TAG is not ASCII") from None
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if (not lines or re.fullmatch(r"[0-9]{8}-[0-9]{4}", lines[0]) is None or
+            any(line not in {"Experimental", "Nightly", "Continuous"} for line in lines[1:])):
+        raise QualificationError("CTest TAG is not a timestamp followed by CTest model lines")
+    try:
+        dt.datetime.strptime(lines[0], "%Y%m%d-%H%M")
+    except ValueError:
+        raise QualificationError("CTest TAG is not a valid calendar timestamp") from None
+    return lines[0]
+
+
 def native_diagnostic_inputs(root: Path, nonce: str) -> tuple[dict[str, dict], dict[str, bytes]]:
     require(re.fullmatch(r"[0-9a-f]{32}", nonce or "") is not None,
             "native diagnostic CTest nonce is absent or invalid")
@@ -718,18 +735,7 @@ def native_diagnostic_inputs(root: Path, nonce: str) -> tuple[dict[str, dict], d
     tag_row, tag_raw = collect_native_diagnostic_member(root, "ctest-tag", tag_path, 128)
     tag_value = None
     if tag_raw is not None:
-        try:
-            tag_text = tag_raw.decode("ascii")
-        except UnicodeDecodeError:
-            raise QualificationError("CTest TAG is not ASCII") from None
-        tag_value = tag_text[:-1] if tag_text.endswith("\n") else tag_text
-        if ("\n" in tag_value or "\r" in tag_value or
-                re.fullmatch(r"[0-9]{8}-[0-9]{4}", tag_value) is None):
-            raise QualificationError("CTest TAG is not one exact YYYYMMDD-HHMM value")
-        try:
-            dt.datetime.strptime(tag_value, "%Y%m%d-%H%M")
-        except ValueError:
-            raise QualificationError("CTest TAG is not a valid calendar timestamp") from None
+        tag_value = parse_ctest_tag(tag_raw)
         tag_row = {"status": "present", "path": tag_path, "value": tag_value,
                    "bytes": len(tag_raw), "sha256": sha256(tag_raw)}
         log_path = f"build/Testing/Temporary/LastTest_{tag_value}.log"
@@ -1665,7 +1671,7 @@ class QualificationDriverTests(unittest.TestCase):
             tag = "20261207-1200"
             (source / "build/phase28-installed-inventory.json").write_bytes(inventory_raw)
             (source / f"build/cgb-corpus-ctest-{nonce}.xml").write_bytes(junit_raw)
-            (source / "build/Testing/TAG").write_text(tag + "\n", encoding="ascii")
+            (source / "build/Testing/TAG").write_text(tag + "\nExperimental\nExperimental\n", encoding="ascii")
             (source / f"build/Testing/Temporary/LastTest_{tag}.log").write_bytes(log_raw)
             manifest, cms_bytes = build_native_diagnostics_payload(
                 source, revision, 123, 2, nonce, outcomes, cert.read_bytes())
@@ -2221,6 +2227,18 @@ class QualificationDriverTests(unittest.TestCase):
 
 
 def self_test() -> int:
+    try:
+        require(parse_ctest_tag(b"20261209-0343\nExperimental\nExperimental\n") == "20261209-0343",
+                "real CTest TAG shape was not parsed")
+        for bad in (b"", b"20261209-0343\nBogus\n", b"not-a-tag\n"):
+            try:
+                parse_ctest_tag(bad)
+            except QualificationError:
+                continue
+            raise QualificationError("malformed CTest TAG was accepted")
+    except QualificationError as error:
+        print(f"qualification controls failed: {error}")
+        return 1
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(QualificationDriverTests)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     if not result.wasSuccessful():
@@ -2264,7 +2282,7 @@ def self_test_envelope() -> int:
         tag_value = "20261207-1122"
         (fixture_root / "build/phase28-installed-inventory.json").write_bytes(inventory_raw)
         (fixture_root / f"build/cgb-corpus-ctest-{nonce}.xml").write_bytes(junit_raw)
-        (fixture_root / "build/Testing/TAG").write_text(tag_value + "\n", encoding="ascii")
+        (fixture_root / "build/Testing/TAG").write_text(tag_value + "\nExperimental\nExperimental\n", encoding="ascii")
         (fixture_root / f"build/Testing/Temporary/LastTest_{tag_value}.log").write_bytes(log_raw)
         manifest, diagnostics_cms = build_native_diagnostics_payload(
             fixture_root, revision, 123, 456, nonce, outcomes, cert.read_bytes())

@@ -364,7 +364,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/ppu-cost-workload.json": {
-      "blob": "821b7b0e5f3b8acc38ef2d9c414fdb27b3a78e97",
+      "blob": "046f070e543cd005a97e3177183278d0eadb6622",
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
@@ -404,7 +404,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/run-ppu-qualification.py": {
-      "blob": "9899920bcc646d7ed99a6aeca1d00e1234aff45c",
+      "blob": "0df833f26aba8ea8b4a0d62aacec996426570756",
       "mode": "100644"
     },
     "tests/scripts/verify-cgb-ppu-boundary.py": {
@@ -420,7 +420,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-cost.py": {
-      "blob": "7287bf8b3a3a0d51a42e20577122ce749a536c9f",
+      "blob": "9ccc437f77b3cb0b9460f6b455ffd30c9a68f166",
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-fixtures.py": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "60a73c66b3210459cdddf3cd418af7f46d1e6e4b3f4e8bf316f2d5f034c0127c"
+  "source_tree_digest": "ecfa081e34493c70d2449fd9f2cc633b70e439a5679ff28bfff313032aeee481"
 }
 ```
