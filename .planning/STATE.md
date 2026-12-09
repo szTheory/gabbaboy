@@ -5,9 +5,9 @@ milestone_name: DMG PPU Timing
 current_phase: 28
 current_phase_name: Continuation, Performance, and Scope Qualification
 current_plan: 6
-status: Phase 28 remains incomplete. D-337's single plan-only correction was applied and its one confirming plan review returned BLOCK: the new intent check read the intent from $D334_EVIDENCE, while the unchanged verifier reads it only from the candidate worktree's build/phase28/qualification-recovery/preflight-d330 path.
-stopped_at: Stopped after the D-337 confirming review blocked; the correction/review authorization is spent and no candidate or hosted operation started.
-last_updated: "2026-12-09T00:26:00.000Z"
+status: Phase 28 remains incomplete. The D-338 bounded plan-path correction passed its fresh confirming plan review; Plan 28-06 Task 3 execution is next under the owner's autonomous v0.5 authorization.
+stopped_at: Executing Plan 28-06 Task 3 after the D-338 confirming review passed.
+last_updated: "2026-12-09T01:05:00.000Z"
 last_activity: 2026-12-08
 state_head: 36e5a53f
 progress:
@@ -33,7 +33,7 @@ Phase: 28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE
 Current Plan: 6
 Total Plans in Phase: 7
 Plan: 6 of 7 (Plans 28-01–28-05 and 28-07 plus Plan 28-06 Tasks 1–2 are complete. The sole D-333 candidate passed local checks and review, but terminally stopped at workflow-byte admission before any preflight update or dispatch.)
-Status: Phase 28 remains incomplete. D-337's single plan-only correction was applied to Plan 28-06 and its one exact confirming plan review returned BLOCK at plan SHA-256 `6e71d15f1334d0dcef136dc0b03688ca71c5c2941d5febc701a9e16db52cd5b1`. The new intent check read `$D334_EVIDENCE/preflight-intent.json`, while the unchanged verifier reads the intent only from the candidate worktree's `build/phase28/qualification-recovery/preflight-d330/preflight-intent.json`; one file cannot satisfy both. No candidate, local check, intent or ref write, dispatch, qualification, or PR occurred.
+Status: Phase 28 remains incomplete. The D-338 bounded plan-path correction passed its fresh confirming plan review at plan SHA-256 `6dbe358f11593cc114de17c67ec744114c06dc471b4faae6be1c8c89aaa7e484`. Plan 28-06 Task 3 execution is next: the candidate, hosted preflight, conditional qualification, and protected handoff remain unspent.
 Last activity: 2026-12-08
 
 Progress: [████████░░] 75%
@@ -64,11 +64,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. D-337's one plan-only correction was applied and its one confirming plan review returned BLOCK on an executable-path defect; D-337 permits no further correction or review.
-**Next plan:** None is authorized. A separate bounded scope must correct the intent path to the verifier's single `preflight-d330` location, bind `prior_ref_sha` to `$PREFLIGHT_OLD`, and obtain one fresh review.
-**Next phase:** Phase 28 remains the active incomplete phase. Do not start Phase 29; PPU-07–PPU-10 remain Pending.
-**Who acts next:** The owner authorizes a new bounded Phase 28 scope with `$gsd-discuss-phase 28`.
-**Next command:** `$gsd-discuss-phase 28`
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The D-338 bounded plan-path correction passed its fresh confirming review.
+**Next plan:** Execute Plan 28-06 Task 3 under the reviewed plan: one fresh candidate, focused checks, retained review receipt, raw workflow admission, one leased preflight, one qualification, and the protected handoff.
+**Next phase:** Phase 28 remains the active incomplete phase; the v0.5 closeout follows after its gates pass. Do not start Phase 29 or v0.6 work; PPU-07–PPU-10 remain Pending until the protected handoff passes.
+**Who acts next:** The autonomous run continues; no user action is needed unless a gate fails.
+**Next command:** `$gsd-execute-phase 28`
 
 Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
@@ -241,11 +241,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-09T00:26:00.000Z
-**Stopped at:** D-337 confirming plan review returned BLOCK; no candidate or hosted operation started.
-**Next command:** `$gsd-discuss-phase 28`
+**Last session:** 2026-12-09T01:05:00.000Z
+**Stopped at:** D-338 confirming plan review passed; executing Plan 28-06 Task 3.
+**Next command:** `$gsd-execute-phase 28`
 **Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md
 
 ### Blockers
 
-- D-337's single confirming plan review blocked the corrected Plan 28-06: the new intent check read `$D334_EVIDENCE/preflight-intent.json`, but the unchanged verifier requires the intent at the candidate worktree's `build/phase28/qualification-recovery/preflight-d330/preflight-intent.json`. The check also did not bind `prior_ref_sha` to `$PREFLIGHT_OLD`. D-337 allows no further correction or review, so a new bounded scope is required before any candidate. See .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md and the reviewed plan bytes at SHA-256 `6e71d15f1334d0dcef136dc0b03688ca71c5c2941d5febc701a9e16db52cd5b1`.
+- No blocker is open. The D-338 correction and confirming review passed; Plan 28-06 Task 3 execution is the next gate. Any failed, missing, or ambiguous execution gate remains terminal under D-334–D-338.
