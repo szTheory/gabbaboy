@@ -287,6 +287,23 @@ def validate_evidence_record(repo, evidence):
     return evidence_revision
 
 
+def is_ancestor(repo, ancestor_revision, descendant_revision):
+    return subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor",
+                           ancestor_revision, descendant_revision], capture_output=True).returncode == 0
+
+
+def evidence_precedes_base(repo, base_revision, evidence_revision, current_revision):
+    # A whole-milestone PR is based on protected main, which only meets the milestone
+    # branch at the selected revision. There the evidence cannot descend from the base;
+    # it must instead be an ancestor of the same selected revision as the base. The
+    # disposition still binds the base's exact golden, tokens and immutable evidence.
+    if is_ancestor(repo, base_revision, evidence_revision):
+        return True
+    return (base_revision != evidence_revision and
+            is_ancestor(repo, base_revision, current_revision) and
+            is_ancestor(repo, evidence_revision, current_revision))
+
+
 def verify_evidence(repo, base_revision, evidence, current_revision=None, initial=False):
     evidence_revision = validate_evidence_record(repo, evidence)
     if evidence["summary_path"] == PHASE26_EVIDENCE_REF:
@@ -296,15 +313,17 @@ def verify_evidence(repo, base_revision, evidence, current_revision=None, initia
         if evidence_revision != PHASE26_EVIDENCE_REVISION:
             reject("disposition-evidence-stale", "Phase 26 evidence must use the committed Plan 26-06 handoff revision")
         ancestry_pairs = (
-            (base_revision, evidence_revision,
-             "Phase 26 evidence does not descend from the exact pre-change base"),
             (evidence_revision, current_revision,
              "Phase 26 evidence is not an ancestor of the selected current revision"),
             (PHASE26_SOURCE_REVISION, evidence_revision,
              "Plan 26-06 source is not present in its summary revision"),
-            (base_revision, PHASE26_SOURCE_REVISION,
-             "Plan 26-06 source does not descend from the exact pre-change base"),
         )
+        if not evidence_precedes_base(repo, base_revision, evidence_revision, current_revision):
+            reject("disposition-evidence-stale",
+                   "Phase 26 evidence does not descend from the exact pre-change base")
+        if not evidence_precedes_base(repo, base_revision, PHASE26_SOURCE_REVISION, current_revision):
+            reject("disposition-evidence-stale",
+                   "Plan 26-06 source does not descend from the exact pre-change base")
         for ancestor_revision, descendant_revision, message in ancestry_pairs:
             ancestor = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor",
                                        ancestor_revision, descendant_revision], capture_output=True)
@@ -383,10 +402,13 @@ def verify_current_phase_evidence(repo, base_revision, current_revision, evidenc
             summary_revision != PHASE27_SUMMARY_REVISION):
         reject("disposition-current-evidence-stale", "current continuation evidence does not use the pinned Phase 27 records and Phase 28 fork-source revision")
 
+    for pinned_revision, message in (
+            (expectations_revision, "Phase 27 expectations do not descend from the exact pre-change base"),
+            (source_revision, "Phase 27 fork source does not descend from the exact pre-change base"),
+            (summary_revision, "Phase 27 summary does not descend from the exact pre-change base")):
+        if not evidence_precedes_base(repo, base_revision, pinned_revision, current_revision):
+            reject("disposition-current-evidence-stale", message)
     ancestry_pairs = (
-        (base_revision, expectations_revision, "Phase 27 expectations do not descend from the exact pre-change base"),
-        (base_revision, source_revision, "Phase 27 fork source does not descend from the exact pre-change base"),
-        (base_revision, summary_revision, "Phase 27 summary does not descend from the exact pre-change base"),
         (expectations_revision, summary_revision, "Phase 27 expectations are not present by the summary revision"),
         (source_revision, summary_revision, "Phase 27 fork source is not present by the summary revision"),
         (summary_revision, current_revision, "Phase 27 summary is not an ancestor of the selected current revision"),
@@ -527,12 +549,10 @@ def validate_compatibility(repo, base_revision, current_revision, base_golden,
         D298_DECISION_REF in row["decision_refs"]
     )
     if d298_transition:
-        if base_revision != D298_BASE_REVISION:
-            reject("compatibility-base", "D-298 state compatibility must use its exact immutable base")
         base_rows = [candidate for candidate in compatibility["dispositions"]
-                     if isinstance(candidate, dict) and candidate.get("base_revision") == D298_BASE_REVISION]
+                     if isinstance(candidate, dict) and candidate.get("base_revision") == base_revision]
         if len(base_rows) != 1 or base_rows[0] is not row:
-            reject("compatibility-duplicate", "D-298 permits exactly one disposition for its immutable base")
+            reject("compatibility-duplicate", "D-298 permits exactly one disposition for its exact base")
         expected_before = {"release": {"major": 0, "minor": 4, "patch": 0},
                            "format_version": 1, "behavior_version": 1}
         expected_after = {"release": {"major": 0, "minor": 4, "patch": 0},
@@ -1071,6 +1091,34 @@ class Phase26StateTokenTests(unittest.TestCase):
                      lambda: validate(current=stale_source_revision))
             rejected("rewritten evidence summary", "disposition-evidence-stale",
                      lambda: validate(current=stale_summary_revision))
+
+            subprocess.run(["git", "-C", repo, "checkout", "-qb", "trunk", base_revision], check=True)
+            write_git_file(repo, "trunk-marker.txt", "protected trunk with the same pre-state pins\n")
+            trunk_base = commit_fixture(repo, "synthetic protected trunk base")
+            subprocess.run(["git", "-C", repo, "checkout", "-q", "main"], check=True)
+            merge_environment = dict(os.environ)
+            merge_environment.update({"GIT_AUTHOR_NAME": "GabbaBoy contributors",
+                                      "GIT_AUTHOR_EMAIL": "gabbaboy@users.noreply.github.com",
+                                      "GIT_COMMITTER_NAME": "GabbaBoy contributors",
+                                      "GIT_COMMITTER_EMAIL": "gabbaboy@users.noreply.github.com",
+                                      "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+            subprocess.run(["git", "-C", repo, "merge", "--no-ff", "-q", "-m",
+                            "merge protected trunk into milestone", "trunk"],
+                           check=True, env=merge_environment)
+            merged_current = run_git(repo, "rev-parse", "HEAD").strip()
+            trunk_row = json.loads(json.dumps(row))
+            trunk_row["base_revision"] = trunk_base
+            trunk_compatibility = {"schema": "state-compatibility-v1", "dispositions": [trunk_row]}
+            with mock.patch.object(module, "D298_BASE_REVISION", base_revision), \
+                    mock.patch.object(module, "PHASE26_SOURCE_REVISION", source_revision), \
+                    mock.patch.object(module, "PHASE26_EVIDENCE_REVISION", evidence_revision), \
+                    mock.patch.object(module, "PHASE27_EXPECTATIONS_REVISION", expectations_revision), \
+                    mock.patch.object(module, "PHASE27_SOURCE_REVISION", phase27_source_revision), \
+                    mock.patch.object(module, "PHASE27_SUMMARY_REVISION", phase27_summary_revision), \
+                    mock.patch.object(module, "PHASE28_SOURCE_REVISION", phase28_source_revision):
+                self.assertIsNone(validate_compatibility(
+                    repo, trunk_base, merged_current, base_golden, current_golden,
+                    base_tokens, current_tokens, trunk_compatibility))
 
             with self.assertRaises(Rejected) as malformed:
                 resolve_immutable_reference(
