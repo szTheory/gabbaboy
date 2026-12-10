@@ -291,3 +291,4 @@ workflow_policy_group_ledger	180	0.5	19-07	D-127 approves the semantic split; ke
 workflow_policy_group_release_jobs	180	0.5	19-07	D-127 approves the semantic split; keep the 180 s ceiling unchanged and shrink only after a measured group run is under half that ceiling
 workflow_policy_group_release_support	180	0.5	19-07	D-127 approves the semantic split; keep the 180 s ceiling unchanged and shrink only after a measured group run is under half that ceiling
 workflow_policy_group_rehearsal	180	0.5	19-07	D-127 approves the semantic split; keep the 180 s ceiling unchanged and shrink only after a measured group run is under half that ceiling
+ppu_object_evidence_controls	120	0.5	GB-CI-010	Lower to 60 once the Windows fixture control is measured under 30 s or sharded; raise only with new timing evidence
