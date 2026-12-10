@@ -929,11 +929,31 @@ add_executable(test_ppu test_ppu.c)
 target_link_libraries(test_ppu PRIVATE GabbaBoy::core)
 target_compile_features(test_ppu PRIVATE c_std_17)
 set_target_properties(test_ppu PROPERTIES C_EXTENSIONS OFF)
-foreach(case frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
-             ppu_timing_modes ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
+foreach(case ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
+             ppu_fetch_map ppu_fetch_planes ppu_fetch_registers ppu_fetch_palette
+             ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
+             ppu_window_restart ppu_window_object
+             ppu_object_tracer ppu_object_progress ppu_output_160 ppu_object_latch_controls
+             ppu_object_composition ppu_object_composition_controls
+             ppu_object_palette ppu_object_palette_controls
+             frame_composition_bg frame_composition_window frame_composition_sprites frame_composition_priority
+             ppu_timing_modes ppu_shared_boundary ppu_stall_cadence
+             ppu_timing_stat ppu_timing_lcd ppu_timing_fetch
              ppu_timing_partition frame_copy_failures frame_generation_lifecycle)
   add_test(NAME ${case} COMMAND test_ppu ${case})
 endforeach()
+set_tests_properties(ppu_fetch_tracer ppu_fetch_fifo ppu_fetch_isolation ppu_fetch_lifecycle
+                     ppu_fetch_map ppu_fetch_planes ppu_fetch_registers
+                     ppu_fetch_palette ppu_fetch_window ppu_fetch_startup ppu_fetch_partition
+                     ppu_window_restart ppu_window_object
+                     ppu_object_tracer ppu_object_progress ppu_output_160 ppu_object_latch_controls
+                     ppu_object_composition ppu_object_composition_controls
+                     ppu_object_palette ppu_object_palette_controls
+  PROPERTIES TIMEOUT 60)
+add_test(NAME ppu_fetch_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-controls --ppu-runner "$<TARGET_FILE:test_ppu>")
+set_tests_properties(ppu_fetch_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 add_test(NAME ppu_protocol_admission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py" --self-test-admission)
 set_tests_properties(ppu_protocol_admission_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
@@ -992,10 +1012,17 @@ add_test(NAME ppu_owned_pixel_controls
 add_test(NAME ppu_owned_boundary_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-owned-controls --owned-scope boundary --ppu-runner "$<TARGET_FILE:test_ppu>")
+add_test(NAME ppu_shared_boundary_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-owned-controls --owned-scope shared-boundary --ppu-runner "$<TARGET_FILE:test_ppu>")
+add_test(NAME ppu_stall_cadence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-owned-controls --owned-scope cadence --ppu-runner "$<TARGET_FILE:test_ppu>")
 set_tests_properties(ppu_protocol_runner_controls ppu_protocol_outcome_controls
                      ppu_protocol_parser_controls ppu_protocol_report_controls
                      ppu_protocol_evidence_controls ppu_protocol_baseline_evidence_controls
                      ppu_owned_pixel_controls ppu_owned_boundary_controls
+                     ppu_shared_boundary_controls ppu_stall_cadence_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 set_tests_properties(ppu_protocol_offline_controls
                      ppu_protocol_boundary_controls
@@ -1008,7 +1035,8 @@ target_compile_features(test_dma PRIVATE c_std_17)
 set_target_properties(test_dma PROPERTIES C_EXTENSIONS OFF)
 foreach(case dma_progress dma_start dma_restart dma_register_readback dma_source_mapping dma_hram dma_interrupt_stack dma_partition
              dma_vram_lock dma_oam_lock dma_contention dma_ppu_overlap dma_oam_entry39 dma_oam_entry39_reset
-             dma_active_mode_matrix dma_ppu_cpu_collision dma_ppu_word_boundaries)
+             dma_active_mode_matrix dma_ppu_cpu_collision dma_ppu_word_boundaries
+             dma_ppu_shifted_boundary dma_ppu_shifted_boundary_controls)
   add_test(NAME ${case} COMMAND test_dma ${case})
 endforeach()
 
@@ -1119,6 +1147,31 @@ set_tests_properties(magentests_hblank_vram_dma cgb_hdma_magen_controls PROPERTI
 # Phase 14 plan 14-07: qualify the pinned SameSuite APU membership on the
 # selected CGB-CPU-E model; one suite run emits the per-case receipts.
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+# Phase 28 workload: bind the executable to the exact authored ROM generator.
+set(GBB_PPU_COST_GENERATOR "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-cost.py")
+set(GBB_PPU_COST_HARNESS "${PROJECT_SOURCE_DIR}/tests/measure_ppu.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${GBB_PPU_COST_GENERATOR}" "${GBB_PPU_COST_HARNESS}")
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}" --generator-sha256
+  RESULT_VARIABLE GBB_PPU_COST_GENERATOR_RESULT
+  OUTPUT_VARIABLE GBB_PPU_COST_GENERATOR_SHA256
+  ERROR_VARIABLE GBB_PPU_COST_GENERATOR_ERROR
+  OUTPUT_STRIP_TRAILING_WHITESPACE)
+string(LENGTH "${GBB_PPU_COST_GENERATOR_SHA256}" GBB_PPU_COST_GENERATOR_SHA256_LENGTH)
+if(NOT GBB_PPU_COST_GENERATOR_RESULT EQUAL 0 OR
+   NOT GBB_PPU_COST_GENERATOR_SHA256_LENGTH EQUAL 64 OR
+   NOT GBB_PPU_COST_GENERATOR_SHA256 MATCHES "^[0-9a-f]+$")
+  message(FATAL_ERROR "Could not bind PPU workload generator digest: ${GBB_PPU_COST_GENERATOR_ERROR}")
+endif()
+add_executable(measure_ppu measure_ppu.c)
+file(SHA256 "${GBB_PPU_COST_HARNESS}" GBB_PPU_COST_HARNESS_SHA256)
+target_link_libraries(measure_ppu PRIVATE GabbaBoy::core)
+target_compile_features(measure_ppu PRIVATE c_std_17)
+target_compile_definitions(measure_ppu PRIVATE
+  "GBB_PPU_GENERATOR_SHA256=\"${GBB_PPU_COST_GENERATOR_SHA256}\""
+  "GBB_PPU_SOURCE_SHA256=\"${GBB_PPU_COST_HARNESS_SHA256}\"")
+set_target_properties(measure_ppu PROPERTIES C_EXTENSIONS OFF)
 set(GBB_CGB_APU_DISPOSITIONS_VERIFIER
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-apu-dispositions.py")
 add_test(NAME cgb_samesuite_apu_membership
@@ -1545,6 +1598,46 @@ if(NOT GBB_STATE_REV_RESULT EQUAL 0 OR NOT GBB_STATE_SOURCE_REV_LENGTH EQUAL 40 
   message(STATUS
     "State evidence CTests remain registered with an unresolved revision and will fail closed when invoked")
 endif()
+add_test(NAME ppu_cost_workload
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}"
+    --check-workload --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --probe "$<TARGET_FILE:measure_ppu>")
+add_test(NAME ppu_cost_workload_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PPU_COST_GENERATOR}"
+    --self-test --controls --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --probe "$<TARGET_FILE:measure_ppu>")
+set_tests_properties(ppu_cost_workload ppu_cost_workload_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;workload-controls")
+add_test(NAME ppu_fetch_mutant_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_fetch_mutant_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_window_restart_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-window-restart-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME ppu_window_object_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-window-object-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_window_restart ppu_window_object ppu_window_restart_controls
+                     ppu_window_object_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;window;mutation")
+add_test(NAME ppu_object_progress_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-object-progress-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME ppu_output_160_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-output-160-mutants --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(ppu_object_progress_controls ppu_output_160_controls
+  PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
+add_test(NAME ppu_fetch_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-fetch-evidence)
+set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")
+add_test(NAME ppu_object_evidence_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
+          --self-test-object-evidence)
+set_tests_properties(ppu_object_evidence_controls
+  PROPERTIES TIMEOUT 120 LABELS "ppu;fixture-controls;planning")
 gbb_add_v02_contract(v02_adoption_docs 60
   [=["checks": [1-9][0-9]*, "mode": "check".*"positive_success": true.*"target": "docs"]=]
   verify-v02-adoption.py --check docs)
@@ -3326,6 +3419,26 @@ target_link_libraries(test_cgb_colour PRIVATE gabbaboy_accept)
 target_compile_features(test_cgb_colour PRIVATE c_std_17)
 set_target_properties(test_cgb_colour PROPERTIES C_EXTENSIONS OFF)
 add_test(NAME cgb_colour_copy_frame_unsupported COMMAND test_cgb_colour cgb_colour_copy_frame_unsupported)
+
+# Phase 28 D-05/D-06: immutable CGB shared-boundary observer. The checker owns
+# baseline capture; this executable exposes only bounded observation/controls.
+add_executable(test_cgb_ppu_boundary test_cgb_ppu_boundary.c)
+target_include_directories(test_cgb_ppu_boundary PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_compile_features(test_cgb_ppu_boundary PRIVATE c_std_17)
+target_compile_definitions(test_cgb_ppu_boundary PRIVATE
+  "GBB_CORE_SOURCE_PATH=\"${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c\""
+  GBB_BUILD_REVISION="${GABBABOY_BUILD_REVISION}"
+  GBB_BUILD_QUALIFIED=${GABBABOY_BUILD_QUALIFIED})
+set_target_properties(test_cgb_ppu_boundary PROPERTIES C_EXTENSIONS OFF)
+add_test(NAME cgb_ppu_boundary
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-ppu-boundary.py"
+    --check-current --test-exe "$<TARGET_FILE:test_cgb_ppu_boundary>"
+    --output "${PROJECT_BINARY_DIR}/cgb-ppu-current.json")
+add_test(NAME cgb_ppu_boundary_controls
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-ppu-boundary.py" --self-test)
+set_tests_properties(cgb_ppu_boundary cgb_ppu_boundary_controls PROPERTIES TIMEOUT 60)
 
 # Generalised colour mutant harness. Like gbb_banking_mutant, but it reads the core text itself and
 # supports a white-box test source (compiled with the mutated copy as the included core through
@@ -5264,6 +5377,22 @@ add_test(NAME adoption_claim_boundaries_controls
 set_tests_properties(adoption_claim_boundaries_controls PROPERTIES TIMEOUT 60 LABELS v02
   PASS_REGULAR_EXPRESSION
     "adoption-claim-boundaries pass positives=[1-9][0-9]* controls=[1-9][0-9]* rev=[0-9a-f]+")
+# Phase 28 D-10–D-14: keep historical corpus/support claims bound to immutable
+# source, and keep contract-only validation distinct from final measured receipts.
+gbb_add_v02_contract(ppu_qualification_contract 60
+  [=[ppu-qualification contract-only pass historical=4/4-executed,0/4-passed source_paths=[1-9][0-9]* digest=[0-9a-f]+ final=not-qualified]=]
+  verify-ppu-qualification.py --check-contract --rev "${GBB_STATE_SOURCE_REV}")
+gbb_add_v02_contract(ppu_qualification_controls 60
+  [=[ppu-qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]* source_paths=[1-9][0-9]*]=]
+  verify-ppu-qualification.py --self-test)
+add_test(NAME ppu_qualification_driver_controls
+  COMMAND "${Python3_EXECUTABLE}" -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/run-ppu-qualification.py" --self-test)
+set_tests_properties(ppu_qualification_driver_controls PROPERTIES TIMEOUT 60
+  LABELS "ppu;qualification;controls"
+  PASS_REGULAR_EXPRESSION "qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*")
+set_property(TEST ppu_qualification_contract ppu_qualification_controls ppu_qualification_driver_controls
+  APPEND PROPERTY LABELS planning)
 set(GBB_STATE_CONTRACT_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-state-contract.py")
 add_executable(test_state_api test_state_api.c)
 target_include_directories(test_state_api PRIVATE
@@ -5331,6 +5460,9 @@ target_compile_features(test_state_codec_override PRIVATE c_std_17)
 target_compile_definitions(test_state_codec_override PRIVATE GBB_TEST_CGB_PCM_WRITABLE=1)
 set_target_properties(test_state_codec_override PROPERTIES C_EXTENSIONS OFF)
 add_test(NAME state_identity COMMAND test_state_codec state_identity)
+add_test(NAME state_fetch_tracer COMMAND test_state_codec state_fetch_tracer)
+add_test(NAME state_object_tracer COMMAND test_state_codec state_object_tracer)
+add_test(NAME state_object_bounds COMMAND test_state_codec state_object_bounds)
 add_test(NAME state_codec_matrix COMMAND test_state_codec state_codec_matrix)
 add_test(NAME state_canonical COMMAND test_state_codec state_canonical)
 add_test(NAME state_semantic_bounds COMMAND test_state_codec state_semantic_bounds)
@@ -5354,6 +5486,8 @@ add_test(NAME state_codec_mutant_controls
     --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}" --cc "${CMAKE_C_COMPILER}")
 set_tests_properties(state_identity state_codec_matrix state_canonical state_semantic_bounds
   state_override_isolation state_reachable_saveable_dmg state_reachable_saveable_cgb
+  PROPERTIES TIMEOUT 60)
+set_tests_properties(state_fetch_tracer state_object_tracer state_object_bounds
   PROPERTIES TIMEOUT 60)
 set_tests_properties(state_field_census state_field_census_controls PROPERTIES TIMEOUT 30)
 set_tests_properties(state_codec_mutant_controls PROPERTIES TIMEOUT 60)
@@ -5497,6 +5631,21 @@ add_test(NAME state_fork_inventory_controls
     --self-test-inventory --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(state_fork_inventory_controls PROPERTIES
   TIMEOUT 30 LABELS "ppu;fixture-controls;planning")
+add_test(NAME state_fetch_forks
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
+    --fetch-forks --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --test-exe "$<TARGET_FILE:test_state_fork>"
+    --report "${PROJECT_BINARY_DIR}/state-fetch-forks.json")
+set_tests_properties(state_fetch_forks PROPERTIES
+  TIMEOUT 60 LABELS "ppu;state-fork" FIXTURES_SETUP gbb_state_fetch_forks)
+add_test(NAME state_fetch_omission_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_FORK_CHECKER}"
+    --fetch-omission-controls --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --test-exe "$<TARGET_FILE:test_state_fork_mutant>"
+    --check "${PROJECT_BINARY_DIR}/state-fetch-forks.json"
+    --report "${PROJECT_BINARY_DIR}/state-fetch-omission-controls.json")
+set_tests_properties(state_fetch_omission_controls PROPERTIES
+  TIMEOUT 60 LABELS "ppu;state-fork;mutation" FIXTURES_REQUIRED gbb_state_fetch_forks)
 add_test(NAME state_fork_mutant_controls
   COMMAND "${Python3_EXECUTABLE}" -I
     "${PROJECT_SOURCE_DIR}/tests/scripts/test-state-fork-mutant-controls.py"

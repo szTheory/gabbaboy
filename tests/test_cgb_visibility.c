@@ -17,14 +17,6 @@
 #define REQUIRE(x) do { if (!(x)) { printf("not ok 1 - %s\n", #x); fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 #define PASS(name) do { printf("ok 1 - %s\n", name); } while (0)
 
-typedef struct {
-    uint64_t time_half_dots;
-    uint16_t address;
-    uint8_t access;
-    uint8_t value;
-} gbb_test_bus_event;
-extern void gbb_test_observer_set(gbb_instance *, gbb_test_bus_event *, size_t);
-extern size_t gbb_test_observer_count(const gbb_instance *);
 extern void gbb_test_cpu_snapshot(const gbb_instance *, gbb_trace_record *);
 extern void gbb_test_bank_state(const gbb_instance *, uint8_t *, uint8_t *);
 extern uint8_t gbb_test_ir_latch(const gbb_instance *);

@@ -2,20 +2,21 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
-current_phase: 26
-current_phase_name: Fetch-Latched DMG Pixels
-status: planning
-stopped_at: "Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26."
-last_updated: "2026-12-04T17:54:44.087Z"
-last_activity: 2026-12-04
-last_activity_desc: "Phase 25 verification refresh opened as PR #161"
-state_head: 86b466c24d8f4de9051606673168ddad5bf28a46
+current_phase: 28
+current_phase_name: Continuation, Performance, and Scope Qualification
+current_plan: 6
+status: in_progress
+stopped_at: D-340 fix cycle; candidate re-frozen after correcting the STATE status token and the plan-cap preflight failure.
+last_updated: "2026-12-09T15:40:00.000Z"
+last_activity: 2026-12-09
+last_activity_desc: D-340 fix cycle; candidate re-frozen
+state_head: b2dbdfad
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
-  percent: 25
+  completed_phases: 3
+  total_plans: 28
+  completed_plans: 27
+  percent: 75
 ---
 
 # Project State
@@ -25,16 +26,18 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Phase 26 — Fetch-Latched DMG Pixels (discussion starts after the Phase 25 verification-refresh PR merges)
+**Current focus:** Phase GB-28 — Continuation, Performance, and Scope Qualification
 
 ## Current Position
 
-Phase: 26 — Fetch-Latched DMG Pixels
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-04 -- Phase 25 verification refresh opened as PR #161
+Phase: GB-28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE
+Current Plan: 6
+Total Plans in Phase: 7
+Plan: 6 of 7 (Plans 28-01–28-05, 28-07, and Plan 28-06 Tasks 1–2 complete; Task 3 stopped at 3A)
+Status: Phase 28 remains incomplete. D-338's corrected plan passed its fresh review. The D-339 retry was denied at the certificate declaration write: the permission system will not accept a relayed approval, so the owner must directly state approval to replace the CI `GBB_PPU_SUITE_CERTIFICATE` recipient with a newly generated project-only certificate. No candidate, key, intent, ref update, dispatch, qualification, or PR occurred.
+Last activity: 2026-12-08 — D-339 retry denied at 3A
 
-Progress: [███░░░░░░░] 25%
+Progress: [████████░░] 75%
 
 ## Qualified Release
 
@@ -62,17 +65,15 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Current stage:** Phase 25 goal verification passed 13/13 against merged PR #160; a verification-refresh PR is now pending protected review/checks/merge. The historical 25-01 0/9 halt and 4/4 executed, 0/4 passed renderer result remain unchanged.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The D-338 plan-path correction passed its fresh confirming review.
+**Next plan:** Resume Plan 28-06 Task 3 at 3A after the owner's direct approval; then the full candidate, preflight, qualification, and protected handoff.
+**Next phase:** Phase 28 remains the active incomplete phase; the v0.5 closeout follows after its gates pass. Do not start Phase 29 or v0.6 work; PPU-07–PPU-10 remain Pending until the protected handoff passes.
+**Who acts next:** The owner must send a direct message approving the certificate recipient swap; the permission system rejects an approval relayed by the agent or a dialog selection.
+**Next command:** `$gsd-execute-phase 28`
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to discuss after PR #161 merges.
+Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
-**Next route:** Complete the protected PR #161 verification refresh, then start Phase 26 discussion using existing research and D-298.
-
-**Who acts next:** The assistant continues autonomously; no owner action is needed. The current gate is the protected PR #161 review, required checks, and merge.
-
-**Next command:** $gsd-discuss-phase 26 after the protected Phase 25 verification-refresh PR merges
-
-D-297 does not alter v0.4 archive bytes, accepted gaps, D-209 dispositions, CGB timing limits, hardware-claim limits, phase/plan/review/gap caps, or protected-main checks. Automatic phase-advance and auto-chain remain disabled; the owner explicitly authorized this milestone's autonomous continuation.
+D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
 ## Accumulated Context
 
@@ -91,7 +92,6 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - Phase 23.1 recovery scope authorized: D-199 completes the recovery discussion and authorizes exactly one final same-plan Task 7 plus one independent review for the D-198 YAML block-scalar bypass. Resume with $gsd-autonomous --from 23.1; if the review finds a Critical or new blocker, stop before phase verification.
 - Phase 23.1 D-200 recovery authorized: One same-plan Task 8 and one exact-candidate review; plan 4fbc33d passed static plan checks. Task 8 implementation has not started; next: $gsd-autonomous --from 23.1.
 - Phase 23.1 blocked after Phase 23: D-200 sole exact-candidate review found Critical CR-03 and CR-04 after closing D-199 CR-01 and D-196 CR-02; the one-review allowance is exhausted, no phase verifier or further correction/review follows, and the owner acts next with $gsd-discuss-phase 23.1.
-- Phase 23.1 verification stopped: Task 11 and the sole D-203 independent review are complete and clean; Nyquist/security pass and the existing Phase 23 UAT has no gaps. Stop at Phase 23.1's configured regression gate because it runs the broad phase1 build and full CTest suite, prohibited by D-103/D-203. Owner next: -discuss-phase 23.1 to decide a bounded gate or explicit scope change; no phase verifier ran.
 - Phase 23.1 verification stopped: Task 11 and the sole D-203 independent review are complete and clean; Nyquist/security pass and the existing Phase 23 UAT has no gaps. Stop at Phase 23.1 regression gate because the configured command runs the broad full preset suite prohibited by D-103/D-203. Owner next: $gsd-discuss-phase 23.1 to decide a bounded gate or explicit scope change; no phase verifier ran.
 - Phase 23.1 focused regression gate passed: The approved one-time gate override ran only plan_cap and planning_hygiene_controls; both passed. The original full-suite workflow.test_command was restored, the prohibited broad suite did not run, and the phase verifier is next. All four requirements remain Pending and v0.4 open.
 - Phase 24 edited: edited fields: goal, success_criteria, plan_label for D-224 exact inherited-gate and replacement-diff recovery; phase number and all other phase/roadmap text preserved.
@@ -101,10 +101,8 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - Historical D-231 handoff (superseded by D-232): D-230 T36/T37 passed; T38's candidate-one push/readback denial and failed exact-head matrix are preserved as spent. D-231 T39 gate/bootstrap passed; T40's one frozen seam rejected and is spent. D-232 is now the active bounded fixture correction: one checked boundary, one gate replacement, distinct receipt, and one new seam; then resume the existing five-file corrections and candidate-two route. Preserve D-209 and all candidate/review/matrix/closure limits.
 - Phase 24 D-232 route reconciled: T42→T43→retained T41; D-231 seam rejected history stays unreplayed. Checked boundary parent is 45b62066e88f56bfc5de85b140508e93d0d77674 with gate blob 3517d774bf306979d4763616b73bf473ac22ce6d/100644 and D-231 receipt SHA-256 651fada51d9a6271550976d44ecf88e5fe58f6529127268b15b1aed03225dbee.
 - Phase 24 edited: Updated active Phase 24 route and success criterion for D-236 derived invocation recovery; preserved phase number, milestone scope, accepted gaps and every candidate/review/matrix limit.
-- Phase 24 edited: D-237 active route recorded after terminal D-236 immutable self-test failure; same-plan correction only, preserving candidate/review/matrix limits.
 
 - Phase 24 D-241 terminal outcome: the final reviewed D-240 gate `037d9fb` had all pre-freeze checks pass, but its single frozen direct invocation returned 127 before the Python runner launched because zsh loop variable `path` shadowed the special `$PATH` array. Preserve `build/phase24/d240-frozen-direct.txt`/`.rc`; no receipt, writer/verifier, seam, T54, T41 or remote action occurred. The one-shot limit is spent; owner next uses `$gsd-discuss-phase 24` only if authorizing a separate scope.
-- Phase 24 edited: D246 route reconciliation: Next, status, goal, success criteria 1-2, sole-plan row; criteria 3-8 and milestone scope preserved
 - Phase 24 edited: Reconciled Phase 24 roadmap to the owner-authorized D280 route in the existing 24-02 slot; preserved D277-D279 terminal boundaries and all existing budgets.
 
 ## Performance Metrics
@@ -117,6 +115,25 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 | Phase 25 P02 | 76min | 3 tasks | 13 files |
 | Phase 25 P03 | 366 | 3 tasks | 6 files |
 | Phase 25 P04 | 34min | 2 tasks | 4 files |
+| Phase 26 P01 | 57min | 2 tasks | 9 files |
+| Phase 26 P02 | about 19 min (commit span; start unrecorded) | 2 tasks | 4 files |
+| Phase 26 P03 | not recorded | 2 tasks | 12 files |
+| Phase 26 P04 | 70 min | 2 tasks | 12 files |
+| Phase 26 P05 | 55 min | 2 tasks | 8 files |
+| Phase 26 P06 | 85 min | 2 tasks | 6 files |
+| Phase GB-26 P26-07 | 103min | 3 tasks | 12 files |
+| Phase 27 P01 | 58min | 2 tasks | 8 files |
+| Phase 27 P02 | 32m | 2 tasks | 6 files |
+| Phase GB-27 P03 | 62min | 2 tasks | 8 files |
+| Phase 27 P04 | 77 min | 2 tasks | 10 files |
+| Phase GB-27 P05 | 67min | 2 tasks | 7 files |
+| Phase 27 P06 | 78 min | 2 tasks | 4 files |
+| Phase 27 P07 | 38min | 2 tasks | 6 files |
+| Phase GB-27 P08 | 55m | 2 tasks | 7 files |
+| Phase GB-28 P02 | 37min | 3 tasks | 5 files |
+| Phase GB-28 P04 | 55min | 3 tasks | 6 files |
+| Phase GB-28 P05 | 36 | 3 tasks | 7 files |
+| Phase GB-28 P07 | 91min | 3 tasks | 23 files |
 
 ## Decisions
 
@@ -180,17 +197,53 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 - [Phase 25]: Bind archive and install evidence to a full resolved commit and the exact consumer product allowlist.
 - [Phase 25]: Treat offline evidence as scoped command-shim and recursive Python-socket controls, not universal OS network isolation.
 - [Phase 25]: Keep PPU-01 and PPU-02 pending until Plan 25-05 records actual external ROM execution.
+- [Phase 26]: Keep the fetch-latched pixel path and its claims scoped to the supported DMG profile; do not broaden this slice to CGB.
+- [Phase 26]: Adopt state format/behavior 2/2 and refuse 1/1, 1/2, and 2/1 headers before body application, without migration.
+- [Phase 26]: Plan 26-02: No production change was necessary because Plan 26-01 already met the new hand-derived sampling cases; use immutable source mutants as negative controls. — The focused cases passed on the unchanged committed core. Introducing a defect solely to obtain RED evidence would misstate the implementation.
+- [Phase 26]: Plan 26-03 defines first output at 8+N whole dots as a supported-DMG software contract, not a hardware measurement.
+- [Phase 26]: Plan 26-03 captures SCX low bits at the named count-N callback and applies source-column N once.
+- [Phase 26]: D-304 preserves the two existing owned-window failures for Plan 26-04 repair and unchanged-value re-pass.
+- [Phase 26]: Plan 26-04 fixes WX<7 window clipping and verifies fetch-retained window source bytes, reachable save/load continuation, and 12 negative controls. D-305 through D-307 change only derived software boundary observations and bounded capture, not production timing or pixel expectations.
+- [Phase 26]: Plan 26-05 keeps the FIFO bounded on a wrapped blocked push, preserves per-instance fetch latches through interleaving, and validates stage-specific state fields. A seeded internal cross-instance cut is software stress only; all 16 source-copy mutants are rejected.
+- [Phase GB-26]: Keep guest-reached fetch cuts separate from CRC-valid public-load cuts and name their respective boundary origins.
+- [Phase GB-26]: Use a distinct legal receiver value for address and cursor omissions where the accepted state permits it, so canonical-byte differences are not invalid-state false positives.
+- [Phase GB-26]: Keep Phase 26 continuation as software-only evidence; PPU-03 stays pending until Plan 26-07 and the Phase 26 gates, with Phase 28 final qualification separate.
+- [Phase GB-26]: D-298: accept only the exact base-bound native-state 1/1 to 2/2 compatibility disposition; reject older states without migration.
+- [Phase GB-26]: Plan 26-07: permit only the exact gabbaboy.c and gabbaboy_test.h blobs from 26-06 source 459c953c in the current Phase 25 boundary check; preserve every other boundary path.
+- [Phase GB-26]: Plan 26-07: preserve the four historical Mooneye non-pass outcomes and five Mealybug exclusions; make software-only claims and leave PPU-03 pending for phase gates.
+- [Phase GB-26]: Native phase verification passed 19/19 truths and completed PPU-03 on 2026-12-05; source review, security, Nyquist, and the focused 33-test PPU regression passed. Preserve the historical ROM non-pass result, keep hardware equivalence unclaimed, and proceed to Phase 27 after the protected Phase 26 merge.
+- [Phase 27]: Keep object fetch as a bounded DMG-only software timing model; make no hardware-equivalence claim.
+- [Phase 27]: Capture raw object plane bytes at fetch reads and apply live palette and priority during later composition.
+- [Phase 27]: Plan 27-03: Object fetch arbitration follows BG FIFO readiness and bounded DMG owner/stage progress; timing is a software-model contract only.
+- [Phase 27]: Plan 27-03: Keep the combined local state schema at 2/2 until Plan 27-07 updates compatibility documentation and pins.
+- [Phase 27]: Keep the DMG window Y trigger as retained frame history rather than deriving it from later register values.
+- [Phase 27]: Keep palette application live at pixel output and bind the cutoff fixture to the committed software event schedule.
+- [Phase 27]: Preserve the combined local state schema at format/behavior 2/2 until Plan 27-07.
+- [Phase GB-27]: Keep mode-0 ownership on the existing shared callback after final output completion; consumers read the same mode state.
+- [Phase GB-27]: Keep event offsets and tie observations scoped to the bounded DMG software model.
+- [Phase 27]: Plan 27-06 preserves historical continuation rows and appends distinct current witnesses for changed object/window facts.
+- [Phase 27]: Plan 27-06 establishes ordinary software-model continuation evidence only; final integrated qualification remains Phase 28.
+- [Phase 27]: PPU-04, PPU-05, and PPU-06 remain incomplete because GSD requirement readiness returned 0/3.
+- [Phase 27]: Continue D-298 with a current Phase 27 evidence binding while preserving the original Phase 26 pin and source identities. — The final combined state schema remains one unreleased 2/2 compatibility transition at the exact approved base.
+- [Phase GB-27]: Plan 27-08: Bind current local DMG timing evidence to exact source and expectation identities; preserve D-297/D-298 and the separate Phase 28 integrated qualification boundary.
+- [Phase GB-27 final verification]: The native requirement gate found PPU-04/05/06 ready after all eight summaries and passing scoped tests. Fresh goal verification passed 28/28 and dispositioned the concurrency, unclassified, boundary, and precision probe labels against the stated software contract. Historical evidence/audit records remain intact; physical silicon precision and unsupported WX/toggle behavior remain out of scope. See [27-VERIFICATION.md](phases/GB-27-window-and-object-timing/27-VERIFICATION.md) and D-308.
+- [Phase GB-28]: Keep the CGB PPU baseline pinned to the fixed pre-change source and candidate core/header pinned to final Phase 27 blobs.
+- [Phase GB-28]: Keep live focused receipts separate from exact committed-source qualification and preserve the actual earlier build revision.
+- [Phase GB-28]: Treat the boundary comparison as software regression evidence only; PPU-08 remains pending the native requirement and final Phase 28 qualification gates.
+- [Phase GB-28]: Plan 28-04 runs the unchanged cumulative cost gate before supplemental PPU Ir; the two new observations have no added threshold.
+- [Phase GB-28]: Plan 28-04 binds retained CI receipts to exact source, run, workload, output, and raw-file identities; PPU-09 remains pending native readiness.
+- [Phase GB-28]: Keep Phase 25's four non-passing corpus outcomes and five Mealybug exclusions at their exact historical source and reasons; do not rerun the corpus.
+- [Phase GB-28]: Keep contract-only source/report validation distinct from exact-final-head qualification; PPU-07–PPU-10 remain unqualified until the separate measured receipt passes.
+- [Phase GB-28]: Exclude mutable GSD progress files from the source digest so required tracking updates cannot stale the committed report; keep implementation and evidence inputs pinned.
+- [Phase GB-28]: Bind the one hosted push to authenticated GitHub attempt-1 evidence and retain separate protected PR acceptance.
 
 ## Session
 
-**Last session:** 2026-12-04T17:47:17.069Z
-**Stopped at:** Phase 25 verification refresh is ready; PR #161 protected handoff pending before Phase 26.
-**Current stage:** Phase 25 goal verification passed 13/13. The generated UAT closure passed 20/20 automated checks with no human checkpoints, Nyquist validation is complete, and security verification found zero open threats. The native transition marked PPU-01/02 complete. Preserve the historical Plan 25-01 0/9 halt and the active renderer result of 4/4 executed, 0/4 passed.
-**Next step:** Complete PR #161's protected review, required checks, and merge; then discuss Phase 26 using existing research and D-298.
-**Next command:** `$gsd-discuss-phase 26` after the protected Phase 25 merge.
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — ready to plan, but unstarted until Phase 25's protected handoff completes.
-**Resume file:** None
+**Last session:** 2026-12-09T01:30:00.000Z
+**Stopped at:** D-339 retry denied at Plan 28-06 Task 3A; owner direct approval required.
+**Next command:** `$gsd-execute-phase 28`
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md
 
 ### Blockers
 
-- No owner action or gameplay check is pending. The remaining Phase 25 gate is protected PR review, fresh required checks, and merge. The native transition warning about the superseded Plan 25-01 audit script is recorded in the roadmap and phase continuation note; preserve the halted summary and retained original manifest.
+- Plan 28-06 Task 3A is blocked on an owner decision: the permission system requires the owner's own message to approve replacing the CI `GBB_PPU_SUITE_CERTIFICATE` recipient with a newly generated project-only certificate. A dialog selection or agent-relayed approval is not accepted. No candidate, key, intent, ref, dispatch, qualification, or PR exists; cleanup is verified. See 28-06-STOP.md (`D-339 approval record and retry denial`).

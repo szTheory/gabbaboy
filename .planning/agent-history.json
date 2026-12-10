@@ -1,0 +1,26 @@
+{
+  "version": "1.0",
+  "max_entries": 50,
+  "entries": [
+    {
+      "agent_id": "/root/phase26_plan06",
+      "task_description": "Execute Phase GB-26 Plan 26-06: native fetch/FIFO continuation and field omission controls",
+      "phase": "GB-26",
+      "plan": "26-06",
+      "segment": null,
+      "timestamp": "2026-12-05T02:07:26Z",
+      "status": "completed",
+      "completion_timestamp": "2026-12-05T03:43:09Z"
+    },
+    {
+      "agent_id": "/root/phase26_plan07",
+      "task_description": "Execute Phase GB-26 Plan 26-07: exact-base state pins and phase evidence",
+      "phase": "GB-26",
+      "plan": "26-07",
+      "segment": null,
+      "timestamp": "2026-12-05T03:51:23Z",
+      "status": "completed",
+      "completion_timestamp": "2026-12-05T05:46:17Z"
+    }
+  ]
+}

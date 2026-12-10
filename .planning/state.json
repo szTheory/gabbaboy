@@ -11,23 +11,23 @@
     {
       "number": "26",
       "name": "Fetch-Latched DMG Pixels",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "27",
       "name": "Window and Object Timing",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "28",
       "name": "Continuation, Performance, and Scope Qualification",
-      "status": "pending"
+      "status": "in_progress"
     }
   ],
   "next": {
-    "command": "$gsd-progress --next",
-    "label": "Advance to the next step (plan phase 26)",
-    "reason": "Phase 2 of 4 — needs a plan"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 4 of 4 · 75% · executing"
   },
-  "updated_at": "2026-12-04T17:44:38.927Z"
+  "updated_at": "2026-12-09T01:10:02.501Z"
 }

@@ -8,6 +8,30 @@
 #define HEIGHT 144u
 #define PIXELS (WIDTH * HEIGHT)
 static const char *active_case = "unknown";
+typedef struct {
+    uint64_t mode0_from_mode3;
+    uint64_t next_mode2_from_enable;
+    uint64_t output_last_from_mode3;
+    uint64_t collision_from_mode3;
+    uint64_t collision_ppu_from_mode3;
+    uint64_t collision_cpu_from_mode3;
+    unsigned mode0_count;
+    unsigned dma_collision_count;
+    unsigned ppu_collision_count;
+    unsigned cpu_collision_count;
+    uint8_t collision_dma_value;
+    uint8_t collision_cpu_value;
+    uint8_t pixel_x4;
+    uint8_t pixel_x16;
+} shifted_dma_observation;
+static shifted_dma_observation last_shifted_dma_observation;
+typedef struct {
+    uint8_t read_values[4];
+    uint8_t read_modes[4];
+    uint8_t write_value;
+    uint8_t write_mode;
+} shifted_cpu_access_observation;
+static shifted_cpu_access_observation last_shifted_cpu_access[3];
 #define REQUIRE(x) do { if (!(x)) { \
     printf("TAP version 13\n1..1\nnot ok 1 - %s\n  ---\n  message: \"assertion at line %d: %s\"\n  ...\n", active_case, __LINE__, #x); return 1; \
 } } while (0)
@@ -653,9 +677,13 @@ static int dma_contention(void) {
     return 0;
 }
 
-static gbb_instance *load_ppu_dma_overlap_guest(unsigned delay_nops, int dma_enabled,
-                                                 unsigned cpu_nops, int dma_before_lcd,
-                                                 uint8_t object_x, uint8_t fine_scroll) {
+static gbb_instance *load_ppu_dma_overlap_guest_config(unsigned delay_nops,
+                                                        int dma_enabled,
+                                                        unsigned cpu_nops,
+                                                        int dma_before_lcd,
+                                                        uint8_t object_x,
+                                                        uint8_t second_object_x,
+                                                        uint8_t fine_scroll) {
     small_program p = {{0}, 0};
     emit(&p, 0xAF); emit(&p, 0xE0); emit(&p, 0x40); /* LCD off */
     emit(&p, 0x3E); emit(&p, 0xE4); emit(&p, 0xE0); emit(&p, 0x48); /* OBP0 */
@@ -671,7 +699,7 @@ static gbb_instance *load_ppu_dma_overlap_guest(unsigned delay_nops, int dma_ena
     emit_memory_byte(&p, 0xFE02u, 0u);
     emit_memory_byte(&p, 0xFE03u, 0u);
     emit_source_record(&p, 0xFE04u, 17u);
-    emit_memory_byte(&p, 0xFE05u, 8u);
+    emit_memory_byte(&p, 0xFE05u, second_object_x);
     emit_memory_byte(&p, 0xFE06u, 0u);
     emit_memory_byte(&p, 0xFE07u, 0u);
     emit_memory_byte(&p, 0xFE10u, 0u);  /* old aligned DMA word, object is offscreen */
@@ -681,7 +709,7 @@ static gbb_instance *load_ppu_dma_overlap_guest(unsigned delay_nops, int dma_ena
     for (unsigned i = 0; i < 160u; ++i) {
         /* DMA destination words are tile 1 / attributes 0. */
         uint8_t byte = i == 0u ? 16u : i == 1u ? object_x : i == 2u ? 1u :
-                       i == 3u ? 0u : i == 4u ? 17u : i == 5u ? 8u :
+                       i == 3u ? 0u : i == 4u ? 17u : i == 5u ? second_object_x :
                        i == 6u ? 1u : i == 7u ? 0u : i == 120u ? 16u :
                        i == 121u ? 24u : i == 122u ? 1u : i == 123u ? 0u :
                        ((i & 1u) == 0 ? 1u : 0u);
@@ -740,6 +768,14 @@ static gbb_instance *load_ppu_dma_overlap_guest(unsigned delay_nops, int dma_ena
     }
     (void)routine_address;
     return machine;
+}
+
+static gbb_instance *load_ppu_dma_overlap_guest(unsigned delay_nops, int dma_enabled,
+                                                 unsigned cpu_nops, int dma_before_lcd,
+                                                 uint8_t object_x, uint8_t fine_scroll) {
+    return load_ppu_dma_overlap_guest_config(delay_nops, dma_enabled, cpu_nops,
+                                              dma_before_lcd, object_x, 8u,
+                                              fine_scroll);
 }
 
 static gbb_instance *load_oam_entry39_guest(void) {
@@ -908,14 +944,19 @@ static int dma_ppu_overlap(void) {
 }
 
 static int dma_ppu_word_boundaries(void) {
+    static const unsigned dma_delay_nops[] = {0u, 3u};
     static const uint8_t object_x[] = {8u, 14u};
     static const int expected_delta[] = {-2, 2};
     static const unsigned pixel_x[] = {0u, 6u};
-    static const unsigned dma_event_index[] = {18u, 19u};
+    static const unsigned dma_event_index[] = {17u, 17u};
+    /* The current pipeline exposes the pre-write wait and post-write low-data
+     * stages as the two independent witnesses around the FE10 destination byte. */
+    static const uint8_t ppu_access[] = {20u, 22u};
+    static const uint16_t ppu_address[] = {0xFE00u, 0x8010u};
     static const uint8_t expected_shade[] = {3u, 2u};
     uint8_t pixels[PIXELS];
     for (size_t scenario = 0; scenario < 2u; ++scenario) {
-        gbb_instance *machine = load_ppu_dma_overlap_guest(0u, 1, 16u, 0,
+        gbb_instance *machine = load_ppu_dma_overlap_guest(dma_delay_nops[scenario], 1, 16u, 0,
                                                             object_x[scenario], 3u);
         REQUIRE(machine != NULL);
         gbb_test_dma_event dma[162];
@@ -924,20 +965,22 @@ static int dma_ppu_word_boundaries(void) {
         gbb_test_ppu_observer_set(machine, ppu, 1200);
         REQUIRE(run_frame(machine, pixels) == 0);
         REQUIRE(gbb_test_dma_observer_count(machine) == 162u);
-        uint64_t fetch_time = 0;
-        uint8_t fetched_tile = 0xFFu;
+        uint64_t stage_time = 0u;
+        uint8_t stage_value = 0xFFu;
         size_t count = gbb_test_ppu_observer_count(machine);
         for (size_t i = 0; i < count; ++i)
-            if (ppu[i].access == 8u && ppu[i].address == 0xFE00u) {
-                fetch_time = ppu[i].time_half_dots;
-                fetched_tile = ppu[i].value;
+            if (ppu[i].access == ppu_access[scenario] &&
+                ppu[i].address == ppu_address[scenario]) {
+                stage_time = ppu[i].time_half_dots;
+                stage_value = ppu[i].value;
                 break;
             }
-        REQUIRE(fetch_time != 0u && fetched_tile == 1u);
+        REQUIRE(stage_time != 0u);
         REQUIRE(dma[dma_event_index[scenario]].access == 2u);
-        REQUIRE((int64_t)fetch_time -
+        REQUIRE((int64_t)stage_time -
                 (int64_t)dma[dma_event_index[scenario]].time_half_dots ==
                 expected_delta[scenario]);
+        REQUIRE(stage_value == 0u);
         REQUIRE(pixels[pixel_x[scenario]] == expected_shade[scenario]);
         gbb_destroy(machine);
     }
@@ -946,8 +989,10 @@ static int dma_ppu_word_boundaries(void) {
 
 static int dma_ppu_cpu_collision(void) {
     uint8_t pixels[PIXELS];
-    gbb_instance *machine = load_ppu_dma_overlap_guest(0u, 1, 16u, 0, 8u, 0u);
-    gbb_instance *parts = load_ppu_dma_overlap_guest(0u, 1, 16u, 0, 8u, 0u);
+    gbb_instance *machine = load_ppu_dma_overlap_guest_config(
+        0u, 1, 16u, 0, 12u, 0u, 0u);
+    gbb_instance *parts = load_ppu_dma_overlap_guest_config(
+        0u, 1, 16u, 0, 12u, 0u, 0u);
     REQUIRE(machine != NULL && parts != NULL);
     gbb_test_dma_event dma[162];
     gbb_test_bus_event bus[6000], ppu[1200];
@@ -969,8 +1014,8 @@ static int dma_ppu_cpu_collision(void) {
     for (size_t i = 1; i < dn; ++i) {
         if (dma[i].address != 0xFE10u || dma[i].access != 2u || dma[i].value != 1u) continue;
         for (size_t j = 0; j < pn; ++j)
-            if (ppu[j].address == 0xFE00u && ppu[j].access == 8u &&
-                ppu[j].time_half_dots == dma[i].time_half_dots && ppu[j].value == 1u) {
+            if (ppu[j].address == 0xFE00u && ppu[j].access == 20u &&
+                ppu[j].time_half_dots == dma[i].time_half_dots) {
                 collision = ppu[j].time_half_dots;
                 ++dma_matches;
                 ++ppu_matches;
@@ -985,7 +1030,7 @@ static int dma_ppu_cpu_collision(void) {
     REQUIRE(collision != 0u && dma_matches == 1u && ppu_matches == 1u && cpu_matches == 1u);
     REQUIRE(dma[16].address == 0xFE0Fu && dma[17].address == 0xFE10u);
     REQUIRE(dma[17].time_half_dots == collision && dma[17].value == 1u);
-    REQUIRE(pixels[0] == 3u); /* DMA-first tie sees tile 1 and the still-old OBP1 attribute */
+    REQUIRE(pixels[4] == 3u); /* DMA-first tie sees tile 1 and the still-old OBP1 attribute */
     REQUIRE(pixels[16] == 0u); /* overlapping object remains suppressed */
     REQUIRE(run_budget(parts, collision - 32u) == 0);
     REQUIRE(run_budget(parts, 32u) == 0); /* second call straddles the observed collision */
@@ -993,7 +1038,7 @@ static int dma_ppu_cpu_collision(void) {
     uint8_t part_pixels[PIXELS];
     gbb_frame_info part_info = {0};
     REQUIRE(gbb_copy_frame(parts, part_pixels, PIXELS, WIDTH, &part_info) == GBB_OK);
-    REQUIRE(part_pixels[0] == 3u && part_pixels[16] == 0u);
+    REQUIRE(part_pixels[4] == 3u && part_pixels[16] == 0u);
     REQUIRE(gbb_test_dma_observer_count(parts) == dn);
     REQUIRE(gbb_test_observer_count(parts) == bn);
     REQUIRE(gbb_test_ppu_observer_count(parts) == pn);
@@ -1141,7 +1186,10 @@ static void rom_emit16(uint8_t rom[32768], size_t *pc, uint16_t value) {
     rom_emit8(rom, pc, (uint8_t)(value >> 8));
 }
 
-static gbb_instance *load_lock_guest(uint16_t address) {
+static gbb_instance *load_lock_guest_config(uint16_t address, uint8_t lcdc,
+                                            int window_x, int object_oam_x,
+                                            unsigned boundary_reads,
+                                            int continue_to_vblank) {
     uint8_t rom[32768] = {0};
     rom[0x100] = 0xC3; rom[0x101] = 0x50; rom[0x102] = 0x01;
     size_t pc = 0x150;
@@ -1151,7 +1199,27 @@ static gbb_instance *load_lock_guest(uint16_t address) {
     rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0x55);
     rom_emit8(rom, &pc, 0x77); /* initialize while LCD is off */
     rom_emit8(rom, &pc, 0x7E); /* LCD-off read returns the initialized byte */
-    rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0x91);
+    if (object_oam_x >= 0) {
+        static const uint8_t object_tile[] = {0xFFu, 0x00u};
+        for (size_t i = 0u; i < sizeof(object_tile); ++i) {
+            rom_emit8(rom, &pc, 0x21); rom_emit16(rom, &pc, (uint16_t)(0x8010u + i));
+            rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, object_tile[i]);
+            rom_emit8(rom, &pc, 0x77);
+        }
+        rom_emit8(rom, &pc, 0x21); rom_emit16(rom, &pc, 0xFE00u);
+        rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 16u); rom_emit8(rom, &pc, 0x22);
+        rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, (uint8_t)object_oam_x);
+        rom_emit8(rom, &pc, 0x22);
+        rom_emit8(rom, &pc, 0xAF); rom_emit8(rom, &pc, 0x22); rom_emit8(rom, &pc, 0x22);
+    }
+    if (window_x >= 0) {
+        rom_emit8(rom, &pc, 0xAF);
+        rom_emit8(rom, &pc, 0xE0); rom_emit8(rom, &pc, 0x4A);
+        rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, (uint8_t)window_x);
+        rom_emit8(rom, &pc, 0xE0); rom_emit8(rom, &pc, 0x4B);
+    }
+    rom_emit8(rom, &pc, 0x21); rom_emit16(rom, &pc, address);
+    rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, lcdc);
     rom_emit8(rom, &pc, 0xE0); rom_emit8(rom, &pc, 0x40); /* enable; anchor T */
     rom_emit8(rom, &pc, 0x7E); /* mode 2 read at T+16 */
     rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0x33);
@@ -1163,12 +1231,23 @@ static gbb_instance *load_lock_guest(uint16_t address) {
     rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0xAA);
     rom_emit8(rom, &pc, 0x77); /* mode 3 write at T+192 */
     for (unsigned i = 0; i < 33u; ++i) rom_emit8(rom, &pc, 0x00);
-    rom_emit8(rom, &pc, 0x7E); /* mode 3 read at T+496 */
-    rom_emit8(rom, &pc, 0x7E); /* first following HBlank read at T+512 */
+    rom_emit8(rom, &pc, 0x7E); /* first HBlank read at T+496 */
+    rom_emit8(rom, &pc, 0x7E); /* following HBlank read at T+512 */
+    for (unsigned i = 0u; i < boundary_reads; ++i)
+        rom_emit8(rom, &pc, 0x7E); /* one read per following CPU bus interval */
     rom_emit8(rom, &pc, 0x3E); rom_emit8(rom, &pc, 0x66);
-    rom_emit8(rom, &pc, 0x77); /* mode 0 write bus phase at T+544 */
-    for (unsigned i = 0; i < 16346u; ++i) rom_emit8(rom, &pc, 0x00);
-    rom_emit8(rom, &pc, 0x7E); /* VBlank/mode 1 read at T+131328 */
+    rom_emit8(rom, &pc, 0x77); /* mode 0 write after all boundary probes */
+    if (continue_to_vblank) {
+        const unsigned extra_half_dots = boundary_reads * 16u;
+        const unsigned total_nops = 16346u - extra_half_dots / 8u;
+        for (unsigned i = 0; i < total_nops; ++i) rom_emit8(rom, &pc, 0x00);
+        rom_emit8(rom, &pc, 0x7E); /* VBlank/mode 1 read at T+131328 */
+    } else {
+        rom_emit8(rom, &pc, 0xAF); /* LCD off before verifying the stored byte */
+        rom_emit8(rom, &pc, 0xE0); rom_emit8(rom, &pc, 0x40);
+        rom_emit8(rom, &pc, 0x7E);
+        rom_emit8(rom, &pc, 0xEA); rom_emit8(rom, &pc, 0x00); rom_emit8(rom, &pc, 0xC1);
+    }
     rom_emit8(rom, &pc, 0x76);
     rom[0x134] = 0xE7;
     uint8_t checksum = 0;
@@ -1182,6 +1261,324 @@ static gbb_instance *load_lock_guest(uint16_t address) {
         return NULL;
     }
     return machine;
+}
+
+static gbb_instance *load_lock_guest(uint16_t address) {
+    return load_lock_guest_config(address, 0x91u, -1, -1, 0u, 1);
+}
+
+static int check_shifted_ppu_access(uint16_t address, int vram,
+                                    const char *name, uint8_t lcdc,
+                                    int window_x, int object_oam_x,
+                                    uint64_t mode0_delta) {
+    size_t scenario = 0u;
+    if (strcmp(name, "window") == 0) scenario = 1u;
+    else if (strcmp(name, "mixed") == 0) scenario = 2u;
+    else if (strcmp(name, "object") != 0) return 1;
+    last_shifted_cpu_access[scenario] = (shifted_cpu_access_observation){0};
+    gbb_instance *machine = load_lock_guest_config(address, lcdc, window_x,
+                                                    object_oam_x, 2u, 0);
+    REQUIRE(machine != NULL);
+    gbb_test_bus_event bus[8192], ppu[4096];
+    gbb_test_observer_set(machine, bus, sizeof(bus) / sizeof(bus[0]));
+    gbb_test_ppu_observer_set(machine, ppu, sizeof(ppu) / sizeof(ppu[0]));
+    const gbb_run_result run = gbb_run(machine, 5000u, NULL, 0u);
+    REQUIRE(run.reason == GBB_STOP_BUDGET || run.reason == GBB_STOP_HALTED_IDLE);
+    const size_t bus_count = gbb_test_observer_count(machine);
+    const size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(bus_count < sizeof(bus) / sizeof(bus[0]));
+    REQUIRE(ppu_count < sizeof(ppu) / sizeof(ppu[0]));
+    uint64_t enable = UINT64_MAX;
+    for (size_t i = 0u; i < bus_count; ++i)
+        if (bus[i].address == 0xFF40u && bus[i].access == 2u && bus[i].value == lcdc)
+            enable = bus[i].time_half_dots;
+    REQUIRE(enable != UINT64_MAX);
+    const gbb_test_bus_event *mode3 = NULL, *mode0 = NULL;
+    for (size_t i = 0u; i < ppu_count; ++i) {
+        if (ppu[i].access != 4u) continue;
+        if (mode3 == NULL && ppu[i].value == 3u) mode3 = &ppu[i];
+        else if (mode3 != NULL && ppu[i].value == 0u) {
+            mode0 = &ppu[i];
+            break;
+        }
+    }
+    REQUIRE(mode3 != NULL && mode0 != NULL);
+    if (mode0->time_half_dots - enable != mode0_delta) {
+        fprintf(stderr,
+                "shifted PPU access %s mode0=%llu expected=%llu\n", name,
+                (unsigned long long)(mode0->time_half_dots - enable),
+                (unsigned long long)mode0_delta);
+        gbb_destroy(machine);
+        return 1;
+    }
+    static const uint64_t read_deltas[] = {496u, 512u, 528u, 544u};
+    const uint8_t accessible_value = vram ? 0x33u : 0x55u;
+    size_t reads = 0u;
+    for (size_t i = 0u; i < bus_count; ++i) {
+        if (bus[i].address != address || bus[i].access != 1u ||
+            bus[i].time_half_dots < enable + read_deltas[0]) continue;
+        if (bus[i].time_half_dots > enable + read_deltas[3]) continue;
+        REQUIRE(reads < sizeof(read_deltas) / sizeof(read_deltas[0]));
+        const uint64_t delta = bus[i].time_half_dots - enable;
+        const int locked = delta < mode0_delta;
+        REQUIRE(delta == read_deltas[reads]);
+        const uint8_t expected_value = locked ? 0xFFu : accessible_value;
+        const uint8_t expected_mode = locked ? 3u : 0u;
+        const uint8_t observed_mode = ppu_mode_at(
+            ppu, ppu_count, bus[i].time_half_dots);
+        if (bus[i].value != expected_value || observed_mode != expected_mode) {
+            fprintf(stderr,
+                    "shifted PPU access %s addr=%04x delta=%llu got=%02x/mode%u expected=%02x/mode%u boundary=%llu\n",
+                    name, address, (unsigned long long)delta, bus[i].value,
+                    (unsigned)observed_mode, expected_value, (unsigned)expected_mode,
+                    (unsigned long long)mode0_delta);
+            gbb_destroy(machine);
+            return 1;
+        }
+        last_shifted_cpu_access[scenario].read_values[reads] = bus[i].value;
+        last_shifted_cpu_access[scenario].read_modes[reads] = observed_mode;
+        ++reads;
+    }
+    REQUIRE(reads == sizeof(read_deltas) / sizeof(read_deltas[0]));
+    size_t unlocked_writes = 0u;
+    const gbb_test_bus_event *write_event = NULL;
+    uint8_t write_mode = 0xFFu;
+    for (size_t i = 0u; i < bus_count; ++i) {
+        if (bus[i].address == address && bus[i].access == 2u &&
+            bus[i].value == 0x66u) {
+            REQUIRE(bus[i].time_half_dots > mode0->time_half_dots);
+            REQUIRE(ppu_mode_at(ppu, ppu_count, bus[i].time_half_dots) == 0u);
+            write_event = &bus[i];
+            write_mode = ppu_mode_at(ppu, ppu_count, bus[i].time_half_dots);
+            ++unlocked_writes;
+        }
+    }
+    REQUIRE(unlocked_writes == 1u);
+    REQUIRE(write_event != NULL && write_mode == 0u);
+    last_shifted_cpu_access[scenario].write_value = write_event->value;
+    last_shifted_cpu_access[scenario].write_mode = write_mode;
+    REQUIRE(gbb_peek_ram(machine, 0xC100u) == 0x66u);
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int dma_ppu_shifted_boundary(void) {
+    REQUIRE(check_shifted_ppu_access(0x8000u, 1, "object", 0x93u,
+                                     -1, 8, 522u) == 0);
+    REQUIRE(check_shifted_ppu_access(0xFE10u, 0, "window", 0xF1u,
+                                     7, -1, 512u) == 0);
+    REQUIRE(check_shifted_ppu_access(0x8000u, 1, "mixed", 0xF3u,
+                                     10, 11, 538u) == 0);
+
+    gbb_instance *machine = load_ppu_dma_overlap_guest_config(
+        0u, 1, 16u, 0, 12u, 0u, 0u);
+    REQUIRE(machine != NULL);
+    static gbb_test_dma_event dma[162];
+    static gbb_test_bus_event bus[32768], ppu[131072];
+    uint8_t pixels[PIXELS];
+    gbb_test_dma_observer_set(machine, dma, sizeof(dma) / sizeof(dma[0]));
+    gbb_test_observer_set(machine, bus, sizeof(bus) / sizeof(bus[0]));
+    gbb_test_ppu_observer_set(machine, ppu, sizeof(ppu) / sizeof(ppu[0]));
+    REQUIRE(run_frame(machine, pixels) == 0);
+    const size_t dma_count = gbb_test_dma_observer_count(machine);
+    const size_t bus_count = gbb_test_observer_count(machine);
+    const size_t ppu_count = gbb_test_ppu_observer_count(machine);
+    REQUIRE(dma_count == 162u);
+    REQUIRE(bus_count < sizeof(bus) / sizeof(bus[0]));
+    REQUIRE(ppu_count < sizeof(ppu) / sizeof(ppu[0]));
+    REQUIRE(dma[0].address == 0xFF46u && dma[0].access == 1u);
+    REQUIRE(dma[1].address == 0xFE00u && dma[1].access == 2u);
+    REQUIRE(dma[1].time_half_dots == dma[0].time_half_dots + 8u);
+    REQUIRE(dma[160].address == 0xFE9Fu && dma[160].access == 2u);
+    REQUIRE(dma[160].time_half_dots == dma[0].time_half_dots + 1280u);
+    REQUIRE(dma[161].address == 0xFF46u && dma[161].access == 3u);
+    REQUIRE(dma[161].time_half_dots == dma[160].time_half_dots);
+
+    const gbb_test_bus_event *enable = NULL, *mode3 = NULL, *mode0 = NULL;
+    const gbb_test_bus_event *next_mode2 = NULL;
+    for (size_t i = 0u; i < bus_count; ++i)
+        if (bus[i].address == 0xFF40u && bus[i].access == 2u && bus[i].value == 0x93u)
+            enable = &bus[i];
+    for (size_t i = 0u; i < ppu_count; ++i) {
+        if (ppu[i].access != 4u) continue;
+        if (mode3 == NULL && ppu[i].value == 3u) mode3 = &ppu[i];
+        else if (mode3 != NULL && mode0 == NULL && ppu[i].value == 0u)
+            mode0 = &ppu[i];
+        else if (mode0 != NULL && ppu[i].value == 2u) {
+            next_mode2 = &ppu[i];
+            break;
+        }
+    }
+    REQUIRE(enable != NULL && mode3 != NULL && mode0 != NULL && next_mode2 != NULL);
+    REQUIRE(mode0->time_half_dots - mode3->time_half_dots == 354u);
+    REQUIRE(next_mode2->time_half_dots - enable->time_half_dots == 912u);
+    size_t output_count = 0u, mode0_count = 0u;
+    const gbb_test_bus_event *last_output = NULL;
+    for (size_t i = 0u; i < ppu_count; ++i) {
+        if (ppu[i].time_half_dots < mode3->time_half_dots ||
+            ppu[i].time_half_dots >= next_mode2->time_half_dots) continue;
+        if (ppu[i].access == 18u) {
+            REQUIRE(ppu[i].address == output_count && output_count < 160u);
+            last_output = &ppu[i];
+            ++output_count;
+        } else if (ppu[i].access == 4u && ppu[i].value == 0u) {
+            ++mode0_count;
+        }
+    }
+    REQUIRE(output_count == 160u && mode0_count == 1u && last_output != NULL);
+    REQUIRE(last_output->address == 159u && last_output->time_half_dots + 2u ==
+            mode0->time_half_dots);
+    REQUIRE(pixels[4] == 3u && pixels[16] == 0u);
+
+    unsigned collision_dma = 0u, collision_ppu = 0u, collision_cpu = 0u;
+    const gbb_test_dma_event *collision_dma_event = NULL;
+    const gbb_test_bus_event *collision_ppu_event = NULL, *collision_cpu_event = NULL;
+    for (size_t i = 1u; i < dma_count; ++i) {
+        if (dma[i].address != 0xFE10u || dma[i].access != 2u || dma[i].value != 1u)
+            continue;
+        for (size_t j = 0u; j < ppu_count; ++j)
+            if (ppu[j].address == 0xFE00u && ppu[j].access == 20u &&
+                ppu[j].time_half_dots == dma[i].time_half_dots) {
+                ++collision_ppu;
+                collision_ppu_event = &ppu[j];
+            }
+        for (size_t j = 0u; j < bus_count; ++j)
+            if (bus[j].address == 0xFE00u && bus[j].access == 1u &&
+                bus[j].time_half_dots == dma[i].time_half_dots && bus[j].value == 0xFFu) {
+                ++collision_cpu;
+                collision_cpu_event = &bus[j];
+            }
+        collision_dma_event = &dma[i];
+        ++collision_dma;
+    }
+    if (collision_dma != 1u || collision_ppu != 1u || collision_cpu != 1u)
+        fprintf(stderr, "shifted DMA collision counts dma=%u ppu=%u cpu=%u dma_events=%zu bus=%zu ppu_events=%zu\n",
+                collision_dma, collision_ppu, collision_cpu,
+                dma_count, bus_count, ppu_count);
+    if (collision_ppu == 0u) {
+        fprintf(stderr, "shifted DMA byte17 time=%llu addr=%04x value=%02x; object events:",
+                (unsigned long long)dma[17].time_half_dots,
+                dma[17].address, dma[17].value);
+        for (size_t i = 0u; i < ppu_count; ++i)
+            if (ppu[i].access == 8u || ppu[i].access == 20u || ppu[i].access == 21u)
+                fprintf(stderr, " [%llu,%04x,%02x]",
+                        (unsigned long long)ppu[i].time_half_dots,
+                        ppu[i].address, ppu[i].value);
+        fputc('\n', stderr);
+    }
+    REQUIRE(collision_dma == 1u && collision_ppu == 1u && collision_cpu == 1u);
+    REQUIRE(collision_dma_event != NULL && collision_ppu_event != NULL &&
+            collision_cpu_event != NULL);
+    last_shifted_dma_observation = (shifted_dma_observation){
+        .mode0_from_mode3 = mode0->time_half_dots - mode3->time_half_dots,
+        .next_mode2_from_enable = next_mode2->time_half_dots - enable->time_half_dots,
+        .output_last_from_mode3 = last_output->time_half_dots - mode3->time_half_dots,
+        .collision_from_mode3 = collision_dma_event->time_half_dots - mode3->time_half_dots,
+        .collision_ppu_from_mode3 = collision_ppu_event->time_half_dots - mode3->time_half_dots,
+        .collision_cpu_from_mode3 = collision_cpu_event->time_half_dots - mode3->time_half_dots,
+        .mode0_count = mode0_count,
+        .dma_collision_count = collision_dma,
+        .ppu_collision_count = collision_ppu,
+        .cpu_collision_count = collision_cpu,
+        .collision_dma_value = collision_dma_event->value,
+        .collision_cpu_value = collision_cpu_event->value,
+        .pixel_x4 = pixels[4],
+        .pixel_x16 = pixels[16]
+    };
+    gbb_destroy(machine);
+    return 0;
+}
+
+static int shifted_dma_observation_matches(const shifted_dma_observation *actual,
+                                           const shifted_dma_observation *expected) {
+    return actual->mode0_from_mode3 == expected->mode0_from_mode3 &&
+        actual->next_mode2_from_enable == expected->next_mode2_from_enable &&
+        actual->output_last_from_mode3 == expected->output_last_from_mode3 &&
+        actual->collision_from_mode3 == expected->collision_from_mode3 &&
+        actual->collision_ppu_from_mode3 == expected->collision_ppu_from_mode3 &&
+        actual->collision_cpu_from_mode3 == expected->collision_cpu_from_mode3 &&
+        actual->mode0_count == expected->mode0_count &&
+        actual->dma_collision_count == expected->dma_collision_count &&
+        actual->ppu_collision_count == expected->ppu_collision_count &&
+        actual->cpu_collision_count == expected->cpu_collision_count &&
+        actual->collision_dma_value == expected->collision_dma_value &&
+        actual->collision_cpu_value == expected->collision_cpu_value &&
+        actual->pixel_x4 == expected->pixel_x4 && actual->pixel_x16 == expected->pixel_x16;
+}
+
+static int shifted_cpu_access_matches(
+    const shifted_cpu_access_observation actual[3],
+    const shifted_cpu_access_observation expected[3]) {
+    for (size_t scenario = 0u; scenario < 3u; ++scenario) {
+        if (actual[scenario].write_value != expected[scenario].write_value ||
+            actual[scenario].write_mode != expected[scenario].write_mode) return 0;
+        for (size_t read = 0u; read < 4u; ++read)
+            if (actual[scenario].read_values[read] != expected[scenario].read_values[read] ||
+                actual[scenario].read_modes[read] != expected[scenario].read_modes[read]) return 0;
+    }
+    return 1;
+}
+
+static int dma_ppu_shifted_boundary_controls(void) {
+    REQUIRE(dma_ppu_shifted_boundary() == 0);
+    const shifted_dma_observation actual = last_shifted_dma_observation;
+    const shifted_dma_observation expected = {
+        .mode0_from_mode3 = 354u,
+        .next_mode2_from_enable = 912u,
+        .output_last_from_mode3 = 352u,
+        .collision_from_mode3 = actual.collision_from_mode3,
+        .collision_ppu_from_mode3 = actual.collision_from_mode3,
+        .collision_cpu_from_mode3 = actual.collision_from_mode3,
+        .mode0_count = 1u,
+        .dma_collision_count = 1u,
+        .ppu_collision_count = 1u,
+        .cpu_collision_count = 1u,
+        .collision_dma_value = 1u,
+        .collision_cpu_value = 0xFFu,
+        .pixel_x4 = 3u,
+        .pixel_x16 = 0u
+    };
+    REQUIRE(shifted_dma_observation_matches(&actual, &expected));
+
+    static const shifted_cpu_access_observation expected_cpu[3] = {
+        {{0xFFu, 0xFFu, 0x33u, 0x33u}, {3u, 3u, 0u, 0u}, 0x66u, 0u},
+        {{0xFFu, 0x55u, 0x55u, 0x55u}, {3u, 0u, 0u, 0u}, 0x66u, 0u},
+        {{0xFFu, 0xFFu, 0xFFu, 0x33u}, {3u, 3u, 3u, 0u}, 0x66u, 0u}
+    };
+    REQUIRE(shifted_cpu_access_matches(last_shifted_cpu_access, expected_cpu));
+
+    shifted_dma_observation mutants[9];
+    for (size_t i = 0u; i < sizeof(mutants) / sizeof(mutants[0]); ++i)
+        mutants[i] = expected;
+    mutants[0].mode0_from_mode3 = 352u; /* early unlock */
+    mutants[1].mode0_from_mode3 = 356u; /* late unlock */
+    mutants[2].mode0_from_mode3 = 336u; /* stale no-work boundary */
+    mutants[3].mode0_count = 0u;         /* missing transition */
+    mutants[4].mode0_count = 2u;         /* duplicate transition */
+    mutants[5].collision_ppu_from_mode3 += 1u;
+    mutants[6].collision_cpu_from_mode3 += 1u;
+    mutants[7].pixel_x4 = 0u;            /* changed DMA/PPU tie result */
+    mutants[8].collision_dma_value = 0u;
+    for (size_t i = 0u; i < sizeof(mutants) / sizeof(mutants[0]); ++i)
+        REQUIRE(!shifted_dma_observation_matches(&actual, &mutants[i]));
+    shifted_cpu_access_observation cpu_mutants[6][3];
+    for (size_t mutant = 0u; mutant < 6u; ++mutant)
+        memcpy(cpu_mutants[mutant], expected_cpu, sizeof(expected_cpu));
+    cpu_mutants[0][0].read_values[1] = 0x33u; /* one callback early */
+    cpu_mutants[0][0].read_modes[1] = 0u;
+    cpu_mutants[1][0].read_values[2] = 0xFFu; /* one callback late */
+    cpu_mutants[1][0].read_modes[2] = 3u;
+    cpu_mutants[2][1].read_values[1] = 0xFFu; /* exact mode-0 callback is unlocked */
+    cpu_mutants[2][1].read_modes[1] = 3u;
+    cpu_mutants[3][2].read_values[2] = 0x33u; /* mixed-work early unlock */
+    cpu_mutants[3][2].read_modes[2] = 0u;
+    cpu_mutants[4][2].read_values[3] = 0xFFu; /* mixed-work late unlock */
+    cpu_mutants[4][2].read_modes[3] = 3u;
+    cpu_mutants[5][1].write_mode = 3u;
+    for (size_t i = 0u; i < sizeof(cpu_mutants) / sizeof(cpu_mutants[0]); ++i)
+        REQUIRE(!shifted_cpu_access_matches(last_shifted_cpu_access, cpu_mutants[i]));
+    printf("TAP version 13\n1..1\nok 1 - dma_ppu_shifted_boundary_controls\n");
+    return 0;
 }
 
 static int check_ppu_lock(uint16_t address, int vram) {
@@ -1203,10 +1600,10 @@ static int check_ppu_lock(uint16_t address, int vram) {
     static const uint64_t read_deltas[] = {16u, 152u, 168u, 184u, 496u, 512u, 131328u};
     uint8_t expected[7];
     if (vram) {
-        const uint8_t values[] = {0x55u, 0x33u, 0xFFu, 0xFFu, 0xFFu, 0x33u, 0x66u};
+        const uint8_t values[] = {0x55u, 0x33u, 0xFFu, 0xFFu, 0x33u, 0x33u, 0x66u};
         memcpy(expected, values, sizeof(expected));
     } else {
-        const uint8_t values[] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x55u, 0x66u};
+        const uint8_t values[] = {0xFFu, 0xFFu, 0xFFu, 0xFFu, 0x55u, 0x55u, 0x66u};
         memcpy(expected, values, sizeof(expected));
     }
     size_t reads = 0, lcd_off_reads = 0;
@@ -1251,6 +1648,10 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "dma_oam_entry39") == 0) return dma_oam_entry39();
     if (strcmp(argv[1], "dma_oam_entry39_reset") == 0) return dma_oam_entry39_reset();
     if (strcmp(argv[1], "dma_ppu_cpu_collision") == 0) return dma_ppu_cpu_collision();
+    if (strcmp(argv[1], "dma_ppu_shifted_boundary") == 0)
+        return dma_ppu_shifted_boundary();
+    if (strcmp(argv[1], "dma_ppu_shifted_boundary_controls") == 0)
+        return dma_ppu_shifted_boundary_controls();
     if (strcmp(argv[1], "dma_ppu_word_boundaries") == 0) return dma_ppu_word_boundaries();
     if (strcmp(argv[1], "dma_active_mode_matrix") == 0) return dma_active_mode_matrix();
     if (strcmp(argv[1], "dma_vram_lock") == 0) return dma_vram_lock();

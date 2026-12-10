@@ -35,3 +35,30 @@ outcome and reproduction commands](../game-acceptance.md#phase-21-outcome).
 ## Reconciled into v0.3.0
 
 Reconciled into v0.3.0: the save-state and host-contract entries are scoped claims in `tests/data/support-claims-v0.3.json`, rendered into `docs/support/v0.3.0.md` by the version PR.
+
+## Phase 28 — current software qualification record
+
+The Phase 28 evidence record, `28-EVIDENCE.md`, records the historical corpus result, the current
+software evidence classes, and the final-head receipt contract. The contract check validates the
+claims and source identities. Final qualification of PPU-07–PPU-10 requires independent validation
+of the hosted suite and cost receipt at `build/phase28/qualification-hosted/final-receipt.json`.
+
+The historical Phase 25 run at
+`9e7458fdf93b458786cc3b2abf35aa74cb0f75f1` executed 4/4 eligible cases and passed 0/4. Two
+timed out before a result marker and two reported their source assertion-failure signature. The
+five Mealybug cases remain excluded for unresolved image/font rights and DMG-CPU-B provenance.
+No external ROM was rerun for this report.
+
+The current evidence is software-only. Project-owned pixels and timestamps, public save/load
+continuation, and pinned CGB baseline comparisons establish only their declared software
+contracts. A CRC-valid public-loader seed establishes accepted-state continuation, not that guest
+execution naturally reached that cut. Phase 28-04's receipt controls used synthetic data; no real
+Cachegrind qualification was run, and instruction-reference counts do not establish host
+real-time speed. No physical-console, gameplay, perceptual, broad-compatibility, or CGB mode-3
+timing result is claimed.
+
+The failed 19,840-pixel DMG-on-CGB Acid2 comparison remains unreplayed and its cause remains
+unproven. The accepted v0.4 gaps remain unchanged: seven requirements are Complete, FIXT-01 is
+Pending, Phase 24 Task 7 is incomplete, Phase 20/21/23.1 verification is stale, and the D-103
+exact-final-head gate remains unfulfilled. No owner gameplay, image-reading, or physical-hardware
+action is expected.

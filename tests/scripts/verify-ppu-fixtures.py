@@ -22,6 +22,7 @@ import tempfile
 import threading
 import time
 import tarfile
+import unittest
 from collections.abc import Mapping
 from types import SimpleNamespace
 from typing import Any
@@ -132,6 +133,13 @@ PHASE25_BOUNDARY_TREE_SPECS = (
     ".planning/milestones/v0.4-ROADMAP.md", ".planning/v0.4-MILESTONE-AUDIT.md",
     ".planning/phases/GB-23-qualified-v0-4-0-release/23-EVIDENCE.md",
     ".planning/phases/GB-24-resolve-remaining-v0-4-evidence-and-verification-gaps/24-EVIDENCE.md",
+)
+PHASE26_CORE_EXCEPTION_COMMIT = "459c953c05a64096735bc727d8fb3609cd18fa80"
+PHASE27_CORE_EXCEPTION_COMMIT = "ee897fff88b08f91d5207ed5ce2c706113692add"
+PHASE28_CORE_EXCEPTION_COMMIT = "e6882981e2be749efd8c6bbf78fa06e06f778c04"
+PHASE26_CORE_EXCEPTION_FILES = (
+    "src/core/gabbaboy.c",
+    "src/core/gabbaboy_test.h",
 )
 MAX_BOUNDARY_TREE_BYTES = 32 * 1024 * 1024
 MAX_BOUNDARY_TREE_FILES = 16384
@@ -1763,6 +1771,43 @@ def require_boundary_identity(path: str, expected: object, actual: object) -> No
         raise Reject(f"protected CPU/timer/core/v0.4 boundary changed: {path}")
 
 
+def phase_core_exception_for_tree(
+        root: pathlib.Path, expected: dict[str, tuple[str, str]],
+        actual: dict[str, tuple[str, str]]) -> tuple[str | None, dict[str, tuple[str, str]] | None]:
+    paths = PHASE26_CORE_EXCEPTION_FILES
+    if all(actual.get(path) == expected.get(path) for path in paths):
+        return None, None
+    for label, pinned_commit in (
+            ("Phase 28", PHASE28_CORE_EXCEPTION_COMMIT),
+            ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
+            ("Phase 26", PHASE26_CORE_EXCEPTION_COMMIT)):
+        source = committed_boundary_tree(root, revision(root, pinned_commit))
+        if all(actual.get(path) == source.get(path) for path in paths):
+            return label, source
+    return None, None
+
+
+def require_boundary_tree_identities(
+        expected: dict[str, tuple[str, str]], actual: dict[str, tuple[str, str]],
+        phase_source: dict[str, tuple[str, str]] | None, phase_label: str | None) -> None:
+    if set(actual) != set(expected):
+        extra = sorted(set(actual) - set(expected))
+        missing = sorted(set(expected) - set(actual))
+        raise Reject(f"protected boundary path set changed: {extra[0] if extra else missing[0]}")
+    if phase_source is not None:
+        missing_exception = sorted(set(PHASE26_CORE_EXCEPTION_FILES) - set(phase_source))
+        if missing_exception:
+            raise Reject(f"pinned {phase_label} core exception is missing: {missing_exception[0]}")
+    for path in sorted(expected):
+        if phase_source is not None and path in PHASE26_CORE_EXCEPTION_FILES:
+            if expected[path] == phase_source[path]:
+                raise Reject(f"pinned {phase_label} core exception did not change from Phase 25: {path}")
+            if actual[path] != phase_source[path]:
+                raise Reject(f"pinned {phase_label} core exception changed: {path}")
+        else:
+            require_boundary_identity(path, expected[path], actual[path])
+
+
 def require_boundary_worktree(root: pathlib.Path, rev: str) -> None:
     difference = subprocess.run(
         ["git", "diff", "--quiet", rev, "--", *PHASE25_BOUNDARY_TREE_SPECS],
@@ -1808,15 +1853,19 @@ def check_boundaries(root: pathlib.Path, rev: str) -> int:
         baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
         expected = committed_boundary_tree(root, baseline)
         actual = committed_boundary_tree(root, resolved)
-        if set(actual) != set(expected):
-            extra = sorted(set(actual) - set(expected))
-            missing = sorted(set(expected) - set(actual))
-            raise Reject(f"protected boundary path set changed: {extra[0] if extra else missing[0]}")
-        for path in sorted(expected):
-            require_boundary_identity(path, expected[path], actual[path])
+        phase_label, phase_source = phase_core_exception_for_tree(root, expected, actual)
+        require_boundary_tree_identities(expected, actual, phase_source, phase_label)
         require_boundary_worktree(root, resolved)
         run_mooneye_contract(root, resolved)
-        print(f"PASS: immutable CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
+        if phase_source is None:
+            print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
+        else:
+            pinned_commit = {
+                "Phase 28": PHASE28_CORE_EXCEPTION_COMMIT,
+                "Phase 27": PHASE27_CORE_EXCEPTION_COMMIT,
+                "Phase 26": PHASE26_CORE_EXCEPTION_COMMIT,
+            }[phase_label]
+            print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; only the exact {phase_label} core blobs from {pinned_commit} are permitted; existing Mooneye CPU/timer verifier passed")
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"CPU/timer boundary check rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
@@ -1834,6 +1883,48 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     if check_boundaries(root, resolved) != 0:
         raise Reject("positive immutable CPU/timer boundary check failed")
     baseline = committed_boundary_tree(root, PHASE25_BOUNDARY_COMMIT)
+    current = committed_boundary_tree(root, resolved)
+    phase_label, phase_source = phase_core_exception_for_tree(root, baseline, current)
+    if phase_label is None or phase_source is None:
+        raise Reject("current core does not match an exact pinned phase exception")
+    for expected_label, pinned_commit in (
+            ("Phase 28", PHASE28_CORE_EXCEPTION_COMMIT),
+            ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
+            ("Phase 26", PHASE26_CORE_EXCEPTION_COMMIT)):
+        pinned_tree = committed_boundary_tree(root, pinned_commit)
+        selected_label, selected_tree = phase_core_exception_for_tree(root, baseline, pinned_tree)
+        if selected_label != expected_label or selected_tree is None:
+            raise Reject(f"{expected_label} boundary did not resolve to its exact pinned core exception")
+        require_boundary_tree_identities(baseline, pinned_tree, selected_tree, selected_label)
+
+    wrong_exception = dict(current)
+    exception_path = PHASE26_CORE_EXCEPTION_FILES[0]
+    wrong_exception[exception_path] = (current[exception_path][0], "0" * 40)
+    try:
+        require_boundary_tree_identities(baseline, wrong_exception, phase_source, phase_label)
+    except Reject as error:
+        if f"pinned {phase_label} core exception changed: {exception_path}" not in str(error):
+            raise Reject("wrong pinned phase core blob control failed for the wrong reason") from None
+    else:
+        raise Reject(f"wrong pinned {phase_label} core blob was accepted")
+
+    unlisted_core = dict(current)
+    unlisted_path = next(
+        (path for path in sorted(baseline)
+         if path.startswith("src/core/") and path not in PHASE26_CORE_EXCEPTION_FILES),
+        None,
+    )
+    if unlisted_path is None:
+        raise Reject("no unlisted core path is available for the boundary control")
+    unlisted_core[unlisted_path] = (current[unlisted_path][0], "0" * 40)
+    try:
+        require_boundary_tree_identities(baseline, unlisted_core, phase_source, phase_label)
+    except Reject as error:
+        if f"protected CPU/timer/core/v0.4 boundary changed: {unlisted_path}" not in str(error):
+            raise Reject("unlisted core path control failed for the wrong reason") from None
+    else:
+        raise Reject("unlisted core path change was accepted")
+
     policy_path = "cmake/VerifyMooneye.cmake"
     original = baseline[policy_path]
     require_boundary_identity(policy_path, original, original)
@@ -1865,7 +1956,7 @@ def self_test_boundaries(root: pathlib.Path) -> int:
     if policy_test.returncode != 0 or b"negative_controls=1" not in policy_test.stdout:
         detail = (policy_test.stderr or policy_test.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"excluded PPU payload promotion control failed: {detail}")
-    print("PASS: immutable CPU/timer boundary controls positive=1 negative_controls=2")
+    print("PASS: immutable CPU/timer boundary controls positive=1 negative_controls=4 (wrong Phase 26 blob, unlisted core path, Phase 25 policy mutation, excluded PPU payload)")
     return 0
 
 
@@ -2883,6 +2974,1813 @@ def check_evidence(root: pathlib.Path, rev: str) -> int:
         return 1
 
 
+PHASE26_SLUG = "GB-26-fetch-latched-dmg-pixels"
+PHASE26_EVIDENCE_REF = f"phase:{PHASE26_SLUG}/26-EVIDENCE.md"
+PHASE26_SUMMARY_REFS = tuple(f"phase:{PHASE26_SLUG}/26-{number:02d}-SUMMARY.md"
+                             for number in range(1, 7))
+PHASE26_CONTINUATION_SOURCE_REVISION = "459c953c05a64096735bc727d8fb3609cd18fa80"
+PHASE26_D298_BASE_REVISION = "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd"
+PHASE26_D298_EVIDENCE_REVISION = "2824491d470426bffee3ed2c78cdc6c9425d6711"
+PHASE26_D298_REPORT_REVISION = "12a4a295b4ff4aedb96d2a88a07259949cca1e50"
+PHASE26_D298_REPORT_IMPLEMENTATION_REVISION = "5ee9f89632cb3b4f077fb9df988744b66b4277f7"
+PHASE26_D298_OLD_GOLDEN_SHA256 = "97a54a14637052d63876cb36737adac57b0d7756d63931f1ab662faeaca34979"
+PHASE26_D298_NEW_GOLDEN_SHA256 = "0b6f1c84efd51ab4fb6f830b67c28bab5af9390b9a26a89071879877ab945f54"
+PHASE26_GOLDEN_FIXTURE_IDS = (
+    "dmg-rom-only", "cgb-compat-mbc3-rtc-audio", "cgb-native-mbc5-hdma-audio",
+)
+PHASE26_RECORD_KEYS = {
+    "schema_version", "implementation_revision", "source_sha256", "source_files",
+    "compatibility", "continuation_source_revision",
+    "summary_revisions", "families", "model_label", "pixel_samples", "boundary_samples",
+    "fetch_samples", "startup_samples", "mooneye_outcomes", "excluded_images", "claim_scope",
+}
+PHASE26_MODEL_LABEL = (
+    "DMG-CPU-B software profile; public DMG-CPU-B netlist guidance; not measured hardware."
+)
+PHASE26_CLAIM_SCOPE = "software-only"
+PHASE26_BOUND_SOURCE_FILES = (
+    "docs/state-format.md",
+    "src/core/gabbaboy.c",
+    "tests/test_ppu.c",
+    "tests/test_state_fork.c",
+    "tests/data/state-forks.json",
+    "tests/scripts/verify-state-forks.py",
+    "tests/scripts/verify-state-pins.py",
+    "tests/scripts/verify-ppu-fixtures.py",
+    "tests/data/state-compatibility.json",
+    "tests/baseline/state-goldens-v1.json",
+    "tests/CMakeLists.txt",
+    "tests/expected-tests.txt",
+)
+PHASE26_REQUIRED_FAMILIES = {
+    "sampling_startup": ["ppu_fetch_startup", "ppu_fetch_partition", "ppu_timing_fetch",
+                         "ppu_timing_partition"],
+    "pixels_stage_time": ["ppu_fetch_map", "ppu_fetch_planes", "ppu_fetch_registers",
+                           "ppu_fetch_palette", "ppu_fetch_controls", "ppu_fetch_mutant_controls",
+                           "frame_composition_bg", "frame_composition_window",
+                           "ppu_owned_pixel_controls", "ppu_owned_boundary_controls"],
+    "fifo_lifecycle_isolation": ["ppu_fetch_fifo", "ppu_fetch_lifecycle", "ppu_fetch_isolation",
+                                 "ppu_fetch_controls", "ppu_fetch_mutant_controls"],
+    "public_state_continuation": ["state_fetch_forks", "state_fetch_omission_controls",
+                                  "state_fork_inventory_controls"],
+    "state_compatibility": ["state_identity", "state_fetch_tracer", "state_semantic_bounds",
+                            "state_canonical", "state_format_contract", "state_field_census",
+                            "state_field_census_controls", "state_codec_mutant_controls",
+                            "state_reachable_saveable_dmg", "state_reachable_saveable_cgb",
+                            "state_pin_planning", "state_portable_pins", "state_pin_controls"],
+    "evidence_controls": ["ppu_fetch_evidence_controls"],
+}
+PHASE26_MODEL_AND_LIMIT_MARKERS = (
+    "No external Mooneye ROM was rerun for this evidence report.",
+    "No physical Game Boy measurement is claimed.",
+    "PPU-03 remains pending until the Phase 26 gates complete.",
+    "The idempotency assumption remains unresolved.",
+    "The concurrency assumption remains unresolved.",
+    "Detailed window restart and object stalls remain outside Phase 26.",
+)
+PHASE26_PLANNING_COMPONENT = "." + "planning"
+PHASE26_PHASES_COMPONENT = "ph" + "ases"
+PHASE26_EVIDENCE_FILE_LIMIT = MAX_EVIDENCE_BYTES
+
+
+def phase26_relative_path(reference: str) -> str:
+    allowed = {PHASE26_EVIDENCE_REF, *PHASE26_SUMMARY_REFS}
+    if reference not in allowed or not reference.startswith("phase:"):
+        raise Reject("Phase 26 evidence uses an unsupported logical phase reference")
+    slug, filename = reference[len("phase:"):].split("/", 1)
+    if slug != PHASE26_SLUG or pathlib.PurePosixPath(filename).name != filename:
+        raise Reject("Phase 26 logical reference is malformed")
+    return f"{PHASE26_PLANNING_COMPONENT}/{PHASE26_PHASES_COMPONENT}/{slug}/{filename}"
+
+
+def resolve_phase26_reference(root: pathlib.Path, rev: str, reference: str,
+                               limit: int = MAX_EVIDENCE_BYTES) -> tuple[str, bytes]:
+    path = phase26_relative_path(reference)
+    listing = subprocess.run(["git", "ls-tree", "-r", "-z", rev], cwd=root,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if listing.returncode != 0 or len(listing.stdout) > MAX_BOUNDARY_TREE_BYTES:
+        raise Reject("cannot bound the committed Phase 26 evidence tree")
+    parts = path.split("/")
+    candidates = []
+    for entry in listing.stdout.split(b"\x00"):
+        if not entry:
+            continue
+        try:
+            _metadata, found_path = entry.split(b"\t", 1)
+            candidate = found_path.decode("utf-8", errors="strict")
+        except (ValueError, UnicodeDecodeError):
+            raise Reject("invalid committed Phase 26 tree entry") from None
+        candidate_parts = candidate.split("/")
+        if (len(candidate_parts) == 4 and candidate_parts[:3] == parts[:3] and
+                candidate_parts[3] == parts[3]):
+            candidates.append(candidate)
+    if candidates != [path]:
+        raise Reject("logical Phase 26 evidence reference is absent or ambiguous")
+    return path, bounded_git_blob(root, rev, path, limit)
+
+
+def phase26_is_ancestor(root: pathlib.Path, ancestor: str, descendant: str) -> bool:
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, descendant], cwd=root,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=GIT_TIMEOUT_SECONDS, check=False)
+    return result.returncode == 0
+
+
+def phase26_source_identity(root: pathlib.Path, rev: str) -> tuple[str, dict[str, str]]:
+    digests = {}
+    for path in PHASE26_BOUND_SOURCE_FILES:
+        raw = bounded_git_blob(root, rev, path, MAX_CLOSURE_FILE_BYTES)
+        digests[path] = sha256_bytes(raw)
+    canonical = json.dumps(digests, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    return sha256_bytes(canonical), digests
+
+
+def phase26_compatibility_facts(root: pathlib.Path, rev: str) -> dict[str, Any]:
+    compatibility = keys(
+        strict_json(bounded_git_blob(root, rev, "tests/data/state-compatibility.json", MAX_CLOSURE_FILE_BYTES),
+                    "Phase 26 state compatibility"),
+        {"schema", "dispositions"}, "Phase 26 state compatibility")
+    if compatibility["schema"] != "state-compatibility-v1" or not isinstance(compatibility["dispositions"], list):
+        raise Reject("Phase 26 state compatibility document has an unsupported schema")
+    rows = [row for row in compatibility["dispositions"]
+            if isinstance(row, dict) and row.get("id") == "dmg-fetch-latches-format-break"]
+    if len(rows) != 1:
+        raise Reject("Phase 26 evidence requires exactly one D-298 fetch-latch disposition")
+    row = rows[0]
+    before = {
+        "format_version": 1, "behavior_version": 1,
+        "release": {"major": 0, "minor": 4, "patch": 0},
+    }
+    after = {
+        "format_version": 2, "behavior_version": 2,
+        "release": {"major": 0, "minor": 4, "patch": 0},
+    }
+    evidence = row.get("evidence")
+    required_effect = "version-1 native states are rejected before applying their serialized body"
+    if (row.get("accepted") is not True or row.get("approved_by") != "phase-owner" or
+            row.get("kind") != "format-change" or row.get("base_revision") != PHASE26_D298_BASE_REVISION or
+            row.get("decision") != "D-298 advances both state compatibility tokens from 1/1 to 2/2 before fetched PPU state is serialized." or
+            row.get("old_golden_sha256") != PHASE26_D298_OLD_GOLDEN_SHA256 or
+            row.get("new_golden_sha256") != PHASE26_D298_NEW_GOLDEN_SHA256 or
+            row.get("tokens_before") != before or row.get("tokens_after") != after or
+            not isinstance(evidence, dict) or
+            evidence.get("revision") != PHASE26_D298_EVIDENCE_REVISION or
+            evidence.get("summary_path") != PHASE26_SUMMARY_REFS[-1] or
+            required_effect not in row.get("affected_semantics", []) or
+            "battery persistence remains unchanged" not in row.get("rationale", "")):
+        raise Reject("Phase 26 D-298 base, coupled token pair, pins, or continuation claim changed")
+    golden_raw = bounded_git_blob(root, rev, "tests/baseline/state-goldens-v1.json", MAX_CLOSURE_FILE_BYTES)
+    golden = keys(strict_json(golden_raw, "Phase 26 current state goldens"),
+                  {"schema", "release", "format_version", "behavior_version", "fixtures"},
+                  "Phase 26 current state goldens")
+    fixture_ids = [fixture.get("id") if isinstance(fixture, dict) else None for fixture in golden["fixtures"]]
+    if (golden["schema"] != "state-goldens-v1" or golden["format_version"] != 2 or
+            golden["behavior_version"] != 2 or golden["release"] != after["release"] or
+            fixture_ids != list(PHASE26_GOLDEN_FIXTURE_IDS)):
+        raise Reject("Phase 26 current golden pins do not retain the exact 2/2 three-fixture identity")
+    _summary_path, summary_raw = resolve_phase26_reference(root, rev, evidence["summary_path"], MAX_EVIDENCE_BYTES)
+    try:
+        summary = summary_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("D-298 continuation summary is not UTF-8") from None
+    source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+    if (not source_match or source_match.group(1) != PHASE26_CONTINUATION_SOURCE_REVISION or
+            "nine positive baselines, nine named omissions" not in summary or
+            "207 descriptors" not in summary):
+        raise Reject("D-298 evidence does not resolve to the exact nine-latch continuation result")
+    return {
+        "decision": "D-298",
+        "base_revision": PHASE26_D298_BASE_REVISION,
+        "tokens_before": before,
+        "tokens_after": after,
+        "old_golden_sha256": PHASE26_D298_OLD_GOLDEN_SHA256,
+        "new_golden_sha256": PHASE26_D298_NEW_GOLDEN_SHA256,
+        "current_golden_document_sha256": sha256_bytes(golden_raw),
+        "golden_fixture_ids": fixture_ids,
+        "continuation_source_revision": PHASE26_CONTINUATION_SOURCE_REVISION,
+        "continuation_evidence_revision": PHASE26_D298_EVIDENCE_REVISION,
+        "continuation_summary_ref": evidence["summary_path"],
+        "prior_native_states_rejected_before_apply": True,
+        "battery_persistence_unchanged": True,
+    }
+
+
+def phase26_summary_text(root: pathlib.Path, rev: str, reference: str) -> tuple[str, bytes]:
+    path, raw = resolve_phase26_reference(root, rev, reference, MAX_EVIDENCE_BYTES)
+    try:
+        return path, raw.decode("utf-8", errors="strict").removesuffix("\n")
+    except UnicodeDecodeError:
+        raise Reject("Phase 26 summary is not UTF-8") from None
+
+
+def phase26_render_source_table(summary_revisions: list[dict[str, str]]) -> str:
+    lines = ["| Logical plan summary | Source revision | Summary SHA-256 |",
+             "|---|---|---|"]
+    for item in summary_revisions:
+        lines.append(f"| `{item['ref']}` | `{item['revision']}` | `{item['sha256']}` |")
+    return "\n".join(lines)
+
+
+def phase26_render_source_files_table(source_files: dict[str, str]) -> str:
+    tick = chr(96)
+    lines = ["| Bound implementation file | SHA-256 |", "|---|---|"]
+    lines.extend(f"| {tick}{path}{tick} | {tick}{source_files[path]}{tick} |" for path in sorted(source_files))
+    return "\n".join(lines)
+
+
+def phase26_render_compatibility(compatibility: dict[str, Any]) -> str:
+    tick = chr(96)
+    before = compatibility["tokens_before"]
+    after = compatibility["tokens_after"]
+    return (
+        f"The D-298 disposition uses exact base {tick}{compatibility['base_revision']}{tick} and changes both "
+        f"native-state tokens together from format/behavior {before['format_version']}/{before['behavior_version']} "
+        f"to {after['format_version']}/{after['behavior_version']}. The old and new canonical pin digests are "
+        f"{tick}{compatibility['old_golden_sha256']}{tick} and {tick}{compatibility['new_golden_sha256']}{tick}. "
+        f"The current three-fixture golden document SHA-256 is "
+        f"{tick}{compatibility['current_golden_document_sha256']}{tick}. Version-1 native states are rejected "
+        f"before applying their body; battery persistence is unchanged. Continuation summary "
+        f"{tick}{compatibility['continuation_summary_ref']}{tick} resolves through evidence revision "
+        f"{tick}{compatibility['continuation_evidence_revision']}{tick} to implementation revision "
+        f"{tick}{compatibility['continuation_source_revision']}{tick}; Plan 26-06 records 207 descriptors, "
+        "nine clean public continuations, and nine target-only omission controls."
+    )
+
+
+def phase26_render_family_table(families: dict[str, list[str]]) -> str:
+    lines = ["| Evidence family | Registered controls |", "|---|---|"]
+    for family in PHASE26_REQUIRED_FAMILIES:
+        controls = families[family]
+        lines.append(f"| `{family}` | {', '.join(f'`{name}`' for name in controls)} |")
+    return "\n".join(lines)
+
+
+def phase26_render_sample_table() -> str:
+    lines = ["| Family | Control | Sample | Expected |", "|---|---|---|---|"]
+    for fine in range(8):
+        sample = STARTUP_EXPECTATIONS[f"fine-{fine}"]
+        expected = (f"{sample['first_output_half_dots']} half-dots; source column {sample['source_column']}; "
+                    f"pixel shade {sample['first_pixel']}")
+        lines.append(f"| startup | `fine-{fine}` | first output | {expected} |")
+    for control in ("bg_scx_fine_wrap_tile_planes", "window_wx0_wy1_internal_line"):
+        for x, y, shade in OWNED_PIXEL_EXPECTATIONS[control]:
+            lines.append(f"| pixel | `{control}` | ({x},{y}) | shade {shade} |")
+    for control in ("mode-transitions", "stat-mode-interrupts"):
+        for event, half_dots, access, value in OWNED_BOUNDARY_EXPECTATIONS[control]:
+            lines.append(f"| timing | `{control}` | {event} | {half_dots} half-dots; access {access}; value 0x{value:02X} |")
+    return "\n".join(lines)
+
+
+def phase26_render_corpus_table(outcomes: list[dict[str, Any]]) -> str:
+    lines = ["| Historical Mooneye case | Outcome | Consumed half-dots | Recorded result |",
+             "|---|---|---:|---|"]
+    for row in outcomes:
+        lines.append(f"| `{row['id']}` | {row['outcome']} | {row['consumed_half_dots']} | {row['reason']} |")
+    return "\n".join(lines)
+
+
+def phase26_render_exclusion_table(exclusions: list[str]) -> str:
+    lines = ["| Historical image case | Disposition |", "|---|---|"]
+    lines.extend(f"| `{case_id}` | excluded; not executed |" for case_id in exclusions)
+    return "\n".join(lines)
+
+
+def phase26_render_evidence_markdown(record: dict[str, Any]) -> str:
+    summaries = record["summary_revisions"]
+    return (
+        "# Phase 26 Software Evidence\n\n"
+        "This report records the committed software controls and preserves the prior corpus outcomes.\n\n"
+        f"**Implementation revision:** `{record['implementation_revision']}`\n\n"
+        f"**Source SHA-256:** `{record['source_sha256']}`\n\n"
+        "## Completed plan source revisions\n\n"
+        + phase26_render_source_table(summaries) + "\n\n"
+        "## Bound implementation source files\n\n"
+        + phase26_render_source_files_table(record["source_files"]) + "\n\n"
+        "## Native-state compatibility and pins\n\n"
+        + phase26_render_compatibility(record["compatibility"]) + "\n\n"
+        "## Focused evidence families\n\n"
+        + phase26_render_family_table(record["families"]) + "\n\n"
+        "## Sampling, startup, pixels, and timing\n\n"
+        + phase26_render_sample_table() + "\n\n"
+        "## Historical Mooneye timing outcomes\n\n"
+        + phase26_render_corpus_table(record["mooneye_outcomes"]) + "\n\n"
+        "## Historical image exclusions\n\n"
+        + phase26_render_exclusion_table(record["excluded_images"]) + "\n\n"
+        "## Model and limitations\n\n"
+        + record["model_label"] + "\n\n"
+        + "This is software-contract evidence only. "
+        + "No external Mooneye ROM was rerun for this evidence report. "
+        + "No physical Game Boy measurement is claimed. "
+        + "PPU-03 remains pending until the Phase 26 gates complete. "
+        + "The idempotency assumption remains unresolved. "
+        + "The concurrency assumption remains unresolved. "
+        + "Detailed window restart and object stalls remain outside Phase 26.\n\n"
+        "## Machine-checkable Phase 26 evidence record\n\n"
+        "```json\n" + json.dumps(record, indent=2, sort_keys=True) + "\n```\n"
+    )
+
+
+def phase26_evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
+    if len(markdown_raw) > PHASE26_EVIDENCE_FILE_LIMIT:
+        raise Reject("Phase 26 evidence Markdown exceeds its size bound")
+    try:
+        markdown = markdown_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 26 evidence Markdown is not UTF-8") from None
+    match = re.search(
+        r"(?ms)^## Machine-checkable Phase 26 evidence record\s*\n```json\n(.*?)\n```\s*\Z",
+        markdown,
+    )
+    if match is None:
+        raise Reject("Phase 26 evidence lacks one final machine-checkable JSON record")
+    record = keys(strict_json(match.group(1).encode("utf-8"), "Phase 26 evidence record"),
+                  PHASE26_RECORD_KEYS, "Phase 26 evidence record")
+    return record, markdown
+
+
+def phase26_baseline_outcomes(root: pathlib.Path, rev: str) -> tuple[list[dict[str, Any]], list[str]]:
+    raw = bounded_git_blob(root, rev, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+    report = keys(strict_json(raw, "preserved Phase 25 baseline"), REPORT_KEYS,
+                  "preserved Phase 25 baseline")
+    cases = report["cases"]
+    if not isinstance(cases, list) or [row.get("id") if isinstance(row, dict) else None for row in cases] != list(EXPECTED_IDS):
+        raise Reject("Phase 25 Mooneye baseline identities or order changed")
+    outcomes = []
+    for row in cases:
+        outcomes.append({key: row[key] for key in ("id", "outcome", "consumed_half_dots", "reason")})
+    counts = keys(report["counts"], COUNT_KEYS, "Phase 25 baseline counts")
+    if (counts["required"], counts["eligible"], counts["executed"], counts["passed"], counts["excluded"]) != (4, 4, 4, 0, 5):
+        raise Reject("Phase 25 Mooneye baseline no longer records four non-pass executions and five exclusions")
+    if [row["outcome"] for row in outcomes].count("timeout") != 2 or \
+            [row["outcome"] for row in outcomes].count("fail") != 2:
+        raise Reject("Phase 25 Mooneye outcomes changed from two timeouts and two source failures")
+    excluded = report["excluded"]
+    if (not isinstance(excluded, list) or
+            [row.get("id") if isinstance(row, dict) else None for row in excluded] != list(EXPECTED_EXCLUDED_IDS) or
+            any(row.get("eligible") is not False or row.get("executed") is not False for row in excluded)):
+        raise Reject("Phase 25 historical image exclusions changed or were promoted")
+    return outcomes, list(EXPECTED_EXCLUDED_IDS)
+
+
+def build_phase26_evidence_record(root: pathlib.Path, implementation_revision: str,
+                                  selected_revision: str) -> dict[str, Any]:
+    implementation_revision = revision(root, implementation_revision)
+    selected_revision = revision(root, selected_revision)
+    source_sha, source_files = phase26_source_identity(root, implementation_revision)
+    compatibility = phase26_compatibility_facts(root, implementation_revision)
+    summary_revisions = []
+    for reference in PHASE26_SUMMARY_REFS:
+        _path, raw = resolve_phase26_reference(root, selected_revision, reference, MAX_EVIDENCE_BYTES)
+        try:
+            summary = raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise Reject("Phase 26 summary is not UTF-8") from None
+        source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+        if not source_match:
+            raise Reject("completed Phase 26 summary lacks its immutable source revision")
+        summary_source = revision(root, source_match.group(1))
+        summary_revisions.append({"ref": reference, "revision": summary_source,
+                                  "sha256": sha256_bytes(raw)})
+    outcomes, excluded = phase26_baseline_outcomes(root, selected_revision)
+    return {
+        "schema_version": 1,
+        "implementation_revision": implementation_revision,
+        "source_sha256": source_sha,
+        "source_files": source_files,
+        "compatibility": compatibility,
+        "continuation_source_revision": PHASE26_CONTINUATION_SOURCE_REVISION,
+        "summary_revisions": summary_revisions,
+        "families": copy.deepcopy(PHASE26_REQUIRED_FAMILIES),
+        "model_label": PHASE26_MODEL_LABEL,
+        "pixel_samples": copy.deepcopy(PHASE26_OWNED_PIXEL_EXPECTATIONS),
+        "boundary_samples": copy.deepcopy(OWNED_BOUNDARY_EXPECTATIONS),
+        "fetch_samples": copy.deepcopy(FETCH_EXPECTATIONS),
+        "startup_samples": copy.deepcopy(STARTUP_EXPECTATIONS),
+        "mooneye_outcomes": outcomes,
+        "excluded_images": excluded,
+        "claim_scope": PHASE26_CLAIM_SCOPE,
+    }
+
+
+def validate_phase26_evidence_payload(root: pathlib.Path, candidate_rev: str,
+                                      record: dict[str, Any], markdown: str) -> dict[str, Any]:
+    """Validate exact phase source, prior results, expected samples, and negative-control inventory."""
+    selected_revision = revision(root, candidate_rev)
+    if type(record.get("schema_version")) is not int or record["schema_version"] != 1:
+        raise Reject("unsupported Phase 26 evidence record schema")
+    implementation_revision = revision(root, record["implementation_revision"])
+    if not phase26_is_ancestor(root, implementation_revision, selected_revision):
+        raise Reject("Phase 26 implementation revision is not an ancestor of the evidence revision")
+    if record["continuation_source_revision"] != PHASE26_CONTINUATION_SOURCE_REVISION:
+        raise Reject("Phase 26 continuation source was rebound from the committed Plan 26-06 result")
+
+    source_sha, implementation_digests = phase26_source_identity(root, implementation_revision)
+    selected_sha, selected_digests = phase26_source_identity(root, selected_revision)
+    if (source_sha != record["source_sha256"] or record["source_files"] != implementation_digests or
+            selected_sha != source_sha or selected_digests != implementation_digests):
+        raise Reject("Phase 26 source bytes differ from the exact implementation revision")
+    if record["compatibility"] != phase26_compatibility_facts(root, selected_revision):
+        raise Reject("Phase 26 evidence changed the exact-base native-state compatibility or continuation pins")
+
+    summaries = record["summary_revisions"]
+    if not isinstance(summaries, list) or len(summaries) != len(PHASE26_SUMMARY_REFS):
+        raise Reject("Phase 26 evidence must bind all six completed plan summaries")
+    verified_summaries = []
+    for index, (reference, item) in enumerate(zip(PHASE26_SUMMARY_REFS, summaries)):
+        item = keys(item, {"ref", "revision", "sha256"}, "Phase 26 summary identity")
+        if item["ref"] != reference:
+            raise Reject("Phase 26 evidence summary refs are missing, duplicate, or out of order")
+        summary_source = revision(root, item["revision"])
+        if not phase26_is_ancestor(root, summary_source, implementation_revision):
+            raise Reject("Phase 26 plan source is not an ancestor of the selected implementation")
+        path, raw = resolve_phase26_reference(root, selected_revision, reference, MAX_EVIDENCE_BYTES)
+        if sha256_bytes(raw) != item["sha256"]:
+            raise Reject("Phase 26 summary bytes changed after the recorded evidence identity")
+        try:
+            summary = raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise Reject("Phase 26 summary is not UTF-8") from None
+        source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+        if ("status: complete" not in summary or not source_match or
+                source_match.group(1) != summary_source or
+                not re.search(r"(?m)^\s+status: pass\s*$", summary)):
+            raise Reject("Phase 26 summary is incomplete or does not record passing automated coverage")
+        if index == len(PHASE26_SUMMARY_REFS) - 1 and summary_source != PHASE26_CONTINUATION_SOURCE_REVISION:
+            raise Reject("Plan 26-06 summary does not retain its exact fetch-latch source revision")
+        verified_summaries.append({"ref": reference, "revision": summary_source,
+                                   "sha256": sha256_bytes(raw)})
+
+    if record["families"] != PHASE26_REQUIRED_FAMILIES:
+        raise Reject("Phase 26 evidence omits or changes a required control family")
+    inventory_raw = bounded_git_blob(root, selected_revision, "tests/expected-tests.txt", MAX_CLOSURE_FILE_BYTES)
+    cmake_raw = bounded_git_blob(root, selected_revision, "tests/CMakeLists.txt", MAX_CLOSURE_FILE_BYTES)
+    try:
+        inventory = set(inventory_raw.decode("utf-8", errors="strict").splitlines())
+        cmake = re.sub(r"\s+", " ", cmake_raw.decode("utf-8", errors="strict"))
+    except UnicodeDecodeError:
+        raise Reject("Phase 26 CTest inventory is not UTF-8") from None
+    required_tests = {name for names in PHASE26_REQUIRED_FAMILIES.values() for name in names}
+    if not required_tests.issubset(inventory):
+        raise Reject("Phase 26 evidence references a control missing from the expected-test inventory")
+    if ("add_test(NAME ppu_fetch_evidence_controls" not in cmake or
+            "--self-test-fetch-evidence" not in cmake or
+            'set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")' not in cmake):
+        raise Reject("Phase 26 evidence checker self-test is not registered with its bounded CTest")
+
+    if record["model_label"] != PHASE26_MODEL_LABEL or record["claim_scope"] != PHASE26_CLAIM_SCOPE:
+        raise Reject("Phase 26 evidence relabels the software model or expands its claim")
+    if (record["pixel_samples"] != PHASE26_OWNED_PIXEL_EXPECTATIONS or
+            record["boundary_samples"] != OWNED_BOUNDARY_EXPECTATIONS or
+            record["fetch_samples"] != FETCH_EXPECTATIONS or
+            record["startup_samples"] != STARTUP_EXPECTATIONS):
+        raise Reject("Phase 26 evidence changed a pinned pixel color, stage timestamp, fetch sample, or startup result")
+
+    outcomes, excluded = phase26_baseline_outcomes(root, selected_revision)
+    if record["mooneye_outcomes"] != outcomes or record["excluded_images"] != excluded:
+        raise Reject("Phase 26 evidence changes a historical Mooneye outcome or image exclusion")
+    if markdown != phase26_render_evidence_markdown(record):
+        raise Reject("Phase 26 report text differs from its immutable source, sample, model, or corpus record")
+    return {"accepted": True, "implementation_revision": implementation_revision,
+            "source_sha256": source_sha, "summary_count": len(verified_summaries),
+            "family_count": len(PHASE26_REQUIRED_FAMILIES),
+            "historical_outcomes": len(outcomes), "excluded_images": len(excluded)}
+
+
+def check_fetch_evidence(root: pathlib.Path, rev: str) -> int:
+    try:
+        resolved = revision(root, rev)
+        _path, raw = resolve_phase26_reference(root, resolved, PHASE26_EVIDENCE_REF,
+                                               PHASE26_EVIDENCE_FILE_LIMIT)
+        record, markdown = phase26_evidence_record(raw)
+        result = validate_phase26_evidence_payload(root, resolved, record, markdown)
+        print(f"PASS: immutable Phase 26 software evidence is source-bound; summaries={result['summary_count']}, "
+              f"families={result['family_count']}, historical outcomes={result['historical_outcomes']}, "
+              f"image exclusions={result['excluded_images']}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU fetch evidence rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+class Phase26EvidenceControls(unittest.TestCase):
+    def test_synthetic_evidence_and_discriminating_mutants(self):
+        source_root = pathlib.Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-gb26-evidence-") as temporary:
+            root = pathlib.Path(temporary) / "repo"
+            source_head = revision(source_root, PHASE26_D298_REPORT_REVISION)
+            clone = subprocess.run(
+                ["git", "clone", "--shared", "--quiet", str(source_root), str(root)],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
+            if clone.returncode != 0:
+                raise Reject(f"synthetic Phase 26 repository clone failed: {clone.stderr.decode('utf-8', 'replace')[:160]}")
+            git_run(root, "checkout", "--quiet", "--detach", source_head, env=fixture_env())
+            implementation_revision = revision(root, PHASE26_D298_REPORT_IMPLEMENTATION_REVISION)
+            record = build_phase26_evidence_record(root, implementation_revision, implementation_revision)
+            markdown = phase26_render_evidence_markdown(record)
+            evidence_path = root.joinpath(*pathlib.PurePosixPath(
+                phase26_relative_path(PHASE26_EVIDENCE_REF)).parts)
+            evidence_path.parent.mkdir(parents=True, exist_ok=True)
+            # Write LF exactly; Windows text mode would translate to CRLF and the
+            # line-anchored evidence-record parser requires LF literals.
+            with evidence_path.open("w", encoding="utf-8", newline="\n") as handle:
+                handle.write(markdown)
+            git_run(root, "add", "--", phase26_relative_path(PHASE26_EVIDENCE_REF), env=fixture_env())
+            git_run(root, "commit", "--quiet", "-m", "synthetic Phase 26 evidence", env=fixture_env())
+            selected_revision = git_run(root, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
+            self.assertEqual(check_fetch_evidence(root, selected_revision), 0)
+
+            mutants = []
+            missing_family = copy.deepcopy(record)
+            missing_family["families"].pop("fifo_lifecycle_isolation")
+            mutants.append(("missing control family", missing_family))
+            changed_sample = copy.deepcopy(record)
+            changed_sample["startup_samples"]["fine-0"]["first_output_half_dots"] += 1
+            mutants.append(("changed startup timestamp", changed_sample))
+            changed_source_digest = copy.deepcopy(record)
+            changed_source_digest["source_files"]["src/core/gabbaboy.c"] = "0" * 64
+            mutants.append(("changed bound source digest", changed_source_digest))
+            changed_compatibility = copy.deepcopy(record)
+            changed_compatibility["compatibility"]["tokens_after"]["behavior_version"] = 1
+            mutants.append(("changed D-298 token pair", changed_compatibility))
+            relabeled_model = copy.deepcopy(record)
+            relabeled_model["model_label"] = "DMG-CPU-B hardware measurement."
+            mutants.append(("relabeled model", relabeled_model))
+            forged_pass = copy.deepcopy(record)
+            forged_pass["mooneye_outcomes"][0]["outcome"] = "pass"
+            mutants.append(("forged historical pass", forged_pass))
+            rebound_revision = copy.deepcopy(record)
+            rebound_revision["implementation_revision"] = git_run(
+                root, "rev-parse", f"{implementation_revision}^", env=fixture_env()
+            ).stdout.decode().strip()
+            mutants.append(("rebound implementation revision", rebound_revision))
+            for label, mutant in mutants:
+                with self.subTest(label=label), self.assertRaises(Reject):
+                    validate_phase26_evidence_payload(root, selected_revision, mutant, markdown)
+
+
+def self_test_fetch_evidence() -> int:
+    suite = unittest.defaultTestLoader.loadTestsFromTestCase(Phase26EvidenceControls)
+    result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
+    return 0 if result.wasSuccessful() else 1
+
+
+def require_phase27_source_blob_identity(path: str, expected: object, actual: object) -> None:
+    """Reject evidence that does not match the exact implementation blob."""
+    if not isinstance(expected, str) or not HEX64.fullmatch(expected) or expected != actual:
+        raise Reject(f"Phase 27 source blob identity differs: {path}")
+
+
+PHASE27_SLUG = "GB-27-window-and-object-timing"
+PHASE27_ARTIFACT_DIRECTORY = f"{PHASE26_PLANNING_COMPONENT}/{PHASE26_PHASES_COMPONENT}/{PHASE27_SLUG}"
+PHASE27_PRE_CLOSE_EVIDENCE_REVISION = "2e50dc9c88fb7f7a934a0fe37eb65846687d88da"
+PHASE27_CLOSURE_REVISION = "fb3044febed2f7a0001d591dbc7055e0b56efbdc"
+PHASE27_EVIDENCE_REF = f"phase:{PHASE27_SLUG}/27-EVIDENCE.md"
+PHASE27_EXPECTATIONS_REF = f"phase:{PHASE27_SLUG}/27-EXPECTATIONS.md"
+PHASE27_PLAN_REF = f"phase:{PHASE27_SLUG}/27-08-PLAN.md"
+PHASE27_GATE_TRANSCRIPT_PATH = (
+    f"{PHASE27_ARTIFACT_DIRECTORY}/27-GATE-TRANSCRIPT-v1.json")
+PHASE27_GATE_TRANSCRIPT_VERSION = 1
+PHASE27_GATE_ROOT_TOKEN = "@PROJECT_ROOT@"
+PHASE27_GATE_OUTPUT_LIMIT = 128 * 1024
+PHASE27_GATE_OUTPUT_TOTAL_LIMIT = 256 * 1024
+PHASE27_GATE_CAPTURE_TIMEOUT_SECONDS = 240
+PHASE27_GATE_OUTPUT_PATHS = {
+    f"{command}.{channel}":
+        f"{PHASE27_ARTIFACT_DIRECTORY}/27-gate-transcript-v1/{command}.{channel}.txt"
+    for command in ("configure", "build", "ctest")
+    for channel in ("stdout", "stderr")
+}
+PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"] = (
+    f"{PHASE27_ARTIFACT_DIRECTORY}/27-gate-transcript-v1/ctest.last-test-log.txt")
+PHASE27_CTEST_LASTTEST_LOG = "build/Testing/Temporary/LastTest.log"
+PHASE27_SUMMARY_REFS = tuple(f"phase:{PHASE27_SLUG}/27-{number:02d}-SUMMARY.md"
+                             for number in range(1, 8))
+PHASE27_BOUND_FILES = (
+    "docs/state-format.md",
+    "src/core/gabbaboy.c",
+    "src/core/gabbaboy_test.h",
+    "tests/test_ppu.c",
+    "tests/test_dma.c",
+    "tests/test_state_codec.c",
+    "tests/test_state_fork.c",
+    "tests/data/state-forks.json",
+    "tests/scripts/verify-state-forks.py",
+    "tests/scripts/verify-state-contract.py",
+    "tests/scripts/verify-state-pins.py",
+    "tests/scripts/verify-state-mutants.py",
+    "tests/data/state-compatibility.json",
+    "tests/baseline/state-goldens-v1.json",
+    "tests/CMakeLists.txt",
+    "tests/expected-tests.txt",
+    "tests/scripts/verify-ppu-fixtures.py",
+)
+PHASE27_REQUIRED_CTEST_PATTERN = (
+    r"^(ppu_object_.*|ppu_window_(restart|restart_controls|object|object_controls)|"
+    r"ppu_output_160(_controls)?|ppu_shared_boundary(_controls)?|ppu_stall_cadence(_controls)?|"
+    r"dma_ppu_shifted_boundary(_controls)?|ppu_fetch_(window|palette|startup|fifo|partition|controls|mutant_controls)|"
+    r"ppu_owned_(pixel|boundary)_controls|frame_composition_(bg|window|sprites|priority)|"
+    r"ppu_timing_(fetch|modes|stat|lcd|partition)|"
+    r"dma_(ppu_overlap|oam_entry39|oam_entry39_reset|active_mode_matrix|ppu_cpu_collision|ppu_word_boundaries)|"
+    r"state_object_(tracer|bounds)|state_fetch_.*|state_identity|state_semantic_bounds|state_canonical|"
+    r"state_format_contract|state_field_census|state_field_census_controls|state_codec_mutant_controls|"
+    r"state_reachable_saveable_dmg|state_reachable_saveable_cgb|state_pin_planning|state_portable_pins|"
+    r"state_pin_controls|state_slice_invariance|state_fork_inventory_controls)$"
+)
+PHASE27_CONFIGURE_COMMAND = (
+    "cmake --preset phase1 -DGBB_STATE_PIN_BASE_REV=" + PHASE26_D298_BASE_REVISION)
+PHASE27_BUILD_COMMAND = (
+    "cmake --build --preset phase1 --target test_ppu test_dma test_state_codec "
+    "test_state_fork test_state_fork_mutant")
+PHASE27_CTEST_COMMAND = (
+    "ctest --preset phase1 --output-on-failure --no-tests=error -R '" +
+    PHASE27_REQUIRED_CTEST_PATTERN + "'")
+PHASE27_CONTROL_FAMILIES = {
+    "pixels": [
+        "ppu_object_tracer", "ppu_object_composition", "ppu_object_palette",
+        "ppu_owned_pixel_controls", "ppu_fetch_palette", "ppu_fetch_window",
+        "frame_composition_bg", "frame_composition_window", "frame_composition_sprites",
+        "frame_composition_priority",
+    ],
+    "progress": [
+        "ppu_object_progress", "ppu_output_160", "ppu_fetch_startup", "ppu_fetch_fifo",
+        "ppu_stall_cadence",
+    ],
+    "boundaries": [
+        "ppu_shared_boundary", "dma_ppu_shifted_boundary", "ppu_owned_boundary_controls",
+        "ppu_timing_modes", "ppu_timing_stat", "dma_active_mode_matrix", "dma_ppu_overlap",
+    ],
+    "new_state": [
+        "state_object_tracer", "state_object_bounds", "state_fetch_forks",
+        "state_fetch_omission_controls", "state_fork_inventory_controls", "state_identity",
+        "state_semantic_bounds", "state_canonical", "state_format_contract", "state_field_census",
+        "state_field_census_controls", "state_codec_mutant_controls", "state_reachable_saveable_dmg",
+        "state_reachable_saveable_cgb", "state_pin_planning", "state_portable_pins",
+        "state_pin_controls", "state_slice_invariance",
+    ],
+}
+PHASE27_REQUIRED_NEGATIVES = [
+    {"id": "wrong_source", "outcome": "rejected",
+     "diagnostic": "Phase 27 source blob identity differs: src/core/gabbaboy.c"},
+    {"id": "wrong_expectations", "outcome": "rejected",
+     "diagnostic": "Phase 27 authored expectation blob identity differs"},
+    {"id": "missing_negative", "outcome": "rejected",
+     "diagnostic": "Phase 27 evidence lacks required causal negative: wrong_source"},
+    {"id": "ineffective_negative", "outcome": "rejected",
+     "diagnostic": "Phase 27 causal negative did not reject as declared: wrong_source"},
+    {"id": "hardware_claim", "outcome": "rejected",
+     "diagnostic": "Phase 27 hardware measurement or equivalence claim is forbidden"},
+    {"id": "image_claim", "outcome": "rejected",
+     "diagnostic": "Phase 27 historical Mealybug image evidence was promoted"},
+    {"id": "broadened_scope", "outcome": "rejected",
+     "diagnostic": "Phase 27 ordinary-window/object scope is broadened or altered"},
+    {"id": "historical_denominator", "outcome": "rejected",
+     "diagnostic": "Phase 27 historical Mooneye denominator or outcomes changed"},
+    {"id": "phase26_identity", "outcome": "rejected",
+     "diagnostic": "Phase 27 exact Phase 25/26 historical identities changed"},
+    {"id": "missing_new_state", "outcome": "rejected",
+     "diagnostic": "Phase 27 evidence lacks new-state continuation controls"},
+    {"id": "summary_coverage", "outcome": "rejected",
+     "diagnostic": "Phase 27 prior summary coverage or source identity changed"},
+]
+PHASE27_SCOPE = {
+    "model": "DMG-CPU-B software timing model; not a hardware measurement.",
+    "evidence_classes": {
+        "project_controls": "original project-owned software observations",
+        "mooneye": "author-attested suite expectations at CPU/M-cycle windows only",
+        "mealybug": "five historical image candidates excluded; no image was admitted or executed",
+        "hardware": "no physical measurement or hardware-equivalence claim",
+    },
+    "hardware_measured": False,
+    "hardware_equivalent": False,
+    "mealybug_images_admitted": False,
+    "mealybug_images_executed": False,
+    "supported": [
+        "ordinary DMG object composition, arbitration, clipping, and progress covered by authored controls",
+        "ordinary DMG window entry at WX 7, 10, and 166, including the authored object coincidences",
+        "the shared software transfer boundary after exactly 160 visible outputs",
+    ],
+    "unsupported": [
+        "WX below 7, complex mid-transfer WX changes, and LCDC/window toggles",
+        "physical DMG dot ordering, half-dot hardware precision, and hardware equivalence",
+        "using Mooneye CPU/M-cycle observation windows as internal dot-level proof",
+        "same-instance host-thread concurrency guarantees",
+    ],
+    "unresolved_probes": [
+        {"requirement": "PPU-04", "category": "concurrency", "status": "unresolved"},
+        {"requirement": "PPU-05", "category": "unclassified", "status": "unresolved"},
+        {"requirement": "PPU-06", "category": "boundary", "status": "unresolved"},
+        {"requirement": "PPU-06", "category": "precision", "status": "unresolved"},
+    ],
+    "prohibition_reviews": [
+        {"requirement": "PPU-04", "category": "transparency",
+         "disposition": "exact-head source/evidence reviewed; D-297 preserved; judgment review, not a mechanical pass or owner decision"},
+        {"requirement": "PPU-05", "category": "transparency",
+         "disposition": "exact-head source/evidence reviewed; D-297 preserved; judgment review, not a mechanical pass or owner decision"},
+        {"requirement": "PPU-06", "category": "transparency",
+         "disposition": "exact-head source/evidence reviewed; D-297 preserved; judgment review, not a mechanical pass or owner decision"},
+    ],
+    "requirement_status": {"PPU-04": "Gaps Found", "PPU-05": "Gaps Found", "PPU-06": "Pending"},
+    "requirements_completed": [],
+    "historical_roms_replayed": False,
+    "physical_hardware_tested": False,
+    "manual_owner_uat": False,
+    "phase28_integrated_qualification": "reserved for Phase 28 at the exact final head",
+}
+PHASE27_EVIDENCE_KEYS = {
+    "schema_version", "stage", "implementation_revision", "source_files", "expectations",
+    "summaries", "control_families", "causal_negatives", "scope", "history", "focused_gate",
+}
+PHASE27_EVIDENCE_FILE_LIMIT = MAX_EVIDENCE_BYTES
+PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS = frozenset({
+    f"{PHASE27_ARTIFACT_DIRECTORY}/{filename}"
+    for filename in ("27-REVIEW.md", "27-REVIEW-FIX.md", "27-REVIEW-DISPOSITION.md", "27-SECURITY.md", "27-UAT.md")
+})
+PHASE27_EVIDENCE_ONLY_PATHS = {
+    *(f"{PHASE27_ARTIFACT_DIRECTORY}/{filename}"
+      for filename in ("27-EVIDENCE.md", "27-VALIDATION.md", "27-SOURCE-AUDIT.md", "27-08-SUMMARY.md")),
+    *PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS,
+    PHASE27_GATE_TRANSCRIPT_PATH, *PHASE27_GATE_OUTPUT_PATHS.values(),
+    ".planning/STATE.md", ".planning/ROADMAP.md", ".planning/state.json",
+}
+
+
+def phase27_relative_path(reference: str) -> str:
+    allowed = {PHASE27_EVIDENCE_REF, PHASE27_EXPECTATIONS_REF, PHASE27_PLAN_REF, *PHASE27_SUMMARY_REFS}
+    if reference not in allowed or not reference.startswith("phase:"):
+        raise Reject("Phase 27 evidence uses an unsupported logical phase reference")
+    slug, filename = reference[len("phase:"):].split("/", 1)
+    if slug != PHASE27_SLUG or pathlib.PurePosixPath(filename).name != filename:
+        raise Reject("Phase 27 logical reference is malformed")
+    return f"{PHASE27_ARTIFACT_DIRECTORY}/{filename}"
+
+
+def resolve_phase27_reference(root: pathlib.Path, rev: str, reference: str,
+                              limit: int = MAX_EVIDENCE_BYTES) -> tuple[str, bytes]:
+    path = phase27_relative_path(reference)
+    listing = subprocess.run(["git", "ls-tree", "-r", "-z", rev], cwd=root,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                             timeout=GIT_TIMEOUT_SECONDS, check=False)
+    if listing.returncode != 0 or len(listing.stdout) > MAX_BOUNDARY_TREE_BYTES:
+        raise Reject("cannot bound the committed Phase 27 evidence tree")
+    parts = path.split("/")
+    candidates = []
+    for entry in listing.stdout.split(b"\x00"):
+        if not entry:
+            continue
+        try:
+            _metadata, found_path = entry.split(b"\t", 1)
+            candidate = found_path.decode("utf-8", errors="strict")
+        except (ValueError, UnicodeDecodeError):
+            raise Reject("invalid committed Phase 27 tree entry") from None
+        candidate_parts = candidate.split("/")
+        if (len(candidate_parts) == 4 and candidate_parts[:3] == parts[:3] and
+                candidate_parts[3] == parts[3]):
+            candidates.append(candidate)
+    if candidates != [path]:
+        raise Reject("logical Phase 27 evidence reference is absent or ambiguous")
+    return path, bounded_git_blob(root, rev, path, limit)
+
+
+def phase27_source_files(root: pathlib.Path, rev: str) -> dict[str, str]:
+    return {path: sha256_bytes(bounded_git_blob(root, rev, path, MAX_CLOSURE_FILE_BYTES))
+            for path in PHASE27_BOUND_FILES}
+
+
+def phase27_summary_records(root: pathlib.Path, rev: str) -> list[dict[str, Any]]:
+    records = []
+    for reference in PHASE27_SUMMARY_REFS:
+        _path, raw = resolve_phase27_reference(root, rev, reference, MAX_EVIDENCE_BYTES)
+        try:
+            summary = raw.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise Reject("Phase 27 prior summary is not UTF-8") from None
+        frontmatter = re.match(r"\A---\n(.*?)\n---\n", summary, re.DOTALL)
+        head = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+        coverage = frontmatter.group(1) if frontmatter else ""
+        coverage_body = coverage.split("coverage:", 1)[1] if "coverage:" in coverage else ""
+        coverage_count = len(re.findall(r"(?m)^\s*-\s+id:\s+D[0-9]+\s*$", coverage_body))
+        statuses = re.findall(r"(?m)^\s+status:\s*(\S+)\s*$", coverage_body)
+        if (not frontmatter or not re.search(r"(?m)^status:\s*complete\s*$", coverage) or
+                not re.search(r"(?m)^requirements-completed:\s*\[\]\s*$", coverage) or
+                not coverage_body or not head or coverage_count == 0 or
+                statuses.count("pass") == 0 or any(value != "pass" for value in statuses) or
+                not re.search(r"(?m)^\s+human_judgment:\s*false\s*$", coverage_body) or
+                re.search(r"(?m)^\s+human_judgment:\s*true\s*$", coverage_body)):
+            raise Reject("Phase 27 prior summary coverage or source identity changed")
+        source_revision = revision(root, head.group(1))
+        if source_revision != head.group(1):
+            raise Reject("Phase 27 prior summary source revision is not canonical")
+        records.append({"ref": reference, "source_revision": source_revision,
+                        "sha256": sha256_bytes(raw), "coverage_count": coverage_count,
+                        "coverage_status": "pass", "requirements_completed": []})
+    return records
+
+
+def phase27_history(root: pathlib.Path) -> dict[str, Any]:
+    selected = revision(root, PHASE26_D298_REPORT_REVISION)
+    if selected != PHASE26_D298_REPORT_REVISION:
+        raise Reject("Phase 26 D-298 report revision is not canonical")
+    baseline = bounded_git_blob(root, selected, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+    outcomes, excluded = phase26_baseline_outcomes(root, selected)
+    baseline_record = keys(strict_json(baseline, "preserved Phase 25 baseline"), REPORT_KEYS,
+                           "Phase 25 baseline record")
+    phase25_implementation_revision = revision(root, baseline_record["project_revision"])
+    if phase25_implementation_revision != PHASE25_BASELINE_IMPLEMENTATION_REV:
+        raise Reject("Phase 27 historical Phase 25 source identity changed")
+    _phase26_path, phase26_evidence = resolve_phase26_reference(
+        root, selected, PHASE26_EVIDENCE_REF, PHASE26_EVIDENCE_FILE_LIMIT)
+    phase26_record, _phase26_markdown = phase26_evidence_record(phase26_evidence)
+    compatibility = phase26_compatibility_facts(root, selected)
+    if (phase26_record["implementation_revision"] != PHASE26_D298_REPORT_IMPLEMENTATION_REVISION or
+            phase26_record["continuation_source_revision"] != PHASE26_CONTINUATION_SOURCE_REVISION or
+            phase26_record["compatibility"] != compatibility or
+            phase26_record["mooneye_outcomes"] != outcomes or
+            phase26_record["excluded_images"] != excluded or
+            phase26_record["claim_scope"] != PHASE26_CLAIM_SCOPE):
+        raise Reject("Phase 26 D-298 report changed its exact source, continuation, historical, or claim identities")
+    report_source_sha, report_source_files = phase26_source_identity(
+        root, PHASE26_D298_REPORT_IMPLEMENTATION_REVISION)
+    if (phase26_record["source_sha256"] != report_source_sha or
+            phase26_record["source_files"] != report_source_files):
+        raise Reject("Phase 26 D-298 report no longer matches its immutable implementation blobs")
+    report_summaries = phase26_record["summary_revisions"]
+    if not isinstance(report_summaries, list) or len(report_summaries) != len(PHASE26_SUMMARY_REFS):
+        raise Reject("Phase 26 D-298 report no longer binds all six plan summaries")
+    for index, (reference, summary_identity) in enumerate(zip(PHASE26_SUMMARY_REFS, report_summaries)):
+        summary_identity = keys(summary_identity, {"ref", "revision", "sha256"}, "Phase 26 summary identity")
+        if summary_identity["ref"] != reference:
+            raise Reject("Phase 26 D-298 report summary identities changed")
+        summary_revision = revision(root, summary_identity["revision"])
+        _summary_path, summary_raw = resolve_phase26_reference(root, selected, reference, MAX_EVIDENCE_BYTES)
+        summary = summary_raw.decode("utf-8", errors="strict")
+        source_match = re.search(r"(?m)^plan_head_after:\s*[\"']?([0-9a-f]{40})[\"']?\s*$", summary)
+        if (summary_revision != summary_identity["revision"] or
+                sha256_bytes(summary_raw) != summary_identity["sha256"] or
+                source_match is None or source_match.group(1) != summary_revision or
+                (index == len(PHASE26_SUMMARY_REFS) - 1 and
+                 summary_revision != PHASE26_CONTINUATION_SOURCE_REVISION)):
+            raise Reject("Phase 26 D-298 report summary source or byte identities changed")
+    return {
+        "phase25": {
+            "revision": selected,
+            "implementation_revision": phase25_implementation_revision,
+            "baseline_path": PHASE25_BASELINE_PATH,
+            "baseline_sha256": sha256_bytes(baseline),
+            "required": 4, "eligible": 4, "executed": 4, "passed": 0, "excluded": 5,
+            "case_results": outcomes, "excluded_ids": excluded,
+        },
+        "phase26": {
+            "evidence_revision": selected,
+            "evidence_sha256": sha256_bytes(phase26_evidence),
+            "implementation_revision": PHASE26_D298_REPORT_IMPLEMENTATION_REVISION,
+            "source_sha256": report_source_sha,
+            "continuation_source_revision": PHASE26_CONTINUATION_SOURCE_REVISION,
+            "continuation_evidence_revision": PHASE26_D298_EVIDENCE_REVISION,
+            "summary_revisions": report_summaries,
+            "d298_compatibility": compatibility,
+        },
+        "historical_roms_replayed": False,
+    }
+
+
+def phase27_expected_test_names(root: pathlib.Path, rev: str) -> list[str]:
+    plan_raw = bounded_git_blob(root, rev, phase27_relative_path(PHASE27_PLAN_REF), MAX_EVIDENCE_BYTES)
+    try:
+        plan = plan_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 execution plan is not UTF-8") from None
+    if PHASE27_REQUIRED_CTEST_PATTERN not in plan:
+        raise Reject("Phase 27 focused test selection differs from the checked plan")
+    inventory_raw = bounded_git_blob(root, rev, "tests/expected-tests.txt", MAX_CLOSURE_FILE_BYTES)
+    try:
+        inventory = inventory_raw.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest inventory is not UTF-8") from None
+    if len(inventory) != len(set(inventory)):
+        raise Reject("Phase 27 CTest inventory contains duplicate names")
+    pattern = re.compile(PHASE27_REQUIRED_CTEST_PATTERN)
+    return sorted(name for name in inventory if pattern.fullmatch(name))
+
+
+def validate_phase27_control_families(families: object, inventory: list[str]) -> None:
+    if not isinstance(families, dict):
+        raise Reject("Phase 27 focused control families are malformed")
+    state = families.get("new_state")
+    if not isinstance(state, list) or any(name not in state for name in PHASE27_CONTROL_FAMILIES["new_state"]):
+        raise Reject("Phase 27 evidence lacks new-state continuation controls")
+    if families != PHASE27_CONTROL_FAMILIES:
+        raise Reject("Phase 27 focused pixel/progress/boundary/state family map changed")
+    missing = sorted({name for names in families.values() for name in names if name not in inventory})
+    if missing:
+        raise Reject(f"Phase 27 focused controls are absent from the expected-test inventory: {missing[0]}")
+
+
+def validate_phase27_causal_negatives(value: object) -> None:
+    if not isinstance(value, list):
+        raise Reject("Phase 27 causal-negative evidence is malformed")
+    by_id = {row.get("id"): row for row in value if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    for expected in PHASE27_REQUIRED_NEGATIVES:
+        row = by_id.get(expected["id"])
+        if row is None:
+            raise Reject(f"Phase 27 evidence lacks required causal negative: {expected['id']}")
+        if row != expected:
+            raise Reject(f"Phase 27 causal negative did not reject as declared: {expected['id']}")
+    if len(value) != len(PHASE27_REQUIRED_NEGATIVES):
+        raise Reject("Phase 27 causal-negative evidence contains an unknown control")
+
+
+def validate_phase27_scope(scope: object) -> None:
+    if not isinstance(scope, dict):
+        raise Reject("Phase 27 scope record is malformed")
+    if scope.get("hardware_measured") is not False or scope.get("hardware_equivalent") is not False:
+        raise Reject("Phase 27 hardware measurement or equivalence claim is forbidden")
+    if scope.get("mealybug_images_admitted") is not False or scope.get("mealybug_images_executed") is not False:
+        raise Reject("Phase 27 historical Mealybug image evidence was promoted")
+    if (scope.get("supported") != PHASE27_SCOPE["supported"] or
+            scope.get("unsupported") != PHASE27_SCOPE["unsupported"]):
+        raise Reject("Phase 27 ordinary-window/object scope is broadened or altered")
+    if (scope.get("model") != PHASE27_SCOPE["model"] or
+            scope.get("evidence_classes") != PHASE27_SCOPE["evidence_classes"]):
+        raise Reject("Phase 27 software, Mooneye, Mealybug, and hardware evidence classes were conflated")
+    if scope.get("unresolved_probes") != PHASE27_SCOPE["unresolved_probes"]:
+        raise Reject("Phase 27 supplied unresolved edge assumptions were removed or reclassified")
+    if scope.get("prohibition_reviews") != PHASE27_SCOPE["prohibition_reviews"]:
+        raise Reject("Phase 27 transparency prohibitions lack exact-head judgment dispositions")
+    if scope.get("requirement_status") != PHASE27_SCOPE["requirement_status"] or scope.get("requirements_completed") != []:
+        raise Reject("Phase 27 PPU-04/05/06 requirement status changed")
+    for field in ("historical_roms_replayed", "physical_hardware_tested", "manual_owner_uat"):
+        if scope.get(field) is not False:
+            raise Reject(f"Phase 27 forbidden operation was recorded as performed: {field}")
+    if scope.get("phase28_integrated_qualification") != PHASE27_SCOPE["phase28_integrated_qualification"]:
+        raise Reject("Phase 27 evidence claims or starts Phase 28 integrated qualification")
+    if scope != PHASE27_SCOPE:
+        raise Reject("Phase 27 scope record contains an unsupported or unknown claim")
+
+
+def validate_phase27_history(value: object, expected: dict[str, Any]) -> None:
+    if not isinstance(value, dict):
+        raise Reject("Phase 27 historical evidence record is malformed")
+    phase25 = value.get("phase25")
+    if not isinstance(phase25, dict) or any(phase25.get(key) != expected["phase25"].get(key)
+                                             for key in ("required", "eligible", "executed", "passed", "excluded")):
+        raise Reject("Phase 27 historical Mooneye denominator or outcomes changed")
+    if phase25 != expected["phase25"]:
+        raise Reject("Phase 27 historical Mooneye baseline identity or exclusions changed")
+    if value != expected:
+        raise Reject("Phase 27 exact Phase 25/26 historical identities changed")
+
+
+def validate_phase27_registered_control(root: pathlib.Path, rev: str) -> None:
+    cmake_raw = bounded_git_blob(root, rev, "tests/CMakeLists.txt", MAX_CLOSURE_FILE_BYTES)
+    try:
+        cmake = re.sub(r"\s+", " ", cmake_raw.decode("utf-8", errors="strict"))
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CMake test registration is not UTF-8") from None
+    if ("add_test(NAME ppu_object_evidence_controls" not in cmake or
+            "--self-test-object-evidence" not in cmake or
+            'set_tests_properties(ppu_object_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")' not in cmake):
+        raise Reject("Phase 27 object-evidence checker lacks its bounded CTest registration")
+
+
+PHASE27_GATE_NORMALIZATION = (
+    "replace only the exact checkout-root bytes with @PROJECT_ROOT@ before hashing each output channel")
+PHASE27_CTEST_RESULT_RE = re.compile(
+    r"^(\d+)/(\d+) Testing: ([A-Za-z0-9_.+-]+)\s*$", re.MULTILINE)
+PHASE27_CTEST_SUMMARY_RE = re.compile(
+    r"^\s*100% tests passed out of (\d+)\s*$")
+PHASE27_PERSONAL_PATH_RE = re.compile(
+    rb"(?:/(?:Users|home)/[^/\s]+/|[A-Za-z]:[/\\]Users[/\\][^/\\\s]+[/\\])")
+
+
+def phase27_parse_ctest_output(raw: bytes, expected_count: int) -> str:
+    try:
+        output = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest stdout is not UTF-8") from None
+    summaries = [int(match.group(1)) for line in output.splitlines()
+                 if (match := PHASE27_CTEST_SUMMARY_RE.fullmatch(line)) is not None]
+    if summaries != [expected_count]:
+        raise Reject("Phase 27 CTest stdout success summary does not match the selected count")
+    return f"100% tests passed out of {expected_count}"
+
+
+def phase27_parse_ctest_log(raw: bytes, expected_tests: list[str]) -> dict[str, Any]:
+    try:
+        output = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest LastTest.log is not UTF-8") from None
+    matches = list(PHASE27_CTEST_RESULT_RE.finditer(output))
+    if not matches or len(re.findall(r"(?m)^End testing:", output)) != 1:
+        raise Reject("Phase 27 CTest LastTest.log lacks a complete execution record")
+    rows = []
+    denominators = set()
+    for index, match in enumerate(matches):
+        position, denominator, name = match.groups()
+        start = match.end()
+        end = matches[index + 1].start() if index + 1 < len(matches) else output.find("End testing:", start)
+        if end < 0:
+            raise Reject("Phase 27 CTest LastTest.log ends before the final test record")
+        section = output[start:end]
+        marker = section.rfind("<end of output>")
+        if marker < 0:
+            raise Reject("Phase 27 CTest LastTest.log has an incomplete test output section")
+        result_lines = re.findall(r"(?m)^Test (Passed|Failed|Not Run|Skipped)\.$",
+                                  section[marker + len("<end of output>"):])
+        if len(result_lines) != 1:
+            raise Reject("Phase 27 CTest LastTest.log has a missing or duplicate test result")
+        rows.append((int(position), name, result_lines[0]))
+        denominators.add(int(denominator))
+    names = [name for _position, name, _outcome in rows]
+    positions = [position for position, _name, _outcome in rows]
+    if (len(rows) != len(expected_tests) or len(names) != len(set(names)) or
+            len(positions) != len(set(positions)) or len(denominators) != 1 or
+            sorted(names) != sorted(expected_tests)):
+        raise Reject("Phase 27 CTest LastTest.log selected results differ from the planned inventory")
+    passed = sorted(name for _position, name, outcome in rows if outcome == "Passed")
+    failed = sorted(name for _position, name, outcome in rows if outcome != "Passed")
+    if passed != sorted(expected_tests) or failed:
+        raise Reject("Phase 27 CTest LastTest.log does not show every selected test passing")
+    return {
+        "selected_tests": sorted(names),
+        "passed_tests": passed,
+        "failed_tests": failed,
+    }
+
+
+def validate_phase27_gate_transcript(transcript: object, outputs: dict[str, bytes],
+                                     expected_tests: list[str],
+                                     implementation_revision: str) -> dict[str, Any]:
+    fields = {"schema_version", "tested_revision", "root_normalization",
+              "configure", "build", "ctest"}
+    transcript = keys(transcript, fields, "Phase 27 gate transcript")
+    if type(transcript["schema_version"]) is not int or \
+            transcript["schema_version"] != PHASE27_GATE_TRANSCRIPT_VERSION:
+        raise Reject("unsupported Phase 27 gate transcript version")
+    if (not isinstance(transcript["tested_revision"], str) or
+            not HEX40.fullmatch(transcript["tested_revision"]) or
+            transcript["tested_revision"] != implementation_revision):
+        raise Reject("Phase 27 focused gate was not run at the exact bound implementation head")
+    if transcript["root_normalization"] != {
+            "token": PHASE27_GATE_ROOT_TOKEN, "rule": PHASE27_GATE_NORMALIZATION}:
+        raise Reject("Phase 27 gate transcript path-normalization rule changed")
+
+    expected_commands = {
+        "configure": PHASE27_CONFIGURE_COMMAND,
+        "build": PHASE27_BUILD_COMMAND,
+        "ctest": PHASE27_CTEST_COMMAND,
+    }
+    if set(outputs) != set(PHASE27_GATE_OUTPUT_PATHS.values()):
+        raise Reject("Phase 27 gate transcript artifact inventory is incomplete or unexpected")
+    required_result_keys = {"command", "exit_code", "elapsed_seconds", "stdout", "stderr"}
+    total_output_bytes = 0
+    loaded_outputs: dict[tuple[str, str], bytes] = {}
+    for label, command in expected_commands.items():
+        ctest_fields = {"selected_tests", "passed_tests", "failed_tests", "summary", "last_test_log"}
+        result_keys = required_result_keys | (ctest_fields if label == "ctest" else set())
+        result = keys(transcript[label], result_keys, f"{label} result")
+        if result["command"] != command:
+            raise Reject("Phase 27 final focused commands differ from the planned verification gate")
+        if type(result["exit_code"]) is not int or result["exit_code"] != 0:
+            raise Reject(f"Phase 27 focused {label} command did not pass")
+        elapsed = result["elapsed_seconds"]
+        if (type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0):
+            raise Reject(f"Phase 27 focused {label} runtime observation is invalid")
+        for channel in ("stdout", "stderr"):
+            output_record = keys(result[channel], {"path", "size_bytes", "sha256"},
+                                 f"{label} {channel} artifact")
+            path = output_record["path"]
+            expected_path = PHASE27_GATE_OUTPUT_PATHS[f"{label}.{channel}"]
+            if path != expected_path or path not in outputs:
+                raise Reject(f"Phase 27 {label} {channel} artifact path is unsupported")
+            content = outputs[path]
+            byte_count = bounded_nonnegative_int(
+                output_record["size_bytes"], f"{label}.{channel} output size",
+                PHASE27_GATE_OUTPUT_LIMIT)
+            total_output_bytes += byte_count
+            if byte_count != len(content):
+                raise Reject(f"Phase 27 {label} {channel} size differs from its committed artifact")
+            expected_sha = digest(output_record["sha256"], f"{label}.{channel} output SHA-256")
+            if expected_sha != sha256_bytes(content):
+                raise Reject(f"Phase 27 {label} {channel} hash differs from its committed artifact")
+            if PHASE27_PERSONAL_PATH_RE.search(content):
+                raise Reject(f"Phase 27 {label} {channel} output contains a personal home path")
+            try:
+                content.decode("utf-8", errors="strict")
+            except UnicodeDecodeError:
+                raise Reject(f"Phase 27 {label} {channel} output is not UTF-8") from None
+            loaded_outputs[(label, channel)] = content
+    if total_output_bytes > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
+        raise Reject("Phase 27 gate transcript outputs exceed the total byte bound")
+
+    configure_output = loaded_outputs[("configure", "stdout")]
+    if (b"-- Configuring done" not in configure_output or
+            b"-- Generating done" not in configure_output):
+        raise Reject("Phase 27 configure output lacks successful CMake generation markers")
+    ctest_result = keys(transcript["ctest"], required_result_keys | {
+        "selected_tests", "passed_tests", "failed_tests", "summary", "last_test_log"
+    }, "CTest result")
+    log_record = keys(ctest_result["last_test_log"], {"path", "size_bytes", "sha256"},
+                      "CTest LastTest.log artifact")
+    log_path = PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"]
+    if log_record["path"] != log_path or log_path not in outputs:
+        raise Reject("Phase 27 CTest LastTest.log artifact path is unsupported")
+    test_log = outputs[log_path]
+    log_size = bounded_nonnegative_int(log_record["size_bytes"], "CTest LastTest.log size",
+                                       PHASE27_GATE_OUTPUT_LIMIT)
+    total_output_bytes += log_size
+    if log_size != len(test_log):
+        raise Reject("Phase 27 CTest LastTest.log size differs from its committed artifact")
+    if digest(log_record["sha256"], "CTest LastTest.log SHA-256") != sha256_bytes(test_log):
+        raise Reject("Phase 27 CTest LastTest.log hash differs from its committed artifact")
+    if PHASE27_PERSONAL_PATH_RE.search(test_log):
+        raise Reject("Phase 27 CTest LastTest.log contains a personal home path")
+    try:
+        test_log.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 CTest LastTest.log is not UTF-8") from None
+    parsed = phase27_parse_ctest_log(test_log, expected_tests)
+    parsed["summary"] = phase27_parse_ctest_output(
+        loaded_outputs[("ctest", "stdout")], len(expected_tests))
+    if any(ctest_result[field] != parsed[field] for field in
+           ("selected_tests", "passed_tests", "failed_tests", "summary")):
+        raise Reject("Phase 27 CTest transcript fields differ from parsed output")
+    if total_output_bytes > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
+        raise Reject("Phase 27 gate transcript outputs exceed the total byte bound")
+    return transcript
+
+
+def validate_phase27_gate(root: pathlib.Path, rev: str, gate: object,
+                           expected_tests: list[str], implementation_revision: str) -> None:
+    gate_fields = {"transcript_path", "transcript_sha256", "schema_version", "tested_revision",
+                   "root_normalization", "configure", "build", "ctest"}
+    gate = keys(gate, gate_fields, "Phase 27 focused gate")
+    tested = revision(root, gate["tested_revision"])
+    if tested != implementation_revision:
+        raise Reject("Phase 27 focused gate was not run at the exact bound implementation head")
+    if gate["transcript_path"] != PHASE27_GATE_TRANSCRIPT_PATH:
+        raise Reject("Phase 27 gate transcript reference is unsupported")
+    transcript_raw = bounded_git_blob(root, rev, PHASE27_GATE_TRANSCRIPT_PATH,
+                                      MAX_EVIDENCE_BYTES)
+    if digest(gate["transcript_sha256"], "Phase 27 gate transcript SHA-256") != sha256_bytes(transcript_raw):
+        raise Reject("Phase 27 gate transcript SHA-256 differs from its committed bytes")
+    transcript = strict_json(transcript_raw, "Phase 27 gate transcript")
+    embedded = {key: value for key, value in gate.items()
+                if key not in ("transcript_path", "transcript_sha256")}
+    if embedded != transcript:
+        raise Reject("Phase 27 focused gate record differs from its versioned transcript")
+    outputs = {
+        path: bounded_git_blob(root, rev, path, PHASE27_GATE_OUTPUT_LIMIT)
+        for path in PHASE27_GATE_OUTPUT_PATHS.values()
+    }
+    validate_phase27_gate_transcript(transcript, outputs, expected_tests, implementation_revision)
+    validate_phase27_registered_control(root, rev)
+
+
+def build_phase27_evidence_record(root: pathlib.Path, implementation_revision: str,
+                                  evidence_revision: str, *, stage: str = "implementation",
+                                  focused_gate: dict[str, Any] | None = None) -> dict[str, Any]:
+    implementation = revision(root, implementation_revision)
+    selected = revision(root, evidence_revision)
+    if implementation != implementation_revision or selected != evidence_revision:
+        raise Reject("Phase 27 evidence revisions must be full canonical commit IDs")
+    _path, expectations_raw = resolve_phase27_reference(root, implementation, PHASE27_EXPECTATIONS_REF)
+    _path, expected_expectations_raw = resolve_phase27_reference(root, selected, PHASE27_EXPECTATIONS_REF)
+    require_phase27_source_blob_identity(
+        "27-EXPECTATIONS.md", sha256_bytes(expectations_raw), sha256_bytes(expected_expectations_raw))
+    record = {
+        "schema_version": 1,
+        "stage": stage,
+        "implementation_revision": implementation,
+        "source_files": phase27_source_files(root, implementation),
+        "expectations": {"ref": PHASE27_EXPECTATIONS_REF, "sha256": sha256_bytes(expectations_raw)},
+        "summaries": phase27_summary_records(root, selected),
+        "control_families": copy.deepcopy(PHASE27_CONTROL_FAMILIES),
+        "causal_negatives": copy.deepcopy(PHASE27_REQUIRED_NEGATIVES),
+        "scope": copy.deepcopy(PHASE27_SCOPE),
+        "history": phase27_history(root),
+        "focused_gate": copy.deepcopy(focused_gate),
+    }
+    return record
+
+
+def phase27_render_evidence_markdown(record: dict[str, Any]) -> str:
+    tick = chr(96)
+    source_table = "| Bound production/test file | SHA-256 |\n|---|---|\n" + "\n".join(
+        f"| {tick}{path}{tick} | {tick}{record['source_files'][path]}{tick} |"
+        for path in sorted(record["source_files"]))
+    summary_table = "| Prior plan | Source revision | Summary SHA-256 | Passing coverage rows |\n|---|---|---|---:|\n" + "\n".join(
+        f"| {tick}{item['ref']}{tick} | {tick}{item['source_revision']}{tick} | "
+        f"{tick}{item['sha256']}{tick} | {item['coverage_count']} |" for item in record["summaries"])
+    families = "| Family | Focused controls |\n|---|---|\n" + "\n".join(
+        f"| `{name}` | {', '.join(f'`{case}`' for case in cases)} |"
+        for name, cases in sorted(record["control_families"].items()))
+    negatives = "| Mutation | Expected result | Exact diagnostic |\n|---|---|---|\n" + "\n".join(
+        f"| `{item['id']}` | {item['outcome']} | `{item['diagnostic']}` |"
+        for item in record["causal_negatives"])
+    scope = record["scope"]
+    scope_text = (
+        f"Model: {scope['model']}\n\nSupported scope:\n" +
+        "\n".join(f"- {item}" for item in scope["supported"]) +
+        "\n\nUnsupported scope:\n" + "\n".join(f"- {item}" for item in scope["unsupported"]) +
+        "\n\nUnresolved probes (retained):\n" +
+        "\n".join(f"- {item['requirement']} / {item['category']}: {item['status']}"
+                  for item in scope["unresolved_probes"]) +
+        "\n\nJudgment review:\n" +
+        "\n".join(f"- {item['requirement']}: {item['disposition']}"
+                  for item in scope["prohibition_reviews"]) +
+        "\n\nAll three requirements remain incomplete: PPU-04/05 are Gaps Found and PPU-06 is Pending. "
+        "The Phase 28 integrated exact-final-head "
+        "qualification has not run. No historical ROM, Mealybug image, gameplay, manual owner UAT, "
+        "or physical-hardware check ran for this plan."
+    )
+    focused = "Phase 27's focused positives and causal negatives have not yet been qualified at a final head."
+    if record["focused_gate"] is not None:
+        gate = record["focused_gate"]
+        ctest = gate["ctest"]
+        focused = (
+            f"Tested implementation head: `{gate['tested_revision']}`.\n\n"
+            f"Configure: `{gate['configure']['command']}` — exit {gate['configure']['exit_code']} "
+            f"({gate['configure']['elapsed_seconds']} seconds).\n\n"
+            f"Build: `{gate['build']['command']}` — exit {gate['build']['exit_code']} "
+            f"({gate['build']['elapsed_seconds']} seconds).\n\n"
+            f"CTest: `{ctest['command']}` — exit {ctest['exit_code']} "
+            f"({ctest['elapsed_seconds']} seconds).\n\n"
+            f"Observed CTest summary: `{ctest['summary']}`. The exact selected and passing test list "
+            f"is parsed from the committed CTest `LastTest.log` artifact at "
+            f"`{ctest['last_test_log']['path']}` (SHA-256 `{ctest['last_test_log']['sha256']}`), "
+            f"bound by the versioned transcript at `{gate['transcript_path']}` "
+            f"(SHA-256 `{gate['transcript_sha256']}`). CTest stdout artifact SHA-256 is "
+            f"`{ctest['stdout']['sha256']}`."
+        )
+    gate_tests = "No final focused CTest selection was recorded yet."
+    if record["focused_gate"] is not None:
+        names = record["focused_gate"]["ctest"]["passed_tests"]
+        gate_tests = "\n".join(f"- `{name}` — passed" for name in names)
+    return (
+        "# Phase 27 Software Evidence\n\n"
+        "This record binds Phase 27's project-owned software controls to immutable implementation, "
+        "expectation, and prior-summary bytes. It does not claim hardware equivalence.\n\n"
+        f"**Evidence stage:** `{record['stage']}`\n\n"
+        f"**Implementation revision:** `{record['implementation_revision']}`\n\n"
+        f"**Independent expectations:** `{record['expectations']['ref']}` SHA-256 `{record['expectations']['sha256']}`\n\n"
+        "## Bound production and test blobs\n\n" + source_table + "\n\n"
+        "## Prior plan source and coverage identities\n\n" + summary_table + "\n\n"
+        "## Focused control families\n\n" + families + "\n\n"
+        "## Evidence-corruption controls\n\n" + negatives + "\n\n"
+        "## Historical Phase 25/26 record\n\n"
+        f"Phase 25 baseline implementation `{record['history']['phase25']['implementation_revision']}`: "
+        f"{record['history']['phase25']['executed']}/4 executed, {record['history']['phase25']['passed']}/4 passed; "
+        f"all five historical Mealybug IDs remain excluded. Baseline SHA-256: "
+        f"`{record['history']['phase25']['baseline_sha256']}`.\n\n"
+        f"Phase 26 D-298 report tree `{record['history']['phase26']['evidence_revision']}` has SHA-256 "
+        f"`{record['history']['phase26']['evidence_sha256']}` and binds implementation "
+        f"`{record['history']['phase26']['implementation_revision']}`, continuation source "
+        f"`{record['history']['phase26']['continuation_source_revision']}`, and continuation evidence "
+        f"`{record['history']['phase26']['continuation_evidence_revision']}` to the prior 2/2 disposition.\n\n"
+        "## Focused local verification\n\n" + focused + "\n\n"
+        + gate_tests + "\n\n"
+        "## Model scope and open assumptions\n\n" + scope_text + "\n\n"
+        "## Machine-checkable Phase 27 evidence record\n\n```json\n"
+        + json.dumps(record, indent=2, sort_keys=True) + "\n```\n"
+    )
+
+
+def capture_phase27_gate(root: pathlib.Path, requested_revision: str) -> int:
+    scratch = None
+    try:
+        root = root.resolve(strict=True)
+        selected = revision(root, requested_revision)
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=GIT_TIMEOUT_SECONDS, check=False)
+        if head.returncode != 0 or head.stdout.decode("ascii", "strict").strip() != selected:
+            raise Reject("Phase 27 gate capture revision must be the current implementation HEAD")
+        changed = subprocess.run(["git", "diff", "--quiet", "HEAD", "--"], cwd=root,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 timeout=GIT_TIMEOUT_SECONDS, check=False)
+        staged = subprocess.run(["git", "diff", "--cached", "--quiet", "--"], cwd=root,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                timeout=GIT_TIMEOUT_SECONDS, check=False)
+        if changed.returncode != 0 or staged.returncode != 0:
+            raise Reject("Phase 27 gate capture requires a clean tracked implementation tree")
+        for relative, limit in (
+                (PHASE27_GATE_TRANSCRIPT_PATH, MAX_EVIDENCE_BYTES),
+                *((path, PHASE27_GATE_OUTPUT_LIMIT)
+                  for path in PHASE27_GATE_OUTPUT_PATHS.values())):
+            destination = root.joinpath(*pathlib.PurePosixPath(relative).parts)
+            if destination.exists() or destination.is_symlink():
+                if destination.is_symlink() or not destination.is_file():
+                    raise Reject(f"Phase 27 gate artifact is not a regular file: {relative}")
+                try:
+                    committed_bytes = bounded_git_blob(root, selected, relative, limit)
+                except Reject:
+                    raise Reject(f"Phase 27 gate artifact is not committed at the capture head: {relative}") from None
+                if destination.read_bytes() != committed_bytes:
+                    raise Reject(f"Phase 27 gate artifact has local changes: {relative}")
+        scratch = tempfile.TemporaryDirectory(prefix="gabbaboy-phase27-gate-")
+        scratch_root = pathlib.Path(scratch.name)
+
+        commands = [
+            ("configure", ["cmake", "--preset", "phase1",
+                            f"-DGBB_STATE_PIN_BASE_REV={PHASE26_D298_BASE_REVISION}"],
+             PHASE27_CONFIGURE_COMMAND),
+            ("build", ["cmake", "--build", "--preset", "phase1", "--target",
+                        "test_ppu", "test_dma", "test_state_codec", "test_state_fork",
+                        "test_state_fork_mutant"], PHASE27_BUILD_COMMAND),
+            ("ctest", ["ctest", "--preset", "phase1", "--output-on-failure",
+                        "--no-tests=error", "-R", PHASE27_REQUIRED_CTEST_PATTERN],
+             PHASE27_CTEST_COMMAND),
+        ]
+        root_bytes = os.fsencode(str(root))
+        token_bytes = PHASE27_GATE_ROOT_TOKEN.encode("ascii")
+        outputs: dict[str, bytes] = {}
+        transcript: dict[str, Any] = {
+            "schema_version": PHASE27_GATE_TRANSCRIPT_VERSION,
+            "tested_revision": selected,
+            "root_normalization": {
+                "token": PHASE27_GATE_ROOT_TOKEN,
+                "rule": PHASE27_GATE_NORMALIZATION,
+            },
+        }
+        for label, argv, display in commands:
+            started = time.monotonic()
+            ctest_started_ns = time.time_ns() if label == "ctest" else None
+            result = bounded_fetch_process(
+                argv, root, PHASE27_GATE_CAPTURE_TIMEOUT_SECONDS,
+                output_cap=PHASE27_GATE_OUTPUT_TOTAL_LIMIT)
+            elapsed = round(time.monotonic() - started, 3)
+            if result["error"] is not None:
+                raise Reject(f"Phase 27 {label} command could not launch: {result['error']}")
+            if result["timed_out"]:
+                raise Reject(f"Phase 27 {label} command exceeded its fixed timeout")
+            if result["overflow"]:
+                raise Reject("Phase 27 focused command output exceeded its bounded capture")
+            if result["returncode"] != 0:
+                raise Reject(f"Phase 27 focused {label} command failed with exit {result['returncode']}")
+            entry: dict[str, Any] = {
+                "command": display,
+                "exit_code": result["returncode"],
+                "elapsed_seconds": elapsed,
+            }
+            for channel in ("stdout", "stderr"):
+                raw_path = scratch_root / f"{label}.{channel}.raw"
+                raw_path.write_bytes(result[channel])
+                raw_output = raw_path.read_bytes()
+                sanitized = raw_output.replace(root_bytes, token_bytes)
+                result[channel] = b""
+                if len(sanitized) > PHASE27_GATE_OUTPUT_LIMIT:
+                    raise Reject(f"Phase 27 {label} {channel} output exceeds its size bound")
+                path = PHASE27_GATE_OUTPUT_PATHS[f"{label}.{channel}"]
+                outputs[path] = sanitized
+                entry[channel] = {
+                    "path": path,
+                    "size_bytes": len(sanitized),
+                    "sha256": sha256_bytes(sanitized),
+                }
+            if label == "ctest":
+                log_source = root.joinpath(*pathlib.PurePosixPath(
+                    PHASE27_CTEST_LASTTEST_LOG).parts)
+                if log_source.is_symlink() or not log_source.is_file():
+                    raise Reject("Phase 27 CTest did not produce its LastTest.log file")
+                log_stat = log_source.stat()
+                if ctest_started_ns is None or log_stat.st_mtime_ns < ctest_started_ns:
+                    raise Reject("Phase 27 CTest LastTest.log is stale relative to this invocation")
+                if log_stat.st_size > PHASE27_GATE_OUTPUT_LIMIT:
+                    raise Reject("Phase 27 CTest LastTest.log exceeds its size bound")
+                raw_log_path = scratch_root / "ctest.last_test_log.raw"
+                raw_log_path.write_bytes(log_source.read_bytes())
+                raw_log = raw_log_path.read_bytes()
+                sanitized_log = raw_log.replace(root_bytes, token_bytes)
+                log_artifact_path = PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"]
+                outputs[log_artifact_path] = sanitized_log
+                entry["last_test_log"] = {
+                    "path": log_artifact_path,
+                    "size_bytes": len(sanitized_log),
+                    "sha256": sha256_bytes(sanitized_log),
+                }
+            transcript[label] = entry
+        if sum(map(len, outputs.values())) > PHASE27_GATE_OUTPUT_TOTAL_LIMIT:
+            raise Reject("Phase 27 gate output artifacts exceed their total size bound")
+        expected_tests = phase27_expected_test_names(root, selected)
+        ctest_results = phase27_parse_ctest_log(
+            outputs[PHASE27_GATE_OUTPUT_PATHS["ctest.last_test_log"]], expected_tests)
+        ctest_results["summary"] = phase27_parse_ctest_output(
+            outputs[PHASE27_GATE_OUTPUT_PATHS["ctest.stdout"]], len(expected_tests))
+        transcript["ctest"].update(ctest_results)
+        validate_phase27_gate_transcript(transcript, outputs, expected_tests, selected)
+
+        transcript_raw = (json.dumps(transcript, sort_keys=True, indent=2) + "\n").encode("utf-8")
+        if len(transcript_raw) > MAX_EVIDENCE_BYTES:
+            raise Reject("Phase 27 gate transcript exceeds its byte bound")
+        gate = {
+            **transcript,
+            "transcript_path": PHASE27_GATE_TRANSCRIPT_PATH,
+            "transcript_sha256": sha256_bytes(transcript_raw),
+        }
+        record = build_phase27_evidence_record(
+            root, selected, selected, stage="qualified", focused_gate=gate)
+        evidence_raw = phase27_render_evidence_markdown(record).encode("utf-8")
+        if len(evidence_raw) > PHASE27_EVIDENCE_FILE_LIMIT:
+            raise Reject("Phase 27 evidence Markdown exceeds its size bound")
+
+        for path, raw in outputs.items():
+            atomic_json_bytes(root.joinpath(*pathlib.PurePosixPath(path).parts), raw)
+        atomic_json_bytes(root.joinpath(*pathlib.PurePosixPath(PHASE27_GATE_TRANSCRIPT_PATH).parts),
+                          transcript_raw)
+        evidence_path = root.joinpath(*pathlib.PurePosixPath(
+            phase27_relative_path(PHASE27_EVIDENCE_REF)).parts)
+        atomic_json_bytes(evidence_path, evidence_raw)
+        print(f"PASS: Phase 27 gate captured at implementation {selected}; "
+              f"CTest {len(expected_tests)}/{len(expected_tests)} passed; "
+              f"transcript={PHASE27_GATE_TRANSCRIPT_PATH} sha256={sha256_bytes(transcript_raw)}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError, UnicodeDecodeError) as error:
+        print(f"Phase 27 gate capture failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+    finally:
+        if scratch is not None:
+            scratch.cleanup()
+
+
+def phase27_evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
+    if len(markdown_raw) > PHASE27_EVIDENCE_FILE_LIMIT:
+        raise Reject("Phase 27 evidence Markdown exceeds its size bound")
+    try:
+        markdown = markdown_raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 evidence Markdown is not UTF-8") from None
+    match = re.search(r"(?ms)^## Machine-checkable Phase 27 evidence record\s*\n```json\n(.*?)\n```\s*\Z", markdown)
+    if match is None:
+        raise Reject("Phase 27 evidence lacks one final machine-checkable JSON record")
+    record = keys(strict_json(match.group(1).encode("utf-8"), "Phase 27 evidence record"),
+                  PHASE27_EVIDENCE_KEYS, "Phase 27 evidence record")
+    return record, markdown
+
+
+def phase27_validate_evidence_only_paths(changed: set[str]) -> None:
+    if not changed.issubset(PHASE27_EVIDENCE_ONLY_PATHS):
+        unexpected = sorted(changed - PHASE27_EVIDENCE_ONLY_PATHS)
+        raise Reject(f"Phase 27 evidence revision changes undeclared non-evidence path: {unexpected[0]}")
+
+
+def phase27_evidence_only_diff(root: pathlib.Path, implementation_revision: str,
+                               evidence_revision: str) -> None:
+    result = subprocess.run(
+        ["git", "diff", "--name-only", "--no-renames", implementation_revision, evidence_revision],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=GIT_TIMEOUT_SECONDS, check=False,
+    )
+    if result.returncode != 0:
+        raise Reject("cannot compare immutable Phase 27 implementation/evidence trees")
+    try:
+        changed = {line.decode("utf-8", errors="strict") for line in result.stdout.splitlines() if line}
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 evidence tree contains a non-UTF-8 changed path") from None
+    phase27_validate_evidence_only_paths(changed)
+
+
+def validate_phase27_requirements(root: pathlib.Path, rev: str) -> None:
+    raw = bounded_git_blob(root, rev, ".planning/REQUIREMENTS.md", MAX_CLOSURE_FILE_BYTES)
+    try:
+        requirements = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject("Phase 27 requirement record is not UTF-8") from None
+    for requirement, expected_status in PHASE27_SCOPE["requirement_status"].items():
+        if not re.search(rf"(?m)^- \[ \] \*\*{requirement}\*\*:", requirements):
+            raise Reject(f"Phase 27 requirement was completed or rewritten: {requirement}")
+        if not re.search(rf"(?m)^\| {requirement} \| Phase 27 \| {re.escape(expected_status)} \|$", requirements):
+            raise Reject(f"Phase 27 requirement status changed: {requirement}")
+
+
+def validate_phase27_closure(preclose: bytes, closed: bytes, verification: bytes) -> None:
+    original = preclose.decode("utf-8", "strict")
+    final = closed.decode("utf-8", "strict")
+    for requirement in PHASE27_SCOPE["requirement_status"]:
+        previous = re.findall(rf"(?m)^- \[ \] (\*\*{requirement}\*\*:[^\n]+)$", original)
+        current = re.findall(rf"(?m)^- \[x\] (\*\*{requirement}\*\*:[^\n]+)$", final)
+        status = re.findall(rf"(?m)^\| {requirement} \| Phase 27 \| ([^|]+?) \|$", final)
+        if len(previous) != 1 or current != previous or status != ["Complete"]:
+            raise Reject(f"Phase 27 closure does not complete the original requirement: {requirement}")
+    metadata = verification.decode("utf-8", "strict").split("---", 2)
+    if (len(metadata) != 3 or metadata[0] or
+            re.findall(r"(?m)^status: (.+)$", metadata[1]) != ["passed"] or
+            "  gaps_remaining: []" not in metadata[1].splitlines()):
+        raise Reject("Phase 27 closure lacks its committed passing verification")
+
+
+def phase27_closure_inputs(root: pathlib.Path) -> tuple[bytes, bytes, bytes]:
+    before = revision(root, PHASE27_PRE_CLOSE_EVIDENCE_REVISION)
+    after = revision(root, PHASE27_CLOSURE_REVISION)
+    req_path = ".planning/REQUIREMENTS.md"
+    report_path = phase27_relative_path(PHASE27_EVIDENCE_REF)
+    if (bounded_git_blob(root, before, report_path, PHASE27_EVIDENCE_FILE_LIMIT) !=
+            bounded_git_blob(root, after, report_path, PHASE27_EVIDENCE_FILE_LIMIT)):
+        raise Reject("Phase 27 closure changes the original software evidence bytes")
+    return (bounded_git_blob(root, before, req_path, MAX_CLOSURE_FILE_BYTES),
+            bounded_git_blob(root, after, req_path, MAX_CLOSURE_FILE_BYTES),
+            bounded_git_blob(root, after, f"{PHASE27_ARTIFACT_DIRECTORY}/27-VERIFICATION.md",
+                             MAX_CLOSURE_FILE_BYTES))
+
+
+def validate_phase27_evidence_payload(root: pathlib.Path, evidence_revision: str,
+                                      record: dict[str, Any], markdown: str) -> dict[str, Any]:
+    """Validate immutable Phase 27 source, expectations, results, scope and history."""
+    selected = revision(root, evidence_revision)
+    if selected != evidence_revision:
+        raise Reject("Phase 27 evidence revision must be a full canonical commit ID")
+    if type(record.get("schema_version")) is not int or record["schema_version"] != 1:
+        raise Reject("unsupported Phase 27 evidence record schema")
+    if record["stage"] not in ("implementation", "qualified"):
+        raise Reject("unsupported Phase 27 evidence stage")
+    implementation = revision(root, record["implementation_revision"])
+    if implementation != record["implementation_revision"]:
+        raise Reject("Phase 27 implementation revision must be a full canonical commit ID")
+
+    recorded_blobs = keys(record["source_files"], set(PHASE27_BOUND_FILES), "Phase 27 source identities")
+    implementation_blobs = phase27_source_files(root, implementation)
+    evidence_blobs = phase27_source_files(root, selected)
+    for path in PHASE27_BOUND_FILES:
+        recorded = digest(recorded_blobs[path], f"Phase 27 source digest for {path}")
+        require_phase27_source_blob_identity(path, recorded, implementation_blobs[path])
+        require_phase27_source_blob_identity(path, implementation_blobs[path], evidence_blobs[path])
+
+    expectation = keys(record["expectations"], {"ref", "sha256"}, "Phase 27 expectation identity")
+    if expectation["ref"] != PHASE27_EXPECTATIONS_REF:
+        raise Reject("Phase 27 authored expectation reference changed")
+    _expectation_path, implementation_expectations = resolve_phase27_reference(
+        root, implementation, PHASE27_EXPECTATIONS_REF, MAX_EVIDENCE_BYTES)
+    _expectation_path, evidence_expectations = resolve_phase27_reference(
+        root, selected, PHASE27_EXPECTATIONS_REF, MAX_EVIDENCE_BYTES)
+    expected_sha = sha256_bytes(implementation_expectations)
+    if expectation["sha256"] != expected_sha or evidence_expectations != implementation_expectations:
+        raise Reject("Phase 27 authored expectation blob identity differs")
+
+    expected_summaries = phase27_summary_records(root, selected)
+    if record["summaries"] != expected_summaries:
+        raise Reject("Phase 27 prior summary coverage or source identity changed")
+    planned_tests = phase27_expected_test_names(root, selected)
+    validate_phase27_control_families(record["control_families"], planned_tests)
+    validate_phase27_causal_negatives(record["causal_negatives"])
+    validate_phase27_scope(record["scope"])
+    validate_phase27_history(record["history"], phase27_history(root))
+    validate_phase27_requirements(root, selected)
+
+    phase27_evidence_only_diff(root, implementation, selected)
+    if record["stage"] == "implementation":
+        if record["focused_gate"] is not None:
+            raise Reject("Phase 27 implementation-stage evidence claims an unrun final gate")
+    else:
+        validate_phase27_gate(root, selected, record["focused_gate"], planned_tests, implementation)
+
+    if markdown != phase27_render_evidence_markdown(record):
+        raise Reject("Phase 27 report text differs from its immutable evidence record")
+    return {
+        "accepted": True,
+        "stage": record["stage"],
+        "implementation_revision": implementation,
+        "source_files": len(PHASE27_BOUND_FILES),
+        "summary_count": len(expected_summaries),
+        "selected_tests": len(planned_tests),
+    }
+
+
+def check_object_evidence(root: pathlib.Path, rev: str) -> int:
+    try:
+        selected = revision(root, rev)
+        _path, raw = resolve_phase27_reference(root, selected, PHASE27_EVIDENCE_REF,
+                                               PHASE27_EVIDENCE_FILE_LIMIT)
+        record, markdown = phase27_evidence_record(raw)
+        result = validate_phase27_evidence_payload(root, selected, record, markdown)
+        print(f"PASS: immutable Phase 27 software evidence is source-bound; stage={result['stage']}, "
+              f"source_blobs={result['source_files']}, prior_summaries={result['summary_count']}, "
+              f"focused_tests={result['selected_tests']}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU object evidence rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+class Phase27EvidenceControls(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = pathlib.Path(__file__).resolve().parents[2]
+        cls.revision = revision(cls.root, PHASE27_PRE_CLOSE_EVIDENCE_REVISION)
+        cls.record = build_phase27_evidence_record(cls.root, cls.revision, cls.revision)
+        cls.markdown = phase27_render_evidence_markdown(cls.record)
+        cls.committed_record = None
+        cls.committed_transcript = None
+        cls.committed_outputs = None
+        evidence_path = phase27_relative_path(PHASE27_EVIDENCE_REF)
+        committed_raw = bounded_git_blob(cls.root, cls.revision, evidence_path,
+                                         PHASE27_EVIDENCE_FILE_LIMIT)
+        committed_record, committed_markdown = phase27_evidence_record(committed_raw)
+        current_sources = phase27_source_files(cls.root, cls.revision)
+        if (committed_record["stage"] == "qualified" and
+                committed_record["source_files"] == current_sources):
+            validate_phase27_evidence_payload(
+                cls.root, cls.revision, committed_record, committed_markdown)
+            cls.committed_record = committed_record
+            cls.committed_markdown = committed_markdown
+            cls.committed_transcript = strict_json(
+                bounded_git_blob(cls.root, cls.revision, PHASE27_GATE_TRANSCRIPT_PATH,
+                                 MAX_EVIDENCE_BYTES), "Phase 27 gate transcript")
+            cls.committed_outputs = {
+                path: bounded_git_blob(cls.root, cls.revision, path, PHASE27_GATE_OUTPUT_LIMIT)
+                for path in PHASE27_GATE_OUTPUT_PATHS.values()
+            }
+
+    def assert_mutation_rejected(self, record: dict[str, Any], diagnostic: str):
+        with self.assertRaisesRegex(Reject, re.escape(diagnostic)):
+            validate_phase27_evidence_payload(
+                self.root, self.revision, record, phase27_render_evidence_markdown(record))
+
+    def test_original_evidence_and_closed_requirements_have_separate_pins(self):
+        before, after, verification = phase27_closure_inputs(self.root)
+        validate_phase27_requirements(self.root, self.revision)
+        validate_phase27_closure(before, after, verification)
+        with self.assertRaisesRegex(Reject, "does not complete the original requirement"):
+            validate_phase27_closure(before, before, verification)
+        with self.assertRaisesRegex(Reject, "lacks its committed passing verification"):
+            validate_phase27_closure(before, after, verification.replace(b"status: passed", b"status: gaps_found", 1))
+
+    def test_changed_source_blob_is_rejected_with_path_diagnostic(self):
+        record = copy.deepcopy(self.record)
+        record["source_files"]["src/core/gabbaboy.c"] = "0" * 64
+        self.assert_mutation_rejected(
+            record, "Phase 27 source blob identity differs: src/core/gabbaboy.c")
+
+    def test_wrong_expectations_are_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["expectations"]["sha256"] = "0" * 64
+        self.assert_mutation_rejected(record, "Phase 27 authored expectation blob identity differs")
+
+    def test_missing_causal_negative_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["causal_negatives"] = [item for item in record["causal_negatives"]
+                                     if item["id"] != "wrong_source"]
+        self.assert_mutation_rejected(
+            record, "Phase 27 evidence lacks required causal negative: wrong_source")
+
+    def test_ineffective_causal_negative_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["causal_negatives"][0]["outcome"] = "accepted"
+        self.assert_mutation_rejected(
+            record, "Phase 27 causal negative did not reject as declared: wrong_source")
+
+    def test_hardware_claim_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["scope"]["hardware_equivalent"] = True
+        self.assert_mutation_rejected(
+            record, "Phase 27 hardware measurement or equivalence claim is forbidden")
+
+    def test_mealybug_image_claim_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["scope"]["mealybug_images_admitted"] = True
+        self.assert_mutation_rejected(
+            record, "Phase 27 historical Mealybug image evidence was promoted")
+
+    def test_broadened_ordinary_scope_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["scope"]["supported"].append("complex WX toggles are hardware-qualified")
+        self.assert_mutation_rejected(
+            record, "Phase 27 ordinary-window/object scope is broadened or altered")
+
+    def test_exact_post_implementation_bookkeeping_paths_are_allowlisted(self):
+        expected_paths = {
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-REVIEW.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-REVIEW-FIX.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-REVIEW-DISPOSITION.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-SECURITY.md",
+            f"{PHASE27_ARTIFACT_DIRECTORY}/27-UAT.md",
+        }
+        self.assertEqual(PHASE27_POST_IMPLEMENTATION_BOOKKEEPING_PATHS, expected_paths)
+        for path in sorted(expected_paths):
+            with self.subTest(path=path):
+                phase27_validate_evidence_only_paths({path})
+        for path in ("src/core/gabbaboy.c",
+                     f"{PHASE27_ARTIFACT_DIRECTORY}/27-08-PLAN.md",
+                     f"{PHASE27_ARTIFACT_DIRECTORY}/27-UNRELATED-NOTE.md"):
+            with self.subTest(path=path), self.assertRaisesRegex(
+                    Reject, "undeclared non-evidence path"):
+                phase27_validate_evidence_only_paths({path})
+
+    def test_changed_historical_denominator_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["history"]["phase25"]["passed"] = 1
+        self.assert_mutation_rejected(
+            record, "Phase 27 historical Mooneye denominator or outcomes changed")
+
+    def test_missing_new_state_controls_are_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["control_families"]["new_state"].remove("state_object_tracer")
+        self.assert_mutation_rejected(
+            record, "Phase 27 evidence lacks new-state continuation controls")
+
+    def test_changed_summary_coverage_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["summaries"][0]["sha256"] = "0" * 64
+        self.assert_mutation_rejected(
+            record, "Phase 27 prior summary coverage or source identity changed")
+
+    def test_changed_phase26_identity_is_rejected(self):
+        record = copy.deepcopy(self.record)
+        record["history"]["phase26"]["evidence_sha256"] = "0" * 64
+        self.assert_mutation_rejected(
+            record, "Phase 27 exact Phase 25/26 historical identities changed")
+
+    def test_untouched_implementation_record_passes(self):
+        markdown = phase27_render_evidence_markdown(self.record)
+        record, markdown = phase27_evidence_record(markdown.encode("utf-8"))
+        result = validate_phase27_evidence_payload(
+            self.root, self.revision, record, markdown)
+        self.assertEqual(result["stage"], "implementation")
+
+    def test_ctest_parser_rejects_fabricated_summary_and_names(self):
+        expected = ["control_alpha", "control_beta"]
+        def entry(position: int, name: str, result: str = "Passed") -> str:
+            return (
+                f"{position}/1993 Testing: {name}\n"
+                f"{position}/1993 Test: {name}\n"
+                f"Command: \"@PROJECT_ROOT@/build/tests/test_control\"\n"
+                "Directory: @PROJECT_ROOT@/build/tests\n"
+                f"\"{name}\" start time: Dec 05 14:08 EST\n"
+                "Output:\n----------------------------------------------------------\n"
+                "<end of output>\nTest time =   0.01 sec\n"
+                "----------------------------------------------------------\n"
+                f"Test {result}.\n\"{name}\" end time: Dec 05 14:08 EST\n"
+                f"\"{name}\" time elapsed: 00:00:00\n"
+                "----------------------------------------------------------\n"
+            )
+
+        first = entry(401, "control_alpha")
+        second = entry(402, "control_beta")
+        log = ("Start testing: Dec 05 14:08 EST\n----------------------------------------------------------\n" +
+               first + second + "End testing: Dec 05 14:08 EST\n")
+        parsed = phase27_parse_ctest_log(log.encode("utf-8"), expected)
+        self.assertEqual(parsed["selected_tests"], expected)
+        self.assertEqual(parsed["passed_tests"], expected)
+        output = b"100% tests passed out of 2\n"
+        self.assertEqual(phase27_parse_ctest_output(output, len(expected)),
+                         "100% tests passed out of 2")
+        with self.assertRaisesRegex(Reject, "does not show every selected test passing"):
+            phase27_parse_ctest_log(("Start testing: Dec 05 14:08 EST\n" + first +
+                                     entry(402, "control_beta", "Failed") +
+                                     "End testing: Dec 05 14:08 EST\n").encode("utf-8"), expected)
+        with self.assertRaisesRegex(Reject, "success summary does not match the selected count"):
+            phase27_parse_ctest_output(b"100% tests passed out of 0\n", len(expected))
+        with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
+            phase27_parse_ctest_log(log.replace("control_beta", "control_forged").encode("utf-8"), expected)
+        with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
+            phase27_parse_ctest_log(("Start testing: Dec 05 14:08 EST\n" + first +
+                                     "End testing: Dec 05 14:08 EST\n").encode("utf-8"), expected)
+        with self.assertRaisesRegex(Reject, "selected results differ from the planned inventory"):
+            phase27_parse_ctest_log(log.replace("402/1993", "401/1993").encode("utf-8"), expected)
+
+    def test_real_qualified_transcript_passes_and_forged_fields_fail(self):
+        if self.committed_record is None:
+            self.skipTest("no qualified transcript is committed at this implementation head")
+        gate = self.committed_record["focused_gate"]
+        expected = phase27_expected_test_names(self.root, self.revision)
+        validate_phase27_gate_transcript(
+            self.committed_transcript, self.committed_outputs, expected,
+            gate["tested_revision"])
+
+        forged_digest = copy.deepcopy(self.committed_transcript)
+        forged_digest["ctest"]["last_test_log"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(Reject, "LastTest.log hash differs from its committed artifact"):
+            validate_phase27_gate_transcript(
+                forged_digest, self.committed_outputs, expected, gate["tested_revision"])
+
+        forged_summary = copy.deepcopy(self.committed_transcript)
+        forged_summary["ctest"]["summary"] = "100% tests passed out of 0"
+        with self.assertRaisesRegex(Reject, "transcript fields differ from parsed output"):
+            validate_phase27_gate_transcript(
+                forged_summary, self.committed_outputs, expected, gate["tested_revision"])
+
+        forged_name = copy.deepcopy(self.committed_transcript)
+        forged_name["ctest"]["passed_tests"][0] = "fabricated_test"
+        with self.assertRaisesRegex(Reject, "transcript fields differ from parsed output"):
+            validate_phase27_gate_transcript(
+                forged_name, self.committed_outputs, expected, gate["tested_revision"])
+
+
+def self_test_object_evidence() -> int:
+    try:
+        root = pathlib.Path(__file__).resolve().parents[2]
+        selected = revision(root, PHASE27_PRE_CLOSE_EVIDENCE_REVISION)
+        record = build_phase27_evidence_record(root, selected, selected)
+        validate_phase27_evidence_payload(root, selected, record,
+                                          phase27_render_evidence_markdown(record))
+        print("PASS: immutable Phase 27 evidence source/scope baseline")
+        suite = unittest.defaultTestLoader.loadTestsFromTestCase(Phase27EvidenceControls)
+        result = unittest.TextTestRunner(stream=sys.stdout, verbosity=2).run(suite)
+        return 0 if result.wasSuccessful() else 1
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU object evidence self-test rejected: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
 def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
     source_root = source_root.resolve(strict=True)
     evidence_path = source_root.joinpath(*pathlib.PurePosixPath(PHASE25_EVIDENCE_PATH).parts)
@@ -3397,7 +5295,7 @@ def self_test_protocol(scope: str | None) -> int:
         return 1
 
 
-OWNED_PIXEL_EXPECTATIONS = {
+PHASE26_OWNED_PIXEL_EXPECTATIONS = {
     "bg_signed_wrap_map_palette": [[0, 0, 2], [1, 0, 0], [8, 0, 0], [9, 0, 2]],
     "bg_unsigned_map_select": [[0, 0, 2], [7, 0, 2], [8, 0, 2]],
     "bg_scx_fine_wrap_tile_planes": [[0, 0, 3], [1, 0, 1], [2, 0, 2],
@@ -3409,14 +5307,64 @@ OWNED_PIXEL_EXPECTATIONS = {
     "sprites_8x16_flip_pair": [[0, 0, 2], [7, 0, 0], [0, 15, 0], [7, 15, 1]],
     "priority_transparency_x_and_oam": [[0, 0, 1], [4, 0, 3], [8, 0, 3], [12, 0, 1]],
     "priority_ten_objects_per_line": [[0, 0, 1], [79, 0, 1], [80, 0, 0]],
+    "objects_one_fetched_raw_row": [[8, 0, 1], [9, 0, 2], [10, 0, 3], [11, 0, 1],
+                                     [12, 0, 2], [13, 0, 2], [14, 0, 1], [15, 0, 0]],
+}
+OWNED_PIXEL_EXPECTATIONS = {
+    **copy.deepcopy(PHASE26_OWNED_PIXEL_EXPECTATIONS),
+    "objects_raw_zero_transparent": [[8, 0, 2], [15, 0, 2]],
+    "objects_raw_bg_priority": [[8, 0, 0], [15, 0, 0]],
+    "objects_rank_before_behind": [[8, 0, 0], [12, 0, 0], [15, 0, 0],
+                                   [16, 0, 2], [19, 0, 2], [20, 0, 0]],
+    "objects_equal_x_oam_tie": [[8, 0, 0], [15, 0, 0]],
+    "objects_behind_transparent_bg": [[8, 0, 2], [15, 0, 2]],
+    "objects_palette_bg_before": [[8, 0, 1, 1], [14, 0, 1, 1], [15, 0, 0, 2]],
+    "objects_palette_obp0_live": [[8, 0, 1, 1], [9, 0, 2, 2], [10, 0, 3, 3],
+                                   [11, 0, 1, 1], [12, 0, 2, 0], [13, 0, 2, 0],
+                                   [14, 0, 1, 3],
+                                   [15, 0, 0, 1]],
+    "objects_palette_obp1_live": [[8, 0, 1, 1], [9, 0, 2, 2], [10, 0, 3, 3],
+                                   [11, 0, 1, 1], [12, 0, 2, 0], [13, 0, 2, 0],
+                                   [14, 0, 1, 3],
+                                   [15, 0, 0, 1]],
 }
 OWNED_BOUNDARY_EXPECTATIONS = {
-    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 504, 4, 0],
+    "mode-transitions": [["mode3", 160, 4, 3], ["mode0", 496, 4, 0],
                          ["next-mode2", 912, 4, 2]],
-    "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 504, 5, 0xE2],
-                              ["next-mode2", 1416, 5, 0xE2]],
+    "stat-mode-interrupts": [["mode2-enable", 0, 5, 0xE2], ["mode0", 496, 5, 0xE2],
+                              ["next-mode0", 1408, 5, 0xE2]],
     "stat-lyc-interrupt": [["lyc-equals-one", 912, 5, 0xE2]],
     "ly-vblank-wrap": [["vblank", 144 * 912, 7, 0xE3], ["ly-wrap", 154 * 912, 6, 0]],
+    "object-fetch-events": [["mode3-origin", 0, 4, 3], ["object-wait", 32, 20, 0],
+                             ["low-address", 48, 21, 0], ["low-data", 50, 22, 0xB2],
+                             ["high-address", 52, 23, 0], ["high-data", 54, 24, 0x6C],
+                             ["merge", 56, 25, 1], ["output-first", 16, 18, 0],
+                             ["output-object-first", 58, 18, 0],
+                             ["output-last", 360, 18, 0], ["mode0-boundary", 362, 4, 0]],
+    "shifted-boundary-none": [["x158", 332, 18, 1], ["x159", 334, 18, 1],
+                              ["mode0", 336, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-object-x0": [["x158", 358, 18, 1], ["x159", 360, 18, 1],
+                                   ["mode0", 362, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-object-x6": [["x158", 346, 18, 1], ["x159", 348, 18, 1],
+                                   ["mode0", 350, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-wx7": [["x158", 348, 18, 1], ["x159", 350, 18, 1],
+                                    ["mode0", 352, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-object-before": [["x158", 370, 18, 1], ["x159", 372, 18, 1],
+                                              ["mode0", 374, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-object-at": [["x158", 374, 18, 1], ["x159", 376, 18, 1],
+                                          ["mode0", 378, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-boundary-window-object-after": [["x158", 372, 18, 1], ["x159", 374, 18, 1],
+                                             ["mode0", 376, 4, 0], ["next-mode2", 752, 4, 2]],
+    "shifted-stat-none": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 496, 5, 0xE2]],
+    "shifted-stat-object-x0": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 522, 5, 0xE2]],
+    "shifted-stat-object-x6": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 510, 5, 0xE2]],
+    "shifted-stat-window-wx7": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 512, 5, 0xE2]],
+    "shifted-stat-window-object-before": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 534, 5, 0xE2]],
+    "shifted-stat-window-object-at": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 538, 5, 0xE2]],
+    "shifted-stat-window-object-after": [["mode2-enable", 0, 5, 0xE2], ["mode0-irq", 536, 5, 0xE2]],
+    "shifted-stall-cadence": [["line1", 912, 6, 1], ["lyc-irq", 912, 5, 0xE2],
+                              ["line143-mode0", 130928, 4, 0],
+                              ["vblank", 131328, 7, 0xE3], ["ly-wrap", 140448, 6, 0]],
 }
 MAX_OWNED_OBSERVATION_BYTES = 64 * 1024
 
@@ -3444,9 +5392,13 @@ def parse_owned_observations(raw: bytes, scope: str) -> list[dict[str, Any]]:
             raise Reject(f"owned observation {record['id']} has invalid sample bounds")
         for sample in samples:
             if scope == "pixel":
-                if (not isinstance(sample, list) or len(sample) != 3 or
+                palette_sample = record["id"].startswith("objects_palette_")
+                expected_length = 4 if palette_sample else 3
+                if (not isinstance(sample, list) or len(sample) != expected_length or
                         any(type(value) is not int for value in sample) or
-                        not 0 <= sample[0] < 160 or not 0 <= sample[1] < 144 or not 0 <= sample[2] <= 3):
+                        not 0 <= sample[0] < 160 or not 0 <= sample[1] < 144 or
+                        (palette_sample and not 0 <= sample[2] <= 3) or
+                        not 0 <= sample[-1] <= 3):
                     raise Reject(f"owned pixel observation {record['id']} has an invalid sample")
             elif (not isinstance(sample, list) or len(sample) != 4 or not isinstance(sample[0], str) or
                   any(type(value) is not int for value in sample[1:]) or
@@ -3460,7 +5412,17 @@ def parse_owned_observations(raw: bytes, scope: str) -> list[dict[str, Any]]:
 
 
 def compare_owned_observations(records: list[dict[str, Any]], scope: str) -> None:
-    expected = OWNED_PIXEL_EXPECTATIONS if scope == "pixel" else OWNED_BOUNDARY_EXPECTATIONS
+    if scope == "pixel":
+        expected = OWNED_PIXEL_EXPECTATIONS
+    elif scope == "boundary":
+        expected = OWNED_BOUNDARY_EXPECTATIONS
+    elif scope == "shared-boundary":
+        expected = {key: value for key, value in OWNED_BOUNDARY_EXPECTATIONS.items()
+                    if key.startswith(("shifted-boundary-", "shifted-stat-"))}
+    elif scope == "cadence":
+        expected = {"shifted-stall-cadence": OWNED_BOUNDARY_EXPECTATIONS["shifted-stall-cadence"]}
+    else:
+        raise Reject(f"unsupported owned PPU control scope: {scope}")
     found: dict[str, list[Any]] = {}
     for record in records:
         case_id = record["id"]
@@ -3477,19 +5439,83 @@ def compare_owned_observations(records: list[dict[str, Any]], scope: str) -> Non
 def assert_owned_mutants_rejected(records: list[dict[str, Any]], scope: str) -> int:
     mutants = 0
     for record_index, record in enumerate(records):
-        mutated = copy.deepcopy(records)
-        sample = mutated[record_index]["samples"][0]
-        if scope == "pixel":
-            sample[2] = (sample[2] + 1) % 4
-        else:
-            sample[1] += 1
-        try:
-            compare_owned_observations(mutated, scope)
-        except Reject:
-            mutants += 1
-        else:
-            raise Reject(f"owned {scope} comparator accepted a changed observation in {record['id']}")
+        for sample_index in range(len(record["samples"])):
+            mutated = copy.deepcopy(records)
+            sample = mutated[record_index]["samples"][sample_index]
+            if scope == "pixel":
+                shade_index = 3 if record["id"].startswith("objects_palette_") else 2
+                sample[shade_index] = (sample[shade_index] + 1) % 4
+            else:
+                sample[1] += 1
+            try:
+                compare_owned_observations(mutated, scope)
+            except Reject:
+                mutants += 1
+            else:
+                raise Reject(f"owned {scope} comparator accepted a changed observation in {record['id']}")
+    if scope in ("boundary", "shared-boundary", "cadence"):
+        for record_index, record in enumerate(records):
+            samples = record["samples"]
+            if (scope == "shared-boundary" or scope == "boundary") and record["id"].startswith(
+                    "shifted-boundary-"):
+                target = next((index for index, sample in enumerate(samples)
+                               if sample[0] == "mode0"), None)
+                if target is None:
+                    raise Reject(f"owned boundary sequence mutant lacks mode0 in {record['id']}")
+            elif ((scope == "shared-boundary" or scope == "boundary") and
+                  record["id"].startswith("shifted-stat-")):
+                target = next((index for index, sample in enumerate(samples)
+                               if sample[0] == "mode0-irq"), None)
+                if target is None:
+                    raise Reject(f"owned STAT sequence mutant lacks mode0-irq in {record['id']}")
+            elif (scope in ("boundary", "cadence") and
+                  record["id"] == "shifted-stall-cadence"):
+                target = next((index for index, sample in enumerate(samples)
+                               if sample[0] == "lyc-irq"), None)
+                if target is None:
+                    raise Reject("owned cadence sequence mutant lacks the LYC interrupt")
+            else:
+                continue
+            for duplicate in (False, True):
+                mutated = copy.deepcopy(records)
+                if duplicate:
+                    mutated[record_index]["samples"].insert(target, copy.deepcopy(samples[target]))
+                else:
+                    mutated[record_index]["samples"].pop(target)
+                try:
+                    compare_owned_observations(mutated, scope)
+                except Reject:
+                    mutants += 1
+                else:
+                    direction = "duplicate" if duplicate else "missing"
+                    raise Reject(f"owned {scope} comparator accepted {direction} boundary event in {record['id']}")
     return mutants
+
+
+def assert_object_palette_mutants_rejected(records: list[dict[str, Any]]) -> int:
+    controls = (
+        ("palette-at-fetch", "objects_palette_obp0_live", 12, 2),
+        ("stale-palette", "objects_palette_obp0_live", 8, 3),
+        ("early-cutoff", "objects_palette_obp0_live", 11, 3),
+        ("late-cutoff", "objects_palette_obp0_live", 14, 1),
+    )
+    rejected = 0
+    for label, record_id, x, shade in controls:
+        mutated = copy.deepcopy(records)
+        target = next((record for record in mutated if record["id"] == record_id), None)
+        if target is None:
+            raise Reject(f"palette causal control {label} lacks its source observation")
+        sample = next((sample for sample in target["samples"] if sample[0] == x and sample[1] == 0), None)
+        if sample is None:
+            raise Reject(f"palette causal control {label} lacks its cutoff sample")
+        sample[3] = shade
+        try:
+            compare_owned_observations(mutated, "pixel")
+        except Reject:
+            rejected += 1
+        else:
+            raise Reject(f"owned pixel comparator accepted palette mutant {label}")
+    return rejected
 
 
 def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]:
@@ -3497,8 +5523,9 @@ def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]
     result = None
     timed_out = False
     launch_error = None
+    runner_scope = "pixel" if scope == "pixel" else "boundary"
     try:
-        result = subprocess.run([str(runner), "--owned-observations", scope], stdin=subprocess.DEVNULL,
+        result = subprocess.run([str(runner), "--owned-observations", runner_scope], stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
     except subprocess.TimeoutExpired:
         timed_out = True
@@ -3518,9 +5545,16 @@ def run_owned_control_scope(runner: pathlib.Path, scope: str) -> tuple[int, int]
         detail = result.stderr.decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"owned {scope} guest controls failed with exit {result.returncode}: {detail}")
     records = parse_owned_observations(result.stdout, scope)
+    if scope == "shared-boundary":
+        records = [record for record in records
+                   if record["id"].startswith(("shifted-boundary-", "shifted-stat-"))]
+    elif scope == "cadence":
+        records = [record for record in records if record["id"] == "shifted-stall-cadence"]
     compare_owned_observations(records, scope)
     mutants = assert_owned_mutants_rejected(records, scope)
-    print(f"PASS: owned {scope} observations match independent expectations; causal negatives={mutants}")
+    palette_mutants = assert_object_palette_mutants_rejected(records) if scope == "pixel" else 0
+    print(f"PASS: owned {scope} observations match independent expectations; "
+          f"record-corruption controls={mutants}; palette-cutoff controls={palette_mutants}")
     return len(records), mutants
 
 
@@ -3534,6 +5568,1043 @@ def self_test_owned_controls(ppu_runner: pathlib.Path, scope: str | None) -> int
         return 0
     except (Reject, OSError, subprocess.SubprocessError) as error:
         print(f"PPU owned controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+FETCH_STAGE_EXPECTATION = [
+    [10, 0x9800, 0, 0], [11, 0x9800, 0, 2],
+    [12, 0x8000, 0, 4], [13, 0x8000, 0xA5, 6],
+    [14, 0x8001, 0, 8], [15, 0x8001, 0x3C, 10],
+    [16, 0, 0, 12], [17, 1, 8, 14],
+]
+FETCH_RAW_TILE_A = [1, 0, 3, 2, 2, 3, 0, 1]
+FETCH_PALETTE_CHANGE_X = 29
+FETCH_EXPECTATIONS: dict[str, dict[str, Any]] = {
+    "map": {
+        "pixels": [*FETCH_RAW_TILE_A, 2, 3, 0, 1, 1, 0, 3, 2],
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "planes": {
+        "pixels": [*FETCH_RAW_TILE_A, 0, 0, 2, 2, 2, 2, 0, 0],
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "registers": {
+        "pixels": FETCH_RAW_TILE_A,
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "palette": {
+        # The guest's bounded register-write sequence changes BGP between x=28 and x=29.
+        "pixels": [value if x < FETCH_PALETTE_CHANGE_X else (3, 2, 1, 0)[value]
+                   for x in range(160) for value in (FETCH_RAW_TILE_A[x % 8],)],
+        "stages": FETCH_STAGE_EXPECTATION,
+    },
+    "window-map": {
+        # Current source retention only; window restart/stall timing is not claimed.
+        "pixels": [1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3],
+        "stages": [[10, 0x9C00, 0, 0], [11, 0x9C00, 1, 2],
+                   [12, 0x8010, 0, 4], [13, 0x8010, 0, 6],
+                   [14, 0x8011, 0, 8], [15, 0x8011, 0xFF, 10],
+                   [16, 0, 0, 12], [17, 1, 8, 14]],
+    },
+    "window-planes": {
+        "pixels": [1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3],
+        "stages": [[10, 0x9C00, 0, 0], [11, 0x9C00, 1, 2],
+                   [12, 0x8010, 0, 4], [13, 0x8010, 0, 6],
+                   [14, 0x8011, 0, 8], [15, 0x8011, 0xFF, 10],
+                   [16, 0, 0, 12], [17, 1, 8, 14]],
+    },
+}
+STARTUP_MODEL = "dmg-cpu-b-software-whole-dot"
+STARTUP_ORIGIN = "mode3-entry-callback"
+STARTUP_RAW_COLUMNS = [0, 1, 2, 3, 0, 1, 2, 3]
+STARTUP_EXPECTATIONS: dict[str, dict[str, int]] = {
+    **{
+        f"fine-{fine}": {
+            "first_output_half_dots": 16 + 2 * fine,
+            "source_column": fine,
+            "push_count": 8 - fine,
+            "first_raw": STARTUP_RAW_COLUMNS[fine],
+            "first_pixel": STARTUP_RAW_COLUMNS[fine],
+        }
+        for fine in range(8)
+    },
+    "before": {
+        "first_output_half_dots": 30,
+        "source_column": 7,
+        "push_count": 1,
+        "first_raw": 3,
+        "first_pixel": 3,
+    },
+    "after": {
+        "first_output_half_dots": 20,
+        "source_column": 2,
+        "push_count": 6,
+        "first_raw": 2,
+        "first_pixel": 2,
+    },
+}
+MAX_FETCH_OBSERVATION_BYTES = 64 * 1024
+MAX_FETCH_CHILD_BYTES = 64 * 1024
+
+
+def parse_fetch_observations(raw: bytes) -> list[dict[str, Any]]:
+    if len(raw) > MAX_FETCH_OBSERVATION_BYTES:
+        raise Reject("fetch observations exceeded the 64 KiB cap")
+    try:
+        lines = raw.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("fetch observations are not UTF-8") from None
+    records = []
+    for index, line in enumerate(lines):
+        try:
+            record = json.loads(line, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+        except (json.JSONDecodeError, ValueError, RecursionError, Reject) as error:
+            raise Reject(f"fetch observation {index} is invalid JSON: {str(error)[:128]}") from None
+        record = keys(record, {"schema_version", "family", "id", "pixels", "stages"},
+                      f"fetch observation {index}")
+        if (type(record["schema_version"]) is not int or record["schema_version"] != 1 or
+                record["family"] != "fetch"):
+            raise Reject(f"fetch observation {index} has an unsupported schema or family")
+        case_id = text(record["id"], f"fetch observation {index}.id", limit=32)
+        if case_id not in FETCH_EXPECTATIONS:
+            raise Reject(f"fetch observation has unknown id {case_id}")
+        pixels = record["pixels"]
+        if (not isinstance(pixels, list) or not pixels or len(pixels) > 160 or
+                any(type(value) is not int or not 0 <= value <= 3 for value in pixels)):
+            raise Reject(f"fetch observation {case_id} has invalid pixel samples")
+        stages = record["stages"]
+        if (not isinstance(stages, list) or len(stages) != 8 or
+                any(not isinstance(sample, list) or len(sample) != 4 or
+                    any(type(value) is not int for value in sample) or
+                    not 0 <= sample[0] <= 255 or not 0 <= sample[1] <= 0xFFFF or
+                    not 0 <= sample[2] <= 255 or not 0 <= sample[3] <= 1_000_000_000
+                    for sample in stages)):
+            raise Reject(f"fetch observation {case_id} has invalid stage samples")
+        records.append(record)
+    if not records:
+        raise Reject("fetch runner emitted no observations")
+    return records
+
+
+def compare_fetch_observations(records: list[dict[str, Any]]) -> None:
+    found: dict[str, dict[str, Any]] = {}
+    for record in records:
+        case_id = record["id"]
+        if case_id in found:
+            raise Reject(f"duplicate fetch observation: {case_id}")
+        found[case_id] = record
+    if set(found) != set(FETCH_EXPECTATIONS):
+        raise Reject("fetch observation IDs differ from the fixed control set")
+    for case_id, expected in FETCH_EXPECTATIONS.items():
+        record = found[case_id]
+        if record["pixels"] != expected["pixels"]:
+            mismatch = next((index for index, pair in enumerate(zip(record["pixels"], expected["pixels"]))
+                             if pair[0] != pair[1]), min(len(record["pixels"]), len(expected["pixels"])))
+            raise Reject(f"fetch pixel expectation mismatch for {case_id} at sample {mismatch}")
+        if record["stages"] != expected["stages"]:
+            mismatch = next((index for index, pair in enumerate(zip(record["stages"], expected["stages"]))
+                             if pair[0] != pair[1]), min(len(record["stages"]), len(expected["stages"])))
+            raise Reject(f"fetch stage expectation mismatch for {case_id} at sample {mismatch}")
+
+
+def reject_fetch_controls(records: list[dict[str, Any]]) -> int:
+    controls = 0
+    for case_id in FETCH_EXPECTATIONS:
+        for label, sample_kind in (("actual output paired with the unchanged trace", "pixels"),
+                                   ("sampled stage time", "stages")):
+            changed = copy.deepcopy(records)
+            record = next(item for item in changed if item["id"] == case_id)
+            if sample_kind == "pixels":
+                record["pixels"][0] = (record["pixels"][0] + 1) % 4
+            else:
+                record["stages"][0][3] += 1
+            try:
+                compare_fetch_observations(changed)
+            except Reject:
+                controls += 1
+            else:
+                raise Reject(f"fetch comparator accepted {label} for {case_id}")
+    if not records:
+        raise Reject("fetch control fixture has no baseline observations")
+    malformed = (
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[],"stages":[]}',
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[1],"pixels":[1],"stages":[]}',
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[true],"stages":[]}',
+        b'{"schema_version":1,"family":"fetch","id":"map","pixels":[1],"stages":[],"extra":1}',
+    )
+    for raw in malformed:
+        try:
+            parse_fetch_observations(raw)
+        except Reject:
+            controls += 1
+        else:
+            raise Reject("fetch parser accepted a malformed/duplicate observation record")
+    unexpected = {"schema_version": 1, "family": "fetch", "id": "unexpected",
+                  "pixels": [0], "stages": copy.deepcopy(FETCH_STAGE_EXPECTATION)}
+    for label, changed in (("missing", records[:-1]),
+                           ("duplicate", records + [copy.deepcopy(records[0])]),
+                           ("extra", records + [unexpected])):
+        try:
+            compare_fetch_observations(changed)
+        except Reject:
+            controls += 1
+        else:
+            raise Reject(f"fetch comparator accepted {label} observation IDs")
+    return controls
+
+
+def parse_startup_observations(raw: bytes, *, require_complete: bool = True) -> list[dict[str, Any]]:
+    if len(raw) > MAX_FETCH_OBSERVATION_BYTES:
+        raise Reject("startup observations exceeded the 64 KiB cap")
+    try:
+        lines = raw.decode("utf-8", errors="strict").splitlines()
+    except UnicodeDecodeError:
+        raise Reject("startup observations are not UTF-8") from None
+    records = []
+    seen: set[str] = set()
+    for index, line in enumerate(lines):
+        try:
+            record = json.loads(line, object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+        except (json.JSONDecodeError, ValueError, RecursionError, Reject) as error:
+            raise Reject(f"startup observation {index} is invalid JSON: {str(error)[:128]}") from None
+        record = keys(record, {"schema_version", "family", "id", "model", "origin",
+                               "first_output_half_dots", "source_column", "push_count",
+                               "first_raw", "first_pixel"}, f"startup observation {index}")
+        case_id = text(record["id"], f"startup observation {index}.id", limit=32)
+        if (type(record["schema_version"]) is not int or record["schema_version"] != 1 or
+                record["family"] != "startup" or record["model"] != STARTUP_MODEL or
+                record["origin"] != STARTUP_ORIGIN):
+            raise Reject(f"startup observation {case_id} has unsupported model/origin metadata")
+        if case_id not in STARTUP_EXPECTATIONS or case_id in seen:
+            raise Reject(f"startup observation has unknown or duplicate id {case_id}")
+        bounds = (("first_output_half_dots", 0, 1_000_000), ("source_column", 0, 7),
+                  ("push_count", 1, 8), ("first_raw", 0, 3), ("first_pixel", 0, 3))
+        for field, low, high in bounds:
+            value = record[field]
+            if type(value) is not int or not low <= value <= high:
+                raise Reject(f"startup observation {case_id}.{field} is out of range")
+        seen.add(case_id)
+        records.append(record)
+    if not records:
+        raise Reject("startup runner emitted no observations")
+    if require_complete and seen != set(STARTUP_EXPECTATIONS):
+        raise Reject("startup observation IDs differ from the fixed fine/capture set")
+    return records
+
+
+def compare_startup_observations(records: list[dict[str, Any]], *, require_complete: bool = True) -> None:
+    found = {record["id"]: record for record in records}
+    if require_complete and set(found) != set(STARTUP_EXPECTATIONS):
+        raise Reject("startup observation IDs differ from the fixed fine/capture set")
+    if not found:
+        raise Reject("startup observation set is empty")
+    for case_id, record in found.items():
+        expected = STARTUP_EXPECTATIONS[case_id]
+        for field, wanted in expected.items():
+            if record[field] != wanted:
+                raise Reject(f"startup expectation mismatch for {case_id} {field}: "
+                             f"got {record[field]} expected {wanted}")
+
+
+def reject_startup_controls(records: list[dict[str, Any]]) -> int:
+    controls = 0
+    for record_index, record in enumerate(records):
+        for field, low, high in (("first_output_half_dots", 0, 1_000_000),
+                                 ("source_column", 0, 7), ("push_count", 1, 8),
+                                 ("first_raw", 0, 3), ("first_pixel", 0, 3)):
+            mutated = copy.deepcopy(records)
+            sample = mutated[record_index]
+            sample[field] = low if sample[field] != low else high
+            try:
+                compare_startup_observations(mutated)
+            except Reject:
+                controls += 1
+            else:
+                raise Reject(f"startup comparator accepted changed {field} for {record['id']}")
+    return controls
+
+
+def bounded_fetch_process(command: list[str], cwd: pathlib.Path, timeout: float,
+                          output_cap: int = MAX_FETCH_CHILD_BYTES) -> dict[str, Any]:
+    try:
+        process = subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   start_new_session=(os.name == "posix"), close_fds=True)
+    except OSError as error:
+        return {"returncode": None, "stdout": b"", "stderr": b"", "error": error.strerror,
+                "timed_out": False, "overflow": False}
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    output_lock = threading.Lock()
+    overflow = threading.Event()
+    total = 0
+
+    def drain(name: str, stream) -> None:
+        nonlocal total
+        try:
+            while True:
+                chunk = stream.read(4096)
+                if not chunk:
+                    return
+                with output_lock:
+                    room = max(0, output_cap - total)
+                    if room:
+                        output[name].extend(chunk[:room])
+                    total += len(chunk)
+                    if total > output_cap:
+                        overflow.set()
+                if overflow.is_set():
+                    terminate_child(process)
+                    return
+        except (OSError, ValueError):
+            return
+
+    readers = [threading.Thread(target=drain, args=(name, stream), daemon=True)
+               for name, stream in (("stdout", process.stdout), ("stderr", process.stderr))]
+    for reader in readers:
+        reader.start()
+    timed_out = False
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        terminate_child(process)
+    finally:
+        for reader in readers:
+            reader.join(timeout=3)
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
+        if process.poll() is None:
+            terminate_child(process)
+    return {"returncode": process.returncode, "stdout": bytes(output["stdout"]),
+            "stderr": bytes(output["stderr"]), "error": None,
+            "timed_out": timed_out, "overflow": overflow.is_set()}
+
+
+def self_test_fetch_controls(ppu_runner: pathlib.Path) -> int:
+    try:
+        runner, identity_before, digest_before = inspect_owned_runner(ppu_runner)
+        records = []
+        for case_id in FETCH_EXPECTATIONS:
+            result = bounded_fetch_process([str(runner), "--fetch-observations", case_id],
+                                           pathlib.Path.cwd(), 30)
+            if result["error"] is not None or result["timed_out"] or result["overflow"]:
+                raise Reject(f"fetch {case_id} runner launch, time, or output bound failed")
+            if result["returncode"] != 0:
+                detail = result["stderr"].decode("utf-8", "replace")[:MAX_REASON_CHARS]
+                raise Reject(f"fetch {case_id} semantic control failed: {detail}")
+            case_records = parse_fetch_observations(result["stdout"])
+            if len(case_records) != 1 or case_records[0]["id"] != case_id:
+                raise Reject(f"fetch {case_id} emitted missing, extra, or wrong-ID observations")
+            records.extend(case_records)
+        _runner_after, identity_after, digest_after = inspect_owned_runner(runner)
+        if identity_after != identity_before or digest_after != digest_before:
+            raise Reject("fetch PPU runner identity or digest changed during controls")
+        compare_fetch_observations(records)
+        negative_controls = reject_fetch_controls(records)
+        startup_result = bounded_fetch_process([str(runner), "--startup-observations"],
+                                               pathlib.Path.cwd(), 30)
+        if (startup_result["error"] is not None or startup_result["timed_out"] or
+                startup_result["overflow"]):
+            raise Reject("startup runner launch, time, or output bound failed")
+        if startup_result["returncode"] != 0:
+            detail = startup_result["stderr"].decode("utf-8", "replace")[:MAX_REASON_CHARS]
+            raise Reject(f"startup semantic control failed: {detail}")
+        startup_records = parse_startup_observations(startup_result["stdout"])
+        compare_startup_observations(startup_records)
+        startup_negatives = reject_startup_controls(startup_records)
+        _runner_after, identity_after, digest_after = inspect_owned_runner(runner)
+        if identity_after != identity_before or digest_after != digest_before:
+            raise Reject("startup PPU runner identity or digest changed during observations")
+        print(f"PASS: fetch pixels/stages and {len(startup_records)} startup/capture rows match fixed "
+              f"software expectations; model={STARTUP_MODEL}; "
+              f"negative controls={negative_controls + startup_negatives}")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU fetch controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
+        return 1
+
+
+def fetch_git_show(repo: pathlib.Path, rev: str, path: str) -> str:
+    if not HEX40.fullmatch(rev):
+        raise Reject("--rev must be a resolved immutable 40-hex commit")
+    result = bounded_fetch_process(["git", "show", f"{rev}:{path}"], repo, 10,
+                                   MAX_SOURCE_ARCHIVE_BYTES)
+    if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+        raise Reject(f"immutable source read failed for {path}")
+    try:
+        return result["stdout"].decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise Reject(f"immutable source {path} is not UTF-8") from None
+
+
+def fetch_replace_once(source: str, original: str, replacement: str, label: str) -> str:
+    count = source.count(original)
+    if count != 1:
+        raise Reject(f"{label} mutation anchor must occur once; found {count}")
+    return source.replace(original, replacement, 1)
+
+
+def materialize_fetch_source(root: pathlib.Path, core: str, test: str,
+                             headers: dict[str, str], state_test: str | None = None) -> None:
+    (root / "src/core").mkdir(parents=True)
+    (root / "tests").mkdir()
+    (root / "include/gabbaboy").mkdir(parents=True)
+    (root / "src/core/gabbaboy.c").write_text(core, encoding="utf-8")
+    (root / "tests/test_ppu.c").write_text(test, encoding="utf-8")
+    if state_test is not None:
+        (root / "tests/test_state_codec.c").write_text(state_test, encoding="utf-8")
+    for relative, contents in headers.items():
+        (root / relative).write_text(contents, encoding="utf-8")
+
+
+def compile_fetch_source(root: pathlib.Path, compiler: list[str]) -> pathlib.Path:
+    exe = root / "test-ppu-mutant"
+    command = [*compiler, "-std=c17", "-DGBB_STATE_RELEASE_MAJOR=0",
+               "-DGBB_STATE_RELEASE_MINOR=4", "-DGBB_STATE_RELEASE_PATCH=0",
+               "-I", str(root / "include"),
+               "-I", str(root / "src/core"), str(root / "tests/test_ppu.c"),
+               str(root / "src/core/gabbaboy.c"), "-o", str(exe)]
+    result = bounded_fetch_process(command, root, 60)
+    if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+        detail = (result["stdout"] + result["stderr"]).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"fetch source-copy compile failed: {detail}")
+    return exe
+
+
+def compile_fetch_state_source(root: pathlib.Path, compiler: list[str]) -> pathlib.Path:
+    exe = root / "test-state-fetch-mutant"
+    command = [*compiler, "-std=c17", "-DGBB_STATE_RELEASE_MAJOR=0",
+               "-DGBB_STATE_RELEASE_MINOR=4", "-DGBB_STATE_RELEASE_PATCH=0",
+               "-I", str(root / "include"), "-I", str(root / "src/core"),
+               "-I", str(root / "src/accept"), str(root / "tests/test_state_codec.c"),
+               "-o", str(exe)]
+    result = bounded_fetch_process(command, root, 60)
+    if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+        detail = (result["stdout"] + result["stderr"]).decode("utf-8", "replace")[:MAX_REASON_CHARS]
+        raise Reject(f"fetch state source-copy compile failed: {detail}")
+    return exe
+
+
+def check_fetch_mutant(exe: pathlib.Path, label: str, case_id: str, *, trace_must_match: bool = False) -> str:
+    result = bounded_fetch_process([str(exe), "--fetch-observations", case_id], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    if result["returncode"] == 0:
+        raise Reject(f"{label} mutant survived its {case_id} pixel assertion")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if "fetch pixel x=" not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its intended pixel assertion: {diagnostic[:MAX_REASON_CHARS]}")
+    records = parse_fetch_observations(result["stdout"])
+    if len(records) != 1 or records[0]["id"] != case_id:
+        raise Reject(f"{label} mutant did not emit its bounded observation before the pixel assertion")
+    expected = FETCH_EXPECTATIONS[case_id]
+    if trace_must_match and records[0]["stages"] != expected["stages"]:
+        raise Reject(f"{label} mutant changed its fetch trace instead of only the actual output")
+    if records[0]["pixels"] == expected["pixels"]:
+        raise Reject(f"{label} mutant pixel failure is not present in the emitted actual output")
+    return next(line for line in diagnostic.splitlines() if "fetch pixel x=" in line)
+
+
+def check_startup_mutant(exe: pathlib.Path, label: str, case_id: str) -> str:
+    result = bounded_fetch_process([str(exe), "--startup-observations"], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or "startup fine=" not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its named startup assertion: "
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    records = parse_startup_observations(result["stdout"], require_complete=False)
+    record = next((item for item in records if item["id"] == case_id), None)
+    if record is None:
+        raise Reject(f"{label} mutant did not emit its target startup row {case_id}")
+    try:
+        compare_startup_observations([record], require_complete=False)
+    except Reject as mismatch:
+        if case_id not in str(mismatch):
+            raise Reject(f"{label} mutant changed a different startup row: {mismatch}") from None
+    else:
+        raise Reject(f"{label} mutant startup row {case_id} still matches fixed expectations")
+    return next(line for line in diagnostic.splitlines() if "startup fine=" in line)
+
+
+def check_isolation_mutant(exe: pathlib.Path, label: str) -> str:
+    result = bounded_fetch_process([str(exe), "ppu_fetch_isolation"], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or "differs from isolated execution" not in diagnostic:
+        raise Reject(f"{label} mutant failed outside the named interleaved-instance comparison: "
+                     f"exit={result['returncode']} stdout="
+                     f"{result['stdout'].decode('utf-8', 'replace')[:MAX_REASON_CHARS]} stderr="
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    return next(line for line in diagnostic.splitlines()
+                if "differs from isolated execution" in line)
+
+
+def check_state_fetch_mutant(exe: pathlib.Path, label: str, marker: str) -> str:
+    result = bounded_fetch_process([str(exe), "state_fetch_tracer"], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or marker not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its named state/FIFO assertion: "
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    return next(line for line in diagnostic.splitlines() if marker in line)
+
+
+def check_named_ppu_case_mutant(exe: pathlib.Path, label: str, case_id: str,
+                                marker: str, failure_fragment: str) -> str:
+    result = bounded_fetch_process([str(exe), case_id], exe.parent, 30)
+    if result["error"] is not None or result["timed_out"] or result["overflow"]:
+        raise Reject(f"{label} mutant had a launch, timeout, or output-bound failure")
+    diagnostic = result["stderr"].decode("utf-8", "replace")
+    if result["returncode"] == 0 or marker not in diagnostic or failure_fragment not in diagnostic:
+        raise Reject(f"{label} mutant failed outside its named {case_id} assertion: "
+                     f"exit={result['returncode']} stdout="
+                     f"{result['stdout'].decode('utf-8', 'replace')[:MAX_REASON_CHARS]} stderr="
+                     f"{diagnostic[:MAX_REASON_CHARS]}")
+    return next(line for line in diagnostic.splitlines()
+                if marker in line and failure_fragment in line)
+
+
+def self_test_window_restart_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        state_test = fetch_git_show(repo, rev, "tests/test_state_codec.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for window restart mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-window-restart-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers, state_test)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            for case_id in ("ppu_window_restart", "ppu_window_object"):
+                result = bounded_fetch_process([str(baseline_exe), case_id], baseline_root, 30)
+                if (result["error"] is not None or result["timed_out"] or result["overflow"] or
+                        result["returncode"] != 0):
+                    raise Reject(f"clean immutable window baseline failed for {case_id}")
+            baseline_state_exe = compile_fetch_state_source(baseline_root, compiler)
+            baseline_state = bounded_fetch_process([str(baseline_state_exe), "state_object_tracer"],
+                                                   baseline_root, 30)
+            if (baseline_state["error"] is not None or baseline_state["timed_out"] or
+                    baseline_state["overflow"] or baseline_state["returncode"] != 0):
+                raise Reject("clean immutable window-history state baseline failed")
+
+            mutants: list[tuple[str, str, str, str]] = []
+            mutants.append(("skip-window-bg-flush", fetch_replace_once(
+                core,
+                "        m->ppu_fifo_head = 0u;\n"
+                "        m->ppu_fifo_count = 0u;\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "        m->ppu_fifo_head = 0u;\n"
+                "        /* mutant retains queued BG pixels */\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "skip-window-bg-flush"), "ppu_window_restart", "FAIL ppu_window_restart", "WX=7 x=0"))
+            mutants.append(("retain-window-bg-latches", fetch_replace_once(
+                core,
+                "        ppu_fetch_latches_clear(m);\n"
+                "        const uint8_t stale_latches = (uint8_t)(",
+                "        /* mutant retains pending BG latches */\n"
+                "        const uint8_t stale_latches = (uint8_t)(",
+                "retain-window-bg-latches"), "ppu_window_restart", "FAIL ppu_window_restart",
+                "restart events"))
+            mutants.append(("reset-window-output-x", fetch_replace_once(
+                core,
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;",
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;\n"
+                "        m->ppu_output_x = 0u; /* mutant resets visible X */",
+                "reset-window-output-x"), "ppu_window_restart", "FAIL ppu_window_restart", "WX=10 x=0"))
+            mutants.append(("retain-window-bg-cursor", fetch_replace_once(
+                core,
+                "        m->ppu_fetch_phase = 0u;\n"
+                "        m->ppu_fetch_source_cursor = 0u;\n"
+                "        ppu_fetch_latches_clear(m);",
+                "        m->ppu_fetch_phase = 0u;\n"
+                "        /* mutant retains the BG source cursor */\n"
+                "        ppu_fetch_latches_clear(m);",
+                "retain-window-bg-cursor"), "ppu_window_restart", "FAIL ppu_window_restart",
+                "WX=7 x=0"))
+            for label, mutant_source, case_id, marker, failure_fragment in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_named_ppu_case_mutant(
+                    exe, label, case_id, marker, failure_fragment)
+                print(f"window restart mutant killed name={label} evidence={evidence}")
+
+            history_source = fetch_replace_once(
+                core,
+                "    const int y_triggered = model_is_dmg(m)\n"
+                "        ? m->ppu_window_y_triggered != 0u : m->ly >= m->wy;",
+                "    const int y_triggered = m->ly >= m->wy; /* mutant rebuilds history from live WY */",
+                "recompute-window-y-history")
+            history_root = scratch / "recompute-window-y-history"
+            history_root.mkdir()
+            materialize_fetch_source(history_root, history_source, test, headers, state_test)
+            history_exe = compile_fetch_state_source(history_root, compiler)
+            history_evidence = check_named_ppu_case_mutant(
+                history_exe, "recompute-window-y-history", "state_object_tracer",
+                "FAIL state_object_tracer", "retained window condition after WY change")
+            print(f"window restart mutant killed name=recompute-window-y-history "
+                  f"evidence={history_evidence}")
+        print(f"PASS: GB-27-04 DMG software-model expectations from "
+              f"27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; "
+              f"immutable restart mutants killed source={rev} mutants=5")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU window restart mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
+def self_test_window_object_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for window object mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-window-object-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline = bounded_fetch_process([str(baseline_exe), "ppu_window_object"],
+                                             baseline_root, 30)
+            if (baseline["error"] is not None or baseline["timed_out"] or
+                    baseline["overflow"] or baseline["returncode"] != 0):
+                raise Reject("clean immutable window/object baseline failed")
+
+            mutant_source = fetch_replace_once(
+                core,
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;",
+                "    if (ppu_window_should_start(m)) {\n"
+                "        m->ppu_window_started = 1u;\n"
+                "        m->ppu_selected_object_count = 0u;\n"
+                "        ppu_object_pipeline_clear(m); /* mutant drops selected and pending object entries */",
+                "drop-window-object-entries")
+            mutant_root = scratch / "drop-window-object-entries"
+            mutant_root.mkdir()
+            materialize_fetch_source(mutant_root, mutant_source, test, headers)
+            exe = compile_fetch_source(mutant_root, compiler)
+            evidence = check_named_ppu_case_mutant(
+                exe, "drop-window-object-entries", "ppu_window_object",
+                "FAIL ppu_window_object", "WX=10 x=3")
+            print(f"window object mutant killed name=drop-window-object-entries evidence={evidence}")
+        print(f"PASS: GB-27-04 DMG software-model expectations from "
+              f"27-EXPECTATIONS.md; unsupported WX<7 and mid-line WX/LCDC toggles; "
+              f"immutable object-coincidence mutant killed source={rev} mutants=1")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU window object mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
+def self_test_object_progress_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for object-progress mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-object-progress-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline = bounded_fetch_process([str(baseline_exe), "ppu_object_progress"],
+                                             baseline_root, 30)
+            if (baseline["error"] is not None or baseline["timed_out"] or baseline["overflow"] or
+                    baseline["returncode"] != 0):
+                raise Reject("clean immutable ppu_object_progress baseline failed")
+
+            fixed_duration = fetch_replace_once(core,
+                "static void ppu_transfer_dot_dmg(gbb_instance *m) {\n"
+                "    if (m->ppu_transfer_complete) {",
+                "static uint16_t gbb_mutant_mode3_dots;\n"
+                "static void ppu_transfer_dot_dmg(gbb_instance *m) {\n"
+                "    if (m->ppu_mode == 3u && m->ppu_transfer_age == 0u &&\n"
+                "        m->ppu_output_x == 0u) gbb_mutant_mode3_dots = 0u;\n"
+                "    if (m->ppu_mode == 3u && gbb_mutant_mode3_dots < 174u)\n"
+                "        ++gbb_mutant_mode3_dots;\n"
+                "    if (m->ppu_mode == 3u && gbb_mutant_mode3_dots >= 174u)\n"
+                "        m->ppu_transfer_complete = 1u;\n"
+                "    if (m->ppu_transfer_complete) {",
+                "fixed-mode3-duration")
+            no_wait = fetch_replace_once(core,
+                "m->ppu_dmg_object_wait = m->ppu_fetch_enqueued >= GBB_FRAME_WIDTH\n"
+                "                ? 0u : (uint8_t)(\n"
+                "                    (PPU_FETCH_STAGE_PUSH + 8u - m->ppu_fetch_stage) & 7u);",
+                "m->ppu_dmg_object_wait = 0u;", "fixed-object-work")
+            summed_penalty = fetch_replace_once(core,
+                "m->ppu_dmg_object_wait = m->ppu_fetch_enqueued >= GBB_FRAME_WIDTH\n"
+                "                ? 0u : (uint8_t)(\n"
+                "                    (PPU_FETCH_STAGE_PUSH + 8u - m->ppu_fetch_stage) & 7u);",
+                "m->ppu_dmg_object_wait = 7u;", "summed-fixed-object-penalty")
+            advances_owned_bg = fetch_replace_once(core,
+                "    if (bg_owns_dot) ppu_fetcher_step_dmg(m);",
+                "    if (bg_owns_dot ||\n"
+                "        (object_stage >= PPU_OBJECT_STAGE_LOW_ADDRESS &&\n"
+                "         object_stage <= PPU_OBJECT_STAGE_MERGE))\n"
+                "        ppu_fetcher_step_dmg(m);", "background-advances-while-object-owned")
+            duplicate_same_x = fetch_replace_once(core,
+                "        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_MERGE,\n"
+                "                           (uint16_t)(left < 0 ? 0 : left), first_raw);\n"
+                "        ppu_object_fetch_clear(m);",
+                "        ppu_object_observe(m, GBB_TEST_PPU_OBJECT_MERGE,\n"
+                "                           (uint16_t)(left < 0 ? 0 : left), first_raw);\n"
+                "        static uint16_t gbb_mutant_repeated_slots;\n"
+                "        const uint16_t slot_bit = (uint16_t)(1u << slot);\n"
+                "        if ((gbb_mutant_repeated_slots & slot_bit) == 0u) {\n"
+                "            m->ppu_objects_stalled &= (uint16_t)~slot_bit;\n"
+                "            gbb_mutant_repeated_slots |= slot_bit;\n"
+                "        }\n"
+                "        ppu_object_fetch_clear(m);", "duplicate-same-x-fetch")
+            wrong_clipping = fetch_replace_once(core,
+                "            if (left <= -8 || left >= (int)GBB_FRAME_WIDTH ||\n"
+                "                visible_left != (int)m->ppu_output_x) continue;",
+                "            if (left < 0 || left >= (int)GBB_FRAME_WIDTH ||\n"
+                "                visible_left != (int)m->ppu_output_x) continue;",
+                "negative-left-clipping-count")
+            mutants = (
+                ("fixed-mode3-duration", fixed_duration, "mode0 delta="),
+                ("fixed-object-work", no_wait, "mode0 delta="),
+                ("summed-fixed-object-penalty", summed_penalty, "mode0 delta="),
+                ("background-advances-while-object-owned", advances_owned_bg,
+                 "object work slot="),
+                ("duplicate-same-x-fetch", duplicate_same_x, "mode0 delta="),
+                ("negative-left-clipping-count", wrong_clipping, "mode0 delta="),
+            )
+            for label, mutant_source, failure_fragment in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_named_ppu_case_mutant(
+                    exe, label, "ppu_object_progress", "FAIL ppu_object_progress", failure_fragment)
+                print(f"object-progress mutant killed name={label} evidence={evidence}")
+        print(f"PASS: immutable object-progress source-copy mutants killed by named assertions "
+              f"source={rev} mutants=6")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU object-progress mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
+def self_test_output_160_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h",
+            "src/core/gbb_accept_input.h")}
+        compiler = shlex.split(os.environ.get("CC", "cc"))
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for output-count mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-output-160-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline = bounded_fetch_process([str(baseline_exe), "ppu_output_160"],
+                                             baseline_root, 30)
+            if (baseline["error"] is not None or baseline["timed_out"] or baseline["overflow"] or
+                    baseline["returncode"] != 0):
+                raise Reject("clean immutable ppu_output_160 baseline failed")
+
+            duplicate_output = fetch_replace_once(core,
+                "    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);",
+                "    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);\n"
+                "    ppu_fetch_observe(m, GBB_TEST_PPU_FETCH_OUTPUT, m->ppu_output_x, raw_background);",
+                "duplicate-visible-output")
+            early_output = fetch_replace_once(core,
+                "if (++m->ppu_output_x == GBB_FRAME_WIDTH) m->ppu_transfer_complete = 1u;",
+                "if (++m->ppu_output_x == GBB_FRAME_WIDTH - 1u) m->ppu_transfer_complete = 1u;",
+                "early-visible-output")
+            late_boundary = fetch_replace_once(core,
+                "    if (m->ppu_transfer_complete) {\n"
+                "        ppu_object_pipeline_clear(m);\n"
+                "        ppu_set_mode(m, 0u);\n"
+                "        return;\n"
+                "    }",
+                "    if (m->ppu_transfer_complete) {\n"
+                "        if (m->ppu_mode3_stall == 0u) {\n"
+                "            m->ppu_mode3_stall = 1u;\n"
+                "            return;\n"
+                "        }\n"
+                "        m->ppu_mode3_stall = 0u;\n"
+                "        ppu_object_pipeline_clear(m);\n"
+                "        ppu_set_mode(m, 0u);\n"
+                "        return;\n"
+                "    }", "one-dot-late-transfer-boundary")
+            mutants = (
+                ("duplicate-visible-output", duplicate_output, "x="),
+                ("early-visible-output", early_output, "mode0 delta="),
+                ("one-dot-late-transfer-boundary", late_boundary, "mode0 delta="),
+            )
+            for label, mutant_source, failure_fragment in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_named_ppu_case_mutant(
+                    exe, label, "ppu_output_160", "FAIL ppu_output_160", failure_fragment)
+                print(f"output-count mutant killed name={label} evidence={evidence}")
+        print(f"PASS: immutable 160-output source-copy mutants killed by named assertions "
+              f"source={rev} mutants=3")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU output-count mutant controls failed: {str(error)[:MAX_REASON_CHARS]}",
+              file=sys.stderr)
+        return 1
+
+
+def self_test_fetch_mutants(rev: str, repo: pathlib.Path) -> int:
+    try:
+        core = fetch_git_show(repo, rev, "src/core/gabbaboy.c")
+        test = fetch_git_show(repo, rev, "tests/test_ppu.c")
+        state_test = fetch_git_show(repo, rev, "tests/test_state_codec.c")
+        headers = {path: fetch_git_show(repo, rev, path) for path in (
+            "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy_test.h", "src/core/gbb_accept_input.h")}
+        compiler_text = os.environ.get("CC", "cc")
+        compiler = shlex.split(compiler_text)
+        if not compiler or shutil.which(compiler[0]) is None:
+            raise Reject("a C17 compiler named by CC or cc is required for fetch mutants")
+        with tempfile.TemporaryDirectory(prefix="gabbaboy-fetch-mutants-") as temporary:
+            scratch = pathlib.Path(temporary)
+            baseline_root = scratch / "baseline"
+            baseline_root.mkdir()
+            materialize_fetch_source(baseline_root, core, test, headers)
+            baseline_exe = compile_fetch_source(baseline_root, compiler)
+            baseline_records = []
+            for case_id in FETCH_EXPECTATIONS:
+                result = bounded_fetch_process([str(baseline_exe), "--fetch-observations", case_id],
+                                               baseline_root, 30)
+                if result["error"] is not None or result["timed_out"] or result["overflow"] or result["returncode"] != 0:
+                    raise Reject(f"clean immutable fetch baseline failed for {case_id}")
+                records = parse_fetch_observations(result["stdout"])
+                if len(records) != 1 or records[0]["id"] != case_id:
+                    raise Reject(f"clean immutable baseline emitted the wrong observation for {case_id}")
+                baseline_records.extend(records)
+            compare_fetch_observations(baseline_records)
+            startup_result = bounded_fetch_process([str(baseline_exe), "--startup-observations"],
+                                                   baseline_root, 30)
+            if (startup_result["error"] is not None or startup_result["timed_out"] or
+                    startup_result["overflow"] or startup_result["returncode"] != 0):
+                raise Reject("clean immutable startup baseline failed")
+            startup_records = parse_startup_observations(startup_result["stdout"])
+            compare_startup_observations(startup_records)
+            isolation_baseline = bounded_fetch_process([str(baseline_exe), "ppu_fetch_isolation"],
+                                                       baseline_root, 30)
+            if (isolation_baseline["error"] is not None or isolation_baseline["timed_out"] or
+                    isolation_baseline["overflow"] or isolation_baseline["returncode"] != 0):
+                raise Reject("clean immutable two-instance isolation baseline failed")
+
+            baseline_state_root = scratch / "baseline-state"
+            baseline_state_root.mkdir()
+            materialize_fetch_source(baseline_state_root, core, test, headers, state_test)
+            baseline_state_exe = compile_fetch_state_source(baseline_state_root, compiler)
+            state_baseline = bounded_fetch_process([str(baseline_state_exe), "state_fetch_tracer"],
+                                                   baseline_state_root, 30)
+            if (state_baseline["error"] is not None or state_baseline["timed_out"] or
+                    state_baseline["overflow"] or state_baseline["returncode"] != 0):
+                raise Reject("clean immutable state/FIFO/lifecycle baseline failed")
+
+            delayed_map = fetch_replace_once(core,
+                "        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];",
+                "        ppu_fetch_inject_after_read(m, GBB_TEST_PPU_FETCH_MAP_DATA, m->ppu_fetch_map_address);\n"
+                "        const uint8_t tile = m->vram[0][m->ppu_fetch_map_address - 0x8000u];",
+                "delayed-map-sampling")
+            merged_planes = fetch_replace_once(core,
+                "(((m->ppu_fetch_high_data >> bit) & 1u) << 1u)",
+                "(((m->ppu_fetch_low_data >> bit) & 1u) << 1u)", "merged-plane-bytes")
+            late_reread = fetch_replace_once(core,
+                "const uint8_t color = (uint8_t)(((m->ppu_fetch_low_data >> bit) & 1u) |\n"
+                "                (((m->ppu_fetch_high_data >> bit) & 1u) << 1u));",
+                "const uint8_t color = (uint8_t)(((m->vram[0][m->ppu_fetch_low_address - 0x8000u] >> bit) & 1u) |\n"
+                "                (((m->vram[0][m->ppu_fetch_high_address - 0x8000u] >> bit) & 1u) << 1u));",
+                "late-reread-at-push")
+            output_only = fetch_replace_once(core,
+                "            m->ppu_fifo[tail] = color;",
+                "            m->ppu_fifo[tail] = (uint8_t)(color ^ 1u);",
+                "correct-trace-wrong-output")
+            constant_startup = fetch_replace_once(core,
+                "const uint8_t startup_dots = (uint8_t)(8u + m->ppu_fine_scroll);",
+                "const uint8_t startup_dots = 8u;", "constant-startup-delay")
+            repeated_scroll = fetch_replace_once(core,
+                "if (m->ppu_transfer_age <= m->ppu_fine_scroll)\n"
+                "        m->ppu_fine_scroll = (uint8_t)(m->scx & 7u);",
+                "m->ppu_fine_scroll = (uint8_t)(m->scx & 7u);", "repeated-scroll-sampling")
+            premature_capture = fetch_replace_once(core,
+                "if (m->ppu_transfer_age <= m->ppu_fine_scroll)",
+                "if (m->ppu_transfer_age < m->ppu_fine_scroll)", "premature-scroll-capture")
+            delayed_and_discarded = fetch_replace_once(core,
+                "const unsigned first_column = m->ppu_fetch_source_cursor == 0u\n"
+                "            ? (m->ppu_fetch_source == 0u ? m->ppu_fine_scroll\n"
+                "               : (m->wx < 7u ? 7u - m->wx : 0u))\n"
+                "            : 0u;",
+                "const unsigned first_column = m->ppu_fetch_source_cursor == 0u\n"
+                "            ? (m->ppu_fetch_source == 0u\n"
+                "                   ? (m->ppu_fine_scroll > 3u ? 7u : 2u * m->ppu_fine_scroll)\n"
+                "                   : (m->wx < 7u ? 7u - m->wx : 0u))\n"
+                "            : 0u;",
+                "delay-plus-second-discard")
+            window_output_substitution = fetch_replace_once(core,
+                "        m->ppu_fifo_head = 0u;\n"
+                "        m->ppu_fifo_count = 0u;\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "        m->ppu_fifo_head = 0u;\n"
+                "        /* mutant retains BG pixels for window output */\n"
+                "        m->ppu_fetch_enqueued = 0u;",
+                "output-time-source-switch")
+            stale_window_cursor = fetch_replace_once(core,
+                "        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;\n"
+                "        m->ppu_fetch_phase = 0u;\n"
+                "        m->ppu_fetch_source_cursor = 0u;\n"
+                "        ppu_fetch_latches_clear(m);",
+                "        m->ppu_fetch_stage = PPU_FETCH_STAGE_MAP_ADDRESS;\n"
+                "        m->ppu_fetch_phase = 0u;\n"
+                "        /* mutant reuses the pending BG source cursor */\n"
+                "        ppu_fetch_latches_clear(m);",
+                "stale-window-cursor")
+            shared_latches = fetch_replace_once(core,
+                "static void ppu_fetcher_step_dmg(gbb_instance *m) {",
+                "static uint8_t gbb_mutant_shared_low_data;\n"
+                "static uint8_t gbb_mutant_shared_high_data;\n\n"
+                "static void ppu_fetcher_step_dmg(gbb_instance *m) {",
+                "shared-fetch-latch-state")
+            shared_latches = fetch_replace_once(shared_latches,
+                "        m->ppu_fetch_low_data = low;",
+                "        m->ppu_fetch_low_data = low;\n"
+                "        gbb_mutant_shared_low_data = low;",
+                "shared-low-plane-latch")
+            shared_latches = fetch_replace_once(shared_latches,
+                "        m->ppu_fetch_high_data = high;",
+                "        m->ppu_fetch_high_data = high;\n"
+                "        gbb_mutant_shared_high_data = high;",
+                "shared-high-plane-latch")
+            shared_latches = fetch_replace_once(shared_latches,
+                "const uint8_t color = (uint8_t)(((m->ppu_fetch_low_data >> bit) & 1u) |\n"
+                "                (((m->ppu_fetch_high_data >> bit) & 1u) << 1u));",
+                "const uint8_t color = (uint8_t)(((gbb_mutant_shared_low_data >> bit) & 1u) |\n"
+                "                (((gbb_mutant_shared_high_data >> bit) & 1u) << 1u));",
+                "shared-plane-latches-read-at-push")
+            advanced_blocked_push = fetch_replace_once(core,
+                "    case PPU_FETCH_STAGE_PUSH: {\n"
+                "        if (m->ppu_fifo_count > 8u) return;",
+                "    case PPU_FETCH_STAGE_PUSH: {\n"
+                "        if (m->ppu_fifo_count > 8u) {\n"
+                "            m->ppu_fetch_enqueued = (uint16_t)(m->ppu_fetch_enqueued + 8u);\n"
+                "            ++m->ppu_fetch_source_cursor;\n"
+                "            return;\n"
+                "        }",
+                "advance-cursor-before-blocked-push")
+            dropped_enqueue = fetch_replace_once(core,
+                "            m->ppu_fifo[tail] = color;",
+                "            if (!(m->ppu_fifo_count == 12u && m->ppu_fetch_enqueued == 16u &&\n"
+                "                  m->ppu_fetch_source_cursor == 2u)) m->ppu_fifo[tail] = color;",
+                "dropped-wrapped-enqueue")
+            stale_lifecycle = fetch_replace_once(core,
+                "            m->ppu_mode3_stall = 0u;\n"
+                "            m->ppu_window_started = 0u;\n"
+                "            m->ppu_fifo_count = 0;",
+                "            m->ppu_mode3_stall = 0u;\n"
+                "            /* mutant retains stale window-start latch */\n"
+                "            m->ppu_fifo_count = 0;",
+                "stale-window-start-after-lcd-off")
+            mutants = (
+                ("delayed-map-sampling", delayed_map, "map", False),
+                ("merged-plane-bytes", merged_planes, "planes", False),
+                ("late-reread-at-push", late_reread, "planes", False),
+                ("correct-trace-wrong-output", output_only, "planes", True),
+            )
+            for label, mutant_source, case_id, trace_must_match in mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_fetch_mutant(exe, label, case_id, trace_must_match=trace_must_match)
+                print(f"fetch mutant killed name={label} target={case_id} evidence={evidence}")
+            window_mutants = (
+                ("window-delayed-map-sampling", delayed_map, "window-map"),
+                ("window-late-reread-at-push", late_reread, "window-planes"),
+                ("output-time-source-switch", window_output_substitution, "window-map"),
+                ("stale-window-cursor", stale_window_cursor, "window-map"),
+            )
+            for label, mutant_source, case_id in window_mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_fetch_mutant(exe, label, case_id)
+                print(f"window mutant killed name={label} target={case_id} evidence={evidence}")
+            startup_mutants = (
+                ("constant-startup-delay", constant_startup, "fine-1"),
+                ("delay-plus-second-discard", delayed_and_discarded, "fine-1"),
+                ("repeated-scroll-sampling", repeated_scroll, "after"),
+                ("premature-scroll-capture", premature_capture, "before"),
+            )
+            fifo_mutants = (
+                ("shared-fetch-latches", shared_latches, "state",
+                 "interleaved fetch latch changed machine A pixel"),
+                ("advance-on-blocked-push", advanced_blocked_push,
+                 "state", "full wrapped FIFO progress"),
+                ("drop-wrapped-enqueue", dropped_enqueue,
+                 "state", "full wrapped FIFO progress"),
+                ("stale-lcd-lifecycle", stale_lifecycle,
+                 "state", "LCD off clear"),
+            )
+            compiled_mutant_count = len(mutants) + len(window_mutants) + len(startup_mutants) + len(fifo_mutants)
+            if compiled_mutant_count != 16:
+                raise Reject(f"compiled fetch mutant inventory expected 16 cases; found {compiled_mutant_count}")
+            for label, mutant_source, case_id in startup_mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers)
+                exe = compile_fetch_source(mutant_root, compiler)
+                evidence = check_startup_mutant(exe, label, case_id)
+                print(f"startup mutant killed name={label} target={case_id} evidence={evidence}")
+            for label, mutant_source, target_kind, marker in fifo_mutants:
+                mutant_root = scratch / label
+                mutant_root.mkdir()
+                materialize_fetch_source(mutant_root, mutant_source, test, headers,
+                                         state_test if target_kind == "state" else None)
+                if target_kind == "state":
+                    exe = compile_fetch_state_source(mutant_root, compiler)
+                    evidence = check_state_fetch_mutant(exe, label, marker)
+                    target = "state_fetch_tracer"
+                else:
+                    exe = compile_fetch_source(mutant_root, compiler)
+                    evidence = check_isolation_mutant(exe, label)
+                    target = "ppu_fetch_isolation"
+                print(f"FIFO mutant killed name={label} target={target} evidence={evidence}")
+        print(f"PASS: immutable fetch/startup source-copy mutants killed by named assertions "
+              f"source={rev} mutants=16")
+        return 0
+    except (Reject, OSError, subprocess.SubprocessError) as error:
+        print(f"PPU fetch mutant controls failed: {str(error)[:MAX_REASON_CHARS]}", file=sys.stderr)
         return 1
 
 
@@ -3554,23 +6625,75 @@ def main(argv: list[str] | None = None) -> int:
     modes.add_argument("--run", action="store_true")
     modes.add_argument("--check-report", action="store_true")
     modes.add_argument("--check-evidence", action="store_true")
+    modes.add_argument("--check-fetch-evidence", action="store_true")
+    modes.add_argument("--check-object-evidence", action="store_true")
+    modes.add_argument("--capture-phase27-gate", action="store_true")
     modes.add_argument("--self-test-evidence", action="store_true")
+    modes.add_argument("--self-test-fetch-evidence", action="store_true")
+    modes.add_argument("--self-test-object-evidence", action="store_true")
     modes.add_argument("--self-test-baseline-evidence", action="store_true")
     modes.add_argument("--self-test-runner-tracer", action="store_true")
     modes.add_argument("--self-test-outcomes", action="store_true")
     modes.add_argument("--self-test-protocol", action="store_true")
     modes.add_argument("--self-test-owned-controls", action="store_true")
+    modes.add_argument("--self-test-fetch-controls", action="store_true")
+    modes.add_argument("--self-test-fetch-mutants", action="store_true")
+    modes.add_argument("--self-test-window-restart-mutants", action="store_true")
+    modes.add_argument("--self-test-window-object-mutants", action="store_true")
+    modes.add_argument("--self-test-object-progress-mutants", action="store_true")
+    modes.add_argument("--self-test-output-160-mutants", action="store_true")
     parser.add_argument("--rev")
     parser.add_argument("--build-dir", type=pathlib.Path)
     parser.add_argument("--install-prefix", type=pathlib.Path)
     parser.add_argument("--report", type=pathlib.Path)
     parser.add_argument("--runner", type=pathlib.Path)
     parser.add_argument("--ppu-runner", type=pathlib.Path)
+    parser.add_argument("--repo", type=pathlib.Path)
     parser.add_argument("--candidate-root", type=pathlib.Path)
     parser.add_argument("--stage", choices=("source",))
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
-    parser.add_argument("--owned-scope", choices=("pixel", "boundary"))
+    parser.add_argument("--owned-scope", choices=("pixel", "boundary", "shared-boundary", "cadence"))
     args = parser.parse_args(argv)
+    if args.self_test_object_evidence:
+        if any((args.rev, args.build_dir, args.install_prefix, args.report, args.runner,
+                args.ppu_runner, args.repo, args.candidate_root, args.stage,
+                args.protocol_scope, args.owned_scope)):
+            parser.error("--self-test-object-evidence accepts no additional options")
+        return self_test_object_evidence()
+    if args.check_object_evidence:
+        if args.rev is None:
+            parser.error("--check-object-evidence requires --rev")
+        if any((args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.repo, args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--check-object-evidence accepts only --rev")
+        root = pathlib.Path.cwd().resolve(strict=True)
+        return check_object_evidence(root, args.rev)
+    if args.capture_phase27_gate:
+        if args.rev is None:
+            parser.error("--capture-phase27-gate requires --rev")
+        if any((args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--capture-phase27-gate accepts only --rev and optional --repo")
+        root = (args.repo or pathlib.Path.cwd()).resolve(strict=True)
+        return capture_phase27_gate(root, args.rev)
+    mutant_repo_modes = (args.self_test_fetch_mutants or args.self_test_window_restart_mutants or
+                         args.self_test_window_object_mutants or args.self_test_object_progress_mutants or
+                         args.self_test_output_160_mutants)
+    if args.repo is not None and not mutant_repo_modes:
+        parser.error("--repo applies only to immutable source-copy mutant self-tests")
+    if args.self_test_fetch_evidence:
+        if any((args.rev, args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--self-test-fetch-evidence accepts no other options")
+        return self_test_fetch_evidence()
+    if args.check_fetch_evidence:
+        if args.rev is None:
+            parser.error("--check-fetch-evidence requires --rev")
+        if any((args.build_dir, args.install_prefix, args.report, args.runner, args.ppu_runner,
+                args.candidate_root, args.stage, args.protocol_scope, args.owned_scope)):
+            parser.error("--check-fetch-evidence accepts only --rev")
+        root = pathlib.Path.cwd().resolve(strict=True)
+        return check_fetch_evidence(root, args.rev)
     if args.self_test_evidence or args.self_test_baseline_evidence:
         if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or
@@ -3640,6 +6763,37 @@ def main(argv: list[str] | None = None) -> int:
         return check_boundaries(root, args.rev)
     if args.build_dir is not None or args.install_prefix is not None:
         parser.error("--build-dir/--install-prefix apply only to packaging modes")
+    if args.self_test_fetch_controls:
+        if (args.ppu_runner is None or args.rev is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None or args.repo is not None):
+            parser.error("--self-test-fetch-controls requires only --ppu-runner")
+        return self_test_fetch_controls(args.ppu_runner)
+    if args.self_test_fetch_mutants:
+        if (args.rev is None or args.ppu_runner is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("--self-test-fetch-mutants requires --rev and optional --repo")
+        return self_test_fetch_mutants(args.rev, (args.repo or pathlib.Path.cwd()).resolve(strict=True))
+    if args.self_test_window_restart_mutants or args.self_test_window_object_mutants:
+        if (args.rev is None or args.build_dir is not None or args.install_prefix is not None or
+                args.report is not None or args.runner is not None or args.ppu_runner is not None or
+                args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("window restart/object mutant controls require --rev and optional --repo")
+        repo = (args.repo or pathlib.Path.cwd()).resolve(strict=True)
+        if args.self_test_window_restart_mutants:
+            return self_test_window_restart_mutants(args.rev, repo)
+        return self_test_window_object_mutants(args.rev, repo)
+    if args.self_test_object_progress_mutants or args.self_test_output_160_mutants:
+        if (args.rev is None or args.ppu_runner is not None or args.report is not None or
+                args.runner is not None or args.candidate_root is not None or args.stage is not None or
+                args.protocol_scope is not None or args.owned_scope is not None):
+            parser.error("object/output mutant self-tests require --rev and optional --repo")
+        repo = (args.repo or pathlib.Path.cwd()).resolve(strict=True)
+        if args.self_test_object_progress_mutants:
+            return self_test_object_progress_mutants(args.rev, repo)
+        return self_test_output_160_mutants(args.rev, repo)
     if args.self_test_owned_controls:
         if (args.ppu_runner is None or args.rev is not None or args.report is not None or
                 args.runner is not None or args.candidate_root is not None or args.stage is not None or

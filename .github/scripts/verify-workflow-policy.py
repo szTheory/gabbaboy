@@ -604,7 +604,10 @@ def _scalar(raw: str, name: str) -> str:
             raise _unsupported(name, f"unsupported quoted value {value[:30]!r}")
         return value[1:end]
     cut = value.find(" #")
-    return value[:cut].rstrip() if cut >= 0 else value
+    plain = value[:cut].rstrip() if cut >= 0 else value
+    if re.search(r":(?:\s|$)", plain):
+        raise _unsupported(name, f"unquoted scalar contains a colon followed by whitespace: {plain[:40]!r}")
+    return plain
 
 
 def _flow_list(raw: str, name: str) -> list[str]:
@@ -700,25 +703,57 @@ class _Reader:
                 self.i += 1
 
 
+def _parse_workflow(text: str, name: str) -> dict:
+    reader = _Reader(text, name)
+    tree = reader.mapping(0)
+    if reader.peek() is not None:
+        raise _unsupported(name, "content after the root mapping")
+    jobs = tree.get("jobs")
+    if not isinstance(jobs, dict) or not jobs:
+        raise _unsupported(name, "missing jobs mapping")
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            raise _unsupported(name, f"job {job_id} is not a mapping")
+        steps = job.get("steps", [])
+        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+            raise _unsupported(name, f"job {job_id} steps are not a list of mappings")
+    return tree
+
+
 def read_workflow(path: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise Reject("workflow-unavailable", f"cannot read {path.name}: {exc.strerror}") from exc
-    reader = _Reader(text, path.name)
-    tree = reader.mapping(0)
-    if reader.peek() is not None:
-        raise _unsupported(path.name, "content after the root mapping")
-    jobs = tree.get("jobs")
-    if not isinstance(jobs, dict) or not jobs:
-        raise _unsupported(path.name, "missing jobs mapping")
-    for job_id, job in jobs.items():
-        if not isinstance(job, dict):
-            raise _unsupported(path.name, f"job {job_id} is not a mapping")
-        steps = job.get("steps", [])
-        if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
-            raise _unsupported(path.name, f"job {job_id} steps are not a list of mappings")
-    return tree
+    return _parse_workflow(text, path.name)
+
+
+def self_test_yaml_syntax(root: Path) -> None:
+    positive = """name: syntax positive
+on:
+  push:
+jobs:
+  syntax:
+    steps:
+      - name: "Attest installed CTest inventory outcome: ${{ steps.check.outcome }}"
+        run: echo ok
+"""
+    tree = _parse_workflow(positive, "positive.yml")
+    steps = tree.get("jobs", {}).get("syntax", {}).get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise SystemExit("workflow YAML syntax positive control did not produce a parsed job")
+    negative = positive.replace(
+        '"Attest installed CTest inventory outcome: ${{ steps.check.outcome }}"',
+        "Attest installed CTest inventory outcome: ${{ steps.check.outcome }}")
+    try:
+        _parse_workflow(negative, "negative.yml")
+    except Reject as error:
+        if error.code != "workflow-unsupported-yaml" or "colon followed by whitespace" not in str(error):
+            raise SystemExit(f"workflow YAML syntax negative control rejected for the wrong reason: {error}") from None
+    else:
+        raise SystemExit("workflow YAML syntax negative control accepted an unquoted colon")
+    read_workflow(root / ".github/workflows/ci.yml")
+    print("PASS: workflow YAML syntax controls positive=1 negative_controls=1")
 
 
 # --------------------------------------------------------------------------- helpers
@@ -1428,6 +1463,27 @@ def _check_ignored_failures(workflow: str, tree: dict) -> None:
             if str(step.get("continue-on-error", "false")).lower() in ("", "false"):
                 continue
             step_id = step.get("id", "")
+            if (step_id == "installed_inventory" and
+                    step.get("name") == "Capture installed CTest inventory for Phase 28" and
+                    step.get("run") == "ctest --test-dir build --show-only=json-v1 > build/phase28-installed-inventory.json" and
+                    _normalise_if(step.get("if", "")) == CI_QUALIFICATION_PUSH):
+                gates = [later for later in job["steps"][number + 1 :]
+                         if later.get("name") == "Require Phase 28 qualification inventory capture"]
+                expected_env = {
+                    "INSTALLED_INVENTORY_OUTCOME": "${{ steps.installed_inventory.outcome }}",
+                    "REQUIRED_INVENTORY_OUTCOME": "${{ steps.required_inventory.outcome }}",
+                    "FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}",
+                }
+                expected_run = (
+                    'test "$INSTALLED_INVENTORY_OUTCOME" = success\n'
+                    'test "$REQUIRED_INVENTORY_OUTCOME" = success\n'
+                    'test "$FULL_CTEST_OUTCOME" = success'
+                )
+                if (len(gates) == 1 and _normalise_if(gates[0].get("if", "")) ==
+                        "always() && " + CI_QUALIFICATION_PUSH and
+                        gates[0].get("env") == expected_env and gates[0].get("run") == expected_run and
+                        "continue-on-error" not in gates[0]):
+                    continue
             gate_vars = [key for later in job["steps"][number + 1 :] for key, value in later.get("env", {}).items()
                          if step_id and value == "${{ steps." + step_id + ".outcome }}"]
             gated = False
@@ -1967,6 +2023,14 @@ CI_BUDGET_BASE_PINS = (
 CI_HEAVY_JOBS = ("native-linux", "native-macos", "native-windows", "linux-sanitizers", "linux-sanitizers-tests",
                  "linux-sanitizers-acceptance", "cmake-floor-3-25-3", "perf-gate", "player-gate", "macos-player-package")
 CI_FULL_CONDITION = "needs.changes.outputs.kind == 'full'"
+CI_QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
+CI_PULL_REQUEST_FULL_CONDITION = f"github.event_name == 'pull_request' && {CI_FULL_CONDITION}"
+CI_QUALIFICATION_PUSH = (
+    f"github.event_name == 'push' && github.ref == 'refs/heads/{CI_QUALIFICATION_BRANCH}'"
+)
+CI_PERF_GATE_CONDITION = (
+    f"({CI_QUALIFICATION_PUSH}) || ({CI_PULL_REQUEST_FULL_CONDITION})"
+)
 CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
 # The classifier is the copy stored at the base commit, so a change cannot loosen the rule that judges it. A base
 # that has no copy, cannot be resolved or has an all-zero parent classifies as full (D-21).
@@ -2642,8 +2706,8 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     triggers = tree.get("on")
     if not isinstance(triggers, dict) or set(triggers) != {"pull_request", "push"} \
             or triggers.get("pull_request") != {"types": ["opened", "synchronize", "reopened"]} \
-            or triggers.get("push") != {"branches": ["main"]}:
-        raise Reject("workflow-trigger", f"{workflow} must run on PR updates and pushes to main only")
+            or triggers.get("push") != {"branches": ["main", CI_QUALIFICATION_BRANCH]}:
+        raise Reject("workflow-trigger", f"{workflow} must run on PR updates and pushes to main plus the exact Phase 28 qualification branch")
     changes = _require_job(workflow, tree, "changes")
     if _permissions(changes, tree["permissions"]) != {"contents": "read"}:
         raise Reject("producer-write-authority", "ci.changes must hold only contents: read")
@@ -2658,17 +2722,144 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     if len(checkout) != 1 or str(checkout[0].get("with", {}).get("fetch-depth")) != "0":
         raise Reject("planning-lane", "ci.changes must check out the full history so the base commit can be read")
     lane = _require_job(workflow, tree, "planning-checks")
-    if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != "needs.changes.outputs.kind == 'planning'":
-        raise Reject("planning-lane", "ci.planning-checks must need changes and run only for kind == 'planning'")
+    if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != \
+            "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning'":
+        raise Reject("planning-lane", "ci.planning-checks must need changes and run only for pull-request planning changes")
     if _permissions(lane, tree["permissions"]) != {"contents": "read"}:
         raise Reject("producer-write-authority", "ci.planning-checks must hold only contents: read")
     for command in CI_PLANNING_COMMANDS:
         require_call(workflow, "planning-checks", lane, command)
     for job_id in CI_HEAVY_JOBS:
         job = _require_job(workflow, tree, job_id)
-        clauses = [clause.strip() for clause in _normalise_if(job.get("if", "")).split("&&")]
-        if "changes" not in _needs(job) or CI_FULL_CONDITION not in clauses:
-            raise Reject("planning-lane-condition", f"ci.{job_id} must need changes and run only if {CI_FULL_CONDITION}")
+        if job_id in ("native-linux", "perf-gate"):
+            expected_condition = CI_PERF_GATE_CONDITION
+        elif job_id == "macos-player-package":
+            expected_condition = f"{CI_PULL_REQUEST_FULL_CONDITION} && needs.player-gate.outputs.player_required == 'true'"
+        else:
+            expected_condition = CI_PULL_REQUEST_FULL_CONDITION
+        if "changes" not in _needs(job) or _normalise_if(job.get("if", "")) != expected_condition:
+            raise Reject("planning-lane-condition", f"ci.{job_id} must need changes and use its exact approved PR/push guard")
+
+
+def _check_hosted_ppu_suite(native_linux: dict) -> None:
+    """Separate passing suite evidence from failure-only encrypted diagnostics."""
+    steps = native_linux["steps"]
+    names = (
+        "Capture installed CTest inventory for Phase 28", "Run the full CTest stream once",
+        "Verify required test inventory from the same CTest output",
+        "Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}",
+        "Record Phase 28 native failure diagnostics", "Verify privacy-safe Phase 28 failure diagnostics",
+        "Retain Phase 28 native failure diagnostics", "Require the full CTest run to pass",
+        "Require Phase 28 qualification inventory capture",
+        "Record the Phase 28 native suite", "Retain the Phase 28 native suite",
+    )
+    found = [[index for index, step in enumerate(steps) if step.get("name") == name] for name in names]
+    if any(len(indices) != 1 for indices in found) or [x[0] for x in found] != sorted(x[0] for x in found):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must capture and validate the same full CTest run before upload")
+    (inventory, suite, verify, attest_inventory, diagnostics, privacy, diagnostic_upload, require_full,
+     require_inventory, record, upload) = (steps[indices[0]] for indices in found)
+    failure_if = (
+        "always() && " + CI_QUALIFICATION_PUSH + " && "
+        "(steps.installed_inventory.outcome != 'success' || "
+        "steps.required_inventory.outcome != 'success' || "
+        "steps.full_ctest.outcome != 'success')"
+    )
+    success_if = (
+        CI_QUALIFICATION_PUSH + " && steps.installed_inventory.outcome == 'success' && "
+        "steps.required_inventory.outcome == 'success' && steps.full_ctest.outcome == 'success'"
+    )
+    if (inventory.get("run") != "ctest --test-dir build --show-only=json-v1 > build/phase28-installed-inventory.json" or
+            inventory.get("id") != "installed_inventory" or
+            _normalise_if(inventory.get("if", "")) != CI_QUALIFICATION_PUSH or
+            str(inventory.get("continue-on-error", "false")).lower() != "true" or
+            attest_inventory.get("id") != "attest_installed_inventory" or
+            _normalise_if(attest_inventory.get("if", "")) != "always() && " + CI_QUALIFICATION_PUSH or
+            attest_inventory.get("env") != {
+                "INSTALLED_INVENTORY_OUTCOME": "${{ steps.installed_inventory.outcome }}"} or
+            attest_inventory.get("run") != 'test "$INSTALLED_INVENTORY_OUTCOME" = success' or
+            "continue-on-error" in attest_inventory or
+            suite.get("id") != "full_ctest" or suite.get("run") !=
+            'ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 '
+            '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or
+            str(suite.get("continue-on-error", "false")).lower() != "true" or
+            verify.get("id") != "required_inventory" or
+            _normalise_if(verify.get("if", "")) != "always()" or
+            verify.get("run") !=
+            'bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed' or
+            _normalise_if(require_full.get("if", "")) != "always()" or
+            require_full.get("env") != {"FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}"} or
+            require_full.get("run") != 'test "$FULL_CTEST_OUTCOME" = success' or "continue-on-error" in require_full):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must run the unfiltered suite and enforce its outcome and inventory")
+    if (_normalise_if(diagnostics.get("if", "")) != failure_if or
+            diagnostics.get("run") !=
+            'python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-diagnostics\n'
+            '--rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification\n'
+            '--nonce "$CORPUS_RUN_NONCE"' or
+            set(diagnostics.get("env", {})) != {
+                "INSTALLED_INVENTORY_OUTCOME", "REQUIRED_INVENTORY_OUTCOME", "FULL_CTEST_OUTCOME",
+                "CORPUS_RUN_NONCE", "GBB_PPU_SUITE_CERTIFICATE",
+            } or
+            diagnostics["env"].get("INSTALLED_INVENTORY_OUTCOME") != "${{ steps.installed_inventory.outcome }}" or
+            diagnostics["env"].get("REQUIRED_INVENTORY_OUTCOME") != "${{ steps.required_inventory.outcome }}" or
+            diagnostics["env"].get("FULL_CTEST_OUTCOME") != "${{ steps.full_ctest.outcome }}" or
+            diagnostics["env"].get("CORPUS_RUN_NONCE") != "${{ steps.corpus_run.outputs.run_nonce }}" or
+            not re.fullmatch(r"-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+-----END CERTIFICATE-----\s*",
+                             str(diagnostics["env"].get("GBB_PPU_SUITE_CERTIFICATE", ""))) or
+            "continue-on-error" in diagnostics):
+        raise Reject("ppu-qualification-diagnostics", "failure diagnostics must bind actual outcomes, original files, exact source and certificate")
+    if (_normalise_if(privacy.get("if", "")) != failure_if or privacy.get("id") != "native_diagnostics_privacy" or
+            privacy.get("run") !=
+            'python3 -I tests/scripts/run-ppu-qualification.py --check-hosted-diagnostics --rev "$GITHUB_SHA" '
+            '--artifact-dir build/phase28/native-qualification --nonce "$CORPUS_RUN_NONCE"' or
+            privacy.get("env", {}).get("INSTALLED_INVENTORY_OUTCOME") != "${{ steps.installed_inventory.outcome }}" or
+            privacy.get("env", {}).get("REQUIRED_INVENTORY_OUTCOME") != "${{ steps.required_inventory.outcome }}" or
+            privacy.get("env", {}).get("FULL_CTEST_OUTCOME") != "${{ steps.full_ctest.outcome }}" or
+            privacy.get("env", {}).get("CORPUS_RUN_NONCE") != "${{ steps.corpus_run.outputs.run_nonce }}" or
+            "continue-on-error" in privacy):
+        raise Reject("ppu-qualification-diagnostics", "failure diagnostics must pass the exact public privacy/package check before upload")
+    diagnostic_paths = ["build/phase28/native-qualification/diagnostics.json",
+                        "build/phase28/native-qualification/diagnostics-originals.cms"]
+    diagnostic_inputs = diagnostic_upload.get("with", {})
+    expected_diagnostic_if = failure_if + " && steps.native_diagnostics_privacy.outcome == 'success'"
+    if (_normalise_if(diagnostic_upload.get("if", "")) != expected_diagnostic_if or
+            diagnostic_upload.get("uses") != "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02" or
+            diagnostic_inputs.get("name") != "ppu-qualification-native-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}" or
+            str(diagnostic_inputs.get("path", "")).splitlines() != diagnostic_paths or
+            diagnostic_inputs.get("if-no-files-found") != "error" or
+            str(diagnostic_inputs.get("retention-days")) != "7"):
+        raise Reject("ppu-qualification-diagnostics", "failure artifact upload must be exact, encrypted-only and privacy-gated")
+    expected_outcomes = {
+        "INSTALLED_INVENTORY_OUTCOME": "${{ steps.installed_inventory.outcome }}",
+        "REQUIRED_INVENTORY_OUTCOME": "${{ steps.required_inventory.outcome }}",
+        "FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}",
+    }
+    if (_normalise_if(require_inventory.get("if", "")) != "always() && " + CI_QUALIFICATION_PUSH or
+            require_inventory.get("env") != expected_outcomes or
+            require_inventory.get("run") !=
+            'test "$INSTALLED_INVENTORY_OUTCOME" = success\n'
+            'test "$REQUIRED_INVENTORY_OUTCOME" = success\n'
+            'test "$FULL_CTEST_OUTCOME" = success' or "continue-on-error" in require_inventory):
+        raise Reject("ppu-qualification-suite", "qualification push must enforce capture, inventory and suite outcomes")
+    for step in (record, upload):
+        if _normalise_if(step.get("if", "")) != success_if or "continue-on-error" in step:
+            raise Reject("ppu-qualification-suite", "passing suite records and receipts require successful exact inventory and suite outcomes")
+    env = record.get("env", {})
+    if (set(env) != {"FULL_CTEST_OUTCOME", "CORPUS_RUN_NONCE", "GBB_PPU_SUITE_CERTIFICATE"} or
+            env["FULL_CTEST_OUTCOME"] != "${{ steps.full_ctest.outcome }}" or
+            env["CORPUS_RUN_NONCE"] != "${{ steps.corpus_run.outputs.run_nonce }}" or
+            not re.fullmatch(r"-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+-----END CERTIFICATE-----\s*",
+                             str(env["GBB_PPU_SUITE_CERTIFICATE"])) or
+            record.get("run") != 'python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-suite '
+            '--rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification'):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must record its observed CTest outcome for the exact source")
+    expected_paths = ["build/phase28/native-qualification/suite-receipt.json",
+                      "build/phase28/native-qualification/suite-originals.cms"]
+    inputs = upload.get("with", {})
+    if (not str(upload.get("uses", "")).startswith("actions/upload-artifact@") or
+            inputs.get("name") != "ppu-qualification-suite-${{ github.run_id }}-${{ github.run_attempt }}" or
+            str(inputs.get("path", "")).splitlines() != expected_paths or
+            inputs.get("if-no-files-found") != "error" or str(inputs.get("retention-days")) != "7"):
+        raise Reject("ppu-qualification-suite", "ci.native-linux must upload the exact encrypted evidence, without raw CTest files")
 
 
 def check_ci(root: Path) -> None:
@@ -2691,8 +2882,8 @@ def check_ci(root: Path) -> None:
         raise Reject("producer-write-authority", "ci must not grant write authority to any job")
     gate = _require_job(name, tree, "required-native")
     _require_needs(name, "required-native", gate, CI_REQUIRED_NATIVE_NEEDS, "workflow-dependency")
-    if str(gate.get("if", "")).strip() != "always()":
-        raise Reject("workflow-dependency", "ci.required-native must run always() so skipped or failed lanes are rejected, not skipped")
+    if _normalise_if(gate.get("if", "")) != "github.event_name == 'pull_request' && always()":
+        raise Reject("workflow-dependency", "ci.required-native must run always() for PRs and stay skipped on the qualification push")
     for var, lane in (("LINUX_SANITIZERS", "linux-sanitizers"), ("LINUX_SANITIZER_TESTS", "linux-sanitizers-tests"),
                        ("LINUX_SANITIZER_ACCEPTANCE", "linux-sanitizers-acceptance"),
                        ("NATIVE_LINUX", "native-linux"), ("CMAKE_FLOOR", "cmake-floor-3-25-3"),
@@ -2720,19 +2911,24 @@ def check_ci(root: Path) -> None:
     perf_job = _require_job(name, tree, "perf-gate")
     if perf_job.get("runs-on") != "ubuntu-24.04":
         raise Reject("runner-image", "ci.perf-gate must run on the pinned ubuntu-24.04 image")
-    for command in PERF_GATE_COMMANDS:
+    for command in PERF_GATE_COMMANDS[1:]:
         require_call(name, "perf-gate", perf_job, command)
     require_call(name, "perf-gate", perf_job, "python3 -I tests/scripts/verify-perf-gate.py --self-test-receipt")
-    _upload(perf_job, name, "perf-gate", "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}",
-            ("build/perf-gate-receipt.json",), retain_on_failure=True)
-    gate_at = require_call(name, "perf-gate", perf_job, PERF_GATE_COMMANDS[0])
+    check_ppu_cost_collection_policy(root, tree, perf_job)
+    gate_at = require_call(name, "perf-gate", perf_job,
+                           'bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf')
     seeded_at = require_call(name, "perf-gate", perf_job, "bash tests/scripts/run-perf-gate.sh --seeded-regression")
     receipt_uploads = [step for step in _artifact_steps(perf_job, "upload")
                        if step.get("with", {}).get("name") == "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}"]
-    if len(receipt_uploads) != 1 or receipt_uploads[0].get("if") != "always()":
-        raise Reject("artifact-flow", "ci.perf-gate must retain its same-run receipt on pass or failure")
+    privacy_steps = [step for step in perf_job.get("steps", [])
+                     if step.get("id") == "perf_privacy" and step.get("name") == "Verify privacy-safe Cachegrind logs"]
+    expected_upload_if = "${{ always() && steps.perf_privacy.outcome == 'success' }}"
+    if (len(receipt_uploads) != 1 or len(privacy_steps) != 1 or
+            receipt_uploads[0].get("if") != expected_upload_if):
+        raise Reject("artifact-flow", "ci.perf-gate must retain same-run receipts only after the Cachegrind privacy check")
     upload_at = perf_job["steps"].index(receipt_uploads[0])
-    if not gate_at[0] < upload_at < seeded_at[0]:
+    privacy_at = perf_job["steps"].index(privacy_steps[0])
+    if not gate_at[0] < privacy_at < upload_at < seeded_at[0]:
         raise Reject("artifact-flow", "ci.perf-gate must retain its receipt after the deciding gate and before seeded controls")
     for shard, commands in CI_SANITIZER_SHARDS.items():
         shard_job = _require_job(name, tree, shard)
@@ -2741,6 +2937,88 @@ def check_ci(root: Path) -> None:
     for command, var, conditional in CI_STATUS_CALLS:
         require_call(name, "linux-sanitizers", job, command, conditional=conditional, errexit_off=True, status_var=var)
     _check_state_pin_native_jobs(root, tree)
+    _check_hosted_ppu_suite(native_linux)
+
+
+def check_ppu_cost_collection_policy(root: Path, workflow_tree: dict, job: dict) -> None:
+    """Bind bounded PPU collection, its run identity, and retained evidence to the existing Linux job."""
+    wrapper_path = root / "tests/scripts/run-ppu-cost.sh"
+    verifier_path = root / "tests/scripts/verify-ppu-cost.py"
+    try:
+        wrapper = wrapper_path.read_text(encoding="utf-8")
+        verifier = verifier_path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise Reject("ppu-cost-collector", "bounded PPU collector source is missing") from error
+
+    route = 'bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf'
+    route_at = require_call("ci", "perf-gate", job, route)
+    if any("bash tests/scripts/run-perf-gate.sh --gate" in str(step.get("run", ""))
+           for step in job.get("steps", [])):
+        raise Reject("ppu-cost-collector", "ci.perf-gate must reach the legacy gate through the bounded collector")
+    if "QUALIFY_DEADLINE_SECONDS = 600" not in verifier or "--_qualify" not in wrapper:
+        raise Reject("ppu-cost-cap", "bounded collector must keep its single 600-second parent deadline")
+    collector_start = verifier.find("def run_qualification(")
+    collector_end = verifier.find("\nclass _SyntheticRunner", collector_start)
+    collector = verifier[collector_start:collector_end] if collector_start >= 0 and collector_end > collector_start else ""
+    correctness_at = collector.find("validate_probe(validated_probe, manifest, harness_source)")
+    profile_at = collector.find('"valgrind", "--tool=cachegrind"', correctness_at)
+    if correctness_at < 0 or profile_at <= correctness_at:
+        raise Reject("ppu-cost-correctness", "full correctness validation must precede both Cachegrind repeats")
+    for required in ("start_new_session=(os.name == \"posix\")", "os.killpg(process.pid, signal.SIGTERM)",
+                     "--cache-sim=no"):
+        if required not in verifier:
+            raise Reject("ppu-cost-collector", "collector lost owned-process cleanup or full-process Ir mode")
+    evaluator_start = verifier.find("def validate_receipt_data(")
+    evaluator_end = verifier.find("\ndef _kill_owned_process_group(", evaluator_start)
+    evaluator = verifier[evaluator_start:evaluator_end] if evaluator_start >= 0 and evaluator_end > evaluator_start else ""
+    if "ir_variation_limit" in evaluator or "ir_ratio_limit" in evaluator:
+        raise Reject("ppu-cost-collector", "supplemental Ir must not gain a variation threshold")
+
+    bindings = {
+        "GBB_PPU_EXPECTED_REVISION": "${{ github.sha }}",
+        "GBB_PPU_EXPECTED_RUN_ID": "${{ github.run_id }}",
+        "GBB_PPU_EXPECTED_RUN_ATTEMPT": "${{ github.run_attempt }}",
+    }
+    steps = job.get("steps", [])
+    for key, value in bindings.items():
+        if not any(step.get("env", {}).get(key) == value for step in steps):
+            raise Reject("ppu-cost-binding", f"ci.perf-gate must bind {key} to {value}")
+    for command in (
+        "bash tests/scripts/run-ppu-cost.sh --self-test-driver",
+        "python3 -I tests/scripts/verify-ppu-cost.py --self-test-receipt",
+        "python3 -I tests/scripts/verify-ppu-cost.py --self-test-ci",
+    ):
+        require_call("ci", "perf-gate", job, command)
+
+    artifact_name = "perf-gate-${{ github.run_id }}-${{ github.run_attempt }}"
+    retained_paths = (
+        "build/perf-gate-receipt.json", "build/phase28/perf/ppu-cost-receipt.json",
+        "build/phase28/perf/legacy-perf-gate-receipt.json",
+        "build/phase28/perf/cachegrind.ir.1.out", "build/phase28/perf/cachegrind.ir.2.out",
+        "build/phase28/perf/cachegrind.ir.1.log", "build/phase28/perf/cachegrind.ir.2.log",
+        "build/phase28/perf/probe-validate.stdout.txt",
+        "build/phase28/perf/probe-measure.1.stdout.txt",
+        "build/phase28/perf/probe-measure.2.stdout.txt",
+    )
+    privacy_steps = [step for step in steps if step.get("name") == "Verify privacy-safe Cachegrind logs"]
+    if (len(privacy_steps) != 1 or privacy_steps[0].get("id") != "perf_privacy" or
+            _normalise_if(privacy_steps[0].get("if", "")) != "always()" or
+            privacy_steps[0].get("run") !=
+            "python3 -I tests/scripts/verify-ppu-cost.py --check-public-logs --repo . --output-dir build/phase28/perf"):
+        raise Reject("artifact-flow", "ci.perf-gate must privacy-check separate Cachegrind logs before retention")
+    uploads = [step for step in _artifact_steps(job, "upload")
+               if step.get("with", {}).get("name") == artifact_name]
+    if len(uploads) != 1:
+        raise Reject("artifact-flow", "ci.perf-gate must retain exactly one run-scoped perf artifact")
+    upload = uploads[0]
+    upload_paths = str(upload.get("with", {}).get("path", "")).splitlines()
+    if (upload.get("with", {}).get("if-no-files-found") != "error" or
+            not set(retained_paths) <= set(upload_paths) or
+            _normalise_if(upload.get("if", "")) !=
+            "always() && steps.perf_privacy.outcome == 'success'"):
+        raise Reject("artifact-flow", "ci.perf-gate artifact must retain the separate logs only after the privacy check")
+    if str(upload.get("with", {}).get("retention-days")) != "7" or job["steps"].index(upload) <= route_at[0]:
+        raise Reject("ppu-cost-retention", "supplemental and legacy evidence must be retained for seven days after collection")
 
 
 def _check_state_pin_native_jobs(root: Path, tree: dict) -> None:
@@ -4595,7 +4873,8 @@ def _workflow_subject_inputs() -> tuple[str, ...]:
     return (*(f".github/workflows/{item}" for item in WORKFLOWS), LEDGER_PATH, "CMakeLists.txt",
             "tests/expected-tests.txt", WINDOW_CONFIG, WINDOW_CHECKER, WINDOW_RECORD,
             LIFECYCLE_SCRIPT, PERF_GATE_SCRIPT, RELEASE_GATES_CLI,
-            "tests/scripts/verify-release-candidate.sh", PRODUCER_SCRIPT)
+            "tests/scripts/verify-release-candidate.sh", "tests/scripts/run-ppu-cost.sh",
+            "tests/scripts/verify-ppu-cost.py", PRODUCER_SCRIPT)
 
 
 def _copy_fixture(root: Path, target: Path) -> None:
@@ -4881,13 +5160,14 @@ def _mutations():
              "          if-no-files-found: error\n"
              "          retention-days: 90\n")], "pre-publish-inventory-order"),
         _m("CI perf gate receipt upload is not retained on failure", "ci.yml", "  perf-gate:\n",
-           "        if: always()\n", "        if: success()\n", "artifact-flow"),
+           "if: ${{ always() && steps.perf_privacy.outcome == 'success' }}",
+           "if: success()", "artifact-flow"),
         _m("CI perf gate receipt upload is removed", "ci.yml", "  perf-gate:\n",
            "uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
            "uses: actions/download-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", "artifact-flow"),
         ("CI perf gate receipt upload is delayed until after the seeded control", "ci.yml", [
-            ("  perf-gate:\n", "      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: always()\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: build/perf-gate-receipt.json\n          if-no-files-found: error\n          retention-days: 7\n", ""),
-            ("  perf-gate:\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: always()\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: build/perf-gate-receipt.json\n          if-no-files-found: error\n          retention-days: 7\n")], "artifact-flow"),
+            ("  perf-gate:\n", "      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: ${{ always() && steps.perf_privacy.outcome == 'success' }}\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: |\n            build/perf-gate-receipt.json\n            build/phase28/perf/ppu-cost-receipt.json\n            build/phase28/perf/legacy-perf-gate-receipt.json\n            build/phase28/perf/cachegrind.ir.1.out\n            build/phase28/perf/cachegrind.ir.2.out\n            build/phase28/perf/cachegrind.ir.1.log\n            build/phase28/perf/cachegrind.ir.2.log\n            build/phase28/perf/probe-validate.stdout.txt\n            build/phase28/perf/probe-measure.1.stdout.txt\n            build/phase28/perf/probe-measure.2.stdout.txt\n          if-no-files-found: error\n          retention-days: 7\n", ""),
+            ("  perf-gate:\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n", "      - name: Prove the gate rejects a seeded regression\n        shell: bash\n        run: bash tests/scripts/run-perf-gate.sh --seeded-regression\n      - name: Retain the perf-gate receipt on pass or failure\n        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2\n        if: ${{ always() && steps.perf_privacy.outcome == 'success' }}\n        with:\n          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}\n          path: |\n            build/perf-gate-receipt.json\n            build/phase28/perf/ppu-cost-receipt.json\n            build/phase28/perf/legacy-perf-gate-receipt.json\n            build/phase28/perf/cachegrind.ir.1.out\n            build/phase28/perf/cachegrind.ir.2.out\n            build/phase28/perf/cachegrind.ir.1.log\n            build/phase28/perf/cachegrind.ir.2.log\n            build/phase28/perf/probe-validate.stdout.txt\n            build/phase28/perf/probe-measure.1.stdout.txt\n            build/phase28/perf/probe-measure.2.stdout.txt\n          if-no-files-found: error\n          retention-days: 7\n")], "artifact-flow"),
         _m("release attacher takes attached evidence on every run", rel, "  attach-v02-evidence:\n",
            ATTACH_REUSE_GUARD, "if true; then", "attach-reuse-unguarded"),
         _m("release attacher retry flag is a constant", rel, "  attach-v02-evidence:\n",
@@ -4929,9 +5209,12 @@ def _mutations():
            'cat .github/scripts/classify-changes.py > "$RUNNER_TEMP/classify-changes.py"', "classifier-source"),
         _m("classifier step runs the head's own copy", "ci.yml", "  changes:\n",
            'python3 -I "$RUNNER_TEMP/classify-changes.py"', 'python3 -I .github/scripts/classify-changes.py', "classifier-source"),
-        _m("heavy job loses the kind condition", "ci.yml", "  perf-gate:\n", "    if: needs.changes.outputs.kind == 'full'\n", "",
-           "planning-lane-condition"),
-        _m("heavy job runs for kind planning", "ci.yml", "  native-windows:\n", "kind == 'full'", "kind == 'planning'", "planning-lane-condition"),
+        _m("heavy job loses the kind condition", "ci.yml", "  perf-gate:\n",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'",
+           "github.event_name == 'pull_request'", "planning-lane-condition"),
+        _m("heavy job runs for kind planning", "ci.yml", "  native-windows:\n",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'",
+           "needs.changes.outputs.kind == 'full'", "planning-lane-condition"),
         _m("heavy job stops needing changes", "ci.yml", "  cmake-floor-3-25-3:\n", "    needs: changes\n", "", "planning-lane-condition"),
         _m("native macOS state pin lane is missing", "ci.yml", "", "  native-macos:\n", "  native-macos-disabled:\n", "workflow-job-missing"),
         _m("native state pin ratchet uses its own source as the base", "ci.yml", "  native-linux:\n",
@@ -4955,7 +5238,8 @@ def _mutations():
            "state_portable_pins", "state_pin_controls", "state-pin-target"),
         _m("native installed consumer route drops its inventory gate", "ci.yml", "  native-linux:\n",
            "--installed", "", "required-command-not-executed"),
-        _m("required-native loses if: always()", "ci.yml", "  required-native:\n", "    if: always()\n", "", "workflow-dependency"),
+        _m("required-native loses if: always()", "ci.yml", "  required-native:\n",
+           "github.event_name == 'pull_request' && always()", "always()", "workflow-dependency"),
         _m("required-native stops waiting for planning-checks", "ci.yml", "  required-native:\n", "      - planning-checks\n", "", "workflow-dependency"),
         _m("required-native stops reading the classification", "ci.yml", "  required-native:\n",
            "          KIND: ${{ needs.changes.outputs.kind }}\n", "", "workflow-dependency"),
@@ -4967,17 +5251,20 @@ def _mutations():
            "    permissions:\n      contents: write\n", "producer-write-authority"),
         _m("planning-checks stops running the planning label", "ci.yml", "  planning-checks:\n", "-L planning", "-L unit",
            "required-command-not-executed"),
-        _m("planning-checks runs for every kind", "ci.yml", "  planning-checks:\n", "    if: needs.changes.outputs.kind == 'planning'\n", "",
-           "planning-lane"),
-        _m("ci gains pull_request_target", "ci.yml", "", "  push:\n    branches: [main]\n",
-           "  pull_request_target:\n  push:\n    branches: [main]\n", "workflow-trigger"),
-        _m("ci push trigger runs on every branch", "ci.yml", "", "  push:\n    branches: [main]\n", "  push:\n",
-           "workflow-trigger"),
+        _m("planning-checks runs for every kind", "ci.yml", "  planning-checks:\n",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning'",
+           "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'", "planning-lane"),
+        _m("ci gains pull_request_target", "ci.yml", "", f"  push:\n    branches: [main, {CI_QUALIFICATION_BRANCH}]\n",
+           f"  pull_request_target:\n  push:\n    branches: [main, {CI_QUALIFICATION_BRANCH}]\n", "workflow-trigger"),
+        _m("ci push trigger runs on every branch", "ci.yml", "",
+           f"branches: [main, {CI_QUALIFICATION_BRANCH}]",
+           "branches: [main, other-phase-branch]", "workflow-trigger"),
         _m("required-native stops waiting for perf-gate", "ci.yml", "  required-native:\n", "      - perf-gate\n", "", "workflow-dependency"),
         _m("required-native ignores the perf-gate result", "ci.yml", "  required-native:\n",
            "          PERF_GATE: ${{ needs.perf-gate.result }}\n", "", "workflow-dependency"),
         _m("ci perf-gate gate command replaced by echo", "ci.yml", "  perf-gate:\n",
-           "run: bash tests/scripts/run-perf-gate.sh --gate", "run: echo bash tests/scripts/run-perf-gate.sh --gate",
+           'run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf',
+           'run: echo bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf',
            "required-command-not-executed"),
         _m("ci budget ratchet drops --base", "ci.yml", "  native-linux:\n",
            'python3 -I "$RUNNER_TEMP/verify-test-budget.py" --build-dir build --base "$BUDGET_BASE" --repo "$GITHUB_WORKSPACE"',
@@ -5569,9 +5856,10 @@ def _mutations():
            "release-gate-wiring"),
         _m("CR-C01-2 approval bound to a repository the caller chose", "perfgate", "", '--repository "${GITHUB_REPOSITORY:-szTheory/gabbaboy}"',
            '--repository "${GBB_REVIEW_REPOSITORY:-szTheory/gabbaboy}"', "release-gate-wiring"),
-        _m("CR-C01-3 ci perf-gate step sets the approval comment", "ci.yml", "  perf-gate:\n", "        run: bash tests/scripts/run-perf-gate.sh --gate\n",
+        _m("CR-C01-3 ci perf-gate step sets the approval comment", "ci.yml", "  perf-gate:\n",
+           '        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n',
            "        env:\n          GBB_IR_EXCEPTION_COMMENT_JSON: tests/data/approval-comment.json\n"
-           "          GBB_IR_EXCEPTION_DECISION: tests/data/approval-decision.json\n        run: bash tests/scripts/run-perf-gate.sh --gate\n", "ir-exception-env"),
+           '          GBB_IR_EXCEPTION_DECISION: tests/data/approval-decision.json\n        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n', "ir-exception-env"),
         _m("CR-C01-4 rehearsal perf-gate job sets the approval decision", "release-rehearsal.yml", "  perf-gate:\n", "    timeout-minutes: 40\n",
            "    timeout-minutes: 40\n    env:\n      GBB_IR_EXCEPTION_DECISION: tests/data/approval-decision.json\n", "ir-exception-env"),
         _m("CR-C01-5 ci workflow-level env sets the approval inputs", "ci.yml", "", "permissions:\n  contents: read\n",
@@ -5583,8 +5871,8 @@ def _mutations():
         _m("CR-C01-8 perf-attribution sets a lower-case approval name", "perf-attribution.yml", "", "permissions:\n",
            "env:\n  gbb_ir_exception_decision: d.json\npermissions:\n", "ir-exception-env"),
         _m("CR-C01-9 ci perf-gate step redefines the expected review repository", "ci.yml", "  perf-gate:\n",
-           "        run: bash tests/scripts/run-perf-gate.sh --gate\n",
-           "        env:\n          GITHUB_REPOSITORY: example-owner/example-repo\n        run: bash tests/scripts/run-perf-gate.sh --gate\n", "ir-exception-env"),
+           '        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n',
+           '        env:\n          GITHUB_REPOSITORY: example-owner/example-repo\n        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf\n', "ir-exception-env"),
         _m("G17-14 evaluator never receives the derived receipt", "perfgate", "", 'args+=(--exception-receipt "$WORK/exception-receipt.json")', "true", "release-gate-wiring"),
         _m("G17-15 evaluator stops writing the measurement", "perfgate", "", '--emit-exception-measurement "$WORK/exception-measurement.json"', "", "release-gate-wiring"),
         _m("G17-16 approval bound to another head", "perfgate", "", '--rev "$head_revision" --output', '--rev "$V020_EXPECTED" --output', "release-gate-wiring"),
@@ -6488,8 +6776,16 @@ def _phase28_preflight_controls(fixture: Path, work: Path) -> int:
 
     ci = fixture / ".github/workflows/ci.yml"
     ci_baseline = ci.read_text(encoding="utf-8")
-    expect_reject("CI push selector overlaps recovery branch", "CI push selector overlap", ci, "    branches: [main]\n",
-                  "    branches: [main, gsd/phase-28-observability-preflight]\n", "workflow-trigger")
+    ci_tree = read_workflow(ci)
+    ci_push = ci_tree.get("on", {}).get("push", {}) if isinstance(ci_tree.get("on"), dict) else {}
+    branches = ci_push.get("branches") if isinstance(ci_push, dict) else None
+    if not isinstance(branches, list) or not branches or "gsd/phase-28-observability-preflight" in branches:
+        raise SystemExit("Phase 28 preflight overlap control requires a nonempty CI push branch list without the preflight branch")
+    original_selector = "    branches: [" + ", ".join(branches) + "]\n"
+    overlapping_selector = "    branches: [" + ", ".join(
+        [*branches, "gsd/phase-28-observability-preflight"]) + "]\n"
+    expect_reject("CI push selector overlaps recovery branch", "CI push selector overlap", ci,
+                  original_selector, overlapping_selector, "workflow-trigger")
     renamed = fixture / ".github/workflows/phase28-observability-preflight.yaml"
     workflow.rename(renamed)
     try:
@@ -6709,6 +7005,8 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--check", action="store_true", help="judge the workflow files under --root")
     modes.add_argument("--self-test", action="store_true", help="run positive and intended-defect controls through the CLI")
+    modes.add_argument("--self-test-yaml-syntax", action="store_true",
+                       help="check workflow YAML parser syntax controls and the current CI workflow")
     modes.add_argument("--check-product-archive", type=Path, metavar="ARCHIVE",
                        help="safely extract and validate one downloaded product archive")
     parser.add_argument("--group", choices=(*_POLICY_PARTITION_GROUPS, "all"), default="all",
@@ -6737,6 +7035,9 @@ def main() -> int:
     try:
         if args.self_test:
             run_policy_self_test(root, args.group, args.completed_file, args.build_dir)
+            return 0
+        if args.self_test_yaml_syntax:
+            self_test_yaml_syntax(root)
             return 0
         if args.check_product_archive is not None:
             if not args.expected_name or args.destination is None:

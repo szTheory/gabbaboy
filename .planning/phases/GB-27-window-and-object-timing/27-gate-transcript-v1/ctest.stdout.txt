@@ -1,0 +1,141 @@
+Test project @PROJECT_ROOT@/build
+      Start  401: ppu_fetch_fifo
+ 1/64 Test  #401: ppu_fetch_fifo ......................   Passed    0.01 sec
+      Start  407: ppu_fetch_palette
+ 2/64 Test  #407: ppu_fetch_palette ...................   Passed    0.01 sec
+      Start  408: ppu_fetch_window
+ 3/64 Test  #408: ppu_fetch_window ....................   Passed    0.06 sec
+      Start  409: ppu_fetch_startup
+ 4/64 Test  #409: ppu_fetch_startup ...................   Passed    0.05 sec
+      Start  410: ppu_fetch_partition
+ 5/64 Test  #410: ppu_fetch_partition .................   Passed    0.08 sec
+      Start  411: ppu_window_restart
+ 6/64 Test  #411: ppu_window_restart ..................   Passed    0.02 sec
+      Start  412: ppu_window_object
+ 7/64 Test  #412: ppu_window_object ...................   Passed    0.02 sec
+      Start  413: ppu_object_tracer
+ 8/64 Test  #413: ppu_object_tracer ...................   Passed    0.01 sec
+      Start  414: ppu_object_progress
+ 9/64 Test  #414: ppu_object_progress .................   Passed    0.10 sec
+      Start  415: ppu_output_160
+10/64 Test  #415: ppu_output_160 ......................   Passed    0.01 sec
+      Start  416: ppu_object_latch_controls
+11/64 Test  #416: ppu_object_latch_controls ...........   Passed    0.01 sec
+      Start  417: ppu_object_composition
+12/64 Test  #417: ppu_object_composition ..............   Passed    0.02 sec
+      Start  418: ppu_object_composition_controls
+13/64 Test  #418: ppu_object_composition_controls .....   Passed    0.00 sec
+      Start  419: ppu_object_palette
+14/64 Test  #419: ppu_object_palette ..................   Passed    0.02 sec
+      Start  420: ppu_object_palette_controls
+15/64 Test  #420: ppu_object_palette_controls .........   Passed    0.00 sec
+      Start  421: frame_composition_bg
+16/64 Test  #421: frame_composition_bg ................   Passed    0.02 sec
+      Start  422: frame_composition_window
+17/64 Test  #422: frame_composition_window ............   Passed    0.06 sec
+      Start  423: frame_composition_sprites
+18/64 Test  #423: frame_composition_sprites ...........   Passed    0.02 sec
+      Start  424: frame_composition_priority
+19/64 Test  #424: frame_composition_priority ..........   Passed    0.01 sec
+      Start  425: ppu_timing_modes
+20/64 Test  #425: ppu_timing_modes ....................   Passed    0.00 sec
+      Start  426: ppu_shared_boundary
+21/64 Test  #426: ppu_shared_boundary .................   Passed    0.01 sec
+      Start  427: ppu_stall_cadence
+22/64 Test  #427: ppu_stall_cadence ...................   Passed    0.01 sec
+      Start  428: ppu_timing_stat
+23/64 Test  #428: ppu_timing_stat .....................   Passed    0.00 sec
+      Start  429: ppu_timing_lcd
+24/64 Test  #429: ppu_timing_lcd ......................   Passed    0.00 sec
+      Start  430: ppu_timing_fetch
+25/64 Test  #430: ppu_timing_fetch ....................   Passed    0.00 sec
+      Start  431: ppu_timing_partition
+26/64 Test  #431: ppu_timing_partition ................   Passed    0.02 sec
+      Start  434: ppu_fetch_controls
+27/64 Test  #434: ppu_fetch_controls ..................   Passed    0.31 sec
+      Start  447: ppu_owned_pixel_controls
+28/64 Test  #447: ppu_owned_pixel_controls ............   Passed    0.26 sec
+      Start  448: ppu_owned_boundary_controls
+29/64 Test  #448: ppu_owned_boundary_controls .........   Passed    0.14 sec
+      Start  449: ppu_shared_boundary_controls
+30/64 Test  #449: ppu_shared_boundary_controls ........   Passed    0.14 sec
+      Start  450: ppu_stall_cadence_controls
+31/64 Test  #450: ppu_stall_cadence_controls ..........   Passed    0.14 sec
+      Start  462: dma_ppu_overlap
+32/64 Test  #462: dma_ppu_overlap .....................   Passed    0.02 sec
+      Start  463: dma_oam_entry39
+33/64 Test  #463: dma_oam_entry39 .....................   Passed    0.01 sec
+      Start  464: dma_oam_entry39_reset
+34/64 Test  #464: dma_oam_entry39_reset ...............   Passed    0.01 sec
+      Start  465: dma_active_mode_matrix
+35/64 Test  #465: dma_active_mode_matrix ..............   Passed    0.01 sec
+      Start  466: dma_ppu_cpu_collision
+36/64 Test  #466: dma_ppu_cpu_collision ...............   Passed    0.01 sec
+      Start  467: dma_ppu_word_boundaries
+37/64 Test  #467: dma_ppu_word_boundaries .............   Passed    0.01 sec
+      Start  468: dma_ppu_shifted_boundary
+38/64 Test  #468: dma_ppu_shifted_boundary ............   Passed    0.01 sec
+      Start  469: dma_ppu_shifted_boundary_controls
+39/64 Test  #469: dma_ppu_shifted_boundary_controls ...   Passed    0.01 sec
+      Start  620: ppu_fetch_mutant_controls
+40/64 Test  #620: ppu_fetch_mutant_controls ...........   Passed    6.60 sec
+      Start  621: ppu_window_restart_controls
+41/64 Test  #621: ppu_window_restart_controls .........   Passed    1.99 sec
+      Start  622: ppu_window_object_controls
+42/64 Test  #622: ppu_window_object_controls ..........   Passed    0.64 sec
+      Start  623: ppu_object_progress_controls
+43/64 Test  #623: ppu_object_progress_controls ........   Passed    1.68 sec
+      Start  624: ppu_output_160_controls
+44/64 Test  #624: ppu_output_160_controls .............   Passed    0.94 sec
+      Start  626: ppu_object_evidence_controls
+45/64 Test  #626: ppu_object_evidence_controls ........   Passed   15.85 sec
+      Start 1727: state_format_contract
+46/64 Test #1727: state_format_contract ...............   Passed    0.56 sec
+      Start 1735: state_identity
+47/64 Test #1735: state_identity ......................   Passed    0.04 sec
+      Start 1736: state_fetch_tracer
+48/64 Test #1736: state_fetch_tracer ..................   Passed    0.49 sec
+      Start 1737: state_object_tracer
+49/64 Test #1737: state_object_tracer .................   Passed    0.26 sec
+      Start 1738: state_object_bounds
+50/64 Test #1738: state_object_bounds .................   Passed    0.58 sec
+      Start 1740: state_canonical
+51/64 Test #1740: state_canonical .....................   Passed    0.15 sec
+      Start 1741: state_semantic_bounds
+52/64 Test #1741: state_semantic_bounds ...............   Passed    0.69 sec
+      Start 1743: state_reachable_saveable_dmg
+53/64 Test #1743: state_reachable_saveable_dmg ........   Passed    2.19 sec
+      Start 1744: state_reachable_saveable_cgb
+54/64 Test #1744: state_reachable_saveable_cgb ........   Passed    2.53 sec
+      Start 1745: state_field_census
+55/64 Test #1745: state_field_census ..................   Passed    0.10 sec
+      Start 1746: state_field_census_controls
+56/64 Test #1746: state_field_census_controls .........   Passed    0.06 sec
+      Start 1747: state_codec_mutant_controls
+57/64 Test #1747: state_codec_mutant_controls .........   Passed    3.04 sec
+      Start 1750: state_pin_planning
+58/64 Test #1750: state_pin_planning ..................   Passed    0.73 sec
+      Start 1748: state_portable_pins
+59/64 Test #1748: state_portable_pins .................   Passed    0.35 sec
+      Start 1749: state_pin_controls
+60/64 Test #1749: state_pin_controls ..................   Passed    6.63 sec
+      Start 1758: state_slice_invariance
+61/64 Test #1758: state_slice_invariance ..............   Passed    0.06 sec
+      Start 1778: state_fork_inventory_controls
+62/64 Test #1778: state_fork_inventory_controls .......   Passed    0.72 sec
+      Start 1779: state_fetch_forks
+63/64 Test #1779: state_fetch_forks ...................   Passed    1.21 sec
+      Start 1780: state_fetch_omission_controls
+64/64 Test #1780: state_fetch_omission_controls .......   Passed    3.30 sec
+
+100% tests passed out of 64
+
+Label Time Summary:
+fixture-controls    =  26.77 sec*proc (10 tests)
+mutation            =   5.95 sec*proc (5 tests)
+planning            =  17.31 sec*proc (3 tests)
+ppu                 =  33.94 sec*proc (16 tests)
+state-fork          =   4.51 sec*proc (2 tests)
+window              =   2.66 sec*proc (4 tests)
+
+Total Test time (real) =  53.05 sec

@@ -8,8 +8,12 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
@@ -35,6 +39,112 @@ PPU_EXCLUDED_IDS = (
     "mealybug:m3_lcdc_obj_size_change_scx",
 )
 EXPECTED_CONTINUATION_CASES = 153
+FETCH_MUTANT_OUTPUT_MAX_BYTES = 32 * 1024
+FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES = 2048
+FETCH_MUTANT_DIAGNOSTIC_FIELD = "ppu_fetch_high_address"
+FETCH_CUT_FIXTURE_IDS = (
+    "dmg_fetch_startup",
+    "dmg_fetch_map_address",
+    "dmg_fetch_low_address",
+    "dmg_fetch_low_data",
+    "dmg_fetch_high_address",
+    "dmg_fetch_latched_window",
+    "dmg_fetch_wrapped_ring_current",
+    "dmg_fetch_seeded_push_current",
+    "dmg_fetch_drain",
+    "dmg_object_wait",
+    "dmg_object_low_address",
+    "dmg_object_low_data",
+    "dmg_object_high_address",
+    "dmg_object_high_data",
+    "dmg_object_merge",
+    "dmg_object_overlap",
+    "dmg_window_history",
+    "dmg_window_restart",
+)
+FETCH_CUT_REQUIRED_CATEGORIES = {
+    "dmg_object_wait": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_low_address": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_low_data": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_high_address": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_high_data": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_merge": {"ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"},
+    "dmg_object_overlap": {"ppu_fifo_window", "ppu_object_fetch", "ppu_object_pending", "ppu_window_history"},
+    "dmg_window_history": {"ppu_window_history"},
+    "dmg_window_restart": {"ppu_object_pending", "ppu_window_restart"},
+}
+FETCH_CUT_REQUIRED_FIELDS = {
+    "dmg_object_wait": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                         "ppu_object_fetch_tile", "ppu_dmg_object_wait", "ppu_dmg_object_progress"},
+    "dmg_object_low_address": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                                "ppu_object_fetch_tile", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"},
+    "dmg_object_low_data": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                             "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                             "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"},
+    "dmg_object_high_address": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                                 "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                                 "ppu_object_fetch_low_data", "ppu_dmg_fetch_owner",
+                                 "ppu_dmg_object_progress"},
+    "dmg_object_high_data": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                              "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                              "ppu_object_fetch_low_data", "ppu_object_fetch_high_address",
+                              "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"},
+    "dmg_object_merge": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row",
+                          "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+                          "ppu_object_fetch_low_data", "ppu_object_fetch_high_address",
+                          "ppu_object_fetch_high_data", "ppu_dmg_fetch_owner",
+                          "ppu_dmg_object_progress"},
+    "dmg_object_overlap": {"ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_slot",
+                            "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_pending_raw",
+                            "ppu_object_pending_attributes", "ppu_object_pending_index",
+                            "ppu_dmg_object_wait", "ppu_dmg_object_progress", "ppu_window_y_triggered"},
+    "dmg_window_history": {"ppu_window_started", "ppu_window_line", "ppu_window_line_drawn",
+                            "ppu_window_y_triggered"},
+    "dmg_window_restart": {"ppu_output_x", "ppu_window_started", "ppu_window_y_triggered",
+                            "ppu_object_pending_raw", "ppu_object_pending_attributes",
+                            "ppu_object_pending_index"},
+}
+FETCH_CUT_SERIALIZED_FIELDS = {
+    "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile",
+    "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address",
+    "ppu_fetch_high_data", "ppu_fetch_source", "ppu_fetch_source_cursor",
+    "ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row",
+    "ppu_object_fetch_tile", "ppu_object_fetch_low_address",
+    "ppu_object_fetch_low_data", "ppu_object_fetch_high_address",
+    "ppu_object_fetch_high_data", "ppu_object_pending_raw",
+    "ppu_object_pending_attributes", "ppu_object_pending_index",
+    "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress",
+    "ppu_window_y_triggered",
+}
+FETCH_LEGACY_STATE_FIELDS = {
+    "ppu_fetch_enqueued", "ppu_fetch_phase", "ppu_fetch_stage",
+}
+FETCH_OMISSION_CONTRACT = {
+    "ppu_fetch_map_address": ("generated:dmg_fetch_map_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_map_row": ("generated:dmg_fetch_map_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_tile": ("generated:dmg_fetch_low_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_low_address": ("generated:dmg_fetch_low_data:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_low_data": ("generated:dmg_fetch_high_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_high_address": ("generated:dmg_fetch_latched_window:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_high_data": ("generated:dmg_fetch_drain:dmg", "post-load-canonical-state-bytes"),
+    "ppu_fetch_source": ("generated:dmg_fetch_map_address:dmg", "post-load-canonical-save-rejected"),
+    "ppu_fetch_source_cursor": ("generated:dmg_fetch_wrapped_ring_current:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_stage": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_slot": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_row": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_tile": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_low_address": ("generated:dmg_object_low_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_low_data": ("generated:dmg_object_high_address:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_fetch_high_address": ("generated:dmg_object_high_data:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_fetch_high_data": ("generated:dmg_object_merge:dmg", "post-load-canonical-state-bytes"),
+    "ppu_object_pending_raw": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_pending_attributes": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_object_pending_index": ("generated:dmg_object_overlap:dmg", "post-load-canonical-save-rejected"),
+    "ppu_dmg_fetch_owner": ("generated:dmg_object_low_address:dmg", "post-load-canonical-save-rejected"),
+    "ppu_dmg_object_wait": ("generated:dmg_object_wait:dmg", "post-load-canonical-save-rejected"),
+    "ppu_dmg_object_progress": ("generated:dmg_object_wait:dmg", "post-load-canonical-save-rejected"),
+    "ppu_window_y_triggered": ("generated:dmg_window_restart:dmg", "post-load-canonical-save-rejected"),
+}
 
 
 class ForkError(Exception):
@@ -141,6 +251,772 @@ def load_spec(rev: str, repo: Path) -> tuple[dict, bytes]:
     if spec.get("corpus_union", {}).get("oracle_replay_claim") is not False:
         raise ForkError("fork evidence must remain labelled snapshot-equivalence, not oracle replay")
     return spec, raw
+
+
+def fetch_cut_fixtures(spec: dict) -> list[dict]:
+    fixtures = [item for item in spec.get("generated_field_fixtures", [])
+                if isinstance(item, dict) and (item.get("id") in FETCH_CUT_FIXTURE_IDS or
+                    str(item.get("id", "")).startswith(("dmg_object_", "dmg_window_history")))]
+    actual = tuple(item["id"] for item in fixtures)
+    if len(set(actual)) != len(actual):
+        raise ForkError("DMG fetch cut inventory contains a duplicate object/window fixture")
+    if actual != FETCH_CUT_FIXTURE_IDS:
+        actual_set = set(actual)
+        expected_set = set(FETCH_CUT_FIXTURE_IDS)
+        raise ForkError(
+            "DMG fetch cut inventory mismatch: "
+            f"missing={sorted(expected_set - actual_set)} extra={sorted(actual_set - expected_set)}"
+        )
+    for fixture in fixtures:
+        fixture_id = fixture["id"]
+        required_fields = FETCH_CUT_REQUIRED_FIELDS.get(fixture_id)
+        required_categories = FETCH_CUT_REQUIRED_CATEGORIES.get(fixture_id)
+        if required_fields is None or required_categories is None:
+            continue
+        if not required_fields.issubset(set(fixture.get("required_fields", []))):
+            raise ForkError(f"DMG fetch cut fixture omits a required field: {fixture_id}")
+        if not required_categories.issubset(set(fixture.get("required_categories", []))):
+            raise ForkError(f"DMG fetch cut fixture omits a required category: {fixture_id}")
+    return fixtures
+
+
+def validate_fetch_cut_boundary(fixture: dict, rows: list[dict]) -> None:
+    fixture_id = fixture["id"]
+    case_id = f"generated:{fixture_id}:dmg"
+    actual_values: dict[str, int] = {}
+    for row in rows:
+        if row.get("case") != case_id:
+            raise ForkError(f"fetch cut boundary predicate is attributed to another case: {fixture_id}")
+        try:
+            actual_values[row["id"]] = int(row["value"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ForkError(f"fetch cut has a malformed boundary predicate: {fixture_id}") from exc
+    expected_values = fixture.get("required_boundary_values", {})
+    if actual_values != expected_values:
+        raise ForkError(f"fetch cut exact boundary values differ from inventory: {fixture_id} expected={expected_values} actual={actual_values}")
+
+
+def run_fetch_forks(args: argparse.Namespace) -> None:
+    rev = checked_rev(args.rev, args.repo)
+    spec, spec_raw = load_spec(rev, args.repo)
+    fixtures = fetch_cut_fixtures(spec)
+    if not args.test_exe or not args.report:
+        raise ForkError("--fetch-forks needs --test-exe and --report")
+    source = git_blob(rev, "src/core/gabbaboy.c", args.repo).decode("utf-8")
+    results = []
+    witnessed_new_fields: set[str] = set()
+    for fixture in fixtures:
+        profile = "dmg"
+        budget = fixture.get("prefix_budgets", {}).get(profile)
+        if not isinstance(budget, int) or budget <= 0:
+            raise ForkError(f"fetch cut has no positive guest prefix budget: {fixture['id']}")
+        try:
+            proc = subprocess.run(
+                [str(args.test_exe), "generated_fields", fixture["id"], profile,
+                 "--budget", str(budget)], cwd=args.repo,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                check=False, timeout=20,
+            )
+        except subprocess.TimeoutExpired:
+            raise ForkError(f"fetch cut timed out; timeout is not a passing cut: {fixture['id']}") from None
+        if proc.returncode != 0:
+            raise ForkError(f"fetch cut failed id={fixture['id']} exit={proc.returncode}\n{proc.stdout[-6000:]}")
+        header = next((line for line in proc.stdout.splitlines()
+                       if line.startswith("generated-rom ")), None)
+        if header is None:
+            raise ForkError(f"fetch cut omitted generated ROM identity: {fixture['id']}")
+        identity = dict(part.split("=", 1) for part in header.split()[1:] if "=" in part)
+        if (identity.get("id") != fixture["id"] or identity.get("profile") != profile or
+                identity.get("sha256") != fixture.get("sha256") or
+                int(identity.get("size", "0")) != fixture.get("size_bytes")):
+            raise ForkError(f"fetch cut generated ROM identity differs from inventory: {header}")
+        fields, categories, constants, seeds, public_seeds, boundary_predicates = parse_runner_output(proc.stdout)
+        required_fields = set(fixture.get("required_fields", []))
+        observed_fields = {item.get("id") for item in fields}
+        if required_fields - observed_fields:
+            raise ForkError(f"fetch cut lacks its exact field witnesses: {fixture['id']} missing={sorted(required_fields-observed_fields)}")
+        witnessed_new_fields.update(observed_fields & FETCH_CUT_SERIALIZED_FIELDS)
+        validate_fetch_cut_boundary(fixture, boundary_predicates)
+        required_categories = set(fixture.get("required_categories", []))
+        observed_categories = {row.get("id") for row in categories}
+        if required_categories - observed_categories:
+            raise ForkError(f"fetch cut lacks required in-flight categories: {fixture['id']} missing={sorted(required_categories-observed_categories)}")
+        expected_seeded = fixture.get("seeded_wire_fields", [])
+        if expected_seeded:
+            if (len(public_seeds) != 1 or public_seeds[0].get("case") != f"generated:{fixture['id']}:{profile}" or
+                    public_seeds[0].get("origin") != fixture.get("seed_origin", "crc-valid-public-load") or
+                    public_seeds[0].get("fields", "").split(",") != expected_seeded):
+                raise ForkError(f"fetch cut public-load seed differs from its exact inventory: {fixture['id']}")
+        elif public_seeds:
+            raise ForkError(f"unlisted public-load seed in fetch cut: {fixture['id']}")
+        if f"state-fork pass case=generated:{fixture['id']}:{profile}" not in proc.stdout:
+            raise ForkError(f"fetch cut omitted positive public save/load continuation: {fixture['id']}")
+        results.append({
+            "id": f"generated:{fixture['id']}:{profile}",
+            "fixture_id": fixture["id"], "profile": profile,
+            "source": fixture["source"],
+            "prefix_budget": budget, "sha256": fixture["sha256"],
+            "size_bytes": fixture["size_bytes"], "field_witnesses": fields,
+            "category_witnesses": categories, "constant_witnesses": constants,
+            "seed_boundaries": seeds, "public_state_seeds": public_seeds,
+            "boundary_predicates": boundary_predicates,
+            "boundary_origin": fixture.get("boundary_origin"),
+            "boundary_predicate": fixture.get("boundary_predicate"),
+            "stdout_sha256": digest(proc.stdout.encode()),
+        })
+    if witnessed_new_fields != FETCH_CUT_SERIALIZED_FIELDS:
+        raise ForkError(f"fetch cuts do not witness every newly serialized field: missing={sorted(FETCH_CUT_SERIALIZED_FIELDS-witnessed_new_fields)} extra={sorted(witnessed_new_fields-FETCH_CUT_SERIALIZED_FIELDS)}")
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    report = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": rev,
+              "spec_sha256": digest(spec_raw), "runner_sha256": digest(args.test_exe.read_bytes()),
+              "source_sha256": digest(source.encode()),
+              "new_field_coverage": sorted(witnessed_new_fields), "cases": results}
+    args.report.write_text(json.dumps(report, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    print(f"state-fetch-forks pass rev={rev} cuts={len(results)}")
+
+
+def validate_fetch_omission_manifest(spec: dict, report: dict) -> list[dict]:
+    report_cases = {row.get("id"): row for row in report.get("cases", [])
+                    if isinstance(row, dict)}
+    all_mutants = spec.get("field_mutants", [])
+    if not isinstance(all_mutants, list):
+        raise ForkError("field mutation manifest is missing")
+    for item in all_mutants:
+        if (isinstance(item, dict) and isinstance(item.get("field"), str) and
+                item["field"].startswith("ppu_fetch_") and
+                item["field"] not in FETCH_CUT_SERIALIZED_FIELDS | FETCH_LEGACY_STATE_FIELDS):
+            raise ForkError(f"DMG fetch omission inventory has an unknown new field: {item['field']}")
+    manifest = [item for item in all_mutants
+                if isinstance(item, dict) and item.get("field") in FETCH_CUT_SERIALIZED_FIELDS]
+    by_field: dict[str, dict] = {}
+    for item in manifest:
+        path = item["field"]
+        if path in by_field:
+            raise ForkError(f"DMG fetch omission inventory has duplicate field: {path}")
+        by_field[path] = item
+    missing = FETCH_CUT_SERIALIZED_FIELDS - set(by_field)
+    extra = set(by_field) - FETCH_CUT_SERIALIZED_FIELDS
+    if missing or extra:
+        raise ForkError(
+            "DMG fetch omission inventory mismatch: "
+            f"missing={sorted(missing)} extra={sorted(extra)}"
+        )
+    for path, item in by_field.items():
+        expected_case, expected_observation = FETCH_OMISSION_CONTRACT[path]
+        if (item.get("case") != expected_case or
+                item.get("expected_observations") != [expected_observation]):
+            if expected_case == "generated:dmg_window_restart:dmg":
+                raise ForkError(f"DMG restart omission differs from its exact semantic contract: {path}")
+            raise ForkError(f"DMG fetch omission differs from its exact semantic contract: {path}")
+        case = report_cases.get(item.get("case"))
+        if case is None:
+            raise ForkError(f"DMG fetch omission references a cut outside the focused report: {path}")
+        witnessed = {row.get("id") for row in case.get("field_witnesses", [])}
+        if path not in witnessed:
+            raise ForkError(f"DMG fetch omission cut lacks a non-default field witness: {path}")
+        observations = item.get("expected_observations")
+        if (not isinstance(observations, list) or not observations or
+                not set(observations).issubset(MUTANT_OBSERVATIONS)):
+            raise ForkError(f"DMG fetch omission lacks a named semantic discrepancy: {path}")
+        malformed_reason = item.get("malformed_target_reason")
+        if "post-load-canonical-save-rejected" in observations:
+            exact_reason = MALFORMED_TARGET_REASONS.get((path, item["case"]))
+            if (observations != ["post-load-canonical-save-rejected"] or
+                    not isinstance(malformed_reason, str) or malformed_reason != exact_reason):
+                raise ForkError(f"DMG fetch save-rejection reason differs from its exact invariant: {path}")
+        elif malformed_reason is not None:
+            raise ForkError(f"unexpected DMG fetch save-rejection reason: {path}")
+    return [by_field[path] for path in sorted(FETCH_CUT_SERIALIZED_FIELDS)]
+
+
+def validate_fetch_report_identity(report: dict, rev: str, spec_raw: bytes,
+                                  source: str) -> None:
+    if (report.get("schema") != "gabbaboy-state-fetch-forks-v1" or
+            report.get("rev") != rev or report.get("spec_sha256") != digest(spec_raw) or
+            report.get("source_sha256") != digest(source.encode()) or
+            report.get("new_field_coverage") != sorted(FETCH_CUT_SERIALIZED_FIELDS)):
+        raise ForkError("focused fetch-fork report is stale or misbound to source/spec identity")
+    actual_cut_ids = [row.get("fixture_id") for row in report.get("cases", [])]
+    if actual_cut_ids != list(FETCH_CUT_FIXTURE_IDS):
+        raise ForkError("focused fetch-fork report cut inventory differs from the immutable contract")
+
+
+def validate_fetch_mutant_result(item: dict, case_id: str, returncode: int,
+                                 output: str) -> list[str]:
+    if any(marker in output for marker in (
+            "state-fork setup failure", "state-fork load failure",
+            "AddressSanitizer", "UndefinedBehaviorSanitizer", "runtime error:")):
+        raise ForkError(f"fetch omission produced setup/load/sanitizer failure: {item['field']}")
+    if re.search(r"(?im)^(?:unrelated error:|error:|fatal error:|segmentation fault|assertion failed)", output):
+        raise ForkError(f"fetch omission includes an unrelated execution error: {item['field']}")
+    marker = re.compile(
+        rf"state-fork mutation-applied field={re.escape(item['field'])} "
+        rf"case={re.escape(case_id)} skipped_assignments=(?P<count>[1-9][0-9]*) "
+        rf"field_count=(?P=count) "
+        r"retained_values=1 distinct_values=[1-9][0-9]*"
+    )
+    if not marker.search(output):
+        raise ForkError(f"fetch omission was unarmed or did not retain distinct poison: {item['field']}")
+    observations = item["expected_observations"]
+    for observation in observations:
+        if f"state-fork discrepancy case={case_id} observation={observation}" not in output:
+            raise ForkError(f"fetch omission lacks its declared semantic discrepancy: {item['field']} {observation}")
+    rejected = observations == ["post-load-canonical-save-rejected"]
+    if rejected:
+        if (returncode != 1 or
+                f"state-fork semantic-stop kind=post-load-canonical-save-rejected case={case_id} no-continuation=1" not in output or
+                f"state-fork continuation-start case={case_id}" in output):
+            raise ForkError(f"fetch omission save-rejection result is not the exact named stop: {item['field']}")
+    else:
+        if (returncode != 1 or
+                f"state-fork continuation-start case={case_id}" not in output or
+                f"state-fork pass case={case_id}" in output):
+            raise ForkError(f"fetch omission did not reach continuation after the named discrepancy: {item['field']}")
+    return observations
+
+
+def fetch_child_diagnostic(role: str, returncode: int | None,
+                           stdout: bytes, stderr: bytes, timed_out: bool = False,
+                           stream_stats: dict[str, dict[str, object]] | None = None) -> str:
+    def stream_detail(name: str, raw: bytes) -> str:
+        stats = (stream_stats or {}).get(name, {})
+        sample = stats.get("sample_tail", raw[-FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES:])
+        total = stats.get("bytes", len(raw))
+        stream_hash = stats.get("sha256", digest(raw))
+        omitted = max(0, int(total) - len(sample))
+        return (f"{name}_bytes={total} {name}_sha256={stream_hash} "
+                f"{name}_tail_omitted={omitted} {name}_tail={sample!r}")
+
+    status = "timeout" if timed_out else f"exit_code={returncode}"
+    return (f"fetch omission child role={role} {status} "
+            f"output_limit_bytes={FETCH_MUTANT_OUTPUT_MAX_BYTES} "
+            f"{stream_detail('stdout', stdout)} {stream_detail('stderr', stderr)}")
+
+
+def decode_fetch_child_output(raw: bytes, stream: str, field: str) -> str:
+    if len(raw) > FETCH_MUTANT_OUTPUT_MAX_BYTES:
+        raise ForkError(
+            f"fetch omission child {stream} exceeded its output bound for {field}: "
+            f"{len(raw)} > {FETCH_MUTANT_OUTPUT_MAX_BYTES} bytes")
+    try:
+        return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError as exc:
+        raise ForkError(f"fetch omission child {stream} was not valid UTF-8 for {field}: {exc}") from exc
+
+
+def retain_fetch_child_diagnostic(directory: Path, rev: str, field: str, case_id: str,
+                                  role: str, command: list[str], returncode: int | None,
+                                  stdout: bytes, stderr: bytes, timed_out: bool = False,
+                                  stream_stats: dict[str, dict[str, object]] | None = None) -> None:
+    if field != FETCH_MUTANT_DIAGNOSTIC_FIELD:
+        return
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if directory.is_symlink() or not directory.is_dir():
+        raise ForkError("fetch omission diagnostics path is not a regular directory")
+    stem = f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-{role}"
+    members: dict[str, dict[str, object]] = {}
+    for name, raw in (("stdout", stdout), ("stderr", stderr)):
+        stats = (stream_stats or {}).get(name, {})
+        total = stats.get("bytes", len(raw))
+        stream_hash = stats.get("sha256", digest(raw))
+        retain_raw = type(total) is int and total <= FETCH_MUTANT_OUTPUT_MAX_BYTES and \
+            len(raw) <= FETCH_MUTANT_OUTPUT_MAX_BYTES
+        row: dict[str, object] = {
+            "bytes": total, "sha256": stream_hash, "retained": retain_raw,
+        }
+        if retain_raw:
+            target = directory / f"{stem}.{name}.bin"
+            try:
+                with target.open("xb") as output_file:
+                    output_file.write(raw)
+            except OSError as exc:
+                raise ForkError(f"cannot retain fetch omission {name} evidence: {exc}") from exc
+            row["path"] = target.name
+        members[name] = row
+    metadata = {
+        "schema": "gabbaboy-fetch-omission-child-v1",
+        "revision": rev,
+        "field": field,
+        "case": case_id,
+        "role": role,
+        "command": command,
+        "cwd": "repository-root",
+        "returncode": returncode,
+        "timed_out": timed_out,
+        "run_id": os.environ.get("GITHUB_RUN_ID"),
+        "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+        "output_limit_bytes_per_stream": FETCH_MUTANT_OUTPUT_MAX_BYTES,
+        "streams": members,
+    }
+    metadata_path = directory / f"{stem}.json"
+    try:
+        with metadata_path.open("x", encoding="utf-8") as metadata_file:
+            json.dump(metadata, metadata_file, sort_keys=True, indent=2)
+            metadata_file.write("\n")
+    except (OSError, TypeError, ValueError) as exc:
+        raise ForkError(f"cannot retain fetch omission child metadata: {exc}") from exc
+
+
+def _drain_fetch_child_stream(stream, record: dict[str, object], overflowed: threading.Event) -> None:
+    buffer = bytearray()
+    sample_tail = bytearray()
+    hasher = hashlib.sha256()
+    total = 0
+    try:
+        fd = stream.fileno()
+        while True:
+            chunk = os.read(fd, 8192)
+            if not chunk:
+                break
+            total += len(chunk)
+            hasher.update(chunk)
+            remaining = FETCH_MUTANT_OUTPUT_MAX_BYTES - len(buffer)
+            if remaining > 0:
+                buffer.extend(chunk[:remaining])
+            sample_tail.extend(chunk)
+            if len(sample_tail) > FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES:
+                del sample_tail[:-FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES]
+            if total > FETCH_MUTANT_OUTPUT_MAX_BYTES:
+                overflowed.set()
+    except OSError as exc:
+        record["read_error"] = str(exc)
+    finally:
+        record["buffer"] = bytes(buffer)
+        record["sample_tail"] = bytes(sample_tail)
+        record["bytes"] = total
+        record["sha256"] = hasher.hexdigest()
+
+
+def _terminate_fetch_child(process: subprocess.Popen, force: bool = False) -> None:
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+        elif process.poll() is None:
+            process.kill() if force else process.terminate()
+    except ProcessLookupError:
+        pass
+    except OSError:
+        pass
+    if process.poll() is not None or force:
+        process.wait()
+        return
+    try:
+        process.wait(timeout=0.1)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGKILL)
+            else:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def run_bounded_fetch_child(command: list[str], cwd: Path, timeout: float) -> dict[str, object]:
+    try:
+        process = subprocess.Popen(
+            command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, start_new_session=(os.name == "posix"), close_fds=True)
+    except OSError as exc:
+        raise ForkError(f"cannot start fetch omission child: {exc}") from exc
+    overflowed = threading.Event()
+    captures = {name: {"buffer": b"", "bytes": 0, "sha256": digest(b"")}
+                for name in ("stdout", "stderr")}
+    assert process.stdout is not None and process.stderr is not None
+    readers = [
+        threading.Thread(target=_drain_fetch_child_stream,
+                         args=(process.stdout, captures["stdout"], overflowed), daemon=True),
+        threading.Thread(target=_drain_fetch_child_stream,
+                         args=(process.stderr, captures["stderr"], overflowed), daemon=True),
+    ]
+    for reader in readers:
+        reader.start()
+
+    deadline = time.monotonic() + timeout
+    timed_out = False
+    was_over_limit = False
+    while process.poll() is None:
+        if overflowed.wait(0.005):
+            was_over_limit = True
+            _terminate_fetch_child(process, force=True)
+            break
+        if time.monotonic() >= deadline:
+            timed_out = True
+            _terminate_fetch_child(process)
+            break
+    returncode = process.wait()
+    for reader in readers:
+        reader.join(timeout=1.0)
+    if any(reader.is_alive() for reader in readers):
+        _terminate_fetch_child(process, force=True)
+        for stream in (process.stdout, process.stderr):
+            stream.close()
+        for reader in readers:
+            reader.join(timeout=1.0)
+    if any(reader.is_alive() for reader in readers):
+        raise ForkError("fetch omission child output readers did not stop after process cleanup")
+    if any("read_error" in record for record in captures.values()):
+        raise ForkError("fetch omission child output stream could not be drained")
+    stats = {name: {"bytes": record["bytes"], "sha256": record["sha256"],
+                    "sample_tail": record["sample_tail"]}
+             for name, record in captures.items()}
+    was_over_limit = was_over_limit or any(
+        record["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES for record in stats.values())
+    return {
+        "returncode": returncode,
+        "stdout": captures["stdout"]["buffer"],
+        "stderr": captures["stderr"]["buffer"],
+        "stream_stats": stats,
+        "timed_out": timed_out,
+        "over_limit": was_over_limit,
+        "reaped": process.poll() is not None,
+    }
+
+
+def run_fetch_omission_self_tests(spec: dict, rev: str) -> None:
+    fields = [item for item in spec["field_mutants"]
+              if isinstance(item, dict) and item.get("field") in FETCH_CUT_SERIALIZED_FIELDS]
+    synthetic_cases: dict[str, dict] = {}
+    for item in fields:
+        row = synthetic_cases.setdefault(item["case"],
+            {"id": item["case"], "field_witnesses": []})
+        row["field_witnesses"].append({"id": item["field"]})
+    synthetic_report = {"cases": list(synthetic_cases.values())}
+    validate_fetch_omission_manifest(spec, synthetic_report)
+
+    stale_restart = json.loads(json.dumps(spec))
+    restart_item = next((item for item in stale_restart["field_mutants"]
+                         if item.get("field") == "ppu_window_y_triggered"), None)
+    if restart_item is None:
+        raise ForkError("restart-specific omission negative control has no declared field")
+    restart_item["case"] = "generated:dmg_window_history:dmg"
+    restart_item["expected_observations"] = ["post-load-canonical-save-rejected"]
+    try:
+        validate_fetch_omission_manifest(stale_restart, synthetic_report)
+    except ForkError as exc:
+        if "restart omission" not in str(exc):
+            raise ForkError(f"stale restart mapping control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted the generic pre-restart witness")
+
+    missing = json.loads(json.dumps(spec))
+    missing["field_mutants"] = [item for item in missing["field_mutants"]
+                                if item.get("field") != sorted(FETCH_CUT_SERIALIZED_FIELDS)[0]]
+    try:
+        validate_fetch_omission_manifest(missing, synthetic_report)
+    except ForkError as exc:
+        if "inventory mismatch" not in str(exc):
+            raise ForkError(f"fetch missing-field control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted a missing new-field record")
+
+    duplicate = json.loads(json.dumps(spec))
+    duplicate_item = next(item for item in duplicate["field_mutants"]
+                          if item.get("field") == sorted(FETCH_CUT_SERIALIZED_FIELDS)[0])
+    duplicate["field_mutants"].append(json.loads(json.dumps(duplicate_item)))
+    try:
+        validate_fetch_omission_manifest(duplicate, synthetic_report)
+    except ForkError as exc:
+        if "duplicate field" not in str(exc):
+            raise ForkError(f"fetch duplicate-field control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted a duplicate new-field record")
+
+    unknown = json.loads(json.dumps(spec))
+    unknown["field_mutants"].append({"field": "ppu_fetch_uninventoried", "case": "x",
+                                      "expected_observations": ["post-load-canonical-state-bytes"]})
+    try:
+        validate_fetch_omission_manifest(unknown, synthetic_report)
+    except ForkError as exc:
+        if "unknown new field" not in str(exc):
+            raise ForkError(f"fetch unknown-field control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted an unknown new-field record")
+
+    wrong_reason = json.loads(json.dumps(spec))
+    rejection = next(item for item in wrong_reason["field_mutants"]
+                     if item.get("field") in FETCH_CUT_SERIALIZED_FIELDS and
+                     "malformed_target_reason" in item)
+    rejection["malformed_target_reason"] = "state was rejected"
+    try:
+        validate_fetch_omission_manifest(wrong_reason, synthetic_report)
+    except ForkError as exc:
+        if "exact invariant" not in str(exc):
+            raise ForkError(f"fetch false-kill control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted a generic save-rejection claim")
+
+    false_kill = next(item for item in fields if item["expected_observations"] != ["post-load-canonical-save-rejected"])
+    try:
+        validate_fetch_mutant_result(false_kill, false_kill["case"], 2,
+                                     "state-fork setup failure: sanitizer/control did not run")
+    except ForkError as exc:
+        if "setup/load/sanitizer" not in str(exc):
+            raise ForkError(f"fetch false-kill output control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted setup-only output as a semantic kill")
+
+    missing_evidence_output = (
+        f"state-fork discrepancy case={false_kill['case']} "
+        "observation=post-load-canonical-state-bytes\n"
+        f"state-fork continuation-start case={false_kill['case']}\n"
+    )
+    try:
+        validate_fetch_mutant_result(false_kill, false_kill["case"], 1,
+                                     missing_evidence_output)
+    except ForkError as exc:
+        if "unarmed or did not retain distinct poison" not in str(exc):
+            raise ForkError(f"fetch missing-mutant-evidence control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted missing mutant execution evidence")
+
+    array_mutant = {
+        "field": "ppu_object_pending_attributes",
+        "expected_observations": ["post-load-canonical-save-rejected"],
+    }
+    array_case = "generated:dmg_object_overlap:dmg"
+    array_output = (
+        f"state-fork mutation-applied field={array_mutant['field']} case={array_case} "
+        "skipped_assignments=160 field_count=160 retained_values=1 distinct_values=160\n"
+        f"state-fork discrepancy case={array_case} "
+        "observation=post-load-canonical-save-rejected\n"
+        f"state-fork semantic-stop kind=post-load-canonical-save-rejected "
+        f"case={array_case} no-continuation=1\n"
+    )
+    validate_fetch_mutant_result(array_mutant, array_case, 1, array_output)
+
+    unrelated_error_output = (
+        f"state-fork mutation-applied field={false_kill['field']} case={false_kill['case']} "
+        "skipped_assignments=1 field_count=1 retained_values=1 distinct_values=1\n"
+        f"state-fork discrepancy case={false_kill['case']} observation=post-load-canonical-state-bytes\n"
+        f"state-fork continuation-start case={false_kill['case']}\nunrelated error: forced runner failure\n"
+    )
+    try:
+        validate_fetch_mutant_result(false_kill, false_kill["case"], 1,
+                                     unrelated_error_output)
+    except ForkError as exc:
+        if "unrelated execution error" not in str(exc):
+            raise ForkError(f"fetch unrelated-error control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted an unrelated runner error as an omission")
+
+    high_address = next(item for item in fields if item["field"] == FETCH_MUTANT_DIAGNOSTIC_FIELD)
+    high_case = high_address["case"]
+    high_witness = (
+        f"state-fork mutation-applied field={high_address['field']} case={high_case} "
+        "skipped_assignments=1 field_count=1 retained_values=1 distinct_values=1\n"
+        f"state-fork discrepancy case={high_case} observation=post-load-canonical-state-bytes\n"
+    )
+    high_continuation = f"state-fork continuation-start case={high_case}\n"
+    split_stdout = high_witness.encode("utf-8")
+    split_stderr = high_continuation.encode("utf-8")
+    validate_fetch_mutant_result(high_address, high_case, 1,
+                                 split_stdout.decode("utf-8") + split_stderr.decode("utf-8"))
+    rejected_detail = fetch_child_diagnostic("mutant", 2, high_witness.encode(),
+                                             b"stderr-only failure marker\n")
+    try:
+        validate_fetch_mutant_result(high_address, high_case, 2, high_witness)
+    except ForkError as exc:
+        detail = f"{exc}\n{rejected_detail}"
+        if ("did not reach continuation" not in detail or "exit_code=2" not in detail or
+                "stdout_tail=" not in detail or "stderr_tail=" not in detail or
+                "stderr-only failure marker" not in detail):
+            raise ForkError(f"fetch separate-stream diagnostic control failed: {detail}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted a wrong-exit result without continuation")
+
+    clipped = fetch_child_diagnostic("mutant", 1,
+                                     b"x" * (FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES + 17), b"")
+    if f"stdout_tail_omitted=17" not in clipped:
+        raise ForkError("fetch child diagnostic did not bound its stream sample")
+    try:
+        decode_fetch_child_output(b"x" * (FETCH_MUTANT_OUTPUT_MAX_BYTES + 1),
+                                  "stdout", FETCH_MUTANT_DIAGNOSTIC_FIELD)
+    except ForkError as exc:
+        if "exceeded its output bound" not in str(exc):
+            raise ForkError(f"fetch child output-bound control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted an over-bound child stream")
+    noisy_child = [sys.executable, "-I", "-c",
+                   "import os\nchunk=b'x'*8192\nwhile True:\n os.write(1, chunk)\n os.write(2, chunk)\n"]
+    bounded = run_bounded_fetch_child(noisy_child, ROOT, 5.0)
+    bounded_stdout, bounded_stderr = bounded["stdout"], bounded["stderr"]
+    bounded_stats = bounded["stream_stats"]
+    if (not bounded["over_limit"] or bounded["timed_out"] or not bounded["reaped"] or
+            bounded["returncode"] == 0 or
+            any(len(bounded[name]) > FETCH_MUTANT_OUTPUT_MAX_BYTES for name in ("stdout", "stderr")) or
+            not any(bounded_stats[name]["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES
+                    for name in ("stdout", "stderr"))):
+        raise ForkError("bounded fetch child control did not stop/reap an over-output producer safely")
+    with tempfile.TemporaryDirectory(prefix="gbb-fetch-omission-controls-") as temp:
+        evidence_dir = Path(temp) / "diagnostics"
+        command = ["test_state_fork_mutant", "generated_fields", "dmg_fetch_latched_window",
+                   "dmg", "--budget", "2968", "--mutant", FETCH_MUTANT_DIAGNOSTIC_FIELD]
+        retain_fetch_child_diagnostic(evidence_dir, rev, FETCH_MUTANT_DIAGNOSTIC_FIELD,
+                                      high_case, "mutant", command, 1,
+                                      split_stdout, split_stderr)
+        record = json.loads((evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.json").read_text())
+        if (record.get("schema") != "gabbaboy-fetch-omission-child-v1" or
+                record.get("streams", {}).get("stdout", {}).get("sha256") != digest(split_stdout) or
+                (evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.stdout.bin").read_bytes() != split_stdout or
+                (evidence_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.stderr.bin").read_bytes() != split_stderr):
+            raise ForkError("fetch child diagnostic retention changed or misbound its raw streams")
+        bounded_dir = Path(temp) / "bounded-diagnostics"
+        retain_fetch_child_diagnostic(
+            bounded_dir, rev, FETCH_MUTANT_DIAGNOSTIC_FIELD, high_case, "mutant",
+            command, bounded["returncode"], bounded_stdout, bounded_stderr,
+            stream_stats=bounded_stats)
+        bounded_record = json.loads(
+            (bounded_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.json").read_text(encoding="utf-8"))
+        bounded_members = bounded_record["streams"]
+        for name in ("stdout", "stderr"):
+            binary = bounded_dir / f"{FETCH_MUTANT_DIAGNOSTIC_FIELD}-mutant.{name}.bin"
+            if binary.exists() and binary.stat().st_size > FETCH_MUTANT_OUTPUT_MAX_BYTES:
+                raise ForkError("fetch child diagnostic wrote a stream beyond its byte cap")
+            if bounded_stats[name]["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES and (
+                    binary.exists() or bounded_members[name].get("retained") is not False or
+                    "path" in bounded_members[name]):
+                raise ForkError("fetch child diagnostic retained an over-bound stream")
+            if (bounded_members[name].get("bytes") != bounded_stats[name]["bytes"] or
+                    bounded_members[name].get("sha256") != bounded_stats[name]["sha256"]):
+                raise ForkError("fetch child diagnostic lost bounded stream counts or digests")
+
+    wrong_revision = {"schema": "gabbaboy-state-fetch-forks-v1", "rev": "0" * 40,
+                      "spec_sha256": digest(b""), "source_sha256": digest(b""),
+                      "new_field_coverage": sorted(FETCH_CUT_SERIALIZED_FIELDS),
+                      "cases": [{"fixture_id": item} for item in FETCH_CUT_FIXTURE_IDS]}
+    try:
+        validate_fetch_report_identity(wrong_revision, rev, b"", "")
+    except ForkError as exc:
+        if "stale or misbound" not in str(exc):
+            raise ForkError(f"fetch wrong-revision control failed for wrong reason: {exc}") from exc
+    else:
+        raise ForkError("fetch omission checker accepted a wrong source revision")
+    print("state-fetch omission self-test pass missing=refused duplicate=refused "
+          "unknown-field=refused false-kill=refused missing-mutant-evidence=refused "
+          "array-witness=accepted unrelated-error=refused wrong-revision=refused "
+          "streams=separate output-bound=32KiB noisy-child=reaped diagnostics=bounded")
+
+
+def run_fetch_omission_controls(args: argparse.Namespace) -> None:
+    rev = checked_rev(args.rev, args.repo)
+    spec, spec_raw = load_spec(rev, args.repo)
+    source = git_blob(rev, "src/core/gabbaboy.c", args.repo).decode("utf-8")
+    if not args.check or not args.test_exe or not args.report:
+        raise ForkError("--fetch-omission-controls needs --check, --test-exe and --report")
+    try:
+        report = json.loads(args.check.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ForkError(f"cannot read focused fetch-fork report {args.check}: {exc}") from exc
+    validate_fetch_report_identity(report, rev, spec_raw, source)
+    manifest = validate_fetch_omission_manifest(spec, report)
+    fixture_by_case = {f"generated:{row['id']}:dmg": row for row in fetch_cut_fixtures(spec)}
+    started = time.monotonic()
+    deadline = started + 45.0
+    omissions = []
+
+    def run_child(command: list[str], role: str, item: dict, case_id: str,
+                  timeout: float) -> tuple[int, str, str]:
+        child = run_bounded_fetch_child(command, args.repo, timeout)
+        child_stdout = child["stdout"]
+        child_stderr = child["stderr"]
+        stream_stats = child["stream_stats"]
+        returncode = child["returncode"]
+        retain_dir = os.environ.get("GBB_STATE_FETCH_DIAGNOSTICS_DIR")
+        if retain_dir:
+            retain_fetch_child_diagnostic(Path(retain_dir), rev, item["field"], case_id,
+                                          role, ["test_state_fork_mutant", *command[1:]],
+                                          returncode, child_stdout, child_stderr,
+                                          timed_out=child["timed_out"], stream_stats=stream_stats)
+        detail = fetch_child_diagnostic(role, returncode, child_stdout, child_stderr,
+                                        timed_out=child["timed_out"], stream_stats=stream_stats)
+        if child["timed_out"]:
+            raise ForkError(f"fetch omission {role} timed out: {item['field']}\n{detail}")
+        over_limit = next((name for name in ("stdout", "stderr")
+                           if stream_stats[name]["bytes"] > FETCH_MUTANT_OUTPUT_MAX_BYTES), None)
+        if over_limit is not None:
+            total = stream_stats[over_limit]["bytes"]
+            raise ForkError(
+                f"fetch omission child {over_limit} exceeded its output bound for {item['field']}: "
+                f"{total} > {FETCH_MUTANT_OUTPUT_MAX_BYTES} bytes\n{detail}")
+        try:
+            decoded_stdout = decode_fetch_child_output(child_stdout, "stdout", item["field"])
+            decoded_stderr = decode_fetch_child_output(child_stderr, "stderr", item["field"])
+        except ForkError as exc:
+            raise ForkError(f"{exc}\n{detail}") from exc
+        if not child["reaped"]:
+            raise ForkError("fetch omission child was not reaped after completion")
+        return returncode, decoded_stdout, decoded_stderr
+
+    for item in manifest:
+        case_id = item["case"]
+        fixture = fixture_by_case.get(case_id)
+        if fixture is None:
+            raise ForkError(f"DMG fetch omission references an unknown generated cut: {item['field']}")
+        budget = fixture.get("prefix_budgets", {}).get("dmg")
+        if not isinstance(budget, int) or budget <= 0:
+            raise ForkError(f"DMG fetch omission has no positive prefix budget: {item['field']}")
+        command = [str(args.test_exe), "generated_fields", fixture["id"], "dmg",
+                   "--budget", str(budget)]
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ForkError("focused fetch omission controls exceeded their 45-second internal budget")
+        baseline_code, baseline_stdout, baseline_stderr = run_child(
+            command, "baseline", item, case_id, min(5.0, remaining))
+        baseline_output = baseline_stdout + baseline_stderr
+        if (baseline_code != 0 or
+                f"state-fork continuation-start case={case_id}" not in baseline_output or
+                f"state-fork pass case={case_id}" not in baseline_output or
+                "state-fork setup failure" in baseline_output):
+            raise ForkError(f"fetch omission clean save/load continuation failed: {item['field']}\n"
+                            f"{fetch_child_diagnostic('baseline', baseline_code, baseline_stdout.encode(), baseline_stderr.encode())}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ForkError("focused fetch omission controls exceeded their 45-second internal budget")
+        mutant_command = command + ["--mutant", item["field"]]
+        mutant_code, mutant_stdout, mutant_stderr = run_child(
+            mutant_command, "mutant", item, case_id, min(5.0, remaining))
+        mutant_output = mutant_stdout + mutant_stderr
+        try:
+            observed = validate_fetch_mutant_result(item, case_id, mutant_code, mutant_output)
+        except ForkError as exc:
+            raise ForkError(f"{exc}\n{fetch_child_diagnostic('mutant', mutant_code, mutant_stdout.encode(), mutant_stderr.encode())}") from exc
+        omissions.append({
+            "field": item["field"], "case": case_id,
+            "expected_observations": item["expected_observations"],
+            "observed_observations": observed,
+            "baseline_stdout_sha256": digest(baseline_stdout.encode()),
+            "baseline_stderr_sha256": digest(baseline_stderr.encode()),
+            "mutant_stdout_sha256": digest(mutant_stdout.encode()),
+            "mutant_stderr_sha256": digest(mutant_stderr.encode()),
+            "mutant_runner_sha256": digest(args.test_exe.read_bytes()),
+        })
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps({
+        "schema": "gabbaboy-state-fetch-omissions-v1", "rev": rev,
+        "spec_sha256": digest(spec_raw), "cut_report_sha256": digest(args.check.read_bytes()),
+        "source_sha256": digest(source.encode()),
+        "runner_sha256": digest(args.test_exe.read_bytes()),
+        "omissions": omissions,
+    }, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    controls = subprocess.run(
+        [sys.executable, "-I", str(ROOT / "tests/scripts/test-state-fork-mutant-controls.py"),
+         str(ROOT / "tests/scripts/verify-state-forks.py"), str(args.repo), rev,
+         "--fetch-omissions"],
+        cwd=args.repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, check=False, timeout=max(1.0, deadline - time.monotonic()),
+    )
+    if controls.returncode != 0:
+        raise ForkError(f"focused omission negative controls failed:\n{controls.stdout[-4000:]}")
+    print(controls.stdout.rstrip())
+    print(f"state-fetch omission controls pass rev={rev} fields={len(omissions)} positives={len(omissions)} negatives={len(omissions)} controls=missing,duplicate,unknown-field,false-kill,wrong-revision")
 
 
 def fork_mutant_source(source: str) -> str:
@@ -728,7 +1604,7 @@ def validate_report(report: dict, spec: dict, source: str, rev: str) -> list[str
         public_seeds = case.get("public_state_seeds", [])
         if expected_seeded:
             if (len(public_seeds) != 1 or public_seeds[0].get("case") != case.get("id") or
-                public_seeds[0].get("origin") != "crc-valid-public-load" or
+                public_seeds[0].get("origin") != fixture.get("seed_origin", "crc-valid-public-load") or
                 public_seeds[0].get("fields", "").split(",") != expected_seeded):
                 raise ForkError(f"generated accepted-state load witness differs from fixture contract: {case.get('id')}")
         elif public_seeds:
@@ -946,6 +1822,42 @@ MALFORMED_TARGET_REASONS = {
         "At the native_pipeline CGB cut, the effective WRAM bank is derived from the restored SVBK value; the accepted-state invariant requires wram_bank=(svbk==0 ? 1 : svbk), so omitting the cache assignment causes canonical save rejection.",
     ("svbk", "generated:native_pipeline:cgb"):
         "At the native_pipeline CGB cut, wram_bank is greater than one and the accepted-state invariant requires it to equal SVBK; raw SVBK zero only aliases effective bank one, so no distinct valid SVBK value exists and canonical save rejects the omitted target.",
+    ("ppu_fetch_source", "generated:dmg_fetch_map_address:dmg"):
+        "At the DMG map-address cut, the active fetch source is the window and ppu_window_started is set; the accepted-state invariant requires ppu_fetch_source and ppu_window_started to agree, so omitting the source latch rejects the target at canonical save.",
+    ("ppu_fetch_stage", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_fetch_stage is MAP_DATA (1) while the sampled map address is 0x9801 and the window source is 1. The XOR poison is outside the stage range, so the legal fallback is MAP_ADDRESS (0); live field validation accepts 0, then the accepted-state stage/latch rule rejects MAP_ADDRESS with nonzero map/source latches at canonical save.",
+    ("ppu_fine_scroll", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_fine_scroll is 3, ppu_transfer_age is 11 and ppu_output_x is 2. Once output starts, the lower and upper DMG transfer-age bounds pin fine scroll to 3; the bounded distinct-value poison probe therefore retains 3 ^ 0x5A = 0x59. Live field validation requires ppu_fine_scroll <= 7, so canonical save rejects that retained poison.",
+    ("ppu_transfer_age", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_transfer_age is 11, ppu_fine_scroll is 3 and ppu_output_x is 2. The lower and upper DMG transfer-age bounds pin the value to 8 plus fine scroll (11); the bounded distinct-value poison probe rejects candidates 0 through 3 at the lower bound and retains 11 ^ 0x5A = 0x51. Live field validation first rejects 0x51 above the field limit 15; the relational upper bound is also 11.",
+    ("ppu_window_started", "generated:dmg_ppu_pipeline:dmg"):
+        "At the DMG pipeline cut, ppu_fetch_stage is MAP_DATA (1), ppu_fetch_source is the window (1), and ppu_window_started is set (1). Boolean poisoning toggles ppu_window_started from 1 to 0; live field validation accepts 0, then the accepted-state source/window-started equality rejects the mismatch at canonical save.",
+    ("ppu_object_fetch_stage", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, LOW_DATA is active with a captured low-plane address, object ownership and four stages remaining; omitting the stage leaves the target IDLE while these active bytes remain, violating the idle-object invariant and causing canonical save rejection.",
+    ("ppu_object_fetch_slot", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, active slot 1 is the selected object whose left edge matches ppu_output_x and whose processed bit is set; omitting the slot leaves the target's poisoned slot, whose selected geometry does not match the active merge position, so canonical save rejects it.",
+    ("ppu_object_fetch_row", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, row 1 is derived from LY and the selected object's Y coordinate; omitting the row leaves the poisoned row, which differs from the derived row and violates the object-fetch relation.",
+    ("ppu_object_fetch_tile", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, selected OAM entry 1 supplies tile 1; omitting the tile leaves the poisoned tile, which differs from the selected object's derived tile and violates the object-fetch relation.",
+    ("ppu_object_fetch_low_address", "generated:dmg_object_low_data:dmg"):
+        "At the dmg_object_low_data cut, tile 1 row 1 requires low-plane address 0x8012; omitting the address leaves the poisoned value and violates the stage's exact address relation.",
+    ("ppu_object_fetch_high_address", "generated:dmg_object_high_data:dmg"):
+        "At the dmg_object_high_data cut, the high-plane address must equal the latched low-plane address plus one (0x8013); omitting it violates the exact stage address relation.",
+    ("ppu_object_pending_raw", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, each pending raw color must agree with its object attributes and selected-object identity; omitting the raw plane leaves poisoned colors that make those pending arrays inconsistent, so canonical save rejects the state.",
+    ("ppu_object_pending_attributes", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, pending attributes must match the selected object named by each nonzero pending index; omitting attributes leaves poisoned values that violate that relation, so canonical save rejects the state.",
+    ("ppu_object_pending_index", "generated:dmg_object_overlap:dmg"):
+        "At the dmg_object_overlap cut, every nonzero pending raw color must name its selected OAM object with a valid one-based identity; omitting indices leaves zero or unrelated poisoned identities and canonical save rejects the state.",
+    ("ppu_dmg_fetch_owner", "generated:dmg_object_low_address:dmg"):
+        "At the dmg_object_low_address cut, the non-idle LOW_ADDRESS stage requires OBJECT ownership; omitting ppu_dmg_fetch_owner leaves the target's BACKGROUND owner and violates the fetch-owner relation, so canonical save rejects it.",
+    ("ppu_dmg_object_wait", "generated:dmg_object_wait:dmg"):
+        "At the dmg_object_wait cut, the WAIT stage requires the exact six-half-dot handoff wait; omitting ppu_dmg_object_wait leaves a different value and violates the wait-stage relation, so canonical save rejects it.",
+    ("ppu_dmg_object_progress", "generated:dmg_object_wait:dmg"):
+        "At the dmg_object_wait cut, the WAIT stage requires five remaining object-fetch stages; omitting ppu_dmg_object_progress leaves a different value and violates the wait-stage relation, so canonical save rejects it.",
+    ("ppu_window_y_triggered", "generated:dmg_window_restart:dmg"):
+        "At the dmg_window_restart cut, the retained line-1 restart state has ppu_window_started set and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-restart relation, so canonical save rejects it.",
 }
 
 
@@ -1238,6 +2150,61 @@ def self_test_inventory(args: argparse.Namespace) -> None:
             any(case.get("source") == PPU_MANIFEST_PATH or
                 str(case.get("rom", "")).startswith("fixtures/ppu/") for case in cases)):
         raise ForkError("positive PPU metadata accounting changed the 153-case continuation work list")
+    fetch_controls = 0
+
+    def reject_fetch_mutation(label: str, expected: str, mutate) -> None:
+        nonlocal fetch_controls
+        candidate = json.loads(json.dumps(spec))
+        mutate(candidate)
+        try:
+            fetch_cut_fixtures(candidate)
+        except ForkError as error:
+            if expected not in str(error):
+                raise ForkError(f"fetch inventory control {label} failed for the wrong reason: {error}") from None
+            fetch_controls += 1
+            return
+        raise ForkError(f"fetch inventory control accepted {label}")
+
+    reject_fetch_mutation(
+        "missing object category", "omits a required category",
+        lambda candidate: next(row for row in candidate["generated_field_fixtures"]
+                               if row.get("id") == "dmg_object_wait")["required_categories"].remove(
+                                   "ppu_object_fetch"),
+    )
+    reject_fetch_mutation(
+        "missing object field", "omits a required field",
+        lambda candidate: next(row for row in candidate["generated_field_fixtures"]
+                               if row.get("id") == "dmg_object_wait")["required_fields"].remove(
+                                   "ppu_object_fetch_stage"),
+    )
+    reject_fetch_mutation(
+        "duplicate object fixture", "duplicate object/window fixture",
+        lambda candidate: candidate["generated_field_fixtures"].append(json.loads(json.dumps(
+            next(row for row in candidate["generated_field_fixtures"]
+                 if row.get("id") == "dmg_object_wait")))),
+    )
+    reject_fetch_mutation(
+        "unknown object fixture", "cut inventory mismatch",
+        lambda candidate: candidate["generated_field_fixtures"].append(
+            {"id": "dmg_object_uninventoried"}),
+    )
+    boundary_fixture = next(row for row in fetch_cut_fixtures(spec)
+                            if row.get("id") == "dmg_object_wait")
+    boundary_case = "generated:dmg_object_wait:dmg"
+    correct_rows = [{"case": boundary_case, "id": key, "value": str(value)}
+                    for key, value in boundary_fixture["required_boundary_values"].items()]
+    validate_fetch_cut_boundary(boundary_fixture, correct_rows)
+    wrong_rows = json.loads(json.dumps(correct_rows))
+    wrong_rows[0]["value"] = str(int(wrong_rows[0]["value"]) + 1)
+    try:
+        validate_fetch_cut_boundary(boundary_fixture, wrong_rows)
+    except ForkError as error:
+        if "exact boundary values differ" not in str(error):
+            raise ForkError(f"fetch wrong-boundary control failed for the wrong reason: {error}") from None
+        fetch_controls += 1
+    else:
+        raise ForkError("fetch inventory control accepted a wrong boundary value")
+
     controls = 0
 
     def reject_mutation(label: str, expected: str, mutate) -> None:
@@ -1287,14 +2254,17 @@ def self_test_inventory(args: argparse.Namespace) -> None:
     )
     if controls != 7:
         raise ForkError(f"PPU inventory self-test control count changed: {controls}")
-    print("state-fork PPU inventory pass active=4 excluded=5 metadata-only "
-          "scheduled=0 executed=0 continuation=153 controls=7")
+    print(f"state-fork PPU inventory pass active=4 excluded=5 metadata-only "
+          f"scheduled=0 executed=0 continuation=153 controls=7 fetch-controls={fetch_controls}")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--rev")
     parser.add_argument("--repo", type=Path, default=ROOT)
+    parser.add_argument("--fetch-forks", action="store_true")
+    parser.add_argument("--fetch-omission-controls", action="store_true")
+    parser.add_argument("--self-test-fetch-omission-controls", action="store_true")
     parser.add_argument("--self-test-inventory", action="store_true")
     parser.add_argument("--matrix-shard", action="store_true")
     parser.add_argument("--matrix-summary", action="store_true")
@@ -1337,7 +2307,38 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
-        if args.self_test_inventory:
+        if args.fetch_omission_controls:
+            if (not args.rev or not args.check or not args.test_exe or not args.report or
+                    any((args.fetch_forks, args.self_test_inventory, args.matrix_shard,
+                         args.matrix_summary, args.self_test, args.mutants,
+                         args.mutant_controls, args.mutant_summary,
+                         args.materialize_mutant_core, args.output, args.report_dir,
+                         args.build_dir, args.control_exe, args.mutant_core))):
+                raise ForkError("--fetch-omission-controls needs --rev, --check, --test-exe and --report")
+            run_fetch_omission_controls(args)
+        elif args.self_test_fetch_omission_controls:
+            if (not args.rev or any((args.fetch_forks, args.fetch_omission_controls,
+                                     args.self_test_inventory, args.matrix_shard,
+                                     args.matrix_summary, args.self_test, args.mutants,
+                                     args.mutant_controls, args.mutant_summary,
+                                     args.materialize_mutant_core, args.output,
+                                     args.report, args.report_dir, args.build_dir,
+                                     args.check, args.test_exe, args.control_exe,
+                                     args.mutant_core))):
+                raise ForkError("--self-test-fetch-omission-controls needs only --rev and --repo")
+            rev = checked_rev(args.rev, args.repo)
+            spec, _ = load_spec(rev, args.repo)
+            run_fetch_omission_self_tests(spec, rev)
+        elif args.fetch_forks:
+            if (not args.rev or any((args.self_test_inventory, args.matrix_shard,
+                                     args.matrix_summary, args.mutant_controls, args.check,
+                                     args.self_test, args.mutants, args.mutant_summary,
+                                     args.materialize_mutant_core, args.output,
+                                     args.report_dir, args.build_dir, args.control_exe,
+                                     args.mutant_core))):
+                raise ForkError("--fetch-forks accepts only --rev, --repo, --test-exe and --report")
+            run_fetch_forks(args)
+        elif args.self_test_inventory:
             if (not args.rev or any((args.matrix_shard, args.matrix_summary, args.mutant_controls,
                                      args.check, args.self_test, args.mutants, args.mutant_summary,
                                      args.materialize_mutant_core, args.output, args.report,

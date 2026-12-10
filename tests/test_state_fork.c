@@ -281,6 +281,55 @@ static void build_generated_dmg_pipeline_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]
                          0x00u, 0x00u, program, length);
 }
 
+static void build_generated_dmg_fetch_cut_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE],
+                                             unsigned object_variant) {
+    uint8_t program[256];
+    size_t length = 0u;
+    length = emit_ldh_write(program, length, 0x40u, 0x00u); /* Initialize PPU memory while LCD is off. */
+    length = emit_absolute_write(program, length, 0xFE00u, 16u);
+    length = emit_absolute_write(program, length, 0xFE01u,
+                                 object_variant == 3u ? 8u : 16u);
+    length = emit_absolute_write(program, length, 0xFE02u, 1u);
+    length = emit_absolute_write(program, length, 0xFE03u,
+                                 object_variant == 0u ? 0u : 0x10u);
+    if (object_variant == 2u) {
+        length = emit_absolute_write(program, length, 0xFE04u, 16u);
+        length = emit_absolute_write(program, length, 0xFE05u, 16u);
+        length = emit_absolute_write(program, length, 0xFE06u, 2u);
+        length = emit_absolute_write(program, length, 0xFE07u, 0x20u);
+    }
+    for (uint8_t column = 0u; column < 21u; ++column) {
+        const uint8_t tile = (column & 1u) == 0u ? 1u : 2u;
+        length = emit_absolute_write(program, length,
+            (uint16_t)(0x9800u + column), tile);
+    }
+    length = emit_absolute_write(program, length, 0x8012u, 0xAAu); /* Tile 1, row 1 planes. */
+    length = emit_absolute_write(program, length, 0x8013u, 0x55u);
+    length = emit_absolute_write(program, length, 0x8022u, 0xF0u); /* Tile 2, row 1 planes. */
+    length = emit_absolute_write(program, length, 0x8023u, 0x0Fu);
+    length = emit_absolute_write(program, length, 0x8014u, 0x33u); /* Background row 2. */
+    length = emit_absolute_write(program, length, 0x8015u, 0xCCu);
+    length = emit_absolute_write(program, length, 0x8024u, 0x69u);
+    length = emit_absolute_write(program, length, 0x8025u, 0x96u);
+    if (object_variant == 3u) {
+        length = emit_absolute_write(program, length, 0x8010u, 0xFFu);
+        length = emit_absolute_write(program, length, 0x8011u, 0x00u);
+    }
+    length = emit_ldh_write(program, length, 0x42u, 1u); /* SCY selects background row 2. */
+    length = emit_ldh_write(program, length, 0x43u, 3u); /* Preserve partial fine-scroll startup. */
+    length = emit_ldh_write(program, length, 0x4Au, 0u); /* Window first line advances the source row. */
+    length = emit_ldh_write(program, length, 0x4Bu,
+                            object_variant == 3u ? 9u : 7u);
+    length = emit_ldh_write(program, length, 0x40u, 0xB3u); /* LCD, window, and OBJ enabled. */
+    program[length++] = 0x00u;
+    program[length++] = 0x00u;
+    program[length++] = 0x00u;
+    program[length++] = 0x18u;
+    program[length++] = 0xFBu; /* JR back over three NOPs to expose distinct public cut phases. */
+    finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x00u, 0x00u,
+                         0x00u, 0x00u, program, length);
+}
+
 static void build_generated_div_read_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
     static const uint8_t program[] = {
         0x21u, 0x00u, 0xC0u, /* HL = work RAM destination. */
@@ -314,7 +363,12 @@ static int generated_rom(const char *id, uint8_t **out, size_t *size) {
              strcmp(id, "native_pipeline_scroll") == 0 ||
              strcmp(id, "native_pipeline_stall") == 0 ||
              strcmp(id, "native_pipeline_fetch") == 0 ||
-             strcmp(id, "dmg_ppu_pipeline") == 0) *size = GENERATED_BUS_ROM_SIZE;
+             strcmp(id, "dmg_ppu_pipeline") == 0 ||
+             strncmp(id, "dmg_fetch_", sizeof("dmg_fetch_") - 1u) == 0 ||
+             strncmp(id, "dmg_object_", sizeof("dmg_object_") - 1u) == 0 ||
+             strcmp(id, "dmg_window_history") == 0 ||
+             strcmp(id, "dmg_window_restart") == 0)
+        *size = GENERATED_BUS_ROM_SIZE;
     else if (strcmp(id, "div_read") == 0) *size = GENERATED_BUS_ROM_SIZE;
     else return 0;
     uint8_t *rom = (uint8_t *)malloc(*size);
@@ -333,7 +387,16 @@ static int generated_rom(const char *id, uint8_t **out, size_t *size) {
     else if (strcmp(id, "accepted_dma_phase") == 0) build_generated_oam_dma_rom(rom);
     else if (strcmp(id, "accepted_flags") == 0) build_generated_loop_rom(rom, 0xC0u);
     else if (strcmp(id, "joypad_applied") == 0) build_generated_loop_rom(rom, 0x80u);
-    else if (strcmp(id, "dmg_ppu_pipeline") == 0) build_generated_dmg_pipeline_rom(rom);
+    else if (strcmp(id, "dmg_ppu_pipeline") == 0 ||
+             strcmp(id, "dmg_window_history") == 0)
+        build_generated_dmg_pipeline_rom(rom);
+    else if (strcmp(id, "dmg_window_restart") == 0)
+        build_generated_dmg_fetch_cut_rom(rom, 3u);
+    else if (strncmp(id, "dmg_fetch_", sizeof("dmg_fetch_") - 1u) == 0)
+        build_generated_dmg_fetch_cut_rom(rom, 0u);
+    else if (strncmp(id, "dmg_object_", sizeof("dmg_object_") - 1u) == 0)
+        build_generated_dmg_fetch_cut_rom(rom,
+            strcmp(id, "dmg_object_overlap") == 0 ? 2u : 1u);
     else if (strcmp(id, "div_read") == 0) build_generated_div_read_rom(rom);
     else if (strcmp(id, "irq_dma_pending") == 0) build_generated_irq_dma_pending_rom(rom);
     else build_generated_native_pipeline_rom(rom);
@@ -345,6 +408,47 @@ typedef struct {
     const char *path;
     uint64_t value;
 } fork_state_seed;
+
+typedef struct {
+    uint8_t selected_count;
+    uint8_t stalled;
+    uint8_t fetch_stage;
+    uint8_t fetch_slot;
+    uint8_t fetch_row;
+    uint8_t fetch_tile;
+    uint16_t low_address;
+    uint8_t low_data;
+    uint16_t high_address;
+    uint8_t high_data;
+    uint8_t owner;
+    uint8_t wait;
+    uint8_t progress;
+    uint8_t pending_raw[GBB_FRAME_WIDTH];
+    uint8_t pending_attributes[GBB_FRAME_WIDTH];
+    uint8_t pending_index[GBB_FRAME_WIDTH];
+} window_restart_object_work;
+
+static void capture_window_restart_object_work(const gbb_instance *m,
+                                               window_restart_object_work *work) {
+    memset(work, 0, sizeof(*work));
+    work->selected_count = m->ppu_selected_object_count;
+    work->stalled = m->ppu_objects_stalled;
+    work->fetch_stage = m->ppu_object_fetch_stage;
+    work->fetch_slot = m->ppu_object_fetch_slot;
+    work->fetch_row = m->ppu_object_fetch_row;
+    work->fetch_tile = m->ppu_object_fetch_tile;
+    work->low_address = m->ppu_object_fetch_low_address;
+    work->low_data = m->ppu_object_fetch_low_data;
+    work->high_address = m->ppu_object_fetch_high_address;
+    work->high_data = m->ppu_object_fetch_high_data;
+    work->owner = m->ppu_dmg_fetch_owner;
+    work->wait = m->ppu_dmg_object_wait;
+    work->progress = m->ppu_dmg_object_progress;
+    memcpy(work->pending_raw, m->ppu_object_pending_raw, sizeof(work->pending_raw));
+    memcpy(work->pending_attributes, m->ppu_object_pending_attributes,
+           sizeof(work->pending_attributes));
+    memcpy(work->pending_index, m->ppu_object_pending_index, sizeof(work->pending_index));
+}
 
 static int load_seeded_public_state(gbb_instance *instance,
                                     const fork_state_seed *seeds,
@@ -389,7 +493,8 @@ static int load_seeded_public_state(gbb_instance *instance,
     return loaded == GBB_OK;
 }
 
-static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
+static int seed_generated_boundary(const char *case_id, gbb_instance *source,
+                                   int *object_work_preserved) {
     const char *generated_id = strncmp(case_id, "generated:", 10u) == 0
         ? case_id + 10u : "";
     const char *profile_separator = strchr(generated_id, ':');
@@ -409,8 +514,90 @@ static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
     static const fork_state_seed accepted_dma[] = {{"dma_phase", 1u}};
     static const fork_state_seed accepted_hdma_pending[] = {{"hdma.pending_hblank", 1u}};
     static const fork_state_seed div_read[] = {{"div", 0xACu}, {"divider_counter", 0xAC00u}};
+    static const fork_state_seed dmg_fetch_low_address[] = {
+        {"ppu_fetch_stage", 2u}, {"ppu_fetch_tile", 2u}
+    };
+    static const fork_state_seed dmg_fetch_low_data[] = {
+        {"ppu_fetch_stage", 3u}, {"ppu_fetch_tile", 2u},
+        {"ppu_fetch_low_address", 0x8022u}
+    };
+    static const fork_state_seed dmg_fetch_drain[] = {
+        {"ppu_fetch_stage", 6u}, {"ppu_fetch_high_data", 0x0Fu}
+    };
+    static const fork_state_seed dmg_window_restart[] = {
+        {"ppu_fetch_stage", PPU_FETCH_STAGE_MAP_ADDRESS},
+        {"ppu_fetch_phase", 0u}, {"ppu_fetch_enqueued", 0u},
+        {"ppu_fetch_source_cursor", 0u}, {"ppu_fetch_map_address", 0u},
+        {"ppu_fetch_map_row", 0u}, {"ppu_fetch_tile", 0u},
+        {"ppu_fetch_low_address", 0u}, {"ppu_fetch_low_data", 0u},
+        {"ppu_fetch_high_address", 0u}, {"ppu_fetch_high_data", 0u},
+        {"ppu_fetch_source", 0u}, {"ppu_fifo_head", 0u}, {"ppu_fifo_count", 0u}
+    };
+    static const fork_state_seed dmg_fetch_seeded_push[] = {
+        {"ppu_fetch_stage", 7u}, {"ppu_fetch_high_data", 0x0Fu}
+    };
+    static const fork_state_seed dmg_fetch_seeded_push_current[] = {
+        {"ppu_fetch_stage", 7u}, {"ppu_fetch_high_address", 0x8023u},
+        {"ppu_fetch_high_data", 0x0Fu}
+    };
+    static const fork_state_seed dmg_object_wait[] = {
+        {"ppu_object_fetch_stage", PPU_OBJECT_STAGE_WAIT},
+        {"ppu_object_fetch_slot", 0u}, {"ppu_object_fetch_row", 1u},
+        {"ppu_object_fetch_tile", 1u}, {"ppu_objects_stalled", 1u},
+        {"ppu_dmg_fetch_owner", PPU_DMG_OWNER_BACKGROUND},
+        {"ppu_dmg_object_wait", 6u}, {"ppu_dmg_object_progress", 5u}
+    };
+    static const fork_state_seed dmg_object_low_address[] = {
+        {"ppu_object_fetch_stage", PPU_OBJECT_STAGE_LOW_ADDRESS},
+        {"ppu_object_fetch_slot", 0u}, {"ppu_object_fetch_row", 1u},
+        {"ppu_object_fetch_tile", 1u}, {"ppu_objects_stalled", 1u},
+        {"ppu_dmg_fetch_owner", PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u},
+        {"ppu_dmg_object_progress", 5u}
+    };
+    static const fork_state_seed dmg_object_low_data[] = {
+        {"ppu_object_fetch_stage", PPU_OBJECT_STAGE_LOW_DATA},
+        {"ppu_object_fetch_slot", 0u}, {"ppu_object_fetch_row", 1u},
+        {"ppu_object_fetch_tile", 1u}, {"ppu_object_fetch_low_address", 0x8012u},
+        {"ppu_objects_stalled", 1u},
+        {"ppu_dmg_fetch_owner", PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u},
+        {"ppu_dmg_object_progress", 4u}
+    };
+    static const fork_state_seed dmg_object_high_address[] = {
+        {"ppu_object_fetch_stage", PPU_OBJECT_STAGE_HIGH_ADDRESS},
+        {"ppu_object_fetch_slot", 0u}, {"ppu_object_fetch_row", 1u},
+        {"ppu_object_fetch_tile", 1u}, {"ppu_object_fetch_low_address", 0x8012u},
+        {"ppu_object_fetch_low_data", 0xAAu}, {"ppu_objects_stalled", 1u},
+        {"ppu_dmg_fetch_owner", PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u},
+        {"ppu_dmg_object_progress", 3u}
+    };
+    static const fork_state_seed dmg_object_high_data[] = {
+        {"ppu_object_fetch_stage", PPU_OBJECT_STAGE_HIGH_DATA},
+        {"ppu_object_fetch_slot", 0u}, {"ppu_object_fetch_row", 1u},
+        {"ppu_object_fetch_tile", 1u}, {"ppu_object_fetch_low_address", 0x8012u},
+        {"ppu_object_fetch_low_data", 0xAAu},
+        {"ppu_object_fetch_high_address", 0x8013u}, {"ppu_objects_stalled", 1u},
+        {"ppu_dmg_fetch_owner", PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u},
+        {"ppu_dmg_object_progress", 2u}
+    };
+    static const fork_state_seed dmg_object_merge[] = {
+        {"ppu_object_fetch_stage", PPU_OBJECT_STAGE_MERGE},
+        {"ppu_object_fetch_slot", 0u}, {"ppu_object_fetch_row", 1u},
+        {"ppu_object_fetch_tile", 1u}, {"ppu_object_fetch_low_address", 0x8012u},
+        {"ppu_object_fetch_low_data", 0xAAu},
+        {"ppu_object_fetch_high_address", 0x8013u},
+        {"ppu_object_fetch_high_data", 0x55u}, {"ppu_objects_stalled", 1u},
+        {"ppu_dmg_fetch_owner", PPU_DMG_OWNER_OBJECT},
+        {"ppu_dmg_object_wait", 0u},
+        {"ppu_dmg_object_progress", 1u}
+    };
     const fork_state_seed *seeds = NULL;
     size_t seed_count = 0u;
+    const char *seed_origin = "crc-valid-public-load";
+    if (object_work_preserved != NULL) *object_work_preserved = 0;
     if (GENERATED_IS("accepted_flags")) {
         seeds = accepted_flags;
         seed_count = sizeof(accepted_flags) / sizeof(accepted_flags[0]);
@@ -426,13 +613,70 @@ static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
     } else if (GENERATED_IS("div_read")) {
         seeds = div_read;
         seed_count = sizeof(div_read) / sizeof(div_read[0]);
+    } else if (GENERATED_IS("dmg_window_restart")) {
+        seeds = dmg_window_restart;
+        seed_count = sizeof(dmg_window_restart) / sizeof(dmg_window_restart[0]);
+        seed_origin = "crc-valid-public-load-seeded";
+    } else if (GENERATED_IS("dmg_fetch_seeded_push_current")) {
+        seeds = dmg_fetch_seeded_push_current;
+        seed_count = sizeof(dmg_fetch_seeded_push_current) /
+            sizeof(dmg_fetch_seeded_push_current[0]);
+    } else if (GENERATED_IS("dmg_fetch_seeded_push")) {
+        seeds = dmg_fetch_seeded_push;
+        seed_count = sizeof(dmg_fetch_seeded_push) / sizeof(dmg_fetch_seeded_push[0]);
+    } else if (GENERATED_IS("dmg_fetch_low_address")) {
+        seeds = dmg_fetch_low_address;
+        seed_count = sizeof(dmg_fetch_low_address) / sizeof(dmg_fetch_low_address[0]);
+    } else if (GENERATED_IS("dmg_fetch_low_data")) {
+        seeds = dmg_fetch_low_data;
+        seed_count = sizeof(dmg_fetch_low_data) / sizeof(dmg_fetch_low_data[0]);
+    } else if (GENERATED_IS("dmg_fetch_drain")) {
+        seeds = dmg_fetch_drain;
+        seed_count = sizeof(dmg_fetch_drain) / sizeof(dmg_fetch_drain[0]);
+    } else if (GENERATED_IS("dmg_object_wait")) {
+        seeds = dmg_object_wait;
+        seed_count = sizeof(dmg_object_wait) / sizeof(dmg_object_wait[0]);
+    } else if (GENERATED_IS("dmg_object_low_address")) {
+        seeds = dmg_object_low_address;
+        seed_count = sizeof(dmg_object_low_address) / sizeof(dmg_object_low_address[0]);
+    } else if (GENERATED_IS("dmg_object_low_data")) {
+        seeds = dmg_object_low_data;
+        seed_count = sizeof(dmg_object_low_data) / sizeof(dmg_object_low_data[0]);
+    } else if (GENERATED_IS("dmg_object_high_address")) {
+        seeds = dmg_object_high_address;
+        seed_count = sizeof(dmg_object_high_address) / sizeof(dmg_object_high_address[0]);
+    } else if (GENERATED_IS("dmg_object_high_data")) {
+        seeds = dmg_object_high_data;
+        seed_count = sizeof(dmg_object_high_data) / sizeof(dmg_object_high_data[0]);
+    } else if (GENERATED_IS("dmg_object_merge")) {
+        seeds = dmg_object_merge;
+        seed_count = sizeof(dmg_object_merge) / sizeof(dmg_object_merge[0]);
     }
     if (seed_count == 0u) return 1;
+    window_restart_object_work object_before;
+    if (GENERATED_IS("dmg_window_restart"))
+        capture_window_restart_object_work(source, &object_before);
     if (!load_seeded_public_state(source, seeds, seed_count)) {
-        fprintf(stderr, "state-fork setup failure: accepted public-state seed refused: %s\n", case_id);
+        fprintf(stderr, "state-fork setup failure: accepted public-state seed refused: %s mode=%u ly=%u dot=%u lcdc=%02x output=%u selected=%u stalled=%u bg_stage=%u window=%u/%u/%u object=%u/%u/%u/%u owner=%u wait=%u progress=%u\n",
+            case_id, (unsigned)source->ppu_mode, (unsigned)source->ly,
+            (unsigned)source->ppu_dot, (unsigned)source->lcdc,
+            (unsigned)source->ppu_output_x, (unsigned)source->ppu_selected_object_count,
+            (unsigned)source->ppu_objects_stalled, (unsigned)source->ppu_fetch_stage,
+            (unsigned)source->ppu_window_started, (unsigned)source->ppu_window_line,
+            (unsigned)source->ppu_window_y_triggered,
+            (unsigned)source->ppu_object_fetch_stage, (unsigned)source->ppu_object_fetch_slot,
+            (unsigned)source->ppu_object_fetch_row, (unsigned)source->ppu_object_fetch_tile,
+            (unsigned)source->ppu_dmg_fetch_owner, (unsigned)source->ppu_dmg_object_wait,
+            (unsigned)source->ppu_dmg_object_progress);
         return 0;
     }
-    printf("public-state-seed case=%s origin=crc-valid-public-load fields=", case_id);
+    if (GENERATED_IS("dmg_window_restart") && object_work_preserved != NULL) {
+        window_restart_object_work object_after;
+        capture_window_restart_object_work(source, &object_after);
+        *object_work_preserved =
+            memcmp(&object_before, &object_after, sizeof(object_before)) == 0;
+    }
+    printf("public-state-seed case=%s origin=%s fields=", case_id, seed_origin);
     for (size_t i = 0u; i < seed_count; ++i)
         printf("%s%s", i == 0u ? "" : ",", seeds[i].path);
     putchar('\n');
@@ -442,8 +686,466 @@ static int seed_generated_boundary(const char *case_id, gbb_instance *source) {
 
 static int verify_generated_boundary_predicates(const char *case_id,
                                                 const gbb_instance *source,
-                                                gbb_run_result prefix) {
-    if (strncmp(case_id, "generated:div_read:",
+                                                gbb_run_result prefix,
+                                                const gbb_test_bus_event *restart_event,
+                                                int object_work_preserved) {
+    if (strcmp(case_id, "generated:dmg_window_restart:dmg") == 0) {
+        const unsigned object_x = restart_event != NULL &&
+            restart_event->address < GBB_FRAME_WIDTH ? restart_event->address : 0u;
+        const int pending_object = restart_event != NULL && object_x > 0u &&
+            source->ppu_object_pending_raw[object_x] == 1u &&
+            source->ppu_object_pending_attributes[object_x] == 0x10u &&
+            source->ppu_object_pending_index[object_x] == 1u;
+        const int passed = restart_event != NULL &&
+            restart_event->access == GBB_TEST_PPU_WINDOW_RESTART &&
+            restart_event->value == 0u && source->ly == 1u && source->ppu_mode == 3u &&
+            source->ppu_output_x == object_x && source->ppu_output_x > 0u &&
+            source->ppu_window_started == 1u && source->ppu_window_line == 1u &&
+            source->ppu_window_y_triggered == 1u &&
+            source->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_ADDRESS &&
+            source->ppu_fetch_phase == 0u && source->ppu_fetch_enqueued == 0u &&
+            source->ppu_fetch_source_cursor == 0u && source->ppu_fetch_map_address == 0u &&
+            source->ppu_fetch_map_row == 0u && source->ppu_fetch_tile == 0u &&
+            source->ppu_fetch_low_address == 0u && source->ppu_fetch_low_data == 0u &&
+            source->ppu_fetch_high_address == 0u && source->ppu_fetch_high_data == 0u &&
+            source->ppu_fetch_source == 0u && source->ppu_fifo_head == 0u &&
+            source->ppu_fifo_count == 0u &&
+            source->ppu_selected_object_count == 1u && source->ppu_objects_stalled == 1u &&
+            source->ppu_object_fetch_stage == PPU_OBJECT_STAGE_IDLE &&
+            source->ppu_dmg_fetch_owner == PPU_DMG_OWNER_BACKGROUND &&
+            source->ppu_dmg_object_wait == 0u && source->ppu_dmg_object_progress == 0u &&
+            pending_object && object_work_preserved;
+        if (!passed) {
+            fprintf(stderr,
+                "state-fork boundary predicate failed: %s event=%p/%u/%u/%llu ly=%u mode=%u out=%u window=%u line=%u history=%u fetch=%u/%u/%u fifo=%u+%u object=%u owner=%u wait=%u progress=%u pending=%u/%02x/%u preserved=%d reason=%d consumed=%llu\n",
+                case_id, (const void *)restart_event,
+                restart_event != NULL ? (unsigned)restart_event->address : 0u,
+                restart_event != NULL ? (unsigned)restart_event->value : 0u,
+                (unsigned long long)(restart_event != NULL ? restart_event->time_half_dots : 0u),
+                (unsigned)source->ly, (unsigned)source->ppu_mode,
+                (unsigned)source->ppu_output_x, (unsigned)source->ppu_window_started,
+                (unsigned)source->ppu_window_line,
+                (unsigned)source->ppu_window_y_triggered,
+                (unsigned)source->ppu_fetch_stage,
+                (unsigned)source->ppu_fetch_source_cursor,
+                (unsigned)source->ppu_fetch_enqueued,
+                (unsigned)source->ppu_fifo_head, (unsigned)source->ppu_fifo_count,
+                (unsigned)source->ppu_object_fetch_stage,
+                (unsigned)source->ppu_dmg_fetch_owner,
+                (unsigned)source->ppu_dmg_object_wait,
+                (unsigned)source->ppu_dmg_object_progress,
+                pending_object ? (unsigned)source->ppu_object_pending_raw[object_x] : 0u,
+                pending_object ? (unsigned)source->ppu_object_pending_attributes[object_x] : 0u,
+                pending_object ? (unsigned)source->ppu_object_pending_index[object_x] : 0u,
+                object_work_preserved, (int)prefix.reason,
+                (unsigned long long)prefix.consumed_half_dots);
+            return 0;
+        }
+#define WINDOW_RESTART_PREDICATE(ID, VALUE, CONTEXT) \
+        printf("boundary-predicate case=%s id=%s value=%llu context=%s\n", \
+            case_id, ID, (unsigned long long)(VALUE), CONTEXT)
+        WINDOW_RESTART_PREDICATE("window_restart_event_time",
+            restart_event->time_half_dots, "observed-ppu-window-restart-event");
+        WINDOW_RESTART_PREDICATE("window_restart_event_output_x",
+            restart_event->address, "transition-preserves-output-position");
+        WINDOW_RESTART_PREDICATE("window_restart_event_stale_latches",
+            restart_event->value, "old-bg-fetch-latches-retired");
+        WINDOW_RESTART_PREDICATE("ppu_mode", source->ppu_mode, "visible-mode3-restart-cut");
+        WINDOW_RESTART_PREDICATE("ppu_output_x", source->ppu_output_x,
+            "window-transition-preserves-output-position");
+        WINDOW_RESTART_PREDICATE("ppu_window_started", source->ppu_window_started,
+            "window-source-active-after-restart");
+        WINDOW_RESTART_PREDICATE("ppu_window_line", source->ppu_window_line,
+            "window-history-advanced-on-prior-visible-line");
+        WINDOW_RESTART_PREDICATE("ppu_window_y_triggered", source->ppu_window_y_triggered,
+            "window-y-trigger-retained");
+        WINDOW_RESTART_PREDICATE("ly", source->ly, "second-visible-line-window-restart");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_stage", source->ppu_fetch_stage,
+            "bg-fetcher-reset-before-window-map-address");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_phase", source->ppu_fetch_phase,
+            "fetcher-phase-reset");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address,
+            "old-bg-map-latch-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row,
+            "old-bg-row-latch-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile,
+            "old-bg-tile-latch-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address,
+            "old-bg-low-address-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data,
+            "old-bg-low-data-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_high_address", source->ppu_fetch_high_address,
+            "old-bg-high-address-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_high_data", source->ppu_fetch_high_data,
+            "old-bg-high-data-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_source", source->ppu_fetch_source,
+            "old-bg-source-cleared");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor,
+            "window-source-cursor-reset");
+        WINDOW_RESTART_PREDICATE("ppu_fetch_enqueued", source->ppu_fetch_enqueued,
+            "window-output-quota-reset");
+        WINDOW_RESTART_PREDICATE("ppu_fifo_head", source->ppu_fifo_head,
+            "old-bg-fifo-retired");
+        WINDOW_RESTART_PREDICATE("ppu_fifo_count", source->ppu_fifo_count,
+            "old-bg-fifo-retired");
+        WINDOW_RESTART_PREDICATE("ppu_selected_object_count", source->ppu_selected_object_count,
+            "one-visible-object-selected");
+        WINDOW_RESTART_PREDICATE("ppu_objects_stalled", source->ppu_objects_stalled,
+            "object-fetch-completed-before-restart");
+        WINDOW_RESTART_PREDICATE("ppu_object_fetch_stage", source->ppu_object_fetch_stage,
+            "object-fetch-complete-before-window-transition");
+        WINDOW_RESTART_PREDICATE("ppu_object_pending_raw", source->ppu_object_pending_raw[object_x],
+            "pending-object-pixel-survives-restart");
+        WINDOW_RESTART_PREDICATE("ppu_object_pending_attributes",
+            source->ppu_object_pending_attributes[object_x], "pending-object-attributes-survive-restart");
+        WINDOW_RESTART_PREDICATE("ppu_object_pending_index",
+            source->ppu_object_pending_index[object_x], "pending-object-owner-survives-restart");
+        WINDOW_RESTART_PREDICATE("ppu_dmg_fetch_owner", source->ppu_dmg_fetch_owner,
+            "background-fetch-owner-retained");
+        WINDOW_RESTART_PREDICATE("ppu_dmg_object_wait", source->ppu_dmg_object_wait,
+            "object-wait-state-retained");
+        WINDOW_RESTART_PREDICATE("ppu_dmg_object_progress", source->ppu_dmg_object_progress,
+            "object-progress-retained");
+        WINDOW_RESTART_PREDICATE("object_work_preserved", object_work_preserved,
+            "owner-fetch-and-pending-arrays-unchanged-across-restart");
+#undef WINDOW_RESTART_PREDICATE
+    } else if (strncmp(case_id, "generated:dmg_fetch_",
+                sizeof("generated:dmg_fetch_") - 1u) == 0) {
+        const int startup = strcmp(case_id, "generated:dmg_fetch_startup:dmg") == 0;
+        const int map_address = strcmp(case_id, "generated:dmg_fetch_map_address:dmg") == 0;
+        const int low_address = strcmp(case_id, "generated:dmg_fetch_low_address:dmg") == 0;
+        const int low_data = strcmp(case_id, "generated:dmg_fetch_low_data:dmg") == 0;
+        const int high_address = strcmp(case_id, "generated:dmg_fetch_high_address:dmg") == 0;
+        const int latched_window = strcmp(case_id, "generated:dmg_fetch_latched_window:dmg") == 0;
+        const int wrapped_ring = strcmp(case_id, "generated:dmg_fetch_wrapped_ring:dmg") == 0;
+        const int wrapped_ring_current = strcmp(case_id,
+            "generated:dmg_fetch_wrapped_ring_current:dmg") == 0;
+        const int seeded_push_current = strcmp(case_id,
+            "generated:dmg_fetch_seeded_push_current:dmg") == 0;
+        const int drain = strcmp(case_id, "generated:dmg_fetch_drain:dmg") == 0;
+        const int seeded_push = strcmp(case_id, "generated:dmg_fetch_seeded_push:dmg") == 0 ||
+            seeded_push_current;
+        int passed = source->ppu_mode == 3u;
+        if (startup) {
+            passed = passed && source->ppu_fetch_stage == 0u &&
+                source->ppu_output_x == 0u && source->ppu_fine_scroll == 3u &&
+                source->ppu_window_started == 0u;
+        } else if (map_address) {
+            passed = passed && source->ppu_fetch_stage == 1u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_count == 6u &&
+                source->ppu_output_x == 2u && source->ppu_window_started == 1u;
+        } else if (low_address) {
+            passed = passed && source->ppu_fetch_stage == 2u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0u && source->ppu_fetch_low_data == 0u &&
+                source->ppu_fetch_source == 1u && source->ppu_fetch_source_cursor == 1u &&
+                source->ppu_fifo_head == 2u && source->ppu_fifo_count == 6u &&
+                source->ppu_output_x == 2u && source->ppu_window_started == 1u;
+        } else if (low_data) {
+            passed = passed && source->ppu_fetch_stage == 3u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0u && source->ppu_fetch_high_address == 0u &&
+                source->ppu_fetch_source == 1u && source->ppu_fetch_source_cursor == 1u &&
+                source->ppu_fifo_head == 2u && source->ppu_fifo_count == 6u &&
+                source->ppu_output_x == 2u && source->ppu_window_started == 1u;
+        } else if (high_address) {
+            passed = passed && source->ppu_fetch_stage == 4u &&
+                source->ppu_fetch_map_address == 0x9800u &&
+                source->ppu_fetch_map_row == 2u && source->ppu_fetch_tile == 1u &&
+                source->ppu_fetch_low_address == 0x8014u &&
+                source->ppu_fetch_low_data == 0x33u && source->ppu_output_x == 0u &&
+                source->ppu_window_started == 0u;
+        } else if (latched_window) {
+            passed = passed && source->ppu_fetch_stage == 5u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == 0u && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_head == 6u &&
+                source->ppu_fifo_count == 2u && source->ppu_output_x == 6u &&
+                source->ppu_window_started == 1u;
+        } else if (wrapped_ring_current) {
+            passed = passed && source->ppu_fetch_stage == 4u &&
+                source->ppu_fetch_map_address == 0x9807u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0u &&
+                source->ppu_fetch_high_data == 0u && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 7u && source->ppu_fifo_head == 13u &&
+                source->ppu_fifo_count == 11u && source->ppu_output_x == 45u &&
+                source->ppu_window_started == 1u;
+        } else if (seeded_push_current) {
+            passed = passed && source->ppu_fetch_stage == 7u &&
+                source->ppu_fetch_map_address == 0x9807u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == 0x0Fu && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 7u && source->ppu_fifo_head == 13u &&
+                source->ppu_fifo_count == 11u && source->ppu_output_x == 45u &&
+                source->ppu_window_started == 1u;
+        } else if (drain) {
+            passed = passed && source->ppu_fetch_stage == 6u &&
+                source->ppu_fetch_map_address == 0x9801u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == 0x0Fu && source->ppu_fetch_source == 1u &&
+                source->ppu_fetch_source_cursor == 1u && source->ppu_fifo_head == 6u &&
+                source->ppu_fifo_count == 2u && source->ppu_output_x == 6u &&
+                source->ppu_window_started == 1u;
+        } else if (wrapped_ring || seeded_push) {
+            passed = passed && source->ppu_fetch_stage == (seeded_push ? 7u : 5u) &&
+                source->ppu_fetch_map_address == 0x9805u &&
+                source->ppu_fetch_map_row == 1u && source->ppu_fetch_tile == 2u &&
+                source->ppu_fetch_low_address == 0x8022u &&
+                source->ppu_fetch_low_data == 0xF0u &&
+                source->ppu_fetch_high_address == 0x8023u &&
+                source->ppu_fetch_high_data == (seeded_push ? 0x0Fu : 0u) &&
+                source->ppu_fetch_source == 1u && source->ppu_fetch_source_cursor == 5u &&
+                source->ppu_fifo_head == 14u && source->ppu_fifo_count == 10u &&
+                source->ppu_output_x == 30u && source->ppu_window_started == 1u;
+        } else {
+            passed = 0;
+        }
+        if (!passed) {
+            fprintf(stderr, "state-fork boundary predicate failed: %s mode=%u dot=%u stage=%u fine=%u map=%04x row=%u tile=%u low=%04x/%02x high=%04x/%02x source=%u cursor=%u fifo=%u+%u out=%u window=%u reason=%d consumed=%llu\n",
+                case_id, (unsigned)source->ppu_mode, (unsigned)source->ppu_dot,
+                (unsigned)source->ppu_fetch_stage, (unsigned)source->ppu_fine_scroll,
+                (unsigned)source->ppu_fetch_map_address,
+                (unsigned)source->ppu_fetch_map_row, (unsigned)source->ppu_fetch_tile,
+                (unsigned)source->ppu_fetch_low_address,
+                (unsigned)source->ppu_fetch_low_data,
+                (unsigned)source->ppu_fetch_high_address,
+                (unsigned)source->ppu_fetch_high_data,
+                (unsigned)source->ppu_fetch_source,
+                (unsigned)source->ppu_fetch_source_cursor,
+                (unsigned)source->ppu_fifo_head, (unsigned)source->ppu_fifo_count,
+                (unsigned)source->ppu_output_x, (unsigned)source->ppu_window_started,
+                (int)prefix.reason, (unsigned long long)prefix.consumed_half_dots);
+            return 0;
+        }
+#define FETCH_PREDICATE(ID, VALUE, CONTEXT) \
+        printf("boundary-predicate case=%s id=%s value=%u context=%s\n", \
+               case_id, ID, (unsigned)(VALUE), CONTEXT)
+        FETCH_PREDICATE("ppu_mode", source->ppu_mode, "visible-mode3-guest-fetch-cut");
+        FETCH_PREDICATE("ppu_fetch_stage", source->ppu_fetch_stage,
+            (low_address || low_data || drain || seeded_push)
+                ? "crc-valid-public-load-seeded-fetcher-stage"
+                : "guest-driven-fetcher-stage");
+        if (startup) {
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "startup-before-first-pixel");
+            FETCH_PREDICATE("ppu_fine_scroll", source->ppu_fine_scroll, "partial-scroll-startup");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-not-started");
+        } else if (map_address) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "partial-window-fifo");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        } else if (low_address) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "window-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "partial-window-fifo");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        } else if (low_data) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "window-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address, "window-low-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data, "low-plane-not-yet-read");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "partial-window-fifo");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        } else if (high_address) {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "background-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "scy-selected-background-row");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "background-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address, "background-low-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data, "background-low-plane-byte-latched");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "pre-output-fetch-stage");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "background-source-active");
+        } else {
+            FETCH_PREDICATE("ppu_fetch_map_address", source->ppu_fetch_map_address, "window-tile-map-address-latched");
+            FETCH_PREDICATE("ppu_fetch_map_row", source->ppu_fetch_map_row, "window-source-row-latched");
+            FETCH_PREDICATE("ppu_fetch_tile", source->ppu_fetch_tile, "window-tile-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_low_address", source->ppu_fetch_low_address, "window-low-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_low_data", source->ppu_fetch_low_data, "window-low-plane-byte-latched");
+            FETCH_PREDICATE("ppu_fetch_high_address", source->ppu_fetch_high_address, "window-high-plane-address-latched");
+            FETCH_PREDICATE("ppu_fetch_high_data", source->ppu_fetch_high_data, "window-high-plane-byte-latched-or-publicly-seeded");
+            FETCH_PREDICATE("ppu_fetch_source", source->ppu_fetch_source, "window-source-latched");
+            FETCH_PREDICATE("ppu_fetch_source_cursor", source->ppu_fetch_source_cursor, "window-source-column-latched");
+            FETCH_PREDICATE("ppu_fifo_head", source->ppu_fifo_head, "ring-buffer-head-after-wrap");
+            FETCH_PREDICATE("ppu_fifo_count", source->ppu_fifo_count, "ring-buffer-populated-across-wrap");
+            FETCH_PREDICATE("ppu_output_x", source->ppu_output_x, "window-output-progress");
+            FETCH_PREDICATE("ppu_window_started", source->ppu_window_started, "window-source-active");
+        }
+#undef FETCH_PREDICATE
+    } else if (strncmp(case_id, "generated:dmg_object_",
+                       sizeof("generated:dmg_object_") - 1u) == 0) {
+        const int overlap = strcmp(case_id, "generated:dmg_object_overlap:dmg") == 0;
+        uint8_t stage = PPU_OBJECT_STAGE_IDLE;
+        uint8_t slot = 0u;
+        uint8_t tile = 1u;
+        if (strcmp(case_id, "generated:dmg_object_wait:dmg") == 0) {
+            stage = PPU_OBJECT_STAGE_WAIT;
+            slot = 0u;
+            tile = 1u;
+        } else if (strcmp(case_id, "generated:dmg_object_low_address:dmg") == 0) {
+            stage = PPU_OBJECT_STAGE_LOW_ADDRESS;
+        } else if (strcmp(case_id, "generated:dmg_object_low_data:dmg") == 0) {
+            stage = PPU_OBJECT_STAGE_LOW_DATA;
+        } else if (strcmp(case_id, "generated:dmg_object_high_address:dmg") == 0) {
+            stage = PPU_OBJECT_STAGE_HIGH_ADDRESS;
+        } else if (strcmp(case_id, "generated:dmg_object_high_data:dmg") == 0) {
+            stage = PPU_OBJECT_STAGE_HIGH_DATA;
+        } else if (strcmp(case_id, "generated:dmg_object_merge:dmg") == 0) {
+            stage = PPU_OBJECT_STAGE_MERGE;
+        } else if (!overlap) {
+            fprintf(stderr, "state-fork boundary predicate unknown object case: %s\n", case_id);
+            return 0;
+        }
+        const uint8_t expected_row = 1u;
+        const int object_active = stage != PPU_OBJECT_STAGE_WAIT;
+        const uint16_t expected_low_address = object_active &&
+            stage >= PPU_OBJECT_STAGE_LOW_DATA
+            ? 0x8012u : 0u;
+        const uint8_t expected_low_data = object_active &&
+            stage >= PPU_OBJECT_STAGE_HIGH_ADDRESS
+            ? 0xAAu : 0u;
+        const uint16_t expected_high_address = object_active &&
+            stage >= PPU_OBJECT_STAGE_HIGH_DATA
+            ? 0x8013u : 0u;
+        const uint8_t expected_high_data = object_active &&
+            stage >= PPU_OBJECT_STAGE_MERGE
+            ? 0x55u : 0u;
+        const int expected_overlap = overlap && source->ppu_mode == 3u &&
+            source->ppu_output_x == 8u &&
+            source->ppu_selected_object_count == 2u && source->ppu_objects_stalled == 3u &&
+            source->ppu_object_fetch_stage == PPU_OBJECT_STAGE_WAIT &&
+            source->ppu_object_fetch_slot == 1u && source->ppu_object_fetch_row == 1u &&
+            source->ppu_object_fetch_tile == 2u && source->ppu_dmg_fetch_owner == 0u &&
+            source->ppu_dmg_object_wait == 3u && source->ppu_dmg_object_progress == 5u &&
+            source->ppu_object_pending_raw[8] == 1u &&
+            source->ppu_object_pending_attributes[8] == 0x10u &&
+            source->ppu_object_pending_index[8] == 1u;
+        const int expected_cut = !overlap && source->ppu_mode == 3u &&
+            source->ppu_output_x == 8u && source->ppu_window_started == 1u &&
+            source->ppu_selected_object_count == 1u &&
+            source->ppu_objects_stalled == 1u &&
+            source->ppu_object_fetch_stage == stage &&
+            source->ppu_object_fetch_slot == slot && source->ppu_object_fetch_row == expected_row &&
+            source->ppu_object_fetch_tile == tile &&
+            source->ppu_object_fetch_low_address == expected_low_address &&
+            source->ppu_object_fetch_low_data == expected_low_data &&
+            source->ppu_object_fetch_high_address == expected_high_address &&
+            source->ppu_object_fetch_high_data == expected_high_data &&
+            source->ppu_dmg_fetch_owner == (stage == PPU_OBJECT_STAGE_WAIT
+                ? PPU_DMG_OWNER_BACKGROUND : PPU_DMG_OWNER_OBJECT) &&
+            source->ppu_dmg_object_wait == (stage == PPU_OBJECT_STAGE_WAIT ? 6u : 0u) &&
+            source->ppu_dmg_object_progress == (stage == PPU_OBJECT_STAGE_WAIT
+                ? 5u : (uint8_t)(6u - stage));
+        if (!expected_cut && !expected_overlap) {
+            fprintf(stderr, "state-fork boundary predicate failed: %s mode=%u out=%u selected=%u stalled=%u object=%u/%u/%u/%04x/%02x/%04x/%02x owner=%u wait=%u progress=%u pending=%u/%02x/%u reason=%d consumed=%llu\n",
+                case_id, (unsigned)source->ppu_mode, (unsigned)source->ppu_output_x,
+                (unsigned)source->ppu_selected_object_count,
+                (unsigned)source->ppu_objects_stalled,
+                (unsigned)source->ppu_object_fetch_stage,
+                (unsigned)source->ppu_object_fetch_slot,
+                (unsigned)source->ppu_object_fetch_row,
+                (unsigned)source->ppu_object_fetch_low_address,
+                (unsigned)source->ppu_object_fetch_low_data,
+                (unsigned)source->ppu_object_fetch_high_address,
+                (unsigned)source->ppu_object_fetch_high_data,
+                (unsigned)source->ppu_dmg_fetch_owner,
+                (unsigned)source->ppu_dmg_object_wait,
+                (unsigned)source->ppu_dmg_object_progress,
+                (unsigned)source->ppu_object_pending_raw[8],
+                (unsigned)source->ppu_object_pending_attributes[8],
+                (unsigned)source->ppu_object_pending_index[8],
+                (int)prefix.reason, (unsigned long long)prefix.consumed_half_dots);
+            return 0;
+        }
+#define OBJECT_PREDICATE(ID, VALUE, CONTEXT) \
+        printf("boundary-predicate case=%s id=%s value=%u context=%s\n", \
+               case_id, ID, (unsigned)(VALUE), CONTEXT)
+        if (overlap) {
+            OBJECT_PREDICATE("ppu_mode", source->ppu_mode, "processed-overlapping-object-cut");
+            OBJECT_PREDICATE("ppu_output_x", source->ppu_output_x, "after-overlapping-object-merges");
+            OBJECT_PREDICATE("ppu_selected_object_count", source->ppu_selected_object_count, "both-oam-slots-selected");
+            OBJECT_PREDICATE("ppu_objects_stalled", source->ppu_objects_stalled, "both-object-slots-processed");
+            OBJECT_PREDICATE("ppu_object_fetch_stage", source->ppu_object_fetch_stage, "second-object-handoff-wait");
+            OBJECT_PREDICATE("ppu_object_fetch_slot", source->ppu_object_fetch_slot, "second-selected-object-slot");
+            OBJECT_PREDICATE("ppu_object_fetch_row", source->ppu_object_fetch_row, "second-object-row");
+            OBJECT_PREDICATE("ppu_object_fetch_tile", source->ppu_object_fetch_tile, "second-object-tile");
+            OBJECT_PREDICATE("ppu_dmg_fetch_owner", source->ppu_dmg_fetch_owner, "background-owner-during-handoff-wait");
+            OBJECT_PREDICATE("ppu_dmg_object_wait", source->ppu_dmg_object_wait, "second-object-wait-remains");
+            OBJECT_PREDICATE("ppu_dmg_object_progress", source->ppu_dmg_object_progress, "second-object-progress-remains");
+            OBJECT_PREDICATE("ppu_object_pending_raw[8]", source->ppu_object_pending_raw[8], "lower-oam-index-wins-equal-x-rank");
+            OBJECT_PREDICATE("ppu_object_pending_attributes[8]", source->ppu_object_pending_attributes[8], "winning-object-palette-latch");
+            OBJECT_PREDICATE("ppu_object_pending_index[8]", source->ppu_object_pending_index[8], "one-based-winning-oam-index");
+            OBJECT_PREDICATE("ppu_window_y_triggered", source->ppu_window_y_triggered, "window-y-trigger-retained");
+        } else {
+            OBJECT_PREDICATE("ppu_mode", source->ppu_mode, "visible-mode3-object-cut");
+            OBJECT_PREDICATE("ppu_output_x", source->ppu_output_x, "object-handoff-at-left-edge");
+            OBJECT_PREDICATE("ppu_window_started", source->ppu_window_started, "ordinary-window-fetch-active");
+            OBJECT_PREDICATE("ppu_selected_object_count", source->ppu_selected_object_count, "guest-oam-selection");
+            OBJECT_PREDICATE("ppu_objects_stalled", source->ppu_objects_stalled, "object-slot-marked-processed");
+            OBJECT_PREDICATE("ppu_object_fetch_stage", source->ppu_object_fetch_stage, "crc-valid-public-load-object-stage");
+            OBJECT_PREDICATE("ppu_object_fetch_slot", source->ppu_object_fetch_slot, "selected-object-slot");
+            OBJECT_PREDICATE("ppu_object_fetch_row", source->ppu_object_fetch_row, "selected-object-row");
+            OBJECT_PREDICATE("ppu_object_fetch_tile", source->ppu_object_fetch_tile, "selected-object-tile");
+            OBJECT_PREDICATE("ppu_object_fetch_low_address", source->ppu_object_fetch_low_address, "latched-object-low-plane-address");
+            OBJECT_PREDICATE("ppu_object_fetch_low_data", source->ppu_object_fetch_low_data, "captured-object-low-plane-byte");
+            OBJECT_PREDICATE("ppu_object_fetch_high_address", source->ppu_object_fetch_high_address, "latched-object-high-plane-address");
+            OBJECT_PREDICATE("ppu_object_fetch_high_data", source->ppu_object_fetch_high_data, "captured-object-high-plane-byte");
+            OBJECT_PREDICATE("ppu_dmg_fetch_owner", source->ppu_dmg_fetch_owner, "fetcher-owner");
+            OBJECT_PREDICATE("ppu_dmg_object_wait", source->ppu_dmg_object_wait, "background-to-object-handoff-wait");
+            OBJECT_PREDICATE("ppu_dmg_object_progress", source->ppu_dmg_object_progress, "remaining-object-fetch-progress");
+        }
+#undef OBJECT_PREDICATE
+    } else if (strcmp(case_id, "generated:dmg_window_history:dmg") == 0) {
+        const int passed = source->ppu_mode == 0u && source->ppu_output_x == GBB_FRAME_WIDTH &&
+            source->ppu_window_started == 1u && source->ppu_window_line == 2u &&
+            source->ppu_window_line_drawn == 1u && source->ppu_window_y_triggered == 1u;
+        if (!passed) {
+            fprintf(stderr, "state-fork boundary predicate failed: %s mode=%u out=%u window=%u line=%u drawn=%u y_triggered=%u reason=%d consumed=%llu\n",
+                case_id, (unsigned)source->ppu_mode, (unsigned)source->ppu_output_x,
+                (unsigned)source->ppu_window_started, (unsigned)source->ppu_window_line,
+                (unsigned)source->ppu_window_line_drawn,
+                (unsigned)source->ppu_window_y_triggered, (int)prefix.reason,
+                (unsigned long long)prefix.consumed_half_dots);
+            return 0;
+        }
+        printf("boundary-predicate case=%s id=ppu_mode value=%u context=window-history-after-visible-line\n",
+            case_id, (unsigned)source->ppu_mode);
+        printf("boundary-predicate case=%s id=ppu_window_started value=%u context=window-reset-for-next-line\n",
+            case_id, (unsigned)source->ppu_window_started);
+        printf("boundary-predicate case=%s id=ppu_window_line value=%u context=retained-window-row-history\n",
+            case_id, (unsigned)source->ppu_window_line);
+        printf("boundary-predicate case=%s id=ppu_window_line_drawn value=%u context=next-line-before-window-draw\n",
+            case_id, (unsigned)source->ppu_window_line_drawn);
+        printf("boundary-predicate case=%s id=ppu_window_y_triggered value=%u context=window-y-trigger-retained\n",
+            case_id, (unsigned)source->ppu_window_y_triggered);
+    } else if (strncmp(case_id, "generated:div_read:",
                 sizeof("generated:div_read:") - 1u) == 0) {
         const uint16_t hl_value = (uint16_t)(((uint16_t)source->h << 8) | source->l);
         const int passed = source->pc == 0x0204u && hl_value == 0xC000u &&
@@ -784,6 +1486,32 @@ static int poison_serialized_storage(gbb_instance *target, gbb_instance *probe,
     return 1;
 }
 
+#ifdef GBB_STATE_FORK_MUTANT
+static int set_legal_fetch_mutant_poison(gbb_instance *target,
+                                         const gbb_instance *source,
+                                         const state_field_descriptor *field) {
+    if (field == NULL || state_field_count_for_instance(source, field) != 1u) return 1;
+    uint64_t value = 0u;
+    if (!state_host_value(source, field, 0u, &value)) return 0;
+    uint64_t candidate = value;
+    if (strcmp(field->path, "ppu_fetch_map_address") == 0) {
+        candidate = value < 0x9FFFu ? value + 1u : value - 1u;
+    } else if (strcmp(field->path, "ppu_fetch_low_address") == 0) {
+        candidate = value <= 0x97FCu ? value + 2u : value - 2u;
+    } else if (strcmp(field->path, "ppu_fetch_high_address") == 0) {
+        candidate = value <= 0x97FDu ? value + 2u : value - 2u;
+    } else if (strcmp(field->path, "ppu_fetch_source_cursor") == 0) {
+        candidate = value < 21u ? value + 1u : value - 1u;
+    } else {
+        return 1;
+    }
+    if (candidate == value || !state_field_value_valid(source, field, 0u,
+            candidate, source->audio_event_head, source->apu_sample_phase, NULL))
+        return 0;
+    return state_store_host_value(target, field, 0u, candidate);
+}
+#endif
+
 static int emit_field_witnesses(const char *case_id, const gbb_instance *source,
                                 const gbb_instance *baseline) {
     const size_t fields = sizeof(STATE_FIELDS) / sizeof(STATE_FIELDS[0]);
@@ -806,6 +1534,58 @@ static int emit_field_witnesses(const char *case_id, const gbb_instance *source,
     return 1;
 }
 
+static int ppu_object_pending_any(const gbb_instance *m) {
+    for (size_t pixel = 0u; pixel < GBB_FRAME_WIDTH; ++pixel)
+        if (m->ppu_object_pending_index[pixel] != 0u) return 1;
+    return 0;
+}
+
+static int run_to_window_restart(gbb_instance *source, uint64_t budget,
+                                 gbb_run_result *prefix,
+                                 gbb_test_bus_event *restart_event,
+                                 int *object_work_preserved) {
+    gbb_test_bus_event events[8192];
+    const size_t capacity = sizeof(events) / sizeof(events[0]);
+    size_t examined = 0u;
+    prefix->consumed_half_dots = 0u;
+    prefix->reason = GBB_STOP_BUDGET;
+    *object_work_preserved = 0;
+    gbb_test_ppu_observer_set(source, events, capacity);
+    while (prefix->consumed_half_dots < budget) {
+        const uint64_t remaining = budget - prefix->consumed_half_dots;
+        const uint64_t step_budget = remaining < 64u ? remaining : 64u;
+        gbb_trace_record instruction;
+        const gbb_run_result step = gbb_run(source, step_budget, &instruction, 1u);
+        if (step.consumed_half_dots == 0u ||
+            step.consumed_half_dots > budget - prefix->consumed_half_dots ||
+            step.reason == GBB_STOP_INVALID_STATE || step.reason == GBB_STOP_NO_PROGRESS) {
+            fprintf(stderr,
+                "state-fork setup failure: window restart polling made no bounded progress reason=%d consumed=%llu\n",
+                (int)step.reason, (unsigned long long)prefix->consumed_half_dots);
+            return 0;
+        }
+        prefix->consumed_half_dots += step.consumed_half_dots;
+        prefix->reason = step.reason;
+        const size_t count = gbb_test_ppu_observer_count(source);
+        if (count > capacity) {
+            fputs("state-fork setup failure: window restart observer capacity exhausted\n", stderr);
+            return 0;
+        }
+        for (size_t i = examined; i < count; ++i) {
+            if (events[i].access != GBB_TEST_PPU_WINDOW_RESTART ||
+                source->ly == 0u || source->ppu_window_line == 0u)
+                continue;
+            *restart_event = events[i];
+            return 1;
+        }
+        examined = count;
+    }
+    fprintf(stderr,
+        "state-fork setup failure: window restart transition not observed by %llu half-dots\n",
+        (unsigned long long)budget);
+    return 0;
+}
+
 static void emit_inflight_categories(const char *case_id, const gbb_instance *m) {
 #define CATEGORY_IF(ID, CONDITION) do { if (CONDITION) \
     printf("category-witness case=%s id=%s model=%s mode=%u\n", case_id, ID, \
@@ -825,6 +1605,15 @@ static void emit_inflight_categories(const char *case_id, const gbb_instance *m)
     CATEGORY_IF("queued_input", m->input_event_count > 0u);
     CATEGORY_IF("queued_wake", m->stopped && m->input_event_count > 0u);
     CATEGORY_IF("ppu_fifo_window", m->ppu_fifo_count > 0u && m->ppu_window_started);
+    CATEGORY_IF("ppu_object_fetch", m->ppu_object_fetch_stage != PPU_OBJECT_STAGE_IDLE);
+    CATEGORY_IF("ppu_object_pending", ppu_object_pending_any(m));
+    CATEGORY_IF("ppu_window_history", m->ppu_window_y_triggered != 0u &&
+                m->ppu_window_line > 0u);
+    CATEGORY_IF("ppu_window_restart", m->ppu_mode == 3u &&
+                m->ppu_output_x == 2u && m->ppu_window_started != 0u &&
+                m->ppu_window_line == 1u && m->ppu_window_y_triggered != 0u &&
+                m->ppu_fetch_stage == PPU_FETCH_STAGE_MAP_ADDRESS &&
+                m->ppu_fetch_phase == 0u && m->ppu_fifo_count == 0u);
     CATEGORY_IF("lockup", m->locked && m->lockup_pc == m->pc);
 #undef CATEGORY_IF
 }
@@ -843,8 +1632,23 @@ static int state_fork_case(const char *case_id, const char *rom_path,
     }
     gbb_audio_frame prefix_audio[FORK_AUDIO_CAPACITY];
     size_t prefix_count = 0u;
-    const gbb_run_result prefix = gbb_run_audio(source, prefix_budget,
-        prefix_audio, FORK_AUDIO_CAPACITY, &prefix_count);
+    const int window_restart_case =
+        strcmp(case_id, "generated:dmg_window_restart:dmg") == 0;
+    gbb_test_bus_event restart_event = {0};
+    int object_work_preserved = 0;
+    gbb_run_result prefix = {0};
+    if (window_restart_case) {
+        if (!run_to_window_restart(source, prefix_budget, &prefix, &restart_event,
+                                   &object_work_preserved)) {
+            gbb_destroy(target);
+            gbb_destroy(baseline);
+            gbb_destroy(source);
+            return 2;
+        }
+    } else {
+        prefix = gbb_run_audio(source, prefix_budget, prefix_audio,
+            FORK_AUDIO_CAPACITY, &prefix_count);
+    }
     if (strncmp(case_id, "generated:", 10u) == 0)
         printf("seed-boundary case=%s requested=%llu consumed=%llu reason=%d time=%llu\n",
             case_id, (unsigned long long)prefix_budget,
@@ -908,13 +1712,14 @@ static int state_fork_case(const char *case_id, const char *rom_path,
             return 2;
         }
     }
-    if (!seed_generated_boundary(case_id, source)) {
+    if (!seed_generated_boundary(case_id, source, &object_work_preserved)) {
         gbb_destroy(target);
         gbb_destroy(baseline);
         gbb_destroy(source);
         return 2;
     }
-    if (!verify_generated_boundary_predicates(case_id, source, prefix)) {
+    if (!verify_generated_boundary_predicates(case_id, source, prefix,
+            window_restart_case ? &restart_event : NULL, object_work_preserved)) {
         gbb_destroy(target);
         gbb_destroy(baseline);
         gbb_destroy(source);
@@ -988,6 +1793,14 @@ static int state_fork_case(const char *case_id, const char *rom_path,
 #ifdef GBB_STATE_FORK_MUTANT
     const state_field_descriptor *mutated_field = state_fork_mutant_field == NULL
         ? NULL : state_field_by_path(state_fork_mutant_field);
+    if (state_fork_mutant_field != NULL &&
+        !set_legal_fetch_mutant_poison(target, source, mutated_field)) {
+        fprintf(stderr, "state-fork setup failure: legal fetch poison unavailable: %s\n",
+            state_fork_mutant_field);
+        free(target_final); free(source_final); free(saved);
+        gbb_destroy(target); gbb_destroy(source); gbb_destroy(baseline);
+        return 2;
+    }
     const size_t mutant_field_count = mutated_field == NULL ? 0u
         : state_field_count_for_instance(source, mutated_field);
     uint64_t *mutant_poison_values = NULL;
@@ -1279,6 +2092,142 @@ static int state_fork_case(const char *case_id, const char *rom_path,
     return equal ? 0 : 1;
 }
 
+static int create_rom_instance(const uint8_t *rom, size_t rom_size,
+                               gbb_instance **out_instance) {
+    *out_instance = NULL;
+    if (gbb_create(GBB_PROFILE_DMG_CPU_B, out_instance) != GBB_OK ||
+        gbb_load_rom(*out_instance, rom, rom_size) != GBB_OK) {
+        gbb_destroy(*out_instance);
+        *out_instance = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int accumulate_slice(gbb_instance *instance, uint64_t budget,
+                            gbb_audio_frame actual[FORK_AUDIO_CAPACITY],
+                            size_t *actual_count, uint64_t *consumed) {
+    gbb_audio_frame part[FORK_AUDIO_CAPACITY];
+    size_t part_count = 0u;
+    const gbb_run_result result = gbb_run_audio(instance, budget, part,
+        FORK_AUDIO_CAPACITY, &part_count);
+    if (result.reason == GBB_STOP_INVALID_STATE ||
+        part_count > FORK_AUDIO_CAPACITY - *actual_count) return 0;
+    memcpy(actual + *actual_count, part, part_count * sizeof(part[0]));
+    *actual_count += part_count;
+    *consumed = result.consumed_half_dots;
+    return 1;
+}
+
+static int state_object_window_slice_invariance(void) {
+    uint8_t *object_rom = NULL, *window_rom = NULL;
+    size_t object_rom_size = 0u, window_rom_size = 0u;
+    if (!generated_rom("dmg_object_overlap", &object_rom, &object_rom_size) ||
+        !generated_rom("dmg_window_history", &window_rom, &window_rom_size)) {
+        free(window_rom); free(object_rom);
+        return 2;
+    }
+    gbb_instance *object_whole = NULL, *object_sliced = NULL;
+    gbb_instance *window_whole = NULL, *window_sliced = NULL;
+    const int created = create_rom_instance(object_rom, object_rom_size, &object_whole) &&
+        create_rom_instance(object_rom, object_rom_size, &object_sliced) &&
+        create_rom_instance(window_rom, window_rom_size, &window_whole) &&
+        create_rom_instance(window_rom, window_rom_size, &window_sliced);
+    free(window_rom); free(object_rom);
+    if (!created) {
+        gbb_destroy(window_sliced); gbb_destroy(window_whole);
+        gbb_destroy(object_sliced); gbb_destroy(object_whole);
+        return 2;
+    }
+    gbb_audio_frame object_expected[FORK_AUDIO_CAPACITY], object_actual[FORK_AUDIO_CAPACITY];
+    gbb_audio_frame window_expected[FORK_AUDIO_CAPACITY], window_actual[FORK_AUDIO_CAPACITY];
+    size_t object_expected_count = 0u, object_actual_count = 0u;
+    size_t window_expected_count = 0u, window_actual_count = 0u;
+    const uint64_t total = UINT64_C(140440);
+    const gbb_run_result object_run = gbb_run_audio(object_whole, total,
+        object_expected, FORK_AUDIO_CAPACITY, &object_expected_count);
+    const gbb_run_result window_run = gbb_run_audio(window_whole, total,
+        window_expected, FORK_AUDIO_CAPACITY, &window_expected_count);
+    const uint64_t object_cuts[] = {1u, 7u, 16381u};
+    const uint64_t window_cuts[] = {1u, 7u, 16381u};
+    uint64_t object_left = total, window_left = total;
+    int sliced_ok = 1;
+    for (size_t i = 0u; i < sizeof(object_cuts) / sizeof(object_cuts[0]); ++i) {
+        const uint64_t object_budget = object_cuts[i] < object_left
+            ? object_cuts[i] : object_left;
+        const uint64_t window_budget = window_cuts[i] < window_left
+            ? window_cuts[i] : window_left;
+        uint64_t object_consumed = 0u, window_consumed = 0u;
+        if (!accumulate_slice(object_sliced, object_budget, object_actual,
+                              &object_actual_count, &object_consumed) ||
+            !accumulate_slice(window_sliced, window_budget, window_actual,
+                              &window_actual_count, &window_consumed) ||
+            object_consumed > object_left || window_consumed > window_left) {
+            sliced_ok = 0;
+            break;
+        }
+        object_left -= object_consumed;
+        window_left -= window_consumed;
+    }
+    while (sliced_ok && object_left != 0u) {
+        uint64_t consumed = 0u;
+        sliced_ok = accumulate_slice(object_sliced, object_left, object_actual,
+                                     &object_actual_count, &consumed) &&
+            consumed != 0u && consumed <= object_left;
+        object_left -= sliced_ok ? consumed : 0u;
+    }
+    while (sliced_ok && window_left != 0u) {
+        uint64_t consumed = 0u;
+        sliced_ok = accumulate_slice(window_sliced, window_left, window_actual,
+                                     &window_actual_count, &consumed) &&
+            consumed != 0u && consumed <= window_left;
+        window_left -= sliced_ok ? consumed : 0u;
+    }
+    size_t object_state_size = 0u, window_state_size = 0u;
+    uint8_t *object_a = NULL, *object_b = NULL, *window_a = NULL, *window_b = NULL;
+    const int object_audio_equal = object_expected_count == object_actual_count &&
+        memcmp(object_expected, object_actual,
+               object_expected_count * sizeof(object_expected[0])) == 0;
+    const int window_audio_equal = window_expected_count == window_actual_count &&
+        memcmp(window_expected, window_actual,
+               window_expected_count * sizeof(window_expected[0])) == 0;
+    const int object_frame_equal = copy_frame_equal(object_whole, object_sliced,
+        GBB_PROFILE_DMG_CPU_B);
+    const int window_frame_equal = copy_frame_equal(window_whole, window_sliced,
+        GBB_PROFILE_DMG_CPU_B);
+    int object_state_equal = 0, window_state_equal = 0;
+    if (gbb_state_size(object_whole, &object_state_size) == GBB_OK &&
+        gbb_state_size(window_whole, &window_state_size) == GBB_OK &&
+        (object_a = (uint8_t *)malloc(object_state_size)) != NULL &&
+        (object_b = (uint8_t *)malloc(object_state_size)) != NULL &&
+        (window_a = (uint8_t *)malloc(window_state_size)) != NULL &&
+        (window_b = (uint8_t *)malloc(window_state_size)) != NULL &&
+        gbb_save_state(object_whole, object_a, object_state_size) == GBB_OK &&
+        gbb_save_state(object_sliced, object_b, object_state_size) == GBB_OK &&
+        gbb_save_state(window_whole, window_a, window_state_size) == GBB_OK &&
+        gbb_save_state(window_sliced, window_b, window_state_size) == GBB_OK) {
+        object_state_equal = memcmp(object_a, object_b, object_state_size) == 0;
+        window_state_equal = memcmp(window_a, window_b, window_state_size) == 0;
+    }
+    const int equal = sliced_ok && object_run.consumed_half_dots == total &&
+        window_run.consumed_half_dots == total && object_audio_equal &&
+        window_audio_equal && object_frame_equal && window_frame_equal &&
+        object_state_equal && window_state_equal &&
+        object_whole->time_half_dots == object_sliced->time_half_dots &&
+        window_whole->time_half_dots == window_sliced->time_half_dots;
+    free(window_b); free(window_a); free(object_b); free(object_a);
+    gbb_destroy(window_sliced); gbb_destroy(window_whole);
+    gbb_destroy(object_sliced); gbb_destroy(object_whole);
+    if (!equal) fprintf(stderr,
+        "state-slice-invariance object/window mismatch sliced=%d runs=%llu/%llu audio=%zu/%zu:%d,%zu/%zu:%d frames=%d/%d states=%d/%d\n",
+        sliced_ok, (unsigned long long)object_run.consumed_half_dots,
+        (unsigned long long)window_run.consumed_half_dots,
+        object_expected_count, object_actual_count, object_audio_equal,
+        window_expected_count, window_actual_count, window_audio_equal,
+        object_frame_equal, window_frame_equal, object_state_equal, window_state_equal);
+    return equal ? 0 : 1;
+}
+
 static int state_slice_invariance(void) {
     static const uint8_t loop_rom[0x8000] = {
         [0x100] = 0xC3u, [0x101] = 0x00u, [0x102] = 0x02u,
@@ -1335,7 +2284,7 @@ static int state_slice_invariance(void) {
     }
     size_t state_size = 0u;
     uint8_t *a = NULL, *b = NULL;
-    const int ok = expected_run.consumed_half_dots == total &&
+    const int loop_ok = expected_run.consumed_half_dots == total &&
         gbb_state_size(whole, &state_size) == GBB_OK &&
         gbb_state_size(sliced, &state_size) == GBB_OK &&
         (a = (uint8_t *)malloc(state_size)) != NULL &&
@@ -1345,10 +2294,12 @@ static int state_slice_invariance(void) {
         expected_count == actual_count &&
         memcmp(expected, actual, expected_count * sizeof(expected[0])) == 0 &&
         memcmp(a, b, state_size) == 0;
-    if (!ok) fputs("state-slice-invariance mismatch\n", stderr);
-    else puts("state-slice-invariance pass property=slice-invariance state=separate-from-fork");
     free(b); free(a);
     gbb_destroy(sliced); gbb_destroy(whole);
+    const int object_window_ok = state_object_window_slice_invariance() == 0;
+    const int ok = loop_ok && object_window_ok;
+    if (!ok) fputs("state-slice-invariance mismatch\n", stderr);
+    else puts("state-slice-invariance pass property=loop-object-window slice=small-odd interleaved=distinct-instances");
     return ok ? 0 : 1;
 }
 

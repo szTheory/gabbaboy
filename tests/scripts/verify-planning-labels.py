@@ -108,6 +108,16 @@ def is_planning_reader(command: list[str], source: str, build: str) -> bool:
     return False
 
 
+PPU_PHASE27_SCRATCH_MODES = {
+    "ppu_window_restart_controls": "--self-test-window-restart-mutants",
+    "ppu_window_object_controls": "--self-test-window-object-mutants",
+    "ppu_object_progress_controls": "--self-test-object-progress-mutants",
+    "ppu_output_160_controls": "--self-test-output-160-mutants",
+}
+PPU_PHASE27_BUILT_SCOPES = {
+    "ppu_shared_boundary_controls": "shared-boundary",
+    "ppu_stall_cadence_controls": "cadence",
+}
 PPU_CHECKER_TESTS = {
     "ppu_protocol_admission_controls", "ppu_protocol_packaging_controls",
     "ppu_protocol_offline_controls", "ppu_protocol_offline_build_controls",
@@ -116,10 +126,13 @@ PPU_CHECKER_TESTS = {
     "ppu_protocol_parser_controls", "ppu_protocol_report_controls",
     "ppu_protocol_evidence_controls", "ppu_protocol_baseline_evidence_controls",
     "ppu_owned_pixel_controls", "ppu_owned_boundary_controls",
+    "ppu_fetch_controls", "ppu_fetch_mutant_controls", "ppu_fetch_evidence_controls",
+    *PPU_PHASE27_SCRATCH_MODES, *PPU_PHASE27_BUILT_SCOPES,
 }
 
 
-def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, build: str) -> bool | None:
+def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, build: str,
+                                   source_revision: str) -> bool | None:
     """Classify only complete, known PPU checker invocations; malformed cases stay conservative."""
     if name not in PPU_CHECKER_TESTS:
         return None
@@ -141,6 +154,7 @@ def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, b
         "ppu_protocol_report_controls": (["--self-test-protocol", "--protocol-scope", "report"], False),
         "ppu_protocol_evidence_controls": (["--self-test-evidence", "--candidate-root", source_path], True),
         "ppu_protocol_baseline_evidence_controls": (["--self-test-baseline-evidence"], True),
+        "ppu_fetch_evidence_controls": (["--self-test-fetch-evidence"], True),
     }
     if name in static_modes:
         expected, reads_planning = static_modes[name]
@@ -158,7 +172,25 @@ def is_ppu_fixture_planning_reader(name: str, command: list[str], source: str, b
                 _norm(tail[2]) == build_path):
             return False
         return True
+    if name == "ppu_fetch_mutant_controls":
+        if (len(tail) == 5 and tail[:2] == ["--self-test-fetch-mutants", "--rev"] and
+                re.fullmatch(r"[0-9a-f]{40}", tail[2]) and tail[3] == "--repo" and
+                _norm(tail[4]) == source_path):
+            return False
+        return True
+    if name in PPU_PHASE27_SCRATCH_MODES:
+        valid = (len(tail) == 5 and tail[:2] == [PPU_PHASE27_SCRATCH_MODES[name], "--rev"] and
+                 re.fullmatch(r"[0-9a-f]{40}", tail[2]) and tail[2] == source_revision and
+                 tail[3] == "--repo" and _norm(tail[4]) == source_path)
+        return not valid
+    if name in PPU_PHASE27_BUILT_SCOPES:
+        target = _norm(str(Path(build) / "tests" / "test_ppu"))
+        valid = (len(tail) == 5 and
+                 tail[:4] == ["--self-test-owned-controls", "--owned-scope", PPU_PHASE27_BUILT_SCOPES[name],
+                              "--ppu-runner"] and _norm(tail[4]) in {target, target + ".exe"})
+        return not valid
     target_modes = {
+        "ppu_fetch_controls": ("--self-test-fetch-controls", "--ppu-runner", "test_ppu"),
         "ppu_protocol_runner_controls": ("--self-test-runner-tracer", "--runner", "test_ppu_corpus"),
         "ppu_protocol_outcome_controls": ("--self-test-outcomes", "--runner", "test_ppu_corpus"),
         "ppu_owned_pixel_controls": ("--self-test-owned-controls", "--ppu-runner", "test_ppu"),
@@ -263,15 +295,17 @@ def judge(tests: list[dict], source: str, build: str, cmake_executable: str,
         labelled = "planning" in labels
         if labelled:
             planning += 1
+            if name in PPU_PHASE27_SCRATCH_MODES:
+                raise Reject(f"REJECT planning-test-wrong-lane: {name} compiles a private test runner outside the planning lane")
             if uses_build_tree(command, build) \
                     and not is_phase22_inventory_reader(name, command, labels, source, build) \
                     and not is_release_notes_v04_output_only(name, command, labels, source, build,
                                                               cmake_executable, source_revision):
                 raise Reject(f"REJECT planning-test-needs-build: {name} is labelled planning but its command references the build directory")
-        elif (is_ppu_fixture_planning_reader(name, command, source, build) is True or
-              (is_ppu_fixture_planning_reader(name, command, source, build) is None and
-               is_planning_reader(command, source, build))):
-            raise Reject(f"REJECT unlabelled-planning-reader: {name} reads .planning/ or AGENTS.md but lacks the planning label")
+        else:
+            detected = is_ppu_fixture_planning_reader(name, command, source, build, source_revision)
+            if detected is True or (detected is None and is_planning_reader(command, source, build)):
+                raise Reject(f"REJECT unlabelled-planning-reader: {name} reads .planning/ or AGENTS.md but lacks the planning label")
     return len(tests), planning
 
 
@@ -407,6 +441,9 @@ def self_test() -> int:
         ppu_runner = str(build / "test_ppu_corpus")
         ppu_built_command = ppu_command("--self-test-runner-tracer", "--runner", ppu_runner)
         ppu_evidence_command = ppu_command("--self-test-evidence", "--candidate-root", str(source))
+        ppu_fetch_evidence_command = ppu_command("--self-test-fetch-evidence")
+        ppu_fetch_mutants_command = ppu_command(
+            "--self-test-fetch-mutants", "--rev", "a" * 40, "--repo", str(source))
         cases = [
             ("unlabelled test reading .planning/ is rejected", [test("a", [py, str(reader)])], "unlabelled-planning-reader"),
             ("unlabelled test passing a .planning path is rejected", [test("a", [py, str(clean), f"{source}/.planning/STATE.md"])],
@@ -501,6 +538,22 @@ def self_test() -> int:
              [test("ppu_protocol_baseline_evidence_controls",
                    ppu_command("--self-test-baseline-evidence"),
                    ["ppu", "fixture-controls", "planning"])], None),
+            ("the Phase 26 evidence self-test is labelled for its immutable planning inputs",
+             [test("ppu_fetch_evidence_controls", ppu_fetch_evidence_command,
+                   ["ppu", "fixture-controls", "planning"])], None),
+            ("the exact fetch-mutant revision control stays outside the planning lane",
+             [test("ppu_fetch_mutant_controls", ppu_fetch_mutants_command)], None),
+            ("fetch-mutant controls reject a malformed immutable revision",
+             [test("ppu_fetch_mutant_controls",
+                   ppu_command("--self-test-fetch-mutants", "--rev", "stale", "--repo", str(source)))],
+             "unlabelled-planning-reader"),
+            ("an unlabelled Phase 26 evidence self-test remains a planning reader",
+             [test("ppu_fetch_evidence_controls", ppu_fetch_evidence_command)],
+             "unlabelled-planning-reader"),
+            ("an extra Phase 26 checker argument is conservatively classified",
+             [test("ppu_fetch_evidence_controls",
+                   ppu_command("--self-test-fetch-evidence", "--candidate-root", str(source)),
+                   )], "unlabelled-planning-reader"),
             ("an unlabelled PPU boundary control is still a planning reader",
              [test("ppu_protocol_boundary_controls", ppu_command("--self-test-boundaries"))],
              "unlabelled-planning-reader"),
@@ -539,6 +592,30 @@ def self_test() -> int:
              [test("ppu_protocol_runner_controls", ppu_built_command, ["planning"])],
              "planning-test-needs-build"),
         ]
+        for name, mode in PPU_PHASE27_SCRATCH_MODES.items():
+            exact = ppu_command(mode, "--rev", "a" * 40, "--repo", str(source))
+            cases.extend((
+                ("exact Phase 27 scratch mode", [test(name, exact)], None),
+                ("stale Phase 27 scratch revision",
+                 [test(name, ppu_command(mode, "--rev", "b" * 40, "--repo", str(source)))],
+                 "unlabelled-planning-reader"),
+                ("alternate Phase 27 scratch repository",
+                 [test(name, ppu_command(mode, "--rev", "a" * 40, "--repo", str(source / "elsewhere")))],
+                 "unlabelled-planning-reader"),
+                ("Phase 27 scratch mode labelled planning", [test(name, exact, ["planning"])],
+                 "planning-test-wrong-lane"),
+            ))
+        for name, scope in PPU_PHASE27_BUILT_SCOPES.items():
+            args = ("--self-test-owned-controls", "--owned-scope", scope, "--ppu-runner")
+            exact = ppu_command(*args, str(build / "tests" / "test_ppu"))
+            cases.extend((
+                ("exact Phase 27 compiled mode", [test(name, exact)], None),
+                ("Phase 27 compiled mode uses a different runner",
+                 [test(name, ppu_command(*args, str(build / "elsewhere" / "test_ppu")))],
+                 "unlabelled-planning-reader"),
+                ("Phase 27 compiled mode labelled planning", [test(name, exact, ["planning"])],
+                 "planning-test-needs-build"),
+            ))
         review_command = [py, "-I", str(source / "tests/scripts/verify-review-evidence.py"),
                           "--check", "--rev", "a" * 40, "--repo", str(source)]
         review_cmake = [cmake_executable, "-DGBB_CMD=" + ";".join(review_command),

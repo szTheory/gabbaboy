@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Plan 25-01's original halt remains historical. Plan 25-02 completed source qualification, repeat-build, and immutable admission for four pinned Mooneye ROMs; Plan 25-03's report and project-owned timing controls passed; Plan 25-04's archive/install, offline, and immutable boundary checks passed. No external ROM has been executed, and PPU-01/PPU-02 remain pending for Plan 25-05.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is incomplete: Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. Preserve D-309 through D-333 failures and terminal stops unchanged; D-334 is the current single authorized recovery cycle. D-335 adds executable projected-squash and merged-main source/policy checks, and D-336 binds receipt assembly and verification to one primary-workspace evidence root; the final D-336 plan review passed. No D-334 candidate or hosted action has started. PPU-07–PPU-10 remain Pending until exact qualification evidence and the protected handoff pass. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -30,8 +30,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 ## Phases
 
 - [x] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures. (completed 2026-12-04)
-- [ ] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling.
-- [ ] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress.
+- [x] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling. (completed 2026-12-05)
+- [x] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress. (completed 2026-12-05)
 - [ ] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy.
 
 ## Phase Details
@@ -63,7 +63,27 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 25
 **Requirements**: PPU-03
 **Plan cap**: 8
-**Plans**: TBD
+**Plans**: 7/7 plans complete
+**Wave 1**
+- [x] 26-01-PLAN.md
+
+**Wave 2**
+- [x] 26-02-PLAN.md
+
+**Wave 3**
+- [x] 26-03-PLAN.md
+
+**Wave 4**
+- [x] 26-04-PLAN.md
+
+**Wave 5**
+- [x] 26-05-PLAN.md
+
+**Wave 6**
+- [x] 26-06-PLAN.md
+
+**Wave 7**
+- [x] 26-07-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Project-owned boundary cases demonstrate that tile-map and low/high plane-byte writes affect only data whose fetch has not yet occurred; changing VRAM after fetch cannot rewrite queued pixels.
   2. The supported DMG background/window path emits decoded pixel data from a bounded per-instance FIFO, with startup and fine-scroll discard matching independent project-owned expected pixels/timestamps. The four Mooneye ROMs provide timing observations only and are not represented as pixel-image references.
@@ -75,7 +95,15 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 26
 **Requirements**: PPU-04, PPU-05, PPU-06
 **Plan cap**: 10
-**Plans**: TBD
+**Plans**: 8/8 plans complete
+- [x] 27-01-PLAN.md
+- [x] 27-02-PLAN.md
+- [x] 27-03-PLAN.md
+- [x] 27-04-PLAN.md
+- [x] 27-05-PLAN.md
+- [x] 27-06-PLAN.md
+- [x] 27-07-PLAN.md
+- [x] 27-08-PLAN.md
 **Success Criteria** (what must be TRUE):
   1. Independent project-owned window/object/register-write cases match the declared transparency, palette, and priority rules using fetched background/object data. No Mealybug screenshot is treated as admitted evidence.
   2. Fine-scroll discard, window restart, and supported object fetch stalls produce the expected variable mode-3 duration, and HBlank starts after exactly 160 visible outputs. Negative controls reject fixed-duration or constant per-object substitutes.
@@ -88,7 +116,26 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: TBD
+**Plans**: 6/7 plans executed; Plan 28-07 uses the single gap slot within the cap of 8
+**Wave 1**
+- [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
+- [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 28-03-PLAN.md — Fixed PPU workload with independent output and timing
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 28-04-PLAN.md — Bounded Linux legacy and supplemental cost receipts
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 28-05-PLAN.md — Source-bound report, historical outcomes, and support claims
+
+**Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
+- [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
+
+**Wave 6** *(D-334–D-336 route; final plan review passed; no candidate or hosted action has started; see 28-06-STOP.md)*
+- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete. D-334 authorizes one fresh candidate, one authenticated exact-workflow preflight admission, one no-test dispatch/readback, and one conditional same-SHA qualification under the existing caps. D-335 makes projected-squash and merged-main source/policy proofs executable; D-336 binds receipt assembly, verification, and handoff to one primary-workspace evidence root. Any failed, unavailable, incomplete, or ambiguous gate is terminal. Continue through exact receipt verification and protected PR/squash only after qualification passes. PPU-07–PPU-10 remain Pending until the protected handoff passes. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).)
+
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
   2. Focused CGB regression controls pass at the final milestone head and show the DMG implementation did not alter the existing CGB rendering/timing path.
@@ -97,21 +144,27 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 
 ## Progress
 
-Phases execute in numeric order, with an owner boundary after each phase.
+Phases execute in numeric order. The 2026-12-06 owner correction authorizes the remaining v0.5 route through its actual verification, protected handoff and milestone gates without routine phase pauses.
 
 | Phase | Milestone | Plans Summarized | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 5/5 | Complete    | 2026-12-04 |
-| 26. Fetch-Latched DMG Pixels | v0.5 | 0/TBD | Not started | — |
-| 27. Window and Object Timing | v0.5 | 0/TBD | Not started | — |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 0/TBD | Not started | — |
+| 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
+| 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
+| 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 6/7 | In Progress | — |
 
 ## Next
 
-**Current stage:** Phase 25 is complete in local planning state: all six plan slots have summaries, the automated UAT closure has 20 passing checks and no human checkpoints, Nyquist validation is complete, security verification found no open threats, and goal verification passed 13/13. The original Plan 25-01 0/9 halt remains historical under D-297. The four active Mooneye cases remain 4/4 eligible and executed, 0/4 passed; preserve that renderer non-pass. The native phase transition marked PPU-01 and PPU-02 complete.
+**Current stage:** The D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` passed focused local checks and exact-head review, then stopped at preflight admission because GitHub's authenticated workflow-content response could not be decoded to verify exact workflow bytes. No ref update, dispatch, readback, qualification, or product PR occurred. The terminal record and local-gate evidence are retained under `build/phase28/qualification-recovery/d333/`; D-332's failed run remains unchanged history.
 
-**Next phase:** Phase 26 — Fetch-Latched DMG Pixels — is ready to plan, but remains unstarted until the Phase 25 PR passes independent review and fresh required checks and is merged under branch protection.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap handoff, the D-333 replan/check, and the D-333 candidate's local checks/review. Phase 28 remains incomplete.
 
-**Next command:** `$gsd-discuss-phase 26` (after the protected Phase 25 merge).
+**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; v0.5 has no later phase to enter before it closes.
 
-The native phase transition reported one inherited warning: the historical 25-01 summary references an old `--audit` command whose script is no longer present after D-297 superseded the nine-case scope. Preserve that summary and its halted result; the original nine-case manifest is retained under `fixtures/ppu/history/`. No gameplay test is needed for source, rights, or model provenance. Do not infer renderer success from build or owned-runner controls.
+**Next command:** `$gsd-discuss-phase 28` to define whether any new bounded recovery is authorized after D-333's terminal preflight-admission stop.
+
+**Next plan:** No work remains under D-333. Its only candidate passed local checks and review, but exact default-branch workflow bytes could not be verified at preflight admission. Preserve the candidate and retained evidence. Do not retry the decoder, update the preflight ref, dispatch, qualify, or open a product PR without a new owner-defined scope.
+
+**Next route:** Preserve the D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` on `agent-d333-phase28`, its local-gate log, and the terminal admission record. PPU-07–PPU-10 remain Pending; Phase 28 remains incomplete. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance settings remain unchanged. The owner acts next only if defining a new bounded scope.
+
+PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.

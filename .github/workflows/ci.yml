@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification]
 
 # Cancel superseded pull-request matrices; never cancel a push (qualification) run.
 concurrency:
@@ -62,7 +62,7 @@ jobs:
     # labelled planning; required-native then needs this job to succeed and every heavy job to be skipped.
     name: planning-checks
     needs: changes
-    if: needs.changes.outputs.kind == 'planning'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
@@ -84,7 +84,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification') || (github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full') }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -180,6 +180,11 @@ jobs:
       - name: Begin exact CGB corpus receipt run
         id: corpus_run
         run: python3 -I tests/scripts/verify-cgb-corpus-report.py --begin-run --build-dir build --receipt build/cgb-corpus-receipt.json >> "$GITHUB_OUTPUT"
+      - name: Capture installed CTest inventory for Phase 28
+        id: installed_inventory
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' }}
+        continue-on-error: true
+        run: ctest --test-dir build --show-only=json-v1 > build/phase28-installed-inventory.json
       - name: Run the full CTest stream once
         id: full_ctest
         continue-on-error: true
@@ -217,8 +222,66 @@ jobs:
         if: always()
         run: python3 -I tests/scripts/verify-cgb-corpus-claims.py --receipt build/cgb-corpus-receipt.json
       - name: Verify required test inventory from the same CTest output
+        id: required_inventory
         if: always()
         run: bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed
+      - name: "Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}"
+        id: attest_installed_inventory
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' }}
+        env:
+          INSTALLED_INVENTORY_OUTCOME: ${{ steps.installed_inventory.outcome }}
+        run: test "$INSTALLED_INVENTORY_OUTCOME" = success
+      - name: Record Phase 28 native failure diagnostics
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' && (steps.installed_inventory.outcome != 'success' || steps.required_inventory.outcome != 'success' || steps.full_ctest.outcome != 'success') }}
+        env:
+          INSTALLED_INVENTORY_OUTCOME: ${{ steps.installed_inventory.outcome }}
+          REQUIRED_INVENTORY_OUTCOME: ${{ steps.required_inventory.outcome }}
+          FULL_CTEST_OUTCOME: ${{ steps.full_ctest.outcome }}
+          CORPUS_RUN_NONCE: ${{ steps.corpus_run.outputs.run_nonce }}
+          GBB_PPU_SUITE_CERTIFICATE: |
+            -----BEGIN CERTIFICATE-----
+            MIIDMTCCAhmgAwIBAgIUewObyKg2KOLhhI6rOSw4bDJ5xJEwDQYJKoZIhvcNAQEL
+            BQAwKDEmMCQGA1UEAwwdR2FiYmFCb3kgUGhhc2UgMjggRGlhZ25vc3RpY3MwHhcN
+            MjYxMjA5MDU1ODQ5WhcNMjcwMTA4MDU1ODQ5WjAoMSYwJAYDVQQDDB1HYWJiYUJv
+            eSBQaGFzZSAyOCBEaWFnbm9zdGljczCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+            AQoCggEBAOR9MI1d71rzM/4IYPRmAtmfKVyQpec2dPrtNwZqCURDsEw8qfV6Vqax
+            idmir9nlf2bOW3ueDL9aV/p1noClN1KouMs+a6fKA1fF3vfL3S4XirW3nWEEYvxD
+            x+oK3xsrO7ueiK8PO9cm2vkVBJqXMBgP1OiGGAJ4hAsLPr1S+yxQ1NdLP/seI3SG
+            rOrbrusaJkuez9n9gfHsxUzLJl6TSG/hSD2NZQ/sJKYRBykL0d+x//Bo8j4iOENT
+            C8BfWRQ7Tl3UCCBHLLwibF06rMdZmWws+gG8lqXmgb/YDdzuNWLhHFsi4W1EZfJ2
+            ZxGWtG3DrIV5aUausWR8MsHbppChnxkCAwEAAaNTMFEwHQYDVR0OBBYEFEvy5+wz
+            dLmldyAljteSOv5uUCsZMB8GA1UdIwQYMBaAFEvy5+wzdLmldyAljteSOv5uUCsZ
+            MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAL8J2/XqEX29NM2R
+            Qrs5pJjdWxxtKyGUCh/qpMlSLhVjurIO0Cq10Vu0a5gD1ZPd2b65nGGBofaIxyc1
+            eHTb6Cn9DjjfY7IK5XcBdARGeKLlyM91mQ0d3KzkvWEmNwoQU2aqqc3bKYZgAZvJ
+            PflkVYirTx2pkcCGOO+GKlfhb5kRdaA8f5Tywga6JOEOYgErlxRk4BpoZ+lOdakM
+            qU00C8aOiItDM55dH9AILON2STxt3bJeQJ1SzyzxUu7eRKJIYjh1YqmiKyokjk/L
+            myzyJFod0Ya342cr81GA42vJ3THauscn5FXES4NawoQ3pz51/lYLYKchi4DPvrG/
+            +v7zoI0=
+            -----END CERTIFICATE-----
+        run: >-
+          python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-diagnostics
+          --rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification
+          --nonce "$CORPUS_RUN_NONCE"
+      - name: Verify privacy-safe Phase 28 failure diagnostics
+        id: native_diagnostics_privacy
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' && (steps.installed_inventory.outcome != 'success' || steps.required_inventory.outcome != 'success' || steps.full_ctest.outcome != 'success') }}
+        env:
+          INSTALLED_INVENTORY_OUTCOME: ${{ steps.installed_inventory.outcome }}
+          REQUIRED_INVENTORY_OUTCOME: ${{ steps.required_inventory.outcome }}
+          FULL_CTEST_OUTCOME: ${{ steps.full_ctest.outcome }}
+          CORPUS_RUN_NONCE: ${{ steps.corpus_run.outputs.run_nonce }}
+        run: python3 -I tests/scripts/run-ppu-qualification.py --check-hosted-diagnostics --rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification --nonce "$CORPUS_RUN_NONCE"
+      - name: Retain Phase 28 native failure diagnostics
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' && (steps.installed_inventory.outcome != 'success' || steps.required_inventory.outcome != 'success' || steps.full_ctest.outcome != 'success') && steps.native_diagnostics_privacy.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ppu-qualification-native-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/phase28/native-qualification/diagnostics.json
+            build/phase28/native-qualification/diagnostics-originals.cms
+          if-no-files-found: error
+          retention-days: 7
       - name: Retain state pin receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -232,6 +295,16 @@ jobs:
         env:
           FULL_CTEST_OUTCOME: ${{ steps.full_ctest.outcome }}
         run: test "$FULL_CTEST_OUTCOME" = success
+      - name: Require Phase 28 qualification inventory capture
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' }}
+        env:
+          INSTALLED_INVENTORY_OUTCOME: ${{ steps.installed_inventory.outcome }}
+          REQUIRED_INVENTORY_OUTCOME: ${{ steps.required_inventory.outcome }}
+          FULL_CTEST_OUTCOME: ${{ steps.full_ctest.outcome }}
+        run: |
+          test "$INSTALLED_INVENTORY_OUTCOME" = success
+          test "$REQUIRED_INVENTORY_OUTCOME" = success
+          test "$FULL_CTEST_OUTCOME" = success
       - name: Verify privacy-safe corpus artifact payload
         if: always()
         run: python3 -I tests/scripts/verify-cgb-corpus-artifacts.py --check --build-dir build
@@ -256,6 +329,43 @@ jobs:
       - name: Verify DMG baseline JUnit inventory
         shell: bash
         run: bash tests/scripts/verify-dmg-baseline.sh --junit "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" --inventory core
+      - name: Record the Phase 28 native suite
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' && steps.installed_inventory.outcome == 'success' && steps.required_inventory.outcome == 'success' && steps.full_ctest.outcome == 'success' }}
+        env:
+          FULL_CTEST_OUTCOME: ${{ steps.full_ctest.outcome }}
+          CORPUS_RUN_NONCE: ${{ steps.corpus_run.outputs.run_nonce }}
+          GBB_PPU_SUITE_CERTIFICATE: |
+            -----BEGIN CERTIFICATE-----
+            MIIDMTCCAhmgAwIBAgIUewObyKg2KOLhhI6rOSw4bDJ5xJEwDQYJKoZIhvcNAQEL
+            BQAwKDEmMCQGA1UEAwwdR2FiYmFCb3kgUGhhc2UgMjggRGlhZ25vc3RpY3MwHhcN
+            MjYxMjA5MDU1ODQ5WhcNMjcwMTA4MDU1ODQ5WjAoMSYwJAYDVQQDDB1HYWJiYUJv
+            eSBQaGFzZSAyOCBEaWFnbm9zdGljczCCASIwDQYJKoZIhvcNAQEBBQADggEPADCC
+            AQoCggEBAOR9MI1d71rzM/4IYPRmAtmfKVyQpec2dPrtNwZqCURDsEw8qfV6Vqax
+            idmir9nlf2bOW3ueDL9aV/p1noClN1KouMs+a6fKA1fF3vfL3S4XirW3nWEEYvxD
+            x+oK3xsrO7ueiK8PO9cm2vkVBJqXMBgP1OiGGAJ4hAsLPr1S+yxQ1NdLP/seI3SG
+            rOrbrusaJkuez9n9gfHsxUzLJl6TSG/hSD2NZQ/sJKYRBykL0d+x//Bo8j4iOENT
+            C8BfWRQ7Tl3UCCBHLLwibF06rMdZmWws+gG8lqXmgb/YDdzuNWLhHFsi4W1EZfJ2
+            ZxGWtG3DrIV5aUausWR8MsHbppChnxkCAwEAAaNTMFEwHQYDVR0OBBYEFEvy5+wz
+            dLmldyAljteSOv5uUCsZMB8GA1UdIwQYMBaAFEvy5+wzdLmldyAljteSOv5uUCsZ
+            MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAL8J2/XqEX29NM2R
+            Qrs5pJjdWxxtKyGUCh/qpMlSLhVjurIO0Cq10Vu0a5gD1ZPd2b65nGGBofaIxyc1
+            eHTb6Cn9DjjfY7IK5XcBdARGeKLlyM91mQ0d3KzkvWEmNwoQU2aqqc3bKYZgAZvJ
+            PflkVYirTx2pkcCGOO+GKlfhb5kRdaA8f5Tywga6JOEOYgErlxRk4BpoZ+lOdakM
+            qU00C8aOiItDM55dH9AILON2STxt3bJeQJ1SzyzxUu7eRKJIYjh1YqmiKyokjk/L
+            myzyJFod0Ya342cr81GA42vJ3THauscn5FXES4NawoQ3pz51/lYLYKchi4DPvrG/
+            +v7zoI0=
+            -----END CERTIFICATE-----
+        run: python3 -I tests/scripts/run-ppu-qualification.py --record-hosted-suite --rev "$GITHUB_SHA" --artifact-dir build/phase28/native-qualification
+      - name: Retain the Phase 28 native suite
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' && steps.installed_inventory.outcome == 'success' && steps.required_inventory.outcome == 'success' && steps.full_ctest.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ppu-qualification-suite-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/phase28/native-qualification/suite-receipt.json
+            build/phase28/native-qualification/suite-originals.cms
+          if-no-files-found: error
+          retention-days: 7
 
   native-macos:
     name: native-macos-arm64
@@ -265,7 +375,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 55
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -354,7 +464,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 75
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -460,7 +570,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     permissions:
       actions: read
       contents: read
@@ -545,7 +655,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       CC: clang-18
       CXX: clang++-18
@@ -580,7 +690,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       CC: clang-18
       CXX: clang++-18
@@ -612,7 +722,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
       # Preserve the full floor suite and four-worker schedule; the 50-minute run stopped at 1923/1942 without a test failure.
       CTEST_PARALLEL_LEVEL: 4
@@ -631,7 +741,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 2
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     outputs:
       player_required: ${{ steps.decide.outputs.player_required }}
     steps:
@@ -644,7 +754,7 @@ jobs:
   macos-player-package:
     name: macos-player-package
     needs: [changes, player-gate]
-    if: needs.changes.outputs.kind == 'full' && needs.player-gate.outputs.player_required == 'true'
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' && needs.player-gate.outputs.player_required == 'true' }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -677,7 +787,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     needs: changes
-    if: needs.changes.outputs.kind == 'full'
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification') || (github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full') }}
     steps:
       - name: Check out source with full history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -691,15 +801,33 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y valgrind || { sleep 20; sudo apt-get update -qq; sudo apt-get install -y valgrind; }
-      - name: Gate cachegrind Ir against v0.2.0 and the realtime floor
+      - name: Collect bounded Linux PPU cost evidence
+        env:
+          GBB_PPU_EXPECTED_REVISION: ${{ github.sha }}
+          GBB_PPU_EXPECTED_RUN_ID: ${{ github.run_id }}
+          GBB_PPU_EXPECTED_RUN_ATTEMPT: ${{ github.run_attempt }}
         shell: bash
-        run: bash tests/scripts/run-perf-gate.sh --gate
+        run: bash tests/scripts/run-ppu-cost.sh --qualify --rev "$GITHUB_SHA" --output-dir build/phase28/perf
+      - name: Verify privacy-safe Cachegrind logs
+        id: perf_privacy
+        if: always()
+        run: python3 -I tests/scripts/verify-ppu-cost.py --check-public-logs --repo . --output-dir build/phase28/perf
       - name: Retain the perf-gate receipt on pass or failure
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: ${{ always() && steps.perf_privacy.outcome == 'success' }}
         with:
           name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/perf-gate-receipt.json
+          path: |
+            build/perf-gate-receipt.json
+            build/phase28/perf/ppu-cost-receipt.json
+            build/phase28/perf/legacy-perf-gate-receipt.json
+            build/phase28/perf/cachegrind.ir.1.out
+            build/phase28/perf/cachegrind.ir.2.out
+            build/phase28/perf/cachegrind.ir.1.log
+            build/phase28/perf/cachegrind.ir.2.log
+            build/phase28/perf/probe-validate.stdout.txt
+            build/phase28/perf/probe-measure.1.stdout.txt
+            build/phase28/perf/probe-measure.2.stdout.txt
           if-no-files-found: error
           retention-days: 7
       - name: Prove the gate rejects a seeded regression
@@ -708,16 +836,21 @@ jobs:
       - name: Prove the gate accepts a no-op twin patch
         shell: bash
         run: bash tests/scripts/run-perf-gate.sh --noop-twin
-      - name: Verify the perf-gate receipt reader
+      - name: Verify the perf-gate and PPU receipt readers
         shell: bash
-        run: python3 -I tests/scripts/verify-perf-gate.py --self-test-receipt
+        run: |
+          set -euo pipefail
+          python3 -I tests/scripts/verify-perf-gate.py --self-test-receipt
+          python3 -I tests/scripts/verify-ppu-cost.py --self-test-receipt
+          python3 -I tests/scripts/verify-ppu-cost.py --self-test-ci
+          bash tests/scripts/run-ppu-cost.sh --self-test-driver
       - name: Run the release gate controls (OWNER-approved Ir exception and exact-head nightly)
         shell: bash
         run: python3 -I tests/scripts/verify-release-gates.py --self-test --rev "$GITHUB_SHA"
 
   required-native:
     name: required-native
-    if: always()
+    if: ${{ github.event_name == 'pull_request' && always() }}
     needs:
       - changes
       - planning-checks

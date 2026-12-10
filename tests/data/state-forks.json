@@ -535,7 +535,6 @@
       "boundary_origin": "guest-run",
       "boundary_predicate": "ppu_mode == 3 && ppu_fifo_count > 0 && ppu_window_started",
       "required_fields": [
-        "ppu_fifo",
         "ppu_fifo_count",
         "ppu_window_started",
         "ppu_fine_scroll"
@@ -543,6 +542,703 @@
       "required_categories": [
         "ppu_fifo_window"
       ]
+    },
+    {
+      "id": "dmg_fetch_startup",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "Guest prefix saves at the first mode-3 map-address stage with SCX fine discard retained and no output pixel yet.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2920},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, map-address stage 0, output x 0, fine scroll 3, and no window fetch started",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 0,
+        "ppu_output_x": 0,
+        "ppu_fine_scroll": 3,
+        "ppu_window_started": 0
+      },
+      "required_fields": [
+        "ppu_fine_scroll"
+      ],
+      "required_categories": []
+    },
+    {
+      "id": "dmg_fetch_map_address",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "Guest prefix saves after the window map address is sampled, preserving its row, source and cursor with a partially filled FIFO.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2960},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, map-data stage 1, window map address 0x9801, row 1, source cursor 1, FIFO count 6, output x 2",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 1,
+        "ppu_fetch_map_address": 38913,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 1,
+        "ppu_fifo_count": 6,
+        "ppu_output_x": 2,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_low_address",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load continues from the guest map-address cut after the window tile is latched and immediately before low-plane address sampling.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2960},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "From the guest map-data stage, public load sets stage 2 and retained window tile 2 before deriving low-plane address 0x8022",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_tile"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 2,
+        "ppu_fetch_map_address": 38913,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 1,
+        "ppu_fifo_count": 6,
+        "ppu_output_x": 2,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_low_data",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load restores the retained window tile and low-plane address at the exact stage before low-plane data is read.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2960},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "From the guest map-data stage, public load sets stage 3 with tile 2 and low-plane address 0x8022 while low-plane data remains unread",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_tile", "ppu_fetch_low_address"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 3,
+        "ppu_fetch_map_address": 38913,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 0,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 1,
+        "ppu_fifo_count": 6,
+        "ppu_output_x": 2,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_low_address",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_high_address",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "Guest prefix saves after low-plane data is sampled and while the high-plane address is retained for the background source row.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2928},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, high-address stage 4, map address 0x9800, row 2, tile 1, low-plane address 0x8014 and byte 0x33",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 4,
+        "ppu_fetch_map_address": 38912,
+        "ppu_fetch_map_row": 2,
+        "ppu_fetch_tile": 1,
+        "ppu_fetch_low_address": 32788,
+        "ppu_fetch_low_data": 51,
+        "ppu_output_x": 0,
+        "ppu_window_started": 0
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_low_address",
+        "ppu_fetch_low_data"
+      ],
+      "required_categories": []
+    },
+    {
+      "id": "dmg_fetch_latched_window",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "Guest prefix saves at the window high-data stage with the map byte, low-plane byte, both plane addresses and window source retained.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2968},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, high-data stage 5, window map address 0x9801, tile 2, low byte 0xF0, high address 0x8023, cursor 1 and window FIFO output x 6",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 5,
+        "ppu_fetch_map_address": 38913,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 32803,
+        "ppu_fetch_high_data": 0,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 1,
+        "ppu_fifo_head": 6,
+        "ppu_fifo_count": 2,
+        "ppu_output_x": 6,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_low_address",
+        "ppu_fetch_low_data",
+        "ppu_fetch_high_address",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_head",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_wrapped_ring",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "Guest prefix reaches a later window tile after the bounded FIFO head wraps, with nonempty contents spanning the ring end.",
+      "profiles": [],
+      "historical_nonpass": {
+        "source_revision": "5e09a26eb268038b00a7f66edd9c92c8d7f6d6aa",
+        "observed": "At budget 3032, the saved guest cut was mode 3/dot 136 with output x=25, fetch stage 0, FIFO head 9/count 15; it did not satisfy the declared wrapped-ring predicate.",
+        "replaced_by": "dmg_fetch_wrapped_ring_current"
+      },
+      "prefix_budgets": {"dmg": 3032},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, high-data stage 5, window map address 0x9805, source cursor 5, FIFO head 14/count 10 and output x 30",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 5,
+        "ppu_fetch_map_address": 38917,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 32803,
+        "ppu_fetch_high_data": 0,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 5,
+        "ppu_fifo_head": 14,
+        "ppu_fifo_count": 10,
+        "ppu_output_x": 30,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_low_address",
+        "ppu_fetch_low_data",
+        "ppu_fetch_high_address",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_head",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_wrapped_ring_current",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "A current guest cut after object timing is accounted for reaches the next wrapped window FIFO interval; the prior wrapped-ring values remain recorded unchanged as historical evidence.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 3072},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3, window low-data stage 4, map address 0x9807, source cursor 7, FIFO head 13/count 11 and output x 45",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 4,
+        "ppu_fetch_map_address": 38919,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 0,
+        "ppu_fetch_high_data": 0,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 7,
+        "ppu_fifo_head": 13,
+        "ppu_fifo_count": 11,
+        "ppu_output_x": 45,
+        "ppu_window_started": 1
+      },
+      "required_fields": ["ppu_fetch_stage", "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile", "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_source", "ppu_fetch_source_cursor", "ppu_fifo_head", "ppu_fifo_count", "ppu_window_started"],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_seeded_push",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A separately identified CRC-valid public load holds a pending-push cut where eight pixels need space but only six FIFO slots remain; guest-driven wrapped-ring evidence remains in dmg_fetch_wrapped_ring.",
+      "profiles": [],
+      "historical_nonpass": {
+        "source_revision": "5e09a26eb268038b00a7f66edd9c92c8d7f6d6aa",
+        "observed": "At budget 3032, public load refused the seeded state because the stage-7 high-data latch had no matching high-plane address.",
+        "replaced_by": "dmg_fetch_seeded_push_current"
+      },
+      "prefix_budgets": {"dmg": 3032},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "From the guest-driven wrapped ring cut, public load sets push stage 7 and high-plane data 0x0F while FIFO head 14/count 10 blocks the eight-pixel push",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_high_data"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 7,
+        "ppu_fetch_map_address": 38917,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 32803,
+        "ppu_fetch_high_data": 15,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 5,
+        "ppu_fifo_head": 14,
+        "ppu_fifo_count": 10,
+        "ppu_output_x": 30,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_low_address",
+        "ppu_fetch_low_data",
+        "ppu_fetch_high_address",
+        "ppu_fetch_high_data",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_head",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_seeded_push_current",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load raises the current wrapped-ring cut to push stage 7 with the matching high address/data latches; five free FIFO slots block its eight-pixel push, while the prior seeded-push row remains unchanged.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 3072},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "From the current guest wrapped-ring boundary, public load sets push stage 7, high address 0x8023 and high byte 0x0F while FIFO head 13/count 11 blocks the eight-pixel push",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_high_address", "ppu_fetch_high_data"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 7,
+        "ppu_fetch_map_address": 38919,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 32803,
+        "ppu_fetch_high_data": 15,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 7,
+        "ppu_fifo_head": 13,
+        "ppu_fifo_count": 11,
+        "ppu_output_x": 45,
+        "ppu_window_started": 1
+      },
+      "required_fields": ["ppu_fetch_stage", "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile", "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address", "ppu_fetch_high_data", "ppu_fetch_source", "ppu_fetch_source_cursor", "ppu_fifo_head", "ppu_fifo_count", "ppu_window_started"],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_fetch_drain",
+      "sha256": "7b0638a717172a3b6237ccb83e4de3e5bf9681a9889cad25c713ca486c078487",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load continues from the guest high-data cut with byte 0x0F latched immediately before the drain-to-push transition.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2968},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "From the guest high-data stage, public load sets drain stage 6 and high-plane byte 0x0F before the next push opportunity",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_high_data"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_fetch_stage": 6,
+        "ppu_fetch_map_address": 38913,
+        "ppu_fetch_map_row": 1,
+        "ppu_fetch_tile": 2,
+        "ppu_fetch_low_address": 32802,
+        "ppu_fetch_low_data": 240,
+        "ppu_fetch_high_address": 32803,
+        "ppu_fetch_high_data": 15,
+        "ppu_fetch_source": 1,
+        "ppu_fetch_source_cursor": 1,
+        "ppu_fifo_head": 6,
+        "ppu_fifo_count": 2,
+        "ppu_output_x": 6,
+        "ppu_window_started": 1
+      },
+      "required_fields": [
+        "ppu_fetch_stage",
+        "ppu_fetch_map_address",
+        "ppu_fetch_map_row",
+        "ppu_fetch_tile",
+        "ppu_fetch_low_address",
+        "ppu_fetch_low_data",
+        "ppu_fetch_high_address",
+        "ppu_fetch_high_data",
+        "ppu_fetch_source",
+        "ppu_fetch_source_cursor",
+        "ppu_fifo_head",
+        "ppu_fifo_count",
+        "ppu_window_started"
+      ],
+      "required_categories": ["ppu_fifo_window"]
+    },
+    {
+      "id": "dmg_object_wait",
+      "sha256": "6a483fc989a1298948a748e2329e05b7f55ddfe2c28c89662dda465ba77f488d",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load places one selected object at the validated background-to-object wait boundary before its low-plane address is sampled.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2976},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "DMG mode 3 at output x 8 with one selected object, WAIT stage, background ownership, six half-dot wait and five object stages remaining",
+      "seeded_wire_fields": ["ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_objects_stalled", "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_window_started": 1,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 6,
+        "ppu_object_fetch_slot": 0,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 1,
+        "ppu_object_fetch_low_address": 0,
+        "ppu_object_fetch_low_data": 0,
+        "ppu_object_fetch_high_address": 0,
+        "ppu_object_fetch_high_data": 0,
+        "ppu_dmg_fetch_owner": 0,
+        "ppu_dmg_object_wait": 6,
+        "ppu_dmg_object_progress": 5
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_object_low_address",
+      "sha256": "6a483fc989a1298948a748e2329e05b7f55ddfe2c28c89662dda465ba77f488d",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load holds object stage LOW_ADDRESS with the selected tile and row retained before the low-plane address latch.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2976},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "DMG mode 3 at output x 8 with one selected object, LOW_ADDRESS stage, object ownership and five stages remaining",
+      "seeded_wire_fields": ["ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_objects_stalled", "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_window_started": 1,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 1,
+        "ppu_object_fetch_slot": 0,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 1,
+        "ppu_object_fetch_low_address": 0,
+        "ppu_object_fetch_low_data": 0,
+        "ppu_object_fetch_high_address": 0,
+        "ppu_object_fetch_high_data": 0,
+        "ppu_dmg_fetch_owner": 1,
+        "ppu_dmg_object_wait": 0,
+        "ppu_dmg_object_progress": 5
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_object_low_data",
+      "sha256": "6a483fc989a1298948a748e2329e05b7f55ddfe2c28c89662dda465ba77f488d",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load holds the object low-plane address after calculation and before the plane byte read.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2976},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "DMG mode 3 at output x 8 with object LOW_DATA stage, tile 1 row 1 low address 0x8012 and four stages remaining",
+      "seeded_wire_fields": ["ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_objects_stalled", "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_window_started": 1,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 2,
+        "ppu_object_fetch_slot": 0,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 1,
+        "ppu_object_fetch_low_address": 32786,
+        "ppu_object_fetch_low_data": 0,
+        "ppu_object_fetch_high_address": 0,
+        "ppu_object_fetch_high_data": 0,
+        "ppu_dmg_fetch_owner": 1,
+        "ppu_dmg_object_wait": 0,
+        "ppu_dmg_object_progress": 4
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_object_high_address",
+      "sha256": "6a483fc989a1298948a748e2329e05b7f55ddfe2c28c89662dda465ba77f488d",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load holds the low-plane byte 0xAA immediately before the object high-plane address is sampled.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2976},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "DMG mode 3 at output x 8 with object HIGH_ADDRESS stage, low address 0x8012, low byte 0xAA and three stages remaining",
+      "seeded_wire_fields": ["ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_object_fetch_low_data", "ppu_objects_stalled", "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_window_started": 1,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 3,
+        "ppu_object_fetch_slot": 0,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 1,
+        "ppu_object_fetch_low_address": 32786,
+        "ppu_object_fetch_low_data": 170,
+        "ppu_object_fetch_high_address": 0,
+        "ppu_object_fetch_high_data": 0,
+        "ppu_dmg_fetch_owner": 1,
+        "ppu_dmg_object_wait": 0,
+        "ppu_dmg_object_progress": 3
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_object_fetch_low_data", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_object_high_data",
+      "sha256": "6a483fc989a1298948a748e2329e05b7f55ddfe2c28c89662dda465ba77f488d",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load holds the captured low plane and high-plane address before reading the high-plane byte.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2976},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "DMG mode 3 at output x 8 with object HIGH_DATA stage, low byte 0xAA and high address 0x8013",
+      "seeded_wire_fields": ["ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_object_fetch_low_data", "ppu_object_fetch_high_address", "ppu_objects_stalled", "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_window_started": 1,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 4,
+        "ppu_object_fetch_slot": 0,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 1,
+        "ppu_object_fetch_low_address": 32786,
+        "ppu_object_fetch_low_data": 170,
+        "ppu_object_fetch_high_address": 32787,
+        "ppu_object_fetch_high_data": 0,
+        "ppu_dmg_fetch_owner": 1,
+        "ppu_dmg_object_wait": 0,
+        "ppu_dmg_object_progress": 2
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_object_fetch_low_data", "ppu_object_fetch_high_address", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_object_merge",
+      "sha256": "6a483fc989a1298948a748e2329e05b7f55ddfe2c28c89662dda465ba77f488d",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "A CRC-valid public load holds both captured object planes at MERGE before non-transparent pixels update pending screen positions.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 2976},
+      "boundary_origin": "crc-valid-public-load",
+      "boundary_predicate": "DMG mode 3 at output x 8 with object MERGE stage, tile 1 row 1 planes 0xAA/0x55 and one stage remaining",
+      "seeded_wire_fields": ["ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_object_fetch_low_data", "ppu_object_fetch_high_address", "ppu_object_fetch_high_data", "ppu_objects_stalled", "ppu_dmg_fetch_owner", "ppu_dmg_object_wait", "ppu_dmg_object_progress"],
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_window_started": 1,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 5,
+        "ppu_object_fetch_slot": 0,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 1,
+        "ppu_object_fetch_low_address": 32786,
+        "ppu_object_fetch_low_data": 170,
+        "ppu_object_fetch_high_address": 32787,
+        "ppu_object_fetch_high_data": 85,
+        "ppu_dmg_fetch_owner": 1,
+        "ppu_dmg_object_wait": 0,
+        "ppu_dmg_object_progress": 1
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_fetch_low_address", "ppu_object_fetch_low_data", "ppu_object_fetch_high_address", "ppu_object_fetch_high_data", "ppu_dmg_fetch_owner", "ppu_dmg_object_progress"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_object_overlap",
+      "sha256": "a7ac408e3dc54778434a79eef23993aef7ebb2fda3b05611d54a989a2911daac",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom",
+      "purpose": "The guest processes two equal-x overlapping OAM entries; the lower OAM index wins the pending pixel while the second selected object waits for background fetch progress.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 3200},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "DMG mode 3 at output x 8 with two selected and processed object slots, the second object in WAIT, and pixel 8 pending from OAM index 0",
+      "required_boundary_values": {
+        "ppu_mode": 3,
+        "ppu_output_x": 8,
+        "ppu_selected_object_count": 2,
+        "ppu_objects_stalled": 3,
+        "ppu_object_fetch_stage": 6,
+        "ppu_object_fetch_slot": 1,
+        "ppu_object_fetch_row": 1,
+        "ppu_object_fetch_tile": 2,
+        "ppu_dmg_fetch_owner": 0,
+        "ppu_dmg_object_wait": 3,
+        "ppu_dmg_object_progress": 5,
+        "ppu_object_pending_raw[8]": 1,
+        "ppu_object_pending_attributes[8]": 16,
+        "ppu_object_pending_index[8]": 1,
+        "ppu_window_y_triggered": 1
+      },
+      "required_fields": ["ppu_objects_stalled", "ppu_object_fetch_stage", "ppu_object_fetch_slot", "ppu_object_fetch_row", "ppu_object_fetch_tile", "ppu_object_pending_raw", "ppu_object_pending_attributes", "ppu_object_pending_index", "ppu_dmg_object_wait", "ppu_dmg_object_progress", "ppu_window_y_triggered"],
+      "required_categories": ["ppu_fifo_window", "ppu_object_fetch", "ppu_object_pending", "ppu_window_history"]
+    },
+    {
+      "id": "dmg_window_history",
+      "sha256": "d69a6bfba9eea2ec073593b11fc8891bd88d2b11c1ae2d5c7cc3d1ebae28bbe6",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_pipeline_rom",
+      "purpose": "A guest window trigger and refetch advances the retained row; the line-2 boundary proves the row, line-drawn latch and Y-trigger history survive public save and reload.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 3008},
+      "boundary_origin": "guest-run",
+      "boundary_predicate": "At the end of line 1 the window row is 2, line-drawn and Y-trigger latches remain set, and mode has returned to 0",
+      "required_boundary_values": {
+        "ppu_mode": 0,
+        "ppu_window_started": 1,
+        "ppu_window_line": 2,
+        "ppu_window_line_drawn": 1,
+        "ppu_window_y_triggered": 1
+      },
+      "required_fields": ["ppu_window_started", "ppu_window_line", "ppu_window_line_drawn", "ppu_window_y_triggered"],
+      "required_categories": ["ppu_window_history"]
+    },
+    {
+      "id": "dmg_window_restart",
+      "sha256": "1c50168d85c456c3c6eedd238da4085b865833a894235b88d421d87faa861116",
+      "size_bytes": 32768,
+      "source": "tests/test_state_fork.c:build_generated_dmg_fetch_cut_rom + load_seeded_public_state",
+      "purpose": "The guest reaches the line-1 GBB_TEST_PPU_WINDOW_RESTART event at output X 2; a CRC-valid public-load seed restores the immediate restart state with the window history, cleared BG FIFO/fetch latches, and a pending object pixel preserved.",
+      "profiles": ["dmg"],
+      "prefix_budgets": {"dmg": 1000000},
+      "boundary_origin": "crc-valid-public-load-seeded",
+      "seed_origin": "crc-valid-public-load-seeded",
+      "boundary_predicate": "Observed GBB_TEST_PPU_WINDOW_RESTART at half-dot 3062/output X 2 with no stale BG latches; the CRC-valid public-load seed has window line 1/history retained, BG fetch/FIFO reset, and pending object pixel X2 preserved.",
+      "seeded_wire_fields": ["ppu_fetch_stage", "ppu_fetch_phase", "ppu_fetch_enqueued", "ppu_fetch_source_cursor", "ppu_fetch_map_address", "ppu_fetch_map_row", "ppu_fetch_tile", "ppu_fetch_low_address", "ppu_fetch_low_data", "ppu_fetch_high_address", "ppu_fetch_high_data", "ppu_fetch_source", "ppu_fifo_head", "ppu_fifo_count"],
+      "required_boundary_values": {
+        "window_restart_event_time": 3062,
+        "window_restart_event_output_x": 2,
+        "window_restart_event_stale_latches": 0,
+        "ppu_mode": 3,
+        "ppu_output_x": 2,
+        "ppu_window_started": 1,
+        "ppu_window_line": 1,
+        "ppu_window_y_triggered": 1,
+        "ly": 1,
+        "ppu_fetch_stage": 0,
+        "ppu_fetch_phase": 0,
+        "ppu_fetch_map_address": 0,
+        "ppu_fetch_map_row": 0,
+        "ppu_fetch_tile": 0,
+        "ppu_fetch_low_address": 0,
+        "ppu_fetch_low_data": 0,
+        "ppu_fetch_high_address": 0,
+        "ppu_fetch_high_data": 0,
+        "ppu_fetch_source": 0,
+        "ppu_fetch_source_cursor": 0,
+        "ppu_fetch_enqueued": 0,
+        "ppu_fifo_head": 0,
+        "ppu_fifo_count": 0,
+        "ppu_selected_object_count": 1,
+        "ppu_objects_stalled": 1,
+        "ppu_object_fetch_stage": 0,
+        "ppu_object_pending_raw": 1,
+        "ppu_object_pending_attributes": 16,
+        "ppu_object_pending_index": 1,
+        "ppu_dmg_fetch_owner": 0,
+        "ppu_dmg_object_wait": 0,
+        "ppu_dmg_object_progress": 0,
+        "object_work_preserved": 1
+      },
+      "required_fields": ["ppu_output_x", "ppu_window_started", "ppu_window_line", "ppu_window_y_triggered", "ppu_selected_object_count", "ppu_object_pending_raw", "ppu_object_pending_attributes", "ppu_object_pending_index"],
+      "required_categories": ["ppu_object_pending", "ppu_window_history", "ppu_window_restart"]
     },
     {
       "id": "div_read",
@@ -851,6 +1547,26 @@
       "model": "CGB and DMG"
     },
     {
+      "id": "ppu_object_fetch",
+      "predicate": "ppu_object_fetch_stage != IDLE",
+      "model": "DMG"
+    },
+    {
+      "id": "ppu_object_pending",
+      "predicate": "any ppu_object_pending_index entry is nonzero",
+      "model": "DMG"
+    },
+    {
+      "id": "ppu_window_history",
+      "predicate": "ppu_window_y_triggered && ppu_window_line > 0",
+      "model": "DMG"
+    },
+    {
+      "id": "ppu_window_restart",
+      "predicate": "ppu_mode == 3 && ppu_output_x == 2 && ppu_window_started && ppu_window_line == 1 && ppu_window_y_triggered && ppu_fetch_stage == MAP_ADDRESS && ppu_fetch_phase == 0 && ppu_fifo_count == 0",
+      "model": "DMG"
+    },
+    {
       "id": "lockup",
       "predicate": "locked && lockup_pc/lockup_opcode match the invalid instruction",
       "model": "DMG and CGB"
@@ -883,7 +1599,7 @@
     "cart.rumble_on",
     "bus_unsupported"
   ],
-  "mutant_policy": "Every serialized descriptor path with a recorded non-default witness has one exact field/case/observation entry in field_mutants. Each mutation skips only that assignment while consuming its wire bytes, proves the target retained poison immediately after successful public load, and runs an unmutated control. Compare run result, every PCM sample, frames and metadata, battery and RTC projection, rumble line, observer deltas, post-load canonical save, and final canonical bytes; require every declared discrepancy. A path whose guest-visible effect is refreshed before the next sample, such as div from divider_counter, uses the explicit immediate public load/save canonical-byte discrepancy and still runs the later output comparison. Only the three explicitly reasoned input_events component mutants may stop at a rejected post-load canonical save; all other successful target saves must reach both future slices. Timeout, crash, setup, load, and generic failures are not semantic kills.",
+  "mutant_policy": "Every serialized descriptor path with a recorded non-default witness has one exact field/case/observation entry in field_mutants. Each mutation skips only that assignment while consuming its wire bytes, proves the target retained poison immediately after successful public load, and runs an unmutated control. Compare run result, every PCM sample, frames and metadata, battery and RTC projection, rumble line, observer deltas, post-load canonical save, and final canonical bytes; require every declared discrepancy. A path whose guest-visible effect is refreshed before the next sample, such as div from divider_counter, uses the explicit immediate public load/save canonical-byte discrepancy and still runs the later output comparison. Only the three explicitly reasoned input_events component mutants and the exact ppu_fetch_source/window_started relation mutant may stop at a rejected post-load canonical save; all other successful target saves must reach both future slices. Timeout, crash, setup, load, and generic failures are not semantic kills.",
   "field_mutants": [
     {
       "case": "generated:accepted_dma_phase:dmg",
@@ -2076,6 +2792,48 @@
       "field": "ppu_fetch_enqueued"
     },
     {
+      "case": "generated:dmg_fetch_latched_window:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_high_address"
+    },
+    {
+      "case": "generated:dmg_fetch_drain:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_high_data"
+    },
+    {
+      "case": "generated:dmg_fetch_low_data:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_low_address"
+    },
+    {
+      "case": "generated:dmg_fetch_high_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_low_data"
+    },
+    {
+      "case": "generated:dmg_fetch_map_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_map_address"
+    },
+    {
+      "case": "generated:dmg_fetch_map_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_map_row"
+    },
+    {
       "case": "generated:native_pipeline_fetch:cgb",
       "expected_observations": [
         "post-load-canonical-state-bytes-or-save-status"
@@ -2083,14 +2841,35 @@
       "field": "ppu_fetch_phase"
     },
     {
-      "case": "generated:dmg_ppu_pipeline:dmg",
+      "case": "generated:dmg_fetch_map_address:dmg",
       "expected_observations": [
-        "post-load-canonical-state-bytes-or-save-status"
+        "post-load-canonical-save-rejected"
       ],
+      "malformed_target_reason": "At the DMG map-address cut, the active fetch source is the window and ppu_window_started is set; the accepted-state invariant requires ppu_fetch_source and ppu_window_started to agree, so omitting the source latch rejects the target at canonical save.",
+      "field": "ppu_fetch_source"
+    },
+    {
+      "case": "generated:dmg_fetch_wrapped_ring_current:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_source_cursor"
+    },
+    {
+      "case": "generated:dmg_ppu_pipeline:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "malformed_target_reason": "At the DMG pipeline cut, ppu_fetch_stage is MAP_DATA (1) while the sampled map address is 0x9801 and the window source is 1. The XOR poison is outside the stage range, so the legal fallback is MAP_ADDRESS (0); live field validation accepts 0, then the accepted-state stage/latch rule rejects MAP_ADDRESS with nonzero map/source latches at canonical save.",
       "field": "ppu_fetch_stage"
     },
     {
-      "case": "generated:accepted_dma_phase:dmg",
+      "case": "generated:dmg_fetch_low_address:dmg",
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "ppu_fetch_tile"
+    },
+    {
+      "case": "generated:dmg_fetch_low_data:dmg",
       "expected_observations": [
         "post-load-canonical-state-bytes-or-save-status"
       ],
@@ -2112,9 +2891,8 @@
     },
     {
       "case": "generated:dmg_ppu_pipeline:dmg",
-      "expected_observations": [
-        "post-load-canonical-state-bytes-or-save-status"
-      ],
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "malformed_target_reason": "At the DMG pipeline cut, ppu_fine_scroll is 3, ppu_transfer_age is 11 and ppu_output_x is 2. Once output starts, the lower and upper DMG transfer-age bounds pin fine scroll to 3; the bounded distinct-value poison probe therefore retains 3 ^ 0x5A = 0x59. Live field validation requires ppu_fine_scroll <= 7, so canonical save rejects that retained poison.",
       "field": "ppu_fine_scroll"
     },
     {
@@ -2228,10 +3006,9 @@
       "field": "ppu_stat_line"
     },
     {
-      "case": "generated:accepted_dma_phase:dmg",
-      "expected_observations": [
-        "post-load-canonical-state-bytes-or-save-status"
-      ],
+      "case": "generated:dmg_ppu_pipeline:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "malformed_target_reason": "At the DMG pipeline cut, ppu_transfer_age is 11, ppu_fine_scroll is 3 and ppu_output_x is 2. The lower and upper DMG transfer-age bounds pin the value to 8 plus fine scroll (11); the bounded distinct-value poison probe rejects candidates 0 through 3 at the lower bound and retains 11 ^ 0x5A = 0x51. Live field validation first rejects 0x51 above the field limit 15; the relational upper bound is also 11.",
       "field": "ppu_transfer_age"
     },
     {
@@ -2257,9 +3034,8 @@
     },
     {
       "case": "generated:dmg_ppu_pipeline:dmg",
-      "expected_observations": [
-        "post-load-canonical-state-bytes-or-save-status"
-      ],
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "malformed_target_reason": "At the DMG pipeline cut, ppu_fetch_stage is MAP_DATA (1), ppu_fetch_source is the window (1), and ppu_window_started is set (1). Boolean poisoning toggles ppu_window_started from 1 to 0; live field validation accepts 0, then the accepted-state source/window-started equality rejects the mismatch at canonical save.",
       "field": "ppu_window_started"
     },
     {
@@ -2476,6 +3252,94 @@
         "post-load-canonical-state-bytes-or-save-status"
       ],
       "field": "wy"
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_stage",
+      "malformed_target_reason": "At the dmg_object_low_data cut, LOW_DATA is active with a captured low-plane address, object ownership and four stages remaining; omitting the stage leaves the target IDLE while these active bytes remain, violating the idle-object invariant and causing canonical save rejection."
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_slot",
+      "malformed_target_reason": "At the dmg_object_overlap cut, active slot 1 is the selected object whose left edge matches ppu_output_x and whose processed bit is set; omitting the slot leaves the target's poisoned slot, whose selected geometry does not match the active merge position, so canonical save rejects it."
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_row",
+      "malformed_target_reason": "At the dmg_object_low_data cut, row 1 is derived from LY and the selected object's Y coordinate; omitting the row leaves the poisoned row, which differs from the derived row and violates the object-fetch relation."
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_tile",
+      "malformed_target_reason": "At the dmg_object_low_data cut, selected OAM entry 1 supplies tile 1; omitting the tile leaves the poisoned tile, which differs from the selected object's derived tile and violates the object-fetch relation."
+    },
+    {
+      "case": "generated:dmg_object_low_data:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_low_address",
+      "malformed_target_reason": "At the dmg_object_low_data cut, tile 1 row 1 requires low-plane address 0x8012; omitting the address leaves the poisoned value and violates the stage's exact address relation."
+    },
+    {
+      "case": "generated:dmg_object_high_address:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_low_data"
+    },
+    {
+      "case": "generated:dmg_object_high_data:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_fetch_high_address",
+      "malformed_target_reason": "At the dmg_object_high_data cut, the high-plane address must equal the latched low-plane address plus one (0x8013); omitting it violates the exact stage address relation."
+    },
+    {
+      "case": "generated:dmg_object_merge:dmg",
+      "expected_observations": ["post-load-canonical-state-bytes"],
+      "field": "ppu_object_fetch_high_data"
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_pending_raw",
+      "malformed_target_reason": "At the dmg_object_overlap cut, each pending raw color must agree with its object attributes and selected-object identity; omitting the raw plane leaves poisoned colors that make those pending arrays inconsistent, so canonical save rejects the state."
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_pending_attributes",
+      "malformed_target_reason": "At the dmg_object_overlap cut, pending attributes must match the selected object named by each nonzero pending index; omitting attributes leaves poisoned values that violate that relation, so canonical save rejects the state."
+    },
+    {
+      "case": "generated:dmg_object_overlap:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_object_pending_index",
+      "malformed_target_reason": "At the dmg_object_overlap cut, every nonzero pending raw color must name its selected OAM object with a valid one-based identity; omitting indices leaves zero or unrelated poisoned identities and canonical save rejects the state."
+    },
+    {
+      "case": "generated:dmg_object_low_address:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_dmg_fetch_owner",
+      "malformed_target_reason": "At the dmg_object_low_address cut, the non-idle LOW_ADDRESS stage requires OBJECT ownership; omitting ppu_dmg_fetch_owner leaves the target's BACKGROUND owner and violates the fetch-owner relation, so canonical save rejects it."
+    },
+    {
+      "case": "generated:dmg_object_wait:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_dmg_object_wait",
+      "malformed_target_reason": "At the dmg_object_wait cut, the WAIT stage requires the exact six-half-dot handoff wait; omitting ppu_dmg_object_wait leaves a different value and violates the wait-stage relation, so canonical save rejects it."
+    },
+    {
+      "case": "generated:dmg_object_wait:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_dmg_object_progress",
+      "malformed_target_reason": "At the dmg_object_wait cut, the WAIT stage requires five remaining object-fetch stages; omitting ppu_dmg_object_progress leaves a different value and violates the wait-stage relation, so canonical save rejects it."
+    },
+    {
+      "case": "generated:dmg_window_restart:dmg",
+      "expected_observations": ["post-load-canonical-save-rejected"],
+      "field": "ppu_window_y_triggered",
+      "malformed_target_reason": "At the dmg_window_restart cut, the retained line-1 restart state has ppu_window_started set and requires a prior WY trigger; omitting ppu_window_y_triggered leaves the target untriggered and violates the window-restart relation, so canonical save rejects it."
     }
   ]
 }
