@@ -33,10 +33,32 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 PLANNING_DIRECTORY = ".planning"
 PHASE_DIRECTORY_COMPONENT = "phases"
+ARCHIVED_PHASE_DIRECTORY_COMPONENT = "v0.5-phases"
 PHASE_ARTIFACT_ROOT = PurePosixPath(PLANNING_DIRECTORY) / PHASE_DIRECTORY_COMPONENT
-PHASE = (PHASE_ARTIFACT_ROOT / "GB-28-continuation-performance-and-scope-qualification").as_posix()
-PHASE25 = PHASE_ARTIFACT_ROOT / "GB-25-admit-dmg-ppu-fixtures-and-controls"
-PHASE27 = PHASE_ARTIFACT_ROOT / "GB-27-window-and-object-timing"
+ARCHIVED_PHASE_ARTIFACT_ROOT = (PurePosixPath(PLANNING_DIRECTORY) / "milestones" /
+                                ARCHIVED_PHASE_DIRECTORY_COMPONENT)
+PHASE28_SLUG = "GB-28-continuation-performance-and-scope-qualification"
+
+
+def _detect_phase_artifact_root() -> PurePosixPath:
+    """Resolve the v0.5 phase root whether live or archived in this checkout.
+
+    The live tree wins while any copy exists there; otherwise the milestone
+    archive is authoritative. Exactly one layout is used for the import-time
+    path constants below, so the report and the source allowlist can never
+    disagree about where the phase files live.
+    """
+    probe = PurePosixPath(PHASE28_SLUG) / "28-EVIDENCE.md"
+    for candidate in (PHASE_ARTIFACT_ROOT, ARCHIVED_PHASE_ARTIFACT_ROOT):
+        if (ROOT / candidate / probe).is_file():
+            return candidate
+    return PHASE_ARTIFACT_ROOT
+
+
+PHASE_ROOT = _detect_phase_artifact_root()
+PHASE = (PHASE_ROOT / PHASE28_SLUG).as_posix()
+PHASE25 = PHASE_ROOT / "GB-25-admit-dmg-ppu-fixtures-and-controls"
+PHASE27 = PHASE_ROOT / "GB-27-window-and-object-timing"
 REPORT_PATH = f"{PHASE}/28-EVIDENCE.md"
 RECEIPT_PATH = "build/phase28/qualification-recovery/final-receipt.json"
 BASELINE_PATH = (PHASE25 / "25-BASELINE.json").as_posix()
@@ -125,7 +147,6 @@ SOURCE_PATHS = tuple(sorted({
     ".github/workflows/ci.yml",
     PREFLIGHT_WORKFLOW,
     "tests/cmake/ci-lanes.cmake",
-    ".planning/context/DECISIONS.md",
     ".planning/milestones/v0.4-REQUIREMENTS.md",
     ".planning/milestones/v0.4-ROADMAP.md",
     BASELINE_PATH,
