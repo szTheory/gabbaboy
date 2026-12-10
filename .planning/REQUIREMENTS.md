@@ -1,12 +1,3 @@
-# Requirements Archive: v0.5 DMG PPU Timing
-
-**Archived:** 2026-12-10
-**Status:** SHIPPED
-
-For current requirements, see `.planning/REQUIREMENTS.md`.
-
----
-
 # Requirements: GabbaBoy
 
 **Defined:** 2026-12-02  

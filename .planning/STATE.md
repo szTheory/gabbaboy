@@ -2,12 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
+current_phase: 28
+current_plan: Not started
 status: completed
-stopped_at: v0.5 milestone completed and archived
-last_updated: "2026-12-10T16:24:00.000Z"
+stopped_at: Phase 28 complete — all phases complete
+last_updated: "2026-12-10T16:21:29.521Z"
 last_activity: 2026-12-10
-last_activity_desc: Milestone v0.5 completed and archived
-state_head: 3b6ed7450d650def0e373384425aa1292fe590b3
+last_activity_desc: Phase 28 complete
+state_head: 99f65d9121c221cd13b0d462f4c217be5da0d78c
 progress:
   total_phases: 4
   completed_phases: 4
@@ -23,14 +25,16 @@ progress:
 See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMARY.md).
 
 **Core value:** Run Game Boy software faithfully through a deterministic, understandable core that frontends can embed without surprises.
-**Current focus:** Planning the next milestone
+**Current focus:** Phase GB-28 — Continuation, Performance, and Scope Qualification
 
 ## Current Position
 
-Phase: Milestone v0.5 complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-10 — Milestone v0.5 completed and archived
+Phase: 28
+Current Plan: Not started
+Total Plans in Phase: 7
+Plan: 6 of 7 (Plans 28-01–28-05, 28-07, and Plan 28-06 Tasks 1–2 complete; Task 3 stopped at 3A)
+Status: All phases complete
+Last activity: 2026-12-10 — Phase 28 complete
 
 Progress: [██████████] 100%
 
@@ -60,16 +64,15 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** v0.5 DMG PPU Timing — all four phases and PPU-01 through PPU-10 are complete. Phase 28 verification passed 8/8; the exact-head qualification at `5c8bfbd4` passed and PR #165 squash-merged as `3827ca1e`; the milestone is natively archived at [milestones/v0.5-ROADMAP.md](milestones/v0.5-ROADMAP.md), with its phase records under [milestones/v0.5-phases](milestones/v0.5-phases).
-**Next phase:** None. No v0.6 work is authorized.
-**Who acts next:** The owner decides whether to start a new milestone.
-**Next command:** `$gsd-new-milestone` only after owner authorization.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The D-338 plan-path correction passed its fresh confirming review.
+**Next plan:** Resume Plan 28-06 Task 3 at 3A after the owner's direct approval; then the full candidate, preflight, qualification, and protected handoff.
+**Next phase:** Phase 28 remains the active incomplete phase; the v0.5 closeout follows after its gates pass. Do not start Phase 29 or v0.6 work; PPU-07–PPU-10 remain Pending until the protected handoff passes.
+**Who acts next:** The owner must send a direct message approving the certificate recipient swap; the permission system rejects an approval relayed by the agent or a dialog selection.
+**Next command:** `$gsd-execute-phase 28`
 
-All terminal D-309 through D-344 records, historical failures, and retained qualification evidence remain preserved in the archived v0.5 phases and DECISIONS; do not replay them. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance flags remain unchanged.
+Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
-**Accepted closeout debt:** `docs/ppu-corpus.md` and `docs/support/unreleased.md` retain pre-receipt wording and a stale receipt path because they are source-bound by the passing receipt; editing them would invalidate the qualified bytes. See the archived [v0.5 milestone audit](milestones/v0.5-MILESTONE-AUDIT.md) closeout disposition.
-
-**Remaining blocker:** `plan-cap` is red in the completed-v0.5 state because the six D-295-retained v0.4 phase directories under `.planning/phases/` match no active phase heading. Moving them would break archived v0.4 roadmap links and is forbidden by PROJECT.md and D-295. An owner decision is required: authorize a path-safe migration/archive of those directories, or change the plan-cap checker to recognize them in the completed-v0.5 state.
+D-297 and D-309 continue the authorized v0.5 route. Preserve the v0.4 dispositions, work/phase caps, protected-main conditions, and both disabled automatic advance flags.
 
 ## Accumulated Context
 
@@ -235,11 +238,11 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-10T16:24:00.000Z
-**Stopped at:** v0.5 milestone completed and archived
-**Next command:** `$gsd-new-milestone` only after owner authorization
-**Resume file:** None
+**Last session:** 2026-12-09T01:30:00.000Z
+**Stopped at:** Phase 28 complete — all phases complete
+**Next command:** `$gsd-execute-phase 28`
+**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md
 
 ### Blockers
 
-- `plan-cap` remains red in the completed-v0.5 state because the six D-295-retained v0.4 phase directories under `.planning/phases/` match no active phase heading. Moving them would break archived v0.4 roadmap links and is forbidden by PROJECT.md and D-295. Owner decision required: authorize a path-safe migration/archive of those directories, or change the plan-cap checker to recognize them in the completed-v0.5 state. See the archived v0.5 milestone audit closeout disposition.
+- Plan 28-06 Task 3A is blocked on an owner decision: the permission system requires the owner's own message to approve replacing the CI `GBB_PPU_SUITE_CERTIFICATE` recipient with a newly generated project-only certificate. A dialog selection or agent-relayed approval is not accepted. No candidate, key, intent, ref, dispatch, qualification, or PR exists; cleanup is verified. See 28-06-STOP.md (`D-339 approval record and retry denial`).
