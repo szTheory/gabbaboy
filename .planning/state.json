@@ -21,13 +21,13 @@
     {
       "number": "28",
       "name": "Continuation, Performance, and Scope Qualification",
-      "status": "complete"
+      "status": "in_progress"
     }
   ],
   "next": {
-    "command": "$gsd-new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete — start a new milestone"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 4 of 4 · 75% · executing"
   },
-  "updated_at": "2026-12-10T04:14:58.958Z"
+  "updated_at": "2026-12-09T01:10:02.501Z"
 }
