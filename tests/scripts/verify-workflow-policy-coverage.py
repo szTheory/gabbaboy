@@ -2319,11 +2319,13 @@ def _self_test(root: Path, revision: str) -> int:
     phase28_bytes = git_text(root, PHASE28_POLICY_SOURCE_COMMIT, POLICY_PATH)
     d321_bytes = d321_policy_source(root)
     undeclared_delta = candidate_source.replace(
-        b"def _policy_control_id(kind: str,", b"def _policy_control_id(_extra=None, kind: str,", 1)
+        b"def _policy_control_id(kind: str, *parts: str) -> str:",
+        b"def _policy_control_id(kind: str, *parts: str, _extra=None) -> str:", 1)
     if undeclared_delta == candidate_source:
         reject("undeclared AST delta control did not modify an unchanged function")
-    rejected("undeclared AST function delta",
-             lambda: _compare_reconciled_policy_ast(phase28_bytes, d321_bytes, undeclared_delta))
+    ast.parse(undeclared_delta, filename=POLICY_PATH)
+    rejected_as("undeclared AST function delta", "function delta is unexpected",
+                lambda: _compare_reconciled_policy_ast(phase28_bytes, d321_bytes, undeclared_delta))
     superseded_digest = PHASE28_HISTORICAL_POLICY_SHA256
     globals()["PHASE28_HISTORICAL_POLICY_SHA256"] = "0" * 64
     try:
