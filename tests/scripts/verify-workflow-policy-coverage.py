@@ -42,8 +42,10 @@ PHASE28_POLICY_SOURCE_COMMIT = "e035e1e2faf65e1048608e73b9a30e4e15bdb944"
 PHASE28_POLICY_SOURCE_SHA256 = "e5f916e28b2f3d7a5dea822c7718d948013ee6d40887f243d6aaa2973aecc9b3"
 D321_POLICY_SOURCE_COMMIT = "08bf30443c30880f941408cdadba26692dc13813"
 D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f4da785a6a9e73"
-# The pre-squash reconciliation commit 8728e8ae is not an ancestor of main; the
-# squash merge 3827ca1e introduced the identical workflow-policy blob a8c41c5a.
+# D-346 squash-lineage contract: main delivers Phase 28 through squash merges, so the
+# pre-squash pins are immutable content anchors rather than required ancestors. Their
+# policy blobs are verified by SHA-256 above and their AST delta below; 3827ca1e is the
+# reachable squash that introduced the identical reconciled blob a8c41c5a.
 RECONCILED_POLICY_SOURCE_COMMIT = "3827ca1ee5d2bc902aacad83da57b41ae3ea9a54"
 RECONCILED_POLICY_SOURCE_SHA256 = "a8c41c5a9ef9e3a0795972e0a91b35d738e6bf1c811e1106f6d893fdbd252a9c"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
@@ -466,9 +468,23 @@ def _compare_reconciled_policy_ast(phase28: bytes, d321: bytes, candidate: bytes
         reject("reconciled workflow-policy module differs outside the exact D-321 delta and obsolete guard removal")
 
 
+def _merge_base_is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", ancestor, descendant], cwd=root,
+                          capture_output=True, check=False, timeout=15).returncode == 0
+
+
 def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | None = None, *,
                                 source_commit: str = D321_POLICY_SOURCE_COMMIT,
                                 source_digest: str = D321_POLICY_SOURCE_SHA256) -> None:
+    """Verify immutable policy content and the D-346 squash-lineage contract.
+
+    Every pinned source is resolved and hashed by its exact SHA-256; the candidate
+    must equal the reconciled blob; and its AST must differ from the pre-bootstrap
+    source only by the declared delta. The D-321 bootstrap and the reconciled squash
+    must be ancestors of the candidate. The pre-squash Phase 28 pins may have been
+    squashed out of the delivered history, so their content identity and the declared
+    delta stand in for ancestry; an unresolvable pin still fails.
+    """
     pinned = subprocess.run(["git", "show", f"{source_commit}:{POLICY_PATH}"], cwd=root,
                             capture_output=True, check=False, timeout=15)
     if pinned.returncode != 0:
@@ -491,20 +507,18 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
     _compare_reconciled_policy_ast(phase28, pinned.stdout, candidate)
     if revision is not None:
         candidate_commit = resolve_commit(root, revision)
-        if subprocess.run(["git", "merge-base", "--is-ancestor", PHASE28_HISTORICAL_POLICY_COMMIT,
-                           PHASE28_POLICY_SOURCE_COMMIT], cwd=root, capture_output=True,
-                          check=False, timeout=15).returncode != 0:
-            reject("historical Phase 28 policy pin is not an ancestor of the pre-bootstrap Phase 28 source")
-        if any(subprocess.run(["git", "merge-base", "--is-ancestor", source, RECONCILED_POLICY_SOURCE_COMMIT],
-                              cwd=root, capture_output=True, check=False, timeout=15).returncode != 0
-               for source in (PHASE28_POLICY_SOURCE_COMMIT, source_commit)):
-            reject("reconciled policy source does not descend from both reviewed policy lineages")
-        for source in (PHASE28_HISTORICAL_POLICY_COMMIT, PHASE28_POLICY_SOURCE_COMMIT,
-                       source_commit, RECONCILED_POLICY_SOURCE_COMMIT):
-            reachable = subprocess.run(["git", "merge-base", "--is-ancestor", source, candidate_commit],
-                                       cwd=root, capture_output=True, check=False, timeout=15)
-            if reachable.returncode != 0:
+        # D-346: the D-321 bootstrap and the reconciled squash are delivered history.
+        for source in (source_commit, RECONCILED_POLICY_SOURCE_COMMIT):
+            if not _merge_base_is_ancestor(root, source, candidate_commit):
                 reject(f"workflow-policy source commit is not reachable from the candidate revision: {source}")
+        if not _merge_base_is_ancestor(root, source_commit, RECONCILED_POLICY_SOURCE_COMMIT):
+            reject("reconciled policy source does not descend from the D-321 policy lineage")
+        # The pre-squash Phase 28 pins are immutable content anchors; a squash merge
+        # may have removed their ancestry. Their exact bytes and AST delta were checked
+        # above, so only their mutual relation is still verified.
+        if not _merge_base_is_ancestor(root, PHASE28_HISTORICAL_POLICY_COMMIT,
+                                       PHASE28_POLICY_SOURCE_COMMIT):
+            reject("historical Phase 28 policy pin is not an ancestor of the pre-bootstrap Phase 28 source")
 
 
 def reviewed_archive_helper_source(root: Path) -> bytes:
@@ -1854,6 +1868,14 @@ def _self_test(root: Path, revision: str) -> int:
         else:
             reject(f"negative control {label} was accepted")
 
+    def accepted(label: str, operation) -> None:
+        nonlocal controls
+        try:
+            operation()
+        except CoverageError as error:
+            reject(f"positive control {label} was rejected: {error}")
+        controls += 1
+
     validate_manifest(expected, expected)
     verify_archive_helper_identity(root, candidate_helper)
     preflight_ids = {stable_id("helper", "phase28-preflight", label)
@@ -2284,6 +2306,38 @@ def _self_test(root: Path, revision: str) -> int:
                                                 source_digest=D321_POLICY_SOURCE_SHA256 + "0"))
     rejected("unreachable D-321 policy source commit",
              lambda: verify_d321_policy_identity(root, candidate_source, BASELINE_COMMIT))
+
+    # D-346 squash-lineage controls. The positive control must actually exercise an
+    # unreachable pre-squash pin, otherwise it proves nothing about the contract.
+    pre_squash_pins = (PHASE28_HISTORICAL_POLICY_COMMIT, PHASE28_POLICY_SOURCE_COMMIT)
+    if not any(not _merge_base_is_ancestor(root, pin, candidate) for pin in pre_squash_pins):
+        reject("squashed-lineage positive control did not observe an unreachable pre-squash pin")
+    accepted("squashed lineage with matching bytes and declared delta",
+             lambda: verify_d321_policy_identity(root, candidate_source, candidate))
+    rejected("candidate reconciled blob mismatch",
+             lambda: verify_d321_policy_identity(root, candidate_source + b"\n", candidate))
+    phase28_bytes = git_text(root, PHASE28_POLICY_SOURCE_COMMIT, POLICY_PATH)
+    d321_bytes = d321_policy_source(root)
+    undeclared_delta = candidate_source.replace(
+        b"def _policy_control_id(kind: str,", b"def _policy_control_id(_extra=None, kind: str,", 1)
+    if undeclared_delta == candidate_source:
+        reject("undeclared AST delta control did not modify an unchanged function")
+    rejected("undeclared AST function delta",
+             lambda: _compare_reconciled_policy_ast(phase28_bytes, d321_bytes, undeclared_delta))
+    superseded_digest = PHASE28_HISTORICAL_POLICY_SHA256
+    globals()["PHASE28_HISTORICAL_POLICY_SHA256"] = "0" * 64
+    try:
+        rejected("altered pre-squash policy content digest",
+                 lambda: verify_d321_policy_identity(root, candidate_source, candidate))
+    finally:
+        globals()["PHASE28_HISTORICAL_POLICY_SHA256"] = superseded_digest
+    saved_historical_commit = PHASE28_HISTORICAL_POLICY_COMMIT
+    globals()["PHASE28_HISTORICAL_POLICY_COMMIT"] = "0" * 40
+    try:
+        rejected("unresolvable pre-squash policy pin",
+                 lambda: verify_d321_policy_identity(root, candidate_source, candidate))
+    finally:
+        globals()["PHASE28_HISTORICAL_POLICY_COMMIT"] = saved_historical_commit
     verify_archive_helper_identity(root, candidate_helper)
 
     missing_alias = publisher_source.replace(b'"--root", "--repo-root", type=Path', b'"--root", type=Path', 1)
@@ -3251,9 +3305,10 @@ def _self_test(root: Path, revision: str) -> int:
     # runner regression controls, and four real-Git byte controls.
     # Retain the original 704 refusals. D-321 adds 16 omission controls, a
     # duplicate, group/platform mutations, a historical-row mutation, a bad
-    # source digest pin, and an unreachable source commit.
-    if controls != 726:
-        reject(f"workflow-policy coverage self-test has an unexpected negative-control count: {controls}")
+    # source digest pin, and an unreachable source commit. D-346 adds a squashed-
+    # lineage positive control plus four content/delta/pin refusals (731 total).
+    if controls != 731:
+        reject(f"workflow-policy coverage self-test has an unexpected control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the
     # player's existing checkout guard. Keep the exact required player command,
