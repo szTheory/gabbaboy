@@ -14,6 +14,8 @@ error-code prefixes, so a control can pin the failure class instead of "some err
       are read from that full commit id with git, never from the working tree (a symbolic revision is refused).
       At an explicitly completed milestone with no active requirements or phase records, the matching
       archived roadmap and plan tree are read from the same commit; incomplete live roadmaps still fail.
+      Once v0.5 is completed and archived with no active Phase Details, the live phase tree may contain
+      only the six D-295-retained v0.4 directories; any other directory is still plan-cap-orphan-dir.
       The phases directory is an argument: no default path. Prints "plan-cap pass phases=N plans=M".
   --check lessons-ids --lessons PATH
       "### ID / ..." is the only lesson heading form and ids compare as exact tokens; an id may appear once.
@@ -1906,6 +1908,40 @@ def is_active_v05_milestone(roadmap: str, state_text: str) -> bool:
     } and "## v0.5 — DMG PPU Timing" in markdown_source_lines(roadmap)
 
 
+def is_completed_v05_milestone(state_text: str) -> bool:
+    """Recognize only the completed v0.5 state whose roadmap no longer lists active phases."""
+    match = GAP_FRONTMATTER.match(state_text)
+    if match is None:
+        return False
+    fields = match.group(1)
+    milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
+    statuses = re.findall(r"^status: ([a-z_]+)$", fields, re.MULTILINE)
+    return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in {"completed", "milestone_completed"}
+
+
+def check_completed_v05_plan_cap(roadmap: str, state_text: str,
+                                 tree: PlanTree | None) -> tuple[str, list[str]] | None:
+    """Accept only D-295's retained v0.4 directories once v0.5 is complete and archived.
+
+    After native milestone completion the v0.5 phase records move to the archive and the live roadmap
+    has no active Phase Details section, so the ordinary cap scan would be vacuously green while every
+    retained D-295 directory would read as an orphan. This returns None unless that exact post-archive
+    state holds. No archive bytes move, and any directory outside V04_RETAINED_PHASE_DIRS still fails
+    with plan-cap-orphan-dir.
+    """
+    if not is_completed_v05_milestone(state_text):
+        return None
+    if phase_details(roadmap) is not None:
+        return None
+    errors: list[str] = []
+    for directory_name in sorted(tree or {}):
+        if directory_name not in V04_RETAINED_PHASE_DIRS:
+            errors.append(f"plan-cap-orphan-dir: {directory_name} matches no phase heading")
+    if errors:
+        return "", errors
+    return "plan-cap pass phases=0 plans=0 completed-v05-retained-v04", []
+
+
 def commit_tree_inventory(repo: Path, rev: str, root: str,
                           selected_dirs: frozenset[str] | None = None) -> dict[str, str] | None:
     """Return immutable mode/type/blob identities for files under a committed directory."""
@@ -2013,6 +2049,9 @@ def check_plan_cap(roadmap: str, phases_dir: Path,
     state_path = phases_dir.parent / "STATE.md"
     if tree is not None and state_path.is_file():
         state_text = state_path.read_text(encoding="utf-8")
+        completed = check_completed_v05_plan_cap(roadmap, state_text, tree)
+        if completed is not None:
+            return completed
         if is_active_v05_milestone(roadmap, state_text):
             decisions_path = phases_dir.parent / "context" / "DECISIONS.md"
             if decisions_text is None and decisions_path.is_file():
@@ -2777,11 +2816,56 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
     controls += 2
 
     retained_unknown_status_rev = retained_commit({
-        ".planning/STATE.md": "---\nmilestone: v0.5\nstatus: completed\n---\n",
-    }, "use a non-active v0.5 status")
+        ".planning/STATE.md": "---\nmilestone: v0.5\nstatus: abandoned\n---\n",
+    }, "use a non-active, non-complete v0.5 status")
     if "plan-cap-orphan-dir" not in codes(retained_judge(retained_unknown_status_rev)):
         raise SystemExit("planning-hygiene self-test FAIL: unknown v0.5 status hid retained paths")
     controls += 1
+
+    # Completed-and-archived v0.5: the live roadmap has no Phase Details, and D-295 keeps the six v0.4
+    # directories in place. Only those exact directories pass; unknown directories still fail.
+    collapsed_v05_roadmap = "# Roadmap\n\n## Milestones\n\n- v0.5 complete and archived.\n"
+    retained_git("checkout", "-q", retained_v05_rev)
+    completed_v05_rev = retained_commit({
+        ".planning/ROADMAP.md": collapsed_v05_roadmap,
+        ".planning/STATE.md": "---\nmilestone: v0.5\nstatus: completed\n---\n",
+    }, "complete and archive v0.5 while retaining D-295 v0.4 paths")
+    completed_summary, completed_errors = check_plan_cap(
+        collapsed_v05_roadmap, retained_repo / PHASES_AT_REV)
+    if completed_summary != "plan-cap pass phases=0 plans=0 completed-v05-retained-v04" or completed_errors:
+        raise SystemExit("planning-hygiene self-test FAIL: completed v0.5 retention did not pass: "
+                         f"{completed_summary} {completed_errors}")
+    output, error_text = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(output), contextlib.redirect_stderr(error_text):
+        completed_cli = main(["--check", "plan-cap", "--rev", completed_v05_rev, "--repo", str(retained_repo)])
+    if (completed_cli != 0 or error_text.getvalue()
+            or output.getvalue().strip() != "plan-cap pass phases=0 plans=0 completed-v05-retained-v04"):
+        raise SystemExit("planning-hygiene self-test FAIL: completed v0.5 --rev did not pass: "
+                         f"{completed_cli} {output.getvalue()} {error_text.getvalue()}")
+    controls += 2
+
+    retained_git("checkout", "-q", completed_v05_rev)
+    completed_orphan_rev = retained_commit({
+        f"{PHASES_AT_REV}/GB-19-unknown-orphan/19-01-PLAN.md": PRIMARY_FRONTMATTER_TEXT,
+    }, "add unknown phase orphan to completed v0.5")
+    _, completed_orphan_errors = check_plan_cap(collapsed_v05_roadmap, retained_repo / PHASES_AT_REV)
+    if (codes(completed_orphan_errors) != {"plan-cap-orphan-dir"}
+            or not any("GB-19-unknown-orphan" in error for error in completed_orphan_errors)):
+        raise SystemExit("planning-hygiene self-test FAIL: completed v0.5 hid an unknown phase orphan: "
+                         f"{completed_orphan_errors}")
+    controls += 1
+
+    retained_git("checkout", "-q", completed_v05_rev)
+    not_v05_rev = retained_commit({
+        ".planning/STATE.md": "---\nmilestone: v0.4\nstatus: completed\n---\n",
+    }, "completed non-v0.5 milestone must not be exempted")
+    _, not_v05_errors = check_plan_cap(collapsed_v05_roadmap, retained_repo / PHASES_AT_REV)
+    if "plan-cap-vacuous" not in codes(not_v05_errors):
+        raise SystemExit("planning-hygiene self-test FAIL: a completed non-v0.5 state was exempted: "
+                         f"{not_v05_errors}")
+    controls += 1
+    if not completed_orphan_rev or not not_v05_rev:
+        raise SystemExit("planning-hygiene self-test FAIL: completed v0.5 control commit was not created")
 
     retained_git("checkout", "-q", retained_v05_rev)
     unknown_orphan_rev = retained_commit({
@@ -4792,7 +4876,14 @@ def main(argv: list[str] | None = None) -> int:
                 if args.roadmap or args.phases_dir:
                     parser.error("plan-cap --rev reads the commit only; give no --roadmap or --phases-dir")
                 roadmap_text_at_rev, tree, decisions, retained_v04_errors = read_rev(Path(args.repo), args.rev)
-                summary, errors = check_plan_tree(roadmap_text_at_rev, tree, args.rev, decisions)
+                state = git_run(Path(args.repo), "show", f"{args.rev}:.planning/STATE.md")
+                state_text_at_rev = (state.stdout.decode("utf-8", errors="strict")
+                                     if state.returncode == 0 else "")
+                completed = check_completed_v05_plan_cap(roadmap_text_at_rev, state_text_at_rev, tree)
+                if completed is not None:
+                    summary, errors = completed
+                else:
+                    summary, errors = check_plan_tree(roadmap_text_at_rev, tree, args.rev, decisions)
                 errors.extend(retained_v04_errors)
             elif not args.roadmap or not args.phases_dir:
                 parser.error("plan-cap needs --rev, or --roadmap and --phases-dir")
