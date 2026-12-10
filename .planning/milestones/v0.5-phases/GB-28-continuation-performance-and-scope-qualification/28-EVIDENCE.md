@@ -239,10 +239,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "blob": "ad5dbf82f06ecca05b64b20dea88996bbe21c3a4",
       "mode": "100644"
     },
-    ".planning/context/DECISIONS.md": {
-      "blob": "5f43a564789507e5cd5a7395235efaae75e6cd88",
-      "mode": "100644"
-    },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
       "blob": "fc86255cef47ac9296cb62bbc0a3038f733acf0a",
       "mode": "100644"
@@ -251,51 +247,51 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "blob": "bd710ffb3158b9fef42b531560c29445637a6cb3",
       "mode": "100644"
     },
-    ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json": {
+    ".planning/milestones/v0.5-phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json": {
       "blob": "1864e6ff6a640335c509d1b07034e40a22d1c762",
       "mode": "100644"
     },
-    ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md": {
+    ".planning/milestones/v0.5-phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md": {
       "blob": "2a6a0a615e231194a29075eea86aeb9f23b03dba",
       "mode": "100644"
     },
-    ".planning/phases/GB-27-window-and-object-timing/27-06-SUMMARY.md": {
+    ".planning/milestones/v0.5-phases/GB-27-window-and-object-timing/27-06-SUMMARY.md": {
       "blob": "252f34f8cfda7ceeda0840b668c608e828d8a56d",
       "mode": "100644"
     },
-    ".planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md": {
+    ".planning/milestones/v0.5-phases/GB-27-window-and-object-timing/27-EVIDENCE.md": {
       "blob": "29a40df443eb7a44ed27985b43b4d2a9c3fb2552",
       "mode": "100644"
     },
-    ".planning/phases/GB-27-window-and-object-timing/27-VERIFICATION.md": {
+    ".planning/milestones/v0.5-phases/GB-27-window-and-object-timing/27-VERIFICATION.md": {
       "blob": "5e8fe6215871b1cf8c5ad74d1ac7fa3883604917",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-01-SUMMARY.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-01-SUMMARY.md": {
       "blob": "8c7f66a08d30d2d082894a2e3c282ac97abb2f86",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-02-SUMMARY.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-02-SUMMARY.md": {
       "blob": "77e249563c3066caa03fce722e8f5933633b6fd6",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-03-SUMMARY.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-03-SUMMARY.md": {
       "blob": "e40736b067559b10e2db5ea9f8281e3d18e74480",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-04-SUMMARY.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-04-SUMMARY.md": {
       "blob": "815b0a5039dc6b2773308ac030bad4a419c2e804",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md": {
       "blob": "fb2919a99dc944e9ef27cf9f69a6188735a21d23",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md": {
       "blob": "f7dfef13dd24b235fc0281ee4ccacc8ed96c6a64",
       "mode": "100644"
     },
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md": {
       "blob": "23ab2a925fd27709bfe36e459ad59de15d2ff238",
       "mode": "100644"
     },
@@ -424,11 +420,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-fixtures.py": {
-      "blob": "9efa4ab85218b232345ef7794d0626a3b1765d54",
+      "blob": "a47b71d52c4460570d86c6249d0c8eede3880735",
       "mode": "100644"
     },
     "tests/scripts/verify-ppu-qualification.py": {
-      "blob": "7565278c2f8f53495c064ae4f27afcec6c9e828f",
+      "blob": "93bb4217b621ba0268a7602896a99e558c939c7f",
       "mode": "100644"
     },
     "tests/scripts/verify-state-contract.py": {
@@ -478,21 +474,20 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     ".github/scripts/verify-workflow-policy.py",
     ".github/workflows/ci.yml",
     ".github/workflows/phase28-observability-preflight.yml",
-    ".planning/context/DECISIONS.md",
     ".planning/milestones/v0.4-REQUIREMENTS.md",
     ".planning/milestones/v0.4-ROADMAP.md",
-    ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json",
-    ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-06-SUMMARY.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-EVIDENCE.md",
-    ".planning/phases/GB-27-window-and-object-timing/27-VERIFICATION.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-01-SUMMARY.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-02-SUMMARY.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-03-SUMMARY.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-04-SUMMARY.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md",
-    ".planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md",
+    ".planning/milestones/v0.5-phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-BASELINE.json",
+    ".planning/milestones/v0.5-phases/GB-25-admit-dmg-ppu-fixtures-and-controls/25-EVIDENCE.md",
+    ".planning/milestones/v0.5-phases/GB-27-window-and-object-timing/27-06-SUMMARY.md",
+    ".planning/milestones/v0.5-phases/GB-27-window-and-object-timing/27-EVIDENCE.md",
+    ".planning/milestones/v0.5-phases/GB-27-window-and-object-timing/27-VERIFICATION.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-01-SUMMARY.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-02-SUMMARY.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-03-SUMMARY.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-04-SUMMARY.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md",
+    ".planning/milestones/v0.5-phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md",
     "docs/model-gates.md",
     "docs/ppu-corpus.md",
     "docs/state-format.md",
@@ -537,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "5eb1c7cec399136de2d363b6687a605a1d3290638389fba11d1c249ee1c50e34"
+  "source_tree_digest": "6172eace394d57750e403d1767ffe473f600cddacfb7ef099203f64c5b71f0d9"
 }
 ```
