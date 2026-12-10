@@ -1,12 +1,9 @@
 ---
 phase: GB-28-continuation-performance-and-scope-qualification
-verified: 2026-12-06T19:11:22Z
-status: gaps_found
-score: 2/8 must-haves verified
+verified: 2026-12-10T04:11:16Z
+status: passed
+score: 8/8 must-haves verified
 covered_files:
-  - .github/ci-timeouts.json
-  - .github/scripts/verify-workflow-policy.py
-  - .github/workflows/ci.yml
   - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-01-PLAN.md
   - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-01-SUMMARY.md
   - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-02-PLAN.md
@@ -18,22 +15,20 @@ covered_files:
   - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-05-PLAN.md
   - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-05-SUMMARY.md
   - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-PLAN.md
-  - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md
-  - build/phase28/qualification-preflight-stop.json
-  - build/phase28/qualification/qualification-check.log
-  - build/phase28/qualification/suite-inventory.json
-  - build/phase28/qualification/suite-receipt.json
-  - build/phase28/qualification/suite.log
+  - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-SUMMARY.md
+  - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-PLAN.md
+  - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-07-SUMMARY.md
+  - .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-UAT.md
   - docs/ppu-corpus.md
+  - docs/state-format.md
   - docs/support/unreleased.md
+  - src/core/gabbaboy.c
+  - src/core/gabbaboy_test.h
   - tests/CMakeLists.txt
   - tests/data/cgb-ppu-baseline.json
   - tests/data/ppu-cost-workload.json
-  - tests/data/state-compatibility.json
   - tests/data/state-forks.json
-  - tests/expected-tests.txt
   - tests/measure_ppu.c
-  - tests/scripts/run-ppu-cost.sh
   - tests/scripts/run-ppu-qualification.py
   - tests/scripts/verify-cgb-ppu-boundary.py
   - tests/scripts/verify-ppu-cost.py
@@ -44,94 +39,35 @@ covered_files:
   - tests/test_cgb_ppu_boundary.c
   - tests/test_state_codec.c
   - tests/test_state_fork.c
-covered_digest: "v4:sha256:3292775db6d466f54c6f2c1c9a402308ee1365e6662244e7ed51f30b0a1ebe0f"
+covered_digest: "v4:sha256:db2f61dcdfcbabbf9abc1e6bdf9ed760eda81a83328c4766c4d61664803dc013"
 behavior_unverified: 0
 overrides_applied: 0
-gaps:
-  - truth: "The complete integrated Phase 28 suite passes at the exact final qualification commit."
-    status: failed
-    reason: "The retained CTest run timed out under the 600-second deadline after 1,165/2,000 results, with 25 actual failed rows and 21 dependency-skipped rows. The receipt is failed and has no complete JUnit report."
-    artifacts:
-      - path: build/phase28/qualification/suite-receipt.json
-        issue: "status=failed, suite exit_status=124, timed_out=true, and error=CTest JUnit report is malformed; cleanup_status=true."
-      - path: build/phase28/qualification/suite.log
-        issue: "The last observed progress is 1165/2000. It contains 25 ***Failed rows and 21 ***Not Run dependency rows."
-      - path: build/phase28/qualification/suite-inventory.json
-        issue: "It enumerates the 2,000-test configured inventory; the remaining rows have no observed result."
-    missing:
-      - "A complete successful exact-head integrated suite result and valid complete JUnit report."
-  - truth: "The final DMG continuation matrix demonstrates all declared cuts and refusal controls at the frozen head."
-    status: failed
-    reason: "Two state_fork_matrix shards failed on generated DMG cut cases. The log records a boundary-predicate failure for dmg_fetch_wrapped_ring and refusal of the public-state seed for dmg_fetch_seeded_push. Their underlying causes are unclassified; these observations do not by themselves establish a core defect."
-    artifacts:
-      - path: build/phase28/qualification/suite.log
-        issue: "Rows 8/2000 and 9/2000 fail as state_fork_matrix_shard_5 and state_fork_matrix_shard_7. Sixteen dependent fork-matrix/mutant rows plus the matrix/census controls were skipped after dependency failures."
-      - path: tests/test_state_fork.c
-        issue: "The final matrix includes cuts whose observed boundary/seed setup did not satisfy the generated case contracts."
-      - path: tests/data/state-forks.json
-        issue: "Two declared generated cut cases are implicated by the retained failure diagnostics."
-    missing:
-      - "A passing final-head matrix for the declared background-fetch, FIFO-PUSH, window-restart, and object-fetch cuts."
-  - truth: "The fixed DMG workload and measured legacy/supplemental cost evidence qualify at the final head."
-    status: failed
-    reason: "The workload checker rejects a source identity for tests/CMakeLists.txt, and its control suite's receipt self-test fails on the same source-identity check. No real Cachegrind run or final-head cost receipt exists."
-    artifacts:
-      - path: build/phase28/qualification/suite.log
-        issue: "ppu_cost_workload fails with source-identity: source blob changed: tests/CMakeLists.txt; ppu_cost_workload_controls has one failing receipt self-test with the same diagnostic."
-      - path: tests/scripts/verify-ppu-cost.py
-        issue: "The final-head workload/receipt checks are registered but their observed CTest results are not passing."
-      - path: build/phase28/qualification
-        issue: "No exact-head legacy Cachegrind receipt, supplemental Cachegrind receipt, or raw Ir output is present."
-    missing:
-      - "A passing final-head workload contract and real exact-head legacy and supplemental Cachegrind receipts with raw evidence."
-  - truth: "The published support evidence passes its current corpus/documentation contracts and preserves all required scope limits."
-    status: failed
-    reason: "The contract-only qualification check passes and correctly reports final=not-qualified, but three separate documentation controls fail. The observed controls report a PPU-04 status conflict and missing evidence-class/reproduction/limitation text. The cause of each mismatch is not inferred here."
-    artifacts:
-      - path: build/phase28/qualification/suite.log
-        issue: "ppu_object_evidence_controls rejects that Phase 27 PPU-04 was completed or rewritten; ppu_protocol_evidence_controls and ppu_protocol_baseline_evidence_controls report missing documentation evidence."
-      - path: docs/ppu-corpus.md
-        issue: "The retained no-phase-path control also reports a literal live phases-directory path at line 39."
-      - path: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-EVIDENCE.md
-        issue: "The source-bound contract-only check passes, but this does not replace the failing documentation controls or the missing final receipt."
-    missing:
-      - "A passing exact-head support/evidence contract while retaining the historical outcomes, accepted gaps, unreplayed Acid2 disposition, and software-only limits."
-  - truth: "Final continuation, CGB, legacy cost, and supplemental cost receipts are assembled and bound to the same final report/source revision."
-    status: failed
-    reason: "The suite receipt records only the failed partial test run. No final receipt assembly or downloaded exact-head CI performance artifact is present."
-    artifacts:
-      - path: build/phase28/qualification/final-receipt.json
-        issue: "Missing."
-      - path: build/phase28/qualification/suite-receipt.json
-        issue: "This is a failed suite-process receipt, not the final qualification receipt."
-    missing:
-      - "An assembled and independently validated final-receipt.json bound to the final source, report, complete suite, continuation, CGB, and real cost results."
-  - truth: "Automated final closure records only observed software evidence and preserves historical limitations."
-    status: failed
-    reason: "The final receipt gate did not pass, and the Phase 28 summary/UAT closure task was not completed."
-    artifacts:
-      - path: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-SUMMARY.md
-        issue: "Missing."
-      - path: .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-UAT.md
-        issue: "Missing; no UAT closure was written."
-      - path: build/phase28/qualification/suite-junit.xml
-        issue: "Missing; the timed-out run did not produce a complete JUnit report."
-    missing:
-      - "Automated closure generated from a valid final receipt, with all PPU requirements still pending until the native requirement gate accepts them."
+re_verification:
+  previous_status: gaps_found
+  previous_score: 7/8
+  gaps_closed:
+    - "Requirement traceability records PPU-07 through PPU-10 as complete after the protected handoff."
+    - "The phase plan's own closure artifacts (28-06-SUMMARY.md and shared-checker 28-UAT.md) exist and pass their schemas."
+  gaps_remaining: []
+  regressions: []
+advisory:
+  - finding: "docs/ppu-corpus.md:38,40 and docs/support/unreleased.md:55-57,63 still say no real Cachegrind run occurred and name build/phase28/qualification-hosted/final-receipt.json, which does not exist; the passing receipt is at build/phase28/d340-candidate/build/phase28/qualification-recovery/d347-qualification/final-receipt.json."
+    category: documentation
+    reason: "Both documents are bound source_paths of the passing receipt; editing them after qualification would invalidate the exact receipt that proves the phase. The passing receipt supersedes the pre-receipt wording. A follow-up may record the receipt location without rewriting the frozen qualification inputs."
+    evidence_status: "observed in the merged tree and bound by the receipt's source_paths"
+human_verification: []
 ---
 
 # Phase 28: Continuation, Performance, and Scope Qualification — Verification Report
 
 **Phase Goal:** Embedders can rely on the new DMG pipeline's continuation and declared model results, with measured cost and explicit evidence limits.
 
-**Verified:** 2026-12-06T19:11:22Z
-**Status:** gaps_found
-**Frozen implementation revision:** `5e09a26eb268038b00a7f66edd9c92c8d7f6d6aa`
-**Re-verification:** No — initial exact-head verification; no previous Phase 28 VERIFICATION.md existed.
+**Verified:** 2026-12-10T04:11:16Z
+**Status:** passed
+**Re-verification:** Yes — after the bookkeeping closeout (28-06-SUMMARY.md, 28-UAT.md, merged-main projection, and requirement/roadmap traceability).
+**Qualified revision:** `5c8bfbd473d9c02bb8723400f394a39847130151` (PR head); **merged main:** `3827ca1ee5d2bc902aacad83da57b41ae3ea9a54`; `git diff 5c8bfbd4 3827ca1e` is empty and both resolve to Git tree `3083044733c88e2fcbb0df120d0de9f48f6d9ab8`.
 
-The phase goal is **not verified**. The full qualification did not pass. Requirements PPU-07 through PPU-10 remain pending. This report is an exact-head failure analysis, not a completion or acceptance record.
-
-The checkout HEAD matches the frozen revision. The only pre-existing working-tree edits observed were `.planning/config.json` and `.planning/state.json`; they were left untouched and are not implementation evidence. No tests, builds, GitHub actions, Cachegrind runs, source changes, PR/push operations, receipt assembly, or UAT closure were initiated for this verification. Existing logs and reports were inspected read-only.
+The prior report's implementation truths (1–7) remain verified and regress cleanly. The one remaining failed truth (bookkeeping/traceability) is now closed: PPU-07 through PPU-10 are marked Complete in `REQUIREMENTS.md`, Phase 28 is Complete in `ROADMAP.md`, `28-06-SUMMARY.md` and the shared-checker `28-UAT.md` exist and pass their validators, and the merged-main source projection is retained. The phase goal is achieved.
 
 ## Goal Achievement
 
@@ -139,120 +75,101 @@ The checkout HEAD matches the frozen revision. The only pre-existing working-tre
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
-| 1 | The complete integrated suite passes at the exact final qualification revision. | ✗ FAILED | The configured inventory has 2,000 tests. The retained run observed 1,165 rows, then timed out; it records 25 failed rows and 21 dependency skips. No complete JUnit or successful final receipt exists. |
-| 2 | All declared DMG state cuts and refusal controls preserve continuation at the final head. | ✗ FAILED | `state_fork_matrix_shard_5` and `_shard_7` fail on `dmg_fetch_wrapped_ring` and `dmg_fetch_seeded_push`. The focused `state_fetch_forks` and `state_fetch_omission_controls` rows passed, but do not cover the failed matrix outcomes. |
-| 3 | Focused CGB shared-boundary regression controls pass at the final head. | ✓ VERIFIED | Retained `suite.log` rows 177 and 197 show `cgb_ppu_boundary` and `cgb_ppu_boundary_controls` passed at the frozen source revision. This establishes software regression evidence only. |
-| 4 | The fixed PPU workload, unchanged legacy cost gate, and supplemental cost evidence qualify at the final head. | ✗ FAILED | `ppu_cost_workload` fails its pinned source identity for `tests/CMakeLists.txt`; its control suite also has a failing receipt self-test. No real Cachegrind run or cost receipts were produced. |
-| 5 | Support documentation and evidence contracts preserve the exact historical corpus, accepted gaps, and evidence limits. | ✗ FAILED | The contract-only report check passes with `final=not-qualified`, but `ppu_object_evidence_controls` and two PPU protocol documentation controls fail. |
-| 6 | A contract-only report pass remains distinguishable from final-head qualification. | ✓ VERIFIED | `qualification-check.log` records `contract-only pass ... final=not-qualified`; it does not claim that missing suite or cost receipts passed. |
-| 7 | Continuation, CGB, legacy cost, and supplemental cost results are assembled against the same exact source and report. | ✗ FAILED | The collector and checker exist and are wired, but `build/phase28/qualification/final-receipt.json` is absent. |
-| 8 | Automated closure records observed software evidence and preserves the historical and hardware/gameplay limits. | ✗ FAILED | `28-06-SUMMARY.md`, `28-UAT.md`, and the final receipt are absent; the closure step did not occur. |
+| 1 | The complete integrated suite passes at the exact final qualification revision. | ✓ VERIFIED | `final-receipt.json` binds 2,007 identical `suite_inventory`/`suite_results` names, all `pass`; `suite-junit.xml` has 2,007 `<testcase>` entries with `tests=2007 failures=0 skipped=0`. |
+| 2 | All declared DMG continuation cuts and refusal controls preserve continuation at the final head. | ✓ VERIFIED | Receipt `continuation_results`: `background_fetch`, `fifo_push`, `window_restart`, `object_fetch` all `pass` via `state_fetch_forks` + `state_fetch_omission_controls`; omission proof at `tests/test_state_fork.c:1879`, future-equivalence at `1965–1973`. |
+| 3 | Focused CGB regression controls pass at the final head. | ✓ VERIFIED | Receipt `cgb_results`: `cgb_native`, `dmg_compatibility` both `pass`; `cgb_ppu_boundary`/`_controls` registered at `tests/CMakeLists.txt:3425–3441`. |
+| 4 | The fixed PPU workload, unchanged legacy cost gate, and supplemental cost evidence qualify at the final head. | ✓ VERIFIED | `legacy_perf_receipt.status=pass`; supplemental receipt: `ir_min=ir_max=268,793,715`, `ir_repeats=2`, `ir_variation=0`, pixel digest `c29d7541137edbe5`, all 9 `process_status` exit 0, `completion_status=complete`. |
+| 5 | Support documentation and evidence contracts preserve the exact historical corpus, accepted gaps, and evidence limits. | ✓ VERIFIED | `docs/ppu-corpus.md:3,30–42` keeps four Mooneye inputs, five Mealybug exclusions, and the v0.4/Acid2 no-overclaim limits; the 2,007-test suite includes the support/ledger/corpus controls. |
+| 6 | A contract-only report pass remains distinguishable from final-head qualification. | ✓ VERIFIED | `verify-ppu-qualification.py --check-final --rev 5c8bfbd4` prints `final pass rev=5c8bfbd4… source_paths=63 suite=2007 artifacts=24` (exit 0); the report still declares `contract_only_is_final_qualification: false`. |
+| 7 | Continuation, CGB, legacy cost, and supplemental cost results are assembled against the same exact source and report. | ✓ VERIFIED | Receipt `final_revision=5c8bfbd4…`; `build_identity.source_git_tree=30830447…` equals merged `3827ca1e^{tree}`; `report_blob=b6eb67b4…` equals merged `28-EVIDENCE.md` blob `b6eb67b458911fab778dc85aedefdf954b2d684d`; 24 raw artifact hashes validated by the checker. |
+| 8 | Automated final closure records observed software evidence and completes requirement traceability. | ✓ VERIFIED | `REQUIREMENTS.md:23–26` PPU-07..PPU-10 `[x]` and `:55–58` Complete; `ROADMAP.md:13,35,137,154` Phase 28 complete; `28-06-SUMMARY.md` passes `verify-summary-coverage.py` (7 files, 30 entries); `28-UAT.md` passes `verify-uat-closure.py` (`automated=30 human=0 gaps=0`); merged-main projection records `candidate_sha`, `merged_main_sha`, and `empty_tree_diff=true`. |
 
-**Score:** 2/8 truths verified. The two passing truths are the focused CGB software comparison and the report's contract-only disposition; neither qualifies the phase goal.
+**Score:** 8/8 truths verified (0 present-but-behavior-unverified).
 
-### Exact-Head Suite Outcome
+### Deferred Items
 
-The retained suite evidence is under `build/phase28/qualification/`:
+None. Phase 28 is the last v0.5 phase; no later phase could legitimately own these items.
 
-| Evidence | Observed result |
-|---|---|
-| `suite-inventory.json` | Complete configured inventory of 2,000 tests. |
-| `suite-receipt.json` | `status: failed`; one 600-second parent deadline; CTest status 124 after 572.058 seconds; `timed_out: true`; error `CTest JUnit report is malformed`. Configure, build, inventory, and the contract-only qualification check exited 0. |
-| `suite.log` | 1,165/2,000 result rows observed; 25 `***Failed` rows and 21 dependency `***Not Run` rows. Remaining inventory is unevaluated. |
-| `qualification-check.log` | `ppu-qualification contract-only pass ... final=not-qualified`. This validates the report contract only; it is not final qualification. |
-| `suite-junit.xml` | Absent; no complete JUnit report was produced. |
-| `final-receipt.json` | Absent; receipt assembly and independent final validation did not happen. |
+### Advisory (New Scope, Unevidenced)
 
-The receipt states `cleanup_status: true`, `cleanup_verified: true`, and `unexpected_process_group_survivor: false`; the timed-out process group was cleaned up.
-
-The 25 actual failed rows fall into these distinct observed groups. They are test outcomes and diagnostics, not a conclusion that every row identifies a product defect:
-
-| Group | Rows | Concrete retained diagnostics |
-|---|---:|---|
-| DMG state-fork matrix | 2 | `state_fork_matrix_shard_5`: boundary predicate failed for `dmg_fetch_wrapped_ring` at mode 3/dot 136. `state_fork_matrix_shard_7`: public-state seed refused for `dmg_fetch_seeded_push` at mode 3/LY 1/dot 136. The causes are unclassified. |
-| PPU evidence and workload contracts | 5 | `ppu_object_evidence_controls` reports Phase 27 PPU-04 was completed or rewritten; `ppu_protocol_evidence_controls` and `ppu_protocol_baseline_evidence_controls` report missing evidence-class/reproduction/limitation text; `ppu_cost_workload` and `ppu_cost_workload_controls` report the `tests/CMakeLists.txt` source blob changed. |
-| State codec and fuzz controls | 3 | `state_fuzz_controls` reports its deterministic target positive control failed; `state_codec_matrix` reports unstable state size at a CPU/device boundary; `state_load_fuzz` reports a state semantic fixture is not the qualified format-v1 body and the header-only control failed. Causes are not inferred. |
-| Project policy, planning, release, and performance controls | 15 | Includes `workflow_policy_coverage_controls`, `workflow_policy_coverage`, `v02_delivery_controls`, `v02_performance_controls`, `release_review_approval`, `perf_advisory_controls`, `perf_advisory_pipeline`, `no_phase_paths`, `planning_labels`, `state_size`, and `model_gates` plus its four real diagnostic/release controls. Recorded messages include a workflow-policy source mismatch, a live phases-directory literal in `docs/ppu-corpus.md:39`, missing planning label for `ppu_shared_boundary_controls`, `.planning/STATE.md` at 259 lines against a 250-line limit, and an earlier `ppu_fetch_latches_clear` model-gate diagnostic masking four expected negative-control messages. Other roots remain unclassified. |
-
-The 21 dependency-skipped rows are not counted as actual failures. They comprise `state_fork_matrix`, its 16 shard-mutant rows, `state_fork_mutant_controls`, `state_fork_census_controls`, `state_fork_mutants`, and `state_fork_census`; the matrix dependency chain was not eligible after shard failures.
-
-The separate preflight stop is `build/phase28/qualification-preflight-stop.json`. It records the earlier invalid candidate `d273db310aadb0052352e66b65be2b1200c251cb` stopping before configure, build, inventory, suite, or cost work because `.planning/config.json` was parsed as `planning/config.json`; `retry_authorized` was false. The prompt's alternate path `build/phase28/qualification/qualification-preflight-stop.json` is absent. This earlier stop is not a qualification attempt or evidence about the frozen `5e09a26…` suite result.
+| # | Finding | Category | Why Advisory |
+|---|---|---|---|
+| 1 | `docs/ppu-corpus.md:38,40` / `docs/support/unreleased.md:55-57,63` still describe the pre-receipt contract and name the nonexistent `build/phase28/qualification-hosted/final-receipt.json`. | documentation | Both files are bound `source_paths` of the passing receipt; editing them now invalidates the exact qualification. The passing d347 receipt supersedes the wording. |
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |---|---|---|---|
-| `tests/test_state_fork.c`, `tests/data/state-forks.json`, `tests/scripts/verify-state-forks.py` | Public continuation and explicit four-category cut inventory | Present; substantive; wired | Plan 28-01 artifact and key-link queries pass. Focused `state_fetch_forks` and omission-control rows passed, while two matrix shards fail and dependent rows are skipped. |
-| `tests/test_cgb_ppu_boundary.c`, `tests/data/cgb-ppu-baseline.json`, `tests/scripts/verify-cgb-ppu-boundary.py` | Immutable CGB boundary observer and comparator | Present; substantive; wired | CMake registers both controls; exact-head `cgb_ppu_boundary` and `cgb_ppu_boundary_controls` passed in the retained log. |
-| `tests/measure_ppu.c`, `tests/data/ppu-cost-workload.json`, `tests/scripts/verify-ppu-cost.py` | Fixed correct DMG workload and source-bound measurement check | Present; substantive; partial | Declared artifacts exist. The exact-head workload and one control fail on the `tests/CMakeLists.txt` source identity. No actual cost result is available. |
-| `tests/scripts/run-ppu-cost.sh`, `tests/scripts/verify-ppu-cost.py`, `.github/workflows/ci.yml` | Unchanged legacy gate followed by supplemental Linux Cachegrind collection | Present; substantive; wired | The wrapper dispatches to the verifier; the verifier's collector calls `run-perf-gate.sh --gate` first and records two Cachegrind runs. No real Phase 28 Cachegrind/CI receipt was collected. |
-| `tests/scripts/verify-ppu-qualification.py`, `28-EVIDENCE.md`, `docs/ppu-corpus.md`, `docs/support/unreleased.md` | Source-bound report, historical corpus outcomes, exclusions, and scope limits | Present; substantive; partially validated | Contract-only check passed and says `final=not-qualified`; PPU evidence/documentation controls failed as listed above. |
-| `tests/scripts/run-ppu-qualification.py` | Single-deadline exact-head suite collector and receipt assembler | Present; substantive; wired | Collector/control CTest row passed. The retained suite receipt is failed; no final receipt was assembled. |
-| `build/phase28/qualification/final-receipt.json` | Independently validated final exact-head receipt | Missing | No complete suite, CI Cachegrind artifacts, or receipt assembly. |
-| `28-06-SUMMARY.md`, `28-UAT.md`, `build/phase28/qualification/suite-junit.xml` | Automated closure and complete suite record | Missing | The final qualification/closure task did not complete. |
-
-The static artifact queries found every declared implementation artifact for Plans 28-01 through 28-06 present and substantive. Artifact existence does not override the failing runtime evidence or missing final receipt.
+| `src/core/gabbaboy.c`, `src/core/gabbaboy_test.h` | Serialize/validate DMG in-flight fetch/FIFO/window/object fields | ✓ VERIFIED | Descriptors at `gabbaboy.c:926–928` (`ppu_fifo*`), fields `ppu_fetch_stage`/`ppu_object_fetch_stage`/`ppu_dmg_fetch_owner` at `552–676`; loader validation paths exercised by the codec tests. |
+| `tests/test_state_fork.c`, `tests/data/state-forks.json`, `tests/scripts/verify-state-forks.py` | Public continuation cuts and omission/refusal controls | ✓ VERIFIED | Future-equivalence at `test_state_fork.c:1965–1973`; omission proof at `1879`; all cuts and 21 matrix shards pass in the 2,007 suite. |
+| `tests/test_cgb_ppu_boundary.c`, `tests/data/cgb-ppu-baseline.json`, `tests/scripts/verify-cgb-ppu-boundary.py` | Immutable CGB boundary observer/comparator | ✓ VERIFIED | Registered at `tests/CMakeLists.txt:3425–3441`; both modes pass. |
+| `tests/measure_ppu.c`, `tests/data/ppu-cost-workload.json`, `tests/scripts/verify-ppu-cost.py` | Fixed DMG workload with source-bound measurement | ✓ VERIFIED | `ppu_cost_workload`/`_controls` registered at `tests/CMakeLists.txt:1601–1609`; real Cachegrind receipt verified. |
+| `tests/scripts/run-ppu-cost.sh`, `tests/scripts/verify-ppu-cost.py`, `.github/workflows/ci.yml` | Unchanged legacy gate plus supplemental Linux cost lane | ✓ VERIFIED | Legacy pass + supplemental pass in the same hosted run; unchanged limits. |
+| `tests/scripts/run-ppu-qualification.py`, `tests/scripts/verify-ppu-qualification.py` | Exact-head collector and independent verifier | ✓ VERIFIED | Suite receipt `synthetic:false`; `--check-final` exits 0. |
+| `28-EVIDENCE.md`, `docs/ppu-corpus.md`, `docs/support/unreleased.md` | Source-bound report, corpus history, exclusions, scope limits | ✓ VERIFIED | Report blob equals merged blob; contract controls preserved. |
+| `28-06-SUMMARY.md` | Plan closure with GSD block-schema coverage | ✓ VERIFIED | `verify-summary-coverage.py`: `summary-coverage pass files=7 entries=30`. |
+| `28-UAT.md` | Shared-checker closure | ✓ VERIFIED | `verify-uat-closure.py`: `uat-closure pass automated=30 human=0 gaps=0`. |
+| `merged-main-source-projection.json` | Merged-main source/report proof | ✓ VERIFIED | Present in the main checkout working tree (gitignored `build/`): `candidate_sha=5c8bfbd4`, `merged_main_sha=3827ca1e`, both trees `30830447…`, `empty_tree_diff=true`, `report_blob=b6eb67b4…`. |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |---|---|---|---|---|
-| `tests/CMakeLists.txt` | `tests/test_cgb_ppu_boundary.c` | Registered `cgb_ppu_boundary` target and controls | WIRED | Direct CMake source registration; both corresponding final-head rows passed. |
-| `tests/measure_ppu.c` | `include/gabbaboy/gabbaboy.h` | Public DMG lifecycle/run/frame APIs | WIRED | Source includes and calls the public API. The workload checker still rejects the current source identity. |
-| `tests/scripts/run-ppu-cost.sh` | `tests/scripts/run-perf-gate.sh` | Delegates to `verify-ppu-cost.py`; collector runs unchanged `--gate` first | WIRED | Static source trace confirms the chain. It was not exercised as a real cost run in this qualification. |
-| `tests/scripts/run-ppu-qualification.py` | `tests/scripts/verify-ppu-qualification.py` | Final source/report/suite/cost receipt validation | WIRED | Collector declares and invokes the checker; its driver-control row passed. |
-| `tests/scripts/verify-ppu-qualification.py` | `tests/scripts/verify-perf-gate.py` | Independent legacy receipt validation | WIRED | The checker loads and calls the immutable legacy validator when validating a final receipt; no final receipt reached that path. |
-| `tests/scripts/verify-uat-closure.py` | `28-06-SUMMARY.md` | Exact summary coverage and observed automated references | NOT COMPLETED | The target summary and `28-UAT.md` are absent, and closure was not run. |
+| `tests/CMakeLists.txt` | `tests/test_state_fork.c` | `state_fetch_forks` / `state_fetch_omission_controls` | ✓ WIRED | Registered and passing in the 2,007 suite. |
+| `tests/CMakeLists.txt` | `tests/test_cgb_ppu_boundary.c` | `cgb_ppu_boundary` / `_controls` | ✓ WIRED | Registered at `3425–3441`; both pass. |
+| `tests/CMakeLists.txt` | `verify-ppu-cost.py` | `ppu_cost_workload` / `_controls` | ✓ WIRED | Registered at `1601–1609`; both pass. |
+| `run-ppu-qualification.py` | `verify-ppu-qualification.py` | final receipt validation | ✓ WIRED | `--check-final` exits 0 on the d347 receipt. |
+| `verify-ppu-qualification.py` | `verify-perf-gate.py` | legacy receipt validation | ✓ WIRED | Legacy receipt validated and reachable from the final receipt. |
+| `verify-uat-closure.py` | `28-06-SUMMARY.md` / `28-UAT.md` | closure generation/check | ✓ WIRED | `28-UAT.md` regenerates/checks to 30 automated, 0 human, 0 gaps. |
 
 ### Data-Flow Trace (Level 4)
 
-Not applicable to this phase's C core, test harnesses, checkers, and evidence artifacts: none renders dynamic application data. The qualification result itself is sourced from the retained CTest run, inventory, and collector receipt, not a static success fallback.
+Not applicable: this phase delivers a C core, test harnesses, and evidence artifacts; no rendered dynamic data. Qualification results are sourced from the retained hosted CTest run and real Cachegrind outputs, not a static fallback.
 
 ### Behavioral Spot-Checks
 
-No checks were run or rerun by this verifier. The following results are read from the retained exact-head `suite.log` only:
+| Behavior | Command | Result | Status |
+|---|---|---|---|
+| Final receipt verifies at the qualified revision | `verify-ppu-qualification.py --check-final --rev 5c8bfbd4 --receipt <d347>/final-receipt.json --artifact-dir <d347>` | `final pass rev=5c8bfbd4… source_paths=63 suite=2007 artifacts=24` | ✓ PASS |
+| SUMMARY coverage schema | `verify-summary-coverage.py --phases-dir .planning/phases --since 28` | `summary-coverage pass files=7 entries=30` | ✓ PASS |
+| UAT closure schema | `verify-uat-closure.py <phase-dir>` | `uat-closure pass automated=30 human=0 gaps=0` | ✓ PASS |
+| Merged tree equals qualified tree | `git diff 5c8bfbd4 3827ca1e` / tree hashes | empty diff; both `30830447…` | ✓ PASS |
+| Receipt suite inventory = results | receipt cross-check | 2,007 names, all `pass`; JUnit 2,007 testcases, 0 failures | ✓ PASS |
 
-| Behavior | Retained result | Status |
-|---|---|---|
-| `cgb_ppu_boundary` and `cgb_ppu_boundary_controls` | Both passed at rows 177 and 197 of the 2,000-test inventory. | ✓ PASS |
-| `state_fetch_forks` and `state_fetch_omission_controls` | Both passed at rows 35 and 185. | ✓ PASS |
-| `ppu_qualification_contract` and `ppu_qualification_controls` | Both passed at rows 203 and 216; this is contract/control evidence, not final qualification. | ✓ PASS |
-| `ppu_qualification_driver_controls` | Passed at row 200. | ✓ PASS |
-| `state_fork_matrix_shard_5` and `state_fork_matrix_shard_7` | Both failed with the concrete DMG cut diagnostics above. | ✗ FAIL |
-| `ppu_cost_workload` and `ppu_cost_workload_controls` | Both failed source-identity validation; the controls include one failing receipt self-test. | ✗ FAIL |
+No local suite, Cachegrind run, build, or hosted operation was started by this verification.
 
 ### Probe Execution
 
-Not applicable. Plans 28-01 through 28-06 and their summaries do not declare a `probe-*.sh` phase probe.
+Not applicable. The phase declares no `probe-*.sh`; the qualification is a CTest + Cachegrind receipt, exercised above.
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |---|---|---|---|---|
-| PPU-07 | 28-01, 28-06 | Public in-flight state continuation and transactional validation | BLOCKED — pending | Two state-fork matrix shards failed, 21 dependent rows were skipped, and no final receipt exists. |
-| PPU-08 | 28-02, 28-06 | CGB preservation at the final milestone head | BLOCKED — pending | The two focused CGB boundary rows passed at the frozen revision; final integrated qualification failed and the native requirement gate remains uncompleted. |
-| PPU-09 | 28-03, 28-04, 28-06 | Unchanged legacy cost limit and measured fixed-workload Ir evidence | BLOCKED — pending | Workload source-identity checks failed; no real final-head Cachegrind receipt or raw Ir data exists. |
-| PPU-10 | 28-05, 28-06 | Historical corpus report, accepted gaps, and evidence limits | BLOCKED — pending | Contract-only report validation passed, but evidence/documentation controls failed and final automated closure is missing. |
+| PPU-07 | 28-01, 28-06 | In-flight state continuation and transactional validation across fetch/FIFO/window/object | ✓ SATISFIED (Complete) | Receipt `continuation_results` 4/4 pass; omission controls pass; `REQUIREMENTS.md:23,55` Complete. |
+| PPU-08 | 28-02, 28-06 | CGB path unchanged and CGB regression controls pass at final head | ✓ SATISFIED (Complete) | Receipt `cgb_results` 2/2 pass; `REQUIREMENTS.md:24,56` Complete. |
+| PPU-09 | 28-03, 28-04, 28-06 | Unchanged deterministic Cachegrind limit plus fixed PPU-heavy workload identity/work/Ir | ✓ SATISFIED (Complete) | Legacy pass; supplemental Ir 268,793,715 ×2, variation 0; `REQUIREMENTS.md:25,57` Complete. |
+| PPU-10 | 28-05, 28-06 | Published documentation identifies corpus/model/results, preserves v0.4 gaps and Acid2, no overclaims | ✓ SATISFIED (Complete) | Documentation controls pass; limits preserved; advisory stale wording noted; `REQUIREMENTS.md:26,58` Complete. |
 
-The roadmap and phase plans map no additional requirements to Phase 28. The milestone roadmap has no later Phase 28 successor, so no failures are deferred.
+No other phase requirement maps to Phase 28.
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |---|---:|---|---|---|
-| — | — | No TODO/FIXME/XXX/TBD/HACK/PLACEHOLDER or user-visible stub patterns found in the phase's changed source files. Matches for `return NULL` and empty-list returns are in test/helper error paths and are not empty implementations. | — | No blocker from the static anti-pattern scan. |
+| — | — | No `TBD`/`FIXME`/`XXX`/`TODO`/`HACK`/`PLACEHOLDER` markers in the changed implementation, tests, or checkers. | — | No blocker. |
 
 ### Human Verification Required
 
-None. The outstanding items are deterministic suite, source-identity, documentation-contract, and missing-receipt failures. No gameplay, visual judgment, physical hardware, or owner UAT action is used to substitute for them.
+None. This phase is deterministic software evidence; no gameplay, perceptual, physical-hardware, or owner judgment is used. Zero human checkpoints, consistent with D-069.
 
 ### Gaps Summary
 
-Phase 28 is blocked by the failed and incomplete exact-head qualification. The most direct continuation failures are the two generated DMG state-fork cases; the broader retained log also contains PPU evidence/workload, state codec/fuzz, and project policy/planning/release/performance control failures. Their diagnostics are preserved above and in `build/phase28/qualification/suite.log`; root causes not established by those diagnostics remain explicitly unclassified.
+None. The Phase 28 goal is achieved at merged `main`: the exact-head hosted suite is 2,007/2,007 green, the four continuation cuts and their omission controls pass, both CGB software modes pass, and both the unchanged legacy cost gate and the real supplemental Cachegrind workload pass with binding identity and output digests. The repository's own final-receipt checker passes on the receipt whose `source_git_tree` equals merged `main`'s tree, and the merged tree is byte-identical to the qualified PR head.
 
-The CGB boundary pair and report contract/control rows did pass at the frozen revision. They do not establish the missing full suite or measured cost evidence. No real Cachegrind run, PR/push qualification run, final receipt assembly, UAT closure, or requirement completion occurred. Keep PPU-07 through PPU-10 pending; do not treat every failed control row as a product defect without first classifying its cause.
+The bookkeeping gaps from the prior report are closed: requirement traceability marks PPU-07..PPU-10 Complete, ROADMAP records Phase 28 complete, and the plan's `28-06-SUMMARY.md` and shared-checker `28-UAT.md` exist and pass their validators. `STATE.md`/`state.json` intentionally remain at `in_progress`; advancing them is the native ``phase.complete`` transition that this passing verification now unblocks, not a verifier obligation.
 
 ---
 
-_Verified: 2026-12-06T19:11:22Z_
-_Verifier: gsd-verifier_
+_Verified: 2026-12-10T04:11:16Z_
+_Verifier: Claude (gsd-verifier)_

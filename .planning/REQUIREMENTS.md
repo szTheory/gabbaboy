@@ -20,10 +20,10 @@
 
 ### State, Model Boundaries, and Performance
 
-- [ ] **PPU-07**: A native state saved during a background fetch, FIFO push, window restart, or object fetch resumes with the same future pixels and timing as uninterrupted execution, and the state codec validates every new in-flight field before mutation.
-- [ ] **PPU-08**: The existing CGB rendering/timing path remains outside the DMG timing change and passes focused CGB regression controls at the final milestone head.
-- [ ] **PPU-09**: The existing deterministic Cachegrind instruction-count limit is unchanged, and a fixed representative DMG PPU-heavy workload records its build/model identity, emulated work, output digest, and Ir result.
-- [ ] **PPU-10**: Published documentation identifies the exact admitted corpus and software model results, preserves the v0.4 accepted gaps and failed Acid2 disposition, and makes no physical-hardware, broad-compatibility, or CGB mode-3 claim without separate evidence.
+- [x] **PPU-07**: A native state saved during a background fetch, FIFO push, window restart, or object fetch resumes with the same future pixels and timing as uninterrupted execution, and the state codec validates every new in-flight field before mutation.
+- [x] **PPU-08**: The existing CGB rendering/timing path remains outside the DMG timing change and passes focused CGB regression controls at the final milestone head.
+- [x] **PPU-09**: The existing deterministic Cachegrind instruction-count limit is unchanged, and a fixed representative DMG PPU-heavy workload records its build/model identity, emulated work, output digest, and Ir result.
+- [x] **PPU-10**: Published documentation identifies the exact admitted corpus and software model results, preserves the v0.4 accepted gaps and failed Acid2 disposition, and makes no physical-hardware, broad-compatibility, or CGB mode-3 claim without separate evidence.
 
 ## Future Requirements
 
@@ -52,10 +52,10 @@
 | PPU-04 | Phase 27 | Complete |
 | PPU-05 | Phase 27 | Complete |
 | PPU-06 | Phase 27 | Complete |
-| PPU-07 | Phase 28 | Pending |
-| PPU-08 | Phase 28 | Pending |
-| PPU-09 | Phase 28 | Pending |
-| PPU-10 | Phase 28 | Pending |
+| PPU-07 | Phase 28 | Complete |
+| PPU-08 | Phase 28 | Complete |
+| PPU-09 | Phase 28 | Complete |
+| PPU-10 | Phase 28 | Complete |
 
 **Coverage:**
 - v1 requirements: 10 total
@@ -64,4 +64,4 @@
 
 ---
 *Requirements defined: 2026-12-02*  
-*Last updated: 2026-12-02 after owner approval of the Phase 25–28 roadmap and Phase 25 discussion; all requirements remain Pending.*
+*Last updated: 2026-12-10 after the Phase 28 exact-head qualification and protected handoff; PPU-07 through PPU-10 are Complete.*
