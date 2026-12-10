@@ -2,20 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
-current_phase: 28
-current_plan: Not started
-status: completed
+status: Awaiting next milestone
 stopped_at: Phase 28 complete — all phases complete
-last_updated: "2026-12-10T21:48:15.862Z"
+last_updated: "2026-12-10T21:48:33.736Z"
 last_activity: 2026-12-10
-last_activity_desc: Phase 28 complete
-state_head: b37f366827fdb9b1d1f62c1116545452f61b5491
+last_activity_desc: Milestone v0.5 completed and archived
+state_head: db19a625ff908853c684abe49849e24e81612a84
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 28
   completed_plans: 28
   percent: 100
+current_phase: 28
 ---
 
 # Project State
@@ -29,14 +28,10 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: 28
-Current Plan: Not started
-Total Plans in Phase: 7
-Plan: 6 of 7 (Plans 28-01–28-05, 28-07, and Plan 28-06 Tasks 1–2 complete; Task 3 stopped at 3A)
-Status: All phases complete
-Last activity: 2026-12-10 — Phase 28 complete
-
-Progress: [██████████] 100%
+Phase: Milestone v0.5 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-10 — Milestone v0.5 completed and archived
 
 ## Qualified Release
 
@@ -246,3 +241,7 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 ### Blockers
 
 - Plan 28-06 Task 3A is blocked on an owner decision: the permission system requires the owner's own message to approve replacing the CI `GBB_PPU_SUITE_CERTIFICATE` recipient with a newly generated project-only certificate. A dialog selection or agent-relayed approval is not accepted. No candidate, key, intent, ref, dispatch, qualification, or PR exists; cleanup is verified. See 28-06-STOP.md (`D-339 approval record and retry denial`).
+
+## Operator Next Steps
+
+- Start the next milestone with $gsd-new-milestone
