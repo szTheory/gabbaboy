@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "148d1f4abf2873e7aa6fa8bc499ae009df9ff4ad",
+      "blob": "edfb08f863bf6ec8e81343fa6fea8e06c720d7fb",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "b3825cffb51e04256784815c9a255955b2fa0c6917327aa6224bbf01a5b6b904"
+  "source_tree_digest": "ecf9723ca18c2a4aed100c37df33dc13b9df13563c4e4b336a6cdc20e9947519"
 }
 ```
