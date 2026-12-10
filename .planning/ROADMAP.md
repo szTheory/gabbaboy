@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is incomplete: Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. Preserve D-309 through D-333 failures and terminal stops unchanged; D-334 is the current single authorized recovery cycle. D-335 adds executable projected-squash and merged-main source/policy checks, and D-336 binds receipt assembly and verification to one primary-workspace evidence root; the final D-336 plan review passed. No D-334 candidate or hosted action has started. PPU-07–PPU-10 remain Pending until exact qualification evidence and the protected handoff pass. No physical-hardware, broad compatibility, or gameplay claim is made.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is complete: the exact-head hosted qualification at `5c8bfbd4` passed (2007 tests, 24 artifacts, run 48442061040) and PR #165 squash-merged to `main` as `3827ca1e`, whose Git tree equals the qualified revision tree `30830447`. PPU-07 through PPU-10 are Complete. The D-309 through D-333 failures and terminal stops remain preserved unchanged; D-334, D-335, D-336, D-340, D-341, D-343, and D-344 are the bounded repairs that released qualification. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -32,7 +32,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [x] **Phase 25: Admit DMG PPU Fixtures and Controls** — Establish exact eligible inputs and a bounded runner that reports real failures. (completed 2026-12-04)
 - [x] **Phase 26: Fetch-Latched DMG Pixels** — Emit background/window pixels from bounded fetched-data FIFOs with observable fetch-time sampling. (completed 2026-12-05)
 - [x] **Phase 27: Window and Object Timing** — Make supported restart/stall behavior and the HBlank boundary follow pixel-transfer progress. (completed 2026-12-05)
-- [ ] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy.
+- [x] **Phase 28: Continuation, Performance, and Scope Qualification** — Establish continuation and model regression evidence at the final head within the existing cost policy. (completed 2026-12-10)
 
 ## Phase Details
 
@@ -116,7 +116,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Depends on**: Phase 27
 **Requirements**: PPU-07, PPU-08, PPU-09, PPU-10
 **Plan cap**: 8
-**Plans**: 6/7 plans executed; Plan 28-07 uses the single gap slot within the cap of 8
+**Plans**: 7/7 plans complete
 **Wave 1**
 - [x] 28-01-PLAN.md — Public window-restart continuation and causal state controls
 - [x] 28-02-PLAN.md — Immutable pre-change CGB shared-boundary regression
@@ -133,8 +133,8 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 **Wave 5** *(requires completed Waves 1–4 and committed 28-06 Task 1)*
 - [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
 
-**Wave 6** *(D-334–D-336 route; final plan review passed; no candidate or hosted action has started; see 28-06-STOP.md)*
-- [ ] 28-06-PLAN.md — Exact-final-head integrated software qualification (Tasks 1–2 complete. D-334 authorizes one fresh candidate, one authenticated exact-workflow preflight admission, one no-test dispatch/readback, and one conditional same-SHA qualification under the existing caps. D-335 makes projected-squash and merged-main source/policy proofs executable; D-336 binds receipt assembly, verification, and handoff to one primary-workspace evidence root. Any failed, unavailable, incomplete, or ambiguous gate is terminal. Continue through exact receipt verification and protected PR/squash only after qualification passes. PPU-07–PPU-10 remain Pending until the protected handoff passes. See [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).)
+**Wave 6**
+- [x] 28-06-PLAN.md — Exact-final-head integrated software qualification. Tasks 1–3 complete: the D-334 candidate, authenticated admission, and preflight passed; the D-340/D-341/D-343/D-344 repairs released the exact-head matrix; the final qualification at `5c8bfbd4` passed (2007 tests, 24 artifacts, run 48442061040); and PR #165 squash-merged to `main` as `3827ca1e`. See [28-06-SUMMARY.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-SUMMARY.md) and [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
 
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
@@ -151,20 +151,18 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
 | 27. Window and Object Timing | v0.5 | 8/8 | Complete    | 2026-12-05 |
-| 28. Continuation, Performance, and Scope Qualification | v0.5 | 6/7 | In Progress | — |
+| 28. Continuation, Performance, and Scope Qualification | v0.5 | 7/7 | Complete | 2026-12-10 |
 
 ## Next
 
-**Current stage:** The D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` passed focused local checks and exact-head review, then stopped at preflight admission because GitHub's authenticated workflow-content response could not be decoded to verify exact workflow bytes. No ref update, dispatch, readback, qualification, or product PR occurred. The terminal record and local-gate evidence are retained under `build/phase28/qualification-recovery/d333/`; D-332's failed run remains unchanged history.
+**Current stage:** All four v0.5 phases and all 28 plans are complete. Phase 28's exact-head hosted qualification at `5c8bfbd4` passed (2007 tests, 24 artifacts, run 48442061040), and PR #165 squash-merged to `main` as `3827ca1e` with an empty tree diff against the qualified revision.
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-06 Tasks 1–2, Plan 28-07, the protected bootstrap handoff, the D-333 replan/check, and the D-333 candidate's local checks/review. Phase 28 remains incomplete.
+**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–3; the protected bootstrap handoff; and the D-334 candidate, authenticated admission, preflight, and final qualification after the D-340/D-341/D-343/D-344 repairs. The missing Plan 28-06 SUMMARY, the shared-checker `28-UAT.md`, and the merged-main source projection are now recorded.
 
-**Next phase:** Phase 28 — Continuation, Performance, and Scope Qualification remains the current incomplete phase; v0.5 has no later phase to enter before it closes.
+**Next phase:** No v0.5 implementation phase remains. v0.5 is ready for the milestone closeout boundary. No v0.6 work is authorized.
 
-**Next command:** `$gsd-discuss-phase 28` to define whether any new bounded recovery is authorized after D-333's terminal preflight-admission stop.
+**Next command:** `$gsd-verify-work 28` to re-verify the phase against the closed bookkeeping gaps, then the native phase/milestone closeout. The on-disk `28-VERIFICATION.md` still reads `gaps_found` from before this closeout; a fresh verification pass is required before the native state transition can run.
 
-**Next plan:** No work remains under D-333. Its only candidate passed local checks and review, but exact default-branch workflow bytes could not be verified at preflight admission. Preserve the candidate and retained evidence. Do not retry the decoder, update the preflight ref, dispatch, qualify, or open a product PR without a new owner-defined scope.
+**Next route:** Preserve every D-309 through D-344 terminal record and the retained qualification evidence. PPU-07 through PPU-10 are Complete in `REQUIREMENTS.md`; the native `STATE.md`/`state.json` phase transition remains pending until re-verification. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance settings remain unchanged.
 
-**Next route:** Preserve the D-333 candidate `e12a42e8fb32579b1c43b201aefe1dead95e21fe` on `agent-d333-phase28`, its local-gate log, and the terminal admission record. PPU-07–PPU-10 remain Pending; Phase 28 remains incomplete. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance settings remain unchanged. The owner acts next only if defining a new bounded scope.
-
-PPU-07–PPU-10 remain pending. The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.
+The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.
