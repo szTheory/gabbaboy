@@ -10,7 +10,7 @@
 
 ## v0.5 — DMG PPU Timing
 
-**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is complete: the exact-head hosted qualification at `5c8bfbd4` passed (2007 tests, 24 artifacts, run 48442061040) and PR #165 squash-merged to `main` as `3827ca1e`, whose Git tree equals the qualified revision tree `30830447`. PPU-07 through PPU-10 are Complete. The D-309 through D-333 failures and terminal stops remain preserved unchanged; D-334, D-335, D-336, D-340, D-341, D-343, and D-344 are the bounded repairs that released qualification. No physical-hardware, broad compatibility, or gameplay claim is made.
+**Status:** Owner-approved 2026-12-02 and boundedly rescoped under D-297 on 2026-12-03. Phase 25 admitted and executed all four pinned Mooneye cases; 0/4 passed, and that failure ledger remains explicit. PPU-01/02 are complete as admission, protocol, and evidence requirements. Phase 26 is complete with PPU-03 complete. Phase 27 is complete with PPU-04/05/06 verified for the declared supported DMG software model. Phase 28 is complete: the exact-head hosted qualification at `5c8bfbd4` passed (2007 tests; 4 hosted artifacts containing 24 hash-bound raw files; run 48442061040) and PR #165 squash-merged to `main` as `3827ca1e`, whose Git tree equals the qualified revision tree `30830447`. PPU-07 through PPU-10 are Complete. The D-309 through D-333 failures and terminal stops remain preserved unchanged; D-334, D-335, D-336, D-340, D-341, D-343, and D-344 are the bounded repairs that released qualification. No physical-hardware, broad compatibility, or gameplay claim is made.
 
 ## Overview
 
@@ -134,7 +134,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 - [x] 28-07-PLAN.md — Repair retained suite failures and prepare the hosted qualification path (D-309)
 
 **Wave 6**
-- [x] 28-06-PLAN.md — Exact-final-head integrated software qualification. Tasks 1–3 complete: the D-334 candidate, authenticated admission, and preflight passed; the D-340/D-341/D-343/D-344 repairs released the exact-head matrix; the final qualification at `5c8bfbd4` passed (2007 tests, 24 artifacts, run 48442061040); and PR #165 squash-merged to `main` as `3827ca1e`. See [28-06-SUMMARY.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-SUMMARY.md) and [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
+- [x] 28-06-PLAN.md — Exact-final-head integrated software qualification. Tasks 1–3 complete: the D-334 candidate, authenticated admission, and preflight passed; the D-340/D-341/D-343/D-344 repairs released the exact-head matrix; the final qualification at `5c8bfbd4` passed (2007 tests; 4 hosted artifacts containing 24 hash-bound raw files; run 48442061040); and PR #165 squash-merged to `main` as `3827ca1e`. See [28-06-SUMMARY.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-SUMMARY.md) and [28-06-STOP.md](phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md).
 
 **Success Criteria** (what must be TRUE):
   1. Final-head forks saved during background fetch, FIFO push, window restart, and object fetch produce the same future pixels and timing as uninterrupted execution; hostile/omitted-field controls reject invalid states before mutation.
@@ -146,7 +146,7 @@ v0.4 remains closed with seven complete requirements and FIXT-01 Pending. Its un
 
 Phases execute in numeric order. The 2026-12-06 owner correction authorizes the remaining v0.5 route through its actual verification, protected handoff and milestone gates without routine phase pauses.
 
-| Phase | Milestone | Plans Summarized | Status | Completed |
+| Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 25. Admit DMG PPU Fixtures and Controls | v0.5 | 6/6 | Complete    | 2026-12-04 |
 | 26. Fetch-Latched DMG Pixels | v0.5 | 7/7 | Complete    | 2026-12-05 |
@@ -155,14 +155,14 @@ Phases execute in numeric order. The 2026-12-06 owner correction authorizes the 
 
 ## Next
 
-**Current stage:** All four v0.5 phases and all 28 plans are complete. Phase 28's exact-head hosted qualification at `5c8bfbd4` passed (2007 tests, 24 artifacts, run 48442061040), and PR #165 squash-merged to `main` as `3827ca1e` with an empty tree diff against the qualified revision.
+**Current stage:** All four v0.5 phases and all 28 plans are complete. Phase 28's exact-head hosted qualification at `5c8bfbd4` passed (2007 tests; 4 hosted artifacts containing 24 hash-bound raw files; run 48442061040), and PR #165 squash-merged to `main` as `3827ca1e` with an empty tree diff against the qualified revision. The Phase 28 verification report on disk reads `passed` (8/8), and the native phase and milestone closeout transitions are recorded here.
 
 **Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–3; the protected bootstrap handoff; and the D-334 candidate, authenticated admission, preflight, and final qualification after the D-340/D-341/D-343/D-344 repairs. The missing Plan 28-06 SUMMARY, the shared-checker `28-UAT.md`, and the merged-main source projection are now recorded.
 
-**Next phase:** No v0.5 implementation phase remains. v0.5 is ready for the milestone closeout boundary. No v0.6 work is authorized.
+**Next phase:** No v0.5 implementation phase remains. The v0.5 milestone is complete and archived. No v0.6 work is authorized.
 
-**Next command:** `$gsd-verify-work 28` to re-verify the phase against the closed bookkeeping gaps, then the native phase/milestone closeout. The on-disk `28-VERIFICATION.md` still reads `gaps_found` from before this closeout; a fresh verification pass is required before the native state transition can run.
+**Next command:** `$gsd-new-milestone` only after the owner authorizes a new milestone. The native phase/milestone closeout is complete; the on-disk `28-VERIFICATION.md` reads `passed` and requires no further verification pass.
 
-**Next route:** Preserve every D-309 through D-344 terminal record and the retained qualification evidence. PPU-07 through PPU-10 are Complete in `REQUIREMENTS.md`; the native `STATE.md`/`state.json` phase transition remains pending until re-verification. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance settings remain unchanged.
+**Next route:** Preserve every D-309 through D-344 terminal record and the retained qualification evidence. PPU-01 through PPU-10 are Complete in `REQUIREMENTS.md` and the traceability table. Branch protection, strict checks, v0.4 dispositions, and both disabled automatic-advance settings remain unchanged.
 
 The four historical Mooneye outcomes and hardware/gameplay limits remain as recorded.

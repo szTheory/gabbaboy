@@ -240,7 +240,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".planning/context/DECISIONS.md": {
-      "blob": "148d1f4abf2873e7aa6fa8bc499ae009df9ff4ad",
+      "blob": "5f43a564789507e5cd5a7395235efaae75e6cd88",
       "mode": "100644"
     },
     ".planning/milestones/v0.4-REQUIREMENTS.md": {
@@ -356,7 +356,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/cmake/ci-lanes.cmake": {
-      "blob": "a3883c5f74a703d5dbd2768a40ac2e90cb7ea748",
+      "blob": "4808f6c0a14d758136350b72b983e0cb44a6db87",
       "mode": "100644"
     },
     "tests/data/cgb-ppu-baseline.json": {
@@ -448,7 +448,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
-      "blob": "3f016773ca7f6f84ea94de7d68b88aa066c36454",
+      "blob": "7b73780cdae7d85e244c298b57cb07cf52695d77",
       "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
@@ -537,6 +537,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "b3825cffb51e04256784815c9a255955b2fa0c6917327aa6224bbf01a5b6b904"
+  "source_tree_digest": "5eb1c7cec399136de2d363b6687a605a1d3290638389fba11d1c249ee1c50e34"
 }
 ```
