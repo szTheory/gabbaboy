@@ -32,15 +32,9 @@
 
 ---
 
-## v0.5 DMG PPU Timing (Planning; owner-approved 2026-12-02)
+## v0.5 DMG PPU Timing (Archived: 2026-12-10)
 
-**Status:** The owner approved the four-phase roadmap on 2026-12-02. Phase 25 discussion is complete; no implementation has started.
-**Goal:** Implement fetch-latched DMG BG/window rendering and dot-driven mode-3 timing, qualified by a bounded, rights-checked software corpus and project-owned controls.
-**Proposed phases:** Phase 25 admits fixtures and controls; Phase 26 implements fetch-latched pixels; Phase 27 adds window/object timing and shared boundaries; Phase 28 covers continuation, performance, and scope qualification. The combined cap is 32 plans across four phases.
-**Boundaries:** DMG timing only; CGB timing remains unchanged. No physical hardware claim is made. Preserve every v0.4 accepted gap, release artifact, and the unreplayed failed Acid2 comparison. Before Phase 25 planning, the immutable plan-cap gate must distinguish the six retained v0.4 directories while rejecting unknown orphans.
-**Next:** Plan Phase 25 — Admit DMG PPU Fixtures and Controls with `$gsd-plan-phase 25`.
-
-**Research:** [v0.5 synthesis](research/v0.5/SUMMARY.md) · [requirements](REQUIREMENTS.md) · [decisions](context/DECISIONS.md).
+The shipped entry above is authoritative. The full roadmap, requirements, audit, and four phase records are preserved under [milestones/v0.5-ROADMAP.md](milestones/v0.5-ROADMAP.md), [milestones/v0.5-REQUIREMENTS.md](milestones/v0.5-REQUIREMENTS.md), and [milestones/v0.5-phases/](milestones/v0.5-phases/). Archive-relative phase links in the archived roadmap were rewritten from `phases/…` to `v0.5-phases/…` when the milestone moved.
 
 ## v0.4 Evidence Floor (Closed with accepted gaps: 2026-11-17)
 
