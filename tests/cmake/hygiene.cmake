@@ -69,8 +69,11 @@ set(GBB_HYGIENE_EXTRA_ARGS)
 # against generated and committed fixtures, so the over-cap, missing-cap, duplicate-id and oversized-STATE controls
 # never touch the live files.
 set(GBB_PLANNING_HYGIENE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-planning-hygiene.py")
-set(GBB_HYGIENE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=phases -DGBB_EXPECT_MIN_VALUE=4)
-gbb_add_hygiene_test(plan_cap 0 "plan-cap pass phases=[0-9]+ plans=[0-9]+" 30
+# The active v0.5 tree must still report at least four phases. After the native
+# milestone archive the checker reports the fixed completed-v05 token instead;
+# the alternation keeps both shapes exact so neither can pass vacuously.
+set(GBB_HYGIENE_EXTRA_ARGS)
+gbb_add_hygiene_test(plan_cap 0 "(plan-cap pass phases=[4-9][0-9]* plans=[0-9]+|plan-cap pass phases=0 plans=0 completed-v05-retained-v04)" 30
   "${GBB_PLANNING_HYGIENE_CHECKER}" --check plan-cap
   --rev "${GBB_HYGIENE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set(GBB_HYGIENE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=ids -DGBB_EXPECT_MIN_VALUE=90)
