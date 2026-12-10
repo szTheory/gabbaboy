@@ -1620,8 +1620,9 @@ def _path_option_is(values: dict[str, str], flag: str, path: Path) -> bool:
 
 
 def _expected_timeout(name: str, sanitizer_enabled: bool) -> int:
-    base = (180 if name in GROUPS.values() else 60 if name == "workflow_policy_coverage"
-            else 30 if name == "workflow_policy_coverage_controls" else 60)
+    # D-347: the coverage self-test grew past the old 30s cap (measured 30.01s
+    # hosted, 9.1s local); it now uses the same 60s budget as its sibling check.
+    base = 180 if name in GROUPS.values() else 60
     return base * (3 if sanitizer_enabled else 1)
 
 
@@ -2009,7 +2010,7 @@ def _self_test(root: Path, revision: str) -> int:
                    "PASS: workflow policy coverage controls=[0-9]+ groups=6 platform=(posix|windows)", 60),
         test_entry("workflow_policy_coverage_controls",
                    [python_executable, "-I", str(coverage_script), "--self-test", "--root", str(root), "--rev", candidate],
-                   "PASS: workflow policy coverage self-test controls=[0-9]+", 30),
+                   "PASS: workflow policy coverage self-test controls=[0-9]+", 60),
         test_entry("workflow_policy_check",
                    [python_executable, "-I", str(root / POLICY_PATH), "--check", "--root", str(root)],
                    "PASS: workflow privilege and trust wiring residual_write_jobs=[0-9]+", 60),
