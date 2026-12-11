@@ -44,14 +44,18 @@ D321_POLICY_SOURCE_COMMIT = "08bf30443c30880f941408cdadba26692dc13813"
 D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f4da785a6a9e73"
 # D-346 squash-lineage contract: main delivers Phase 28 through squash merges, so the
 # pre-squash pins are immutable content anchors rather than required ancestors. Their
-# policy blobs are verified by SHA-256 above and their AST delta below; 3827ca1e is the
-# reachable squash that introduced the identical reconciled blob a8c41c5a.
-RECONCILED_POLICY_SOURCE_COMMIT = "3827ca1ee5d2bc902aacad83da57b41ae3ea9a54"
-RECONCILED_POLICY_SOURCE_SHA256 = "a8c41c5a9ef9e3a0795972e0a91b35d738e6bf1c811e1106f6d893fdbd252a9c"
+# policy blobs are verified by SHA-256 above and their AST delta below. The reconciled
+# pin is now the branch commit carrying the D-349 version-gate expectation; its blob is
+# the current engine bytes.
+RECONCILED_POLICY_SOURCE_COMMIT = "f21647dbade8c59e02eea012e20081c612a8b0cf"
+RECONCILED_POLICY_SOURCE_SHA256 = "aa71f32b931ee1ca5a0acb81fefe1ccf62230d08c378da60f0c5f632cafbae72"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
-RECONCILED_POLICY_CHANGED_FUNCTIONS = {"_mutations", "check_all", "check_timeout_ledger", "self_test"}
+RECONCILED_POLICY_CHANGED_FUNCTIONS = {
+    "_mutations", "check_all", "check_timeout_ledger", "check_version_pr_gate",
+    "check_version_window", "self_test",
+}
 RECONCILED_POLICY_ADDED_GLOBALS = {
     "PHASE28_PREFLIGHT", "PHASE28_PREFLIGHT_RECORD_RUN", "PHASE28_PREFLIGHT_TIMEOUTS",
 }

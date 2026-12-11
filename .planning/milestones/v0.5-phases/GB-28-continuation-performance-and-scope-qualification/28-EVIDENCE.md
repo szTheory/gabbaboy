@@ -228,7 +228,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "547bb90a795dfb89e532cd7d4c20e7aaee0fd93b",
+      "blob": "1294f48ce9868285d7925971bb7ee4c657ba54a5",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
@@ -344,7 +344,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/CMakeLists.txt": {
-      "blob": "95cdfd5b00d485822625c579f2def66859e9297c",
+      "blob": "72a4e13b292426fe3c2ec75f2a7322c6851d530b",
       "mode": "100644"
     },
     "tests/baseline/perf-gate-v1.txt": {
@@ -444,7 +444,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
-      "blob": "7b73780cdae7d85e244c298b57cb07cf52695d77",
+      "blob": "0246ddd38237a378f5179133ff3bdedc3d394036",
       "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "ae7559806c0d1c1d42fa52b39f080c5e554d19a16082b261e07501e5ffe0db8a"
+  "source_tree_digest": "003f4b8a99cdf9d79883155828eeb75bed86c3f0f9d844284cc9b4096ff980a0"
 }
 ```
