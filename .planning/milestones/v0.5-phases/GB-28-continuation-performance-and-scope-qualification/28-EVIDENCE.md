@@ -344,7 +344,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/CMakeLists.txt": {
-      "blob": "95cdfd5b00d485822625c579f2def66859e9297c",
+      "blob": "868441038092cb704f772efaf65dafccaf75fdc5",
       "mode": "100644"
     },
     "tests/baseline/perf-gate-v1.txt": {
@@ -440,7 +440,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/scripts/verify-support-ledger.py": {
-      "blob": "9fcc49a05d23545191a74f732190adf3387bbbdd",
+      "blob": "cfe88914638d076e431794a816eac448840c6ca5",
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "ae7559806c0d1c1d42fa52b39f080c5e554d19a16082b261e07501e5ffe0db8a"
+  "source_tree_digest": "73a117a9f276808921f5dc18d07977698d579ed02c4c84447661a2e88b396b6c"
 }
 ```
