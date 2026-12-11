@@ -71,14 +71,14 @@ Reviewed the Phase 28 source diff from the frozen failure base through the exact
 ### CR-01: Failure diagnostics manifest is not fully bound to the authenticated run
 
 **Severity:** BLOCKER
-**File:** `/Users/jon/projects/gabbaboy/tests/scripts/run-ppu-qualification.py:1289-1310`
+**File:** `/home/user/projects/gabbaboy/tests/scripts/run-ppu-qualification.py:1289-1310`
 **Issue:** Extraction validates the GitHub run and artifact, then discards the returned run identity at line 1291. It validates the embedded manifest with `expected_outcomes=manifest.get("outcomes")`, which only compares the manifest to itself. Later it compares the required-inventory and full-CTest gate outcomes, but never compares the manifest's `run_id`, `repository_id`, and `attempt` to the authenticated API identity, and never checks `installed_inventory` against the authenticated `Capture installed CTest inventory for Phase 28` step. A failure artifact for the correct run can therefore be accepted with misbound run metadata or an inaccurate inventory-capture outcome, weakening the promised provenance of retained diagnostics.
 **Fix:** Keep the identity returned by `validate_native_diagnostics_workflow` and pass its run ID, repository ID, and attempt as expected values to manifest validation; require strict integer types (excluding booleans). Derive all three outcomes from the authenticated native job step conclusions and compare the complete outcomes mapping before decrypting or retaining the originals.
 
 ### CR-02: Fetch-child output limit is checked after unbounded buffering
 
 **Severity:** BLOCKER
-**File:** `/Users/jon/projects/gabbaboy/tests/scripts/verify-state-forks.py:761-789`
+**File:** `/home/user/projects/gabbaboy/tests/scripts/verify-state-forks.py:761-789`
 **Issue:** `subprocess.run(..., stdout=PIPE, stderr=PIPE)` buffers both child streams completely in memory. The 32 KiB checks in `decode_fetch_child_output` happen only after the subprocess exits, and timeout exceptions can also retain accumulated output. A faulty or runaway child can consume the runner's memory before the advertised output bound is applied; the optional diagnostic-retention path also writes the buffered streams before the check.
 **Fix:** Drain stdout and stderr concurrently with bounded buffers, stop and reap the child when either stream exceeds its limit, and retain only the permitted bounded bytes plus counts/digests. Apply the same cap before writing optional diagnostics.
 
