@@ -57,12 +57,19 @@ jobs:
           fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
-      - name: Check PPU workload and workflow wiring before the full PR matrix
+      - name: Check workflow policy, test budgets, and PPU workload before the full PR matrix
         if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.kind == 'full' }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           python3 -I .github/scripts/verify-workflow-policy.py --check --root .
           python3 -I tests/scripts/verify-workflow-policy-coverage.py --self-test --root . --rev "$GITHUB_SHA"
-          cmake --preset phase1
+          mkdir -p build/package-prefix
+          cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$PR_BASE"
+          budget_dir="$RUNNER_TEMP/gabbaboy/budget"
+          mkdir -p "$budget_dir"
+          git show "${PR_BASE}:tests/scripts/verify-test-budget.py" > "$budget_dir/verify-test-budget.py"
+          python3 -I "$budget_dir/verify-test-budget.py" --build-dir build --base "$PR_BASE" --repo "$GITHUB_WORKSPACE"
           cmake --build --preset phase1 --target measure_ppu
           ctest --test-dir build -R '^ppu_cost_workload$' --output-on-failure --no-tests=error
 
