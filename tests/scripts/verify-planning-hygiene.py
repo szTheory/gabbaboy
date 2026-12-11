@@ -1916,8 +1916,12 @@ def is_completed_v05_milestone(state_text: str) -> bool:
         return False
     fields = match.group(1)
     milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
-    statuses = re.findall(r"^status: ([a-z_]+)$", fields, re.MULTILINE)
-    return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in {"completed", "milestone_completed"}
+    statuses = re.findall(r"^status: (.+?)\s*$", fields, re.MULTILINE)
+    # "Awaiting next milestone" is the exact status the native milestone-complete
+    # transition writes after archiving; the other two are the documented
+    # completed-and-archived spellings. No other value is accepted here.
+    completed_statuses = {"completed", "milestone_completed", "Awaiting next milestone"}
+    return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in completed_statuses
 
 
 COMPLETED_V05_PASS = "plan-cap pass phases=0 plans=0 completed-v05-retained-v04"

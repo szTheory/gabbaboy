@@ -106,7 +106,14 @@ MANIFEST_PATH = "fixtures/ppu/manifest.json"
 SOURCES_PATH = "fixtures/ppu/SOURCES.md"
 PPU_METADATA_FILES = (MANIFEST_PATH, SOURCES_PATH, NOTICES_PATH, LICENSE_PATH, LEGACY_MANIFEST_PATH)
 SOURCE_CANDIDATE_FILES = PPU_METADATA_FILES + (FONT_SOURCE_PATH, FONT_NOTICE_PATH)
-PHASE25_EVIDENCE_DIR = ".planning/phases/GB-25-admit-dmg-ppu-fixtures-and-controls"
+PHASE25_SLUG = "GB-25-admit-dmg-ppu-fixtures-and-controls"
+# Phase files move from the live tree into the milestone archive. Both roots are
+# authoritative; readers try each and require exactly one committed/working copy.
+V05_LIVE_PHASES_ROOT = ".planning/phases"
+V05_ARCHIVED_PHASES_ROOT = ".planning/milestones/v0.5-phases"
+# These remain the canonical live-tree spellings used by historical evidence
+# records (baseline_path) recorded before the v0.5 archive.
+PHASE25_EVIDENCE_DIR = f"{V05_LIVE_PHASES_ROOT}/{PHASE25_SLUG}"
 PHASE25_BASELINE_PATH = f"{PHASE25_EVIDENCE_DIR}/25-BASELINE.json"
 PHASE25_EVIDENCE_PATH = f"{PHASE25_EVIDENCE_DIR}/25-EVIDENCE.md"
 PHASE25_BASELINE_IMPLEMENTATION_REV = "9e7458fdf93b458786cc3b2abf35aa74cb0f75f1"
@@ -316,6 +323,41 @@ def bounded_git_blob(root: pathlib.Path, revision: str, path: str, limit: int) -
             process.wait()
         if process.stdout is not None:
             process.stdout.close()
+
+
+def phase_file_candidates(slug: str, filename: str) -> tuple[str, str]:
+    return (f"{V05_LIVE_PHASES_ROOT}/{slug}/{filename}",
+            f"{V05_ARCHIVED_PHASES_ROOT}/{slug}/{filename}")
+
+
+def committed_blob_exists(root: pathlib.Path, revision: str, path: str) -> bool:
+    listing = subprocess.run(
+        ["git", "ls-tree", "-z", revision, "--", path], cwd=root,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=GIT_TIMEOUT_SECONDS, check=False,
+    )
+    if listing.returncode != 0:
+        raise Reject(f"cannot inspect committed path {path}")
+    return any(row for row in listing.stdout.split(b"\x00") if row)
+
+
+def bounded_phase_git_blob(root: pathlib.Path, revision: str, slug: str,
+                           filename: str, limit: int) -> bytes:
+    """Read one phase file from the live tree or the v0.5 archive, never both."""
+    present = [path for path in phase_file_candidates(slug, filename)
+               if committed_blob_exists(root, revision, path)]
+    if len(present) != 1:
+        raise Reject(f"committed phase file missing or ambiguous: {slug}/{filename}")
+    return bounded_git_blob(root, revision, present[0], limit)
+
+
+def working_phase_path(root: pathlib.Path, slug: str, filename: str) -> str:
+    """Resolve one phase file in the working tree, live or archived, exactly once."""
+    present = [path for path in phase_file_candidates(slug, filename)
+               if root.joinpath(*pathlib.PurePosixPath(path).parts).is_file()]
+    if len(present) != 1:
+        raise Reject(f"working phase file missing or ambiguous: {slug}/{filename}")
+    return present[0]
+
 
 
 def fixed_pin(family: str) -> tuple[str, str]:
@@ -2960,8 +3002,8 @@ def validate_evidence_payload(root: pathlib.Path, candidate_rev: str, baseline_r
 def check_evidence(root: pathlib.Path, rev: str) -> int:
     try:
         resolved = revision(root, rev)
-        baseline = bounded_git_blob(root, resolved, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
-        evidence = bounded_git_blob(root, resolved, PHASE25_EVIDENCE_PATH, MAX_EVIDENCE_BYTES)
+        baseline = bounded_phase_git_blob(root, resolved, PHASE25_SLUG, "25-BASELINE.json", MAX_LEDGER_BYTES)
+        evidence = bounded_phase_git_blob(root, resolved, PHASE25_SLUG, "25-EVIDENCE.md", MAX_EVIDENCE_BYTES)
         docs = bounded_git_blob(root, resolved, PPU_CORPUS_DOC_PATH, MAX_EVIDENCE_BYTES)
         sources = bounded_git_blob(root, resolved, SOURCES_PATH, MAX_SOURCES_BYTES)
         result = validate_evidence_payload(root, resolved, baseline, evidence, docs, sources)
@@ -3300,7 +3342,7 @@ def phase26_evidence_record(markdown_raw: bytes) -> tuple[dict[str, Any], str]:
 
 
 def phase26_baseline_outcomes(root: pathlib.Path, rev: str) -> tuple[list[dict[str, Any]], list[str]]:
-    raw = bounded_git_blob(root, rev, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+    raw = bounded_phase_git_blob(root, rev, PHASE25_SLUG, "25-BASELINE.json", MAX_LEDGER_BYTES)
     report = keys(strict_json(raw, "preserved Phase 25 baseline"), REPORT_KEYS,
                   "preserved Phase 25 baseline")
     cases = report["cases"]
@@ -3781,7 +3823,7 @@ def phase27_history(root: pathlib.Path) -> dict[str, Any]:
     selected = revision(root, PHASE26_D298_REPORT_REVISION)
     if selected != PHASE26_D298_REPORT_REVISION:
         raise Reject("Phase 26 D-298 report revision is not canonical")
-    baseline = bounded_git_blob(root, selected, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
+    baseline = bounded_phase_git_blob(root, selected, PHASE25_SLUG, "25-BASELINE.json", MAX_LEDGER_BYTES)
     outcomes, excluded = phase26_baseline_outcomes(root, selected)
     baseline_record = keys(strict_json(baseline, "preserved Phase 25 baseline"), REPORT_KEYS,
                            "Phase 25 baseline record")
@@ -4783,18 +4825,20 @@ def self_test_object_evidence() -> int:
 
 def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
     source_root = source_root.resolve(strict=True)
-    evidence_path = source_root.joinpath(*pathlib.PurePosixPath(PHASE25_EVIDENCE_PATH).parts)
-    evidence_raw = candidate_file_bytes(source_root, PHASE25_EVIDENCE_PATH, MAX_EVIDENCE_BYTES)
+    baseline_path = working_phase_path(source_root, PHASE25_SLUG, "25-BASELINE.json")
+    evidence_path = working_phase_path(source_root, PHASE25_SLUG, "25-EVIDENCE.md")
+    evidence_raw = candidate_file_bytes(source_root, evidence_path, MAX_EVIDENCE_BYTES)
     record, _markdown = evidence_record(evidence_raw)
     source_rev = text(record["implementation_revision"], "implementation revision", limit=40)
     paths = set(SOURCE_CANDIDATE_FILES) | ALL_ADMITTED_CANDIDATE_FILES | set(EXECUTION_CONTROL_FILES)
-    paths |= set(EVIDENCE_CANDIDATE_FILES)
+    paths |= set(EVIDENCE_CANDIDATE_FILES) - {PHASE25_BASELINE_PATH, PHASE25_EVIDENCE_PATH}
+    paths |= {baseline_path, evidence_path}
     limits = {
         MANIFEST_PATH: MAX_MANIFEST_BYTES, SOURCES_PATH: MAX_SOURCES_BYTES,
         NOTICES_PATH: MAX_NOTICES_BYTES, LICENSE_PATH: LICENSE_SIZE,
         LEGACY_MANIFEST_PATH: MAX_LEGACY_MANIFEST_BYTES,
         FONT_SOURCE_PATH: 4096, FONT_NOTICE_PATH: 4096,
-        PHASE25_BASELINE_PATH: MAX_LEDGER_BYTES, PHASE25_EVIDENCE_PATH: MAX_EVIDENCE_BYTES,
+        baseline_path: MAX_LEDGER_BYTES, evidence_path: MAX_EVIDENCE_BYTES,
         PPU_CORPUS_DOC_PATH: MAX_EVIDENCE_BYTES, "tests/scripts/verify-ppu-fixtures.py": MAX_CLOSURE_FILE_BYTES,
     }
     files: dict[str, bytes] = {}
@@ -4839,8 +4883,8 @@ def self_test_baseline_evidence(candidate_root: pathlib.Path) -> int:
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-baseline-controls-") as temporary:
             candidate = pathlib.Path(temporary) / "candidate"
             candidate_rev = snapshot_evidence_candidate(candidate_root, candidate)
-            baseline = bounded_git_blob(candidate, candidate_rev, PHASE25_BASELINE_PATH, MAX_LEDGER_BYTES)
-            evidence = bounded_git_blob(candidate, candidate_rev, PHASE25_EVIDENCE_PATH, MAX_EVIDENCE_BYTES)
+            baseline = bounded_phase_git_blob(candidate, candidate_rev, PHASE25_SLUG, "25-BASELINE.json", MAX_LEDGER_BYTES)
+            evidence = bounded_phase_git_blob(candidate, candidate_rev, PHASE25_SLUG, "25-EVIDENCE.md", MAX_EVIDENCE_BYTES)
             docs = bounded_git_blob(candidate, candidate_rev, PPU_CORPUS_DOC_PATH, MAX_EVIDENCE_BYTES)
             sources = bounded_git_blob(candidate, candidate_rev, SOURCES_PATH, MAX_SOURCES_BYTES)
             positive = validate_evidence_payload(candidate, candidate_rev, baseline, evidence, docs, sources)

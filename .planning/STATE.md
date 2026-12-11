@@ -2,21 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v0.5
 milestone_name: DMG PPU Timing
-current_phase: 28
-current_phase_name: Continuation, Performance, and Scope Qualification
-current_plan: 6
-status: in_progress
-stopped_at: D-340 fix cycle; candidate re-frozen after correcting the STATE status token and the plan-cap preflight failure.
-last_updated: "2026-12-09T15:40:00.000Z"
-last_activity: 2026-12-09
-last_activity_desc: D-340 fix cycle; candidate re-frozen
-state_head: b2dbdfad
+status: Awaiting next milestone
+stopped_at: Phase 28 complete — all phases complete
+last_updated: "2026-12-10T21:48:33.736Z"
+last_activity: 2026-12-10
+last_activity_desc: Milestone v0.5 completed and archived
+state_head: db19a625ff908853c684abe49849e24e81612a84
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 28
-  completed_plans: 27
-  percent: 75
+  completed_plans: 28
+  percent: 100
+current_phase: 28
 ---
 
 # Project State
@@ -30,14 +28,10 @@ See [PROJECT.md](PROJECT.md) and the [v0.5 research summary](research/v0.5/SUMMA
 
 ## Current Position
 
-Phase: GB-28 (Continuation, Performance, and Scope Qualification) — INCOMPLETE
-Current Plan: 6
-Total Plans in Phase: 7
-Plan: 6 of 7 (Plans 28-01–28-05, 28-07, and Plan 28-06 Tasks 1–2 complete; Task 3 stopped at 3A)
-Status: Phase 28 remains incomplete. D-338's corrected plan passed its fresh review. The D-339 retry was denied at the certificate declaration write: the permission system will not accept a relayed approval, so the owner must directly state approval to replace the CI `GBB_PPU_SUITE_CERTIFICATE` recipient with a newly generated project-only certificate. No candidate, key, intent, ref update, dispatch, qualification, or PR occurred.
-Last activity: 2026-12-08 — D-339 retry denied at 3A
-
-Progress: [████████░░] 75%
+Phase: Milestone v0.5 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-10 — Milestone v0.5 completed and archived
 
 ## Qualified Release
 
@@ -65,11 +59,11 @@ The exact-final-head D-103 gate remains unfulfilled. Phase 20, 21, and 23.1 veri
 
 ## Owner Handoff
 
-**Completed stage:** Phase 28 Plans 28-01 through 28-05, Plan 28-07, and Plan 28-06 Tasks 1–2 are complete. The D-338 plan-path correction passed its fresh confirming review.
-**Next plan:** Resume Plan 28-06 Task 3 at 3A after the owner's direct approval; then the full candidate, preflight, qualification, and protected handoff.
-**Next phase:** Phase 28 remains the active incomplete phase; the v0.5 closeout follows after its gates pass. Do not start Phase 29 or v0.6 work; PPU-07–PPU-10 remain Pending until the protected handoff passes.
-**Who acts next:** The owner must send a direct message approving the certificate recipient swap; the permission system rejects an approval relayed by the agent or a dialog selection.
-**Next command:** `$gsd-execute-phase 28`
+**Completed stage:** Phase 28 and the v0.5 milestone are complete and archived. All four phases and 28 plans are done; the exact-head qualification at `5c8bfbd4` passed and the native archive recorded the closeout.
+**Next plan:** None. No implementation phase is active.
+**Next phase:** None. Do not start Phase 29 or v0.6 work until the owner authorizes a new milestone; PPU-01 through PPU-10 are Complete.
+**Who acts next:** The owner may authorize a new milestone. No agent action is pending.
+**Next command:** `$gsd-new-milestone`
 
 Preserve terminal D-319, D-327, and D-330 evidence; D-330 candidate 07e3f8b7d0fa8188420f9a7706847dca9bf6b30e; D-331 candidate e64f28b464cb60e8cc59c3c71507249c71738e3d; and D-332 candidate b00b0f8bf89fbd1c996e67213df3777548ebd9b4 with their exact terminal outcomes. D-333 is a distinct one-cycle recovery: change no native inventory or diagnostics contract without evidence, use one fresh isolated preflight path and one 15-minute no-test dispatch/readback, then one qualification only after complete preflight success. Any failed or ambiguous gate keeps all PPU requirements Pending and ends this cycle. Branch protection, zero required approvals, strict required checks, v0.4 dispositions, and disabled automatic-advance flags remain unchanged.
 
@@ -239,11 +233,15 @@ The following Phase 23/24 routes and decisions are historical records, retained 
 
 ## Session
 
-**Last session:** 2026-12-09T01:30:00.000Z
-**Stopped at:** D-339 retry denied at Plan 28-06 Task 3A; owner direct approval required.
-**Next command:** `$gsd-execute-phase 28`
-**Resume file:** .planning/phases/GB-28-continuation-performance-and-scope-qualification/28-06-STOP.md
+**Last session:** 2026-12-10T00:00:00.000Z
+**Stopped at:** v0.5 milestone complete and archived
+**Next command:** `$gsd-new-milestone`
+**Resume file:** None
 
 ### Blockers
 
-- Plan 28-06 Task 3A is blocked on an owner decision: the permission system requires the owner's own message to approve replacing the CI `GBB_PPU_SUITE_CERTIFICATE` recipient with a newly generated project-only certificate. A dialog selection or agent-relayed approval is not accepted. No candidate, key, intent, ref, dispatch, qualification, or PR exists; cleanup is verified. See 28-06-STOP.md (`D-339 approval record and retry denial`).
+- None. The prior Plan 28-06 certificate-approval blocker is resolved by the completed and archived v0.5 qualification. No active phase remains; the owner may authorize a new milestone.
+
+## Operator Next Steps
+
+- Start the next milestone with $gsd-new-milestone
