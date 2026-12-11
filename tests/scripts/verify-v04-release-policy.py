@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Check the reviewed release version is pinned into the trusted workflows.
-
-The version-window PR gates track the version being released (0.5.0 under
-D-349), while the release candidate workflow still gates the reviewed v0.4.0
-tag. Each workflow is pinned to exactly one expected version.
-"""
+"""Check the exact approved release version in the trusted workflows."""
 from __future__ import annotations
 
 import argparse
@@ -37,16 +32,8 @@ WINDOW_STEPS = {
         "$RUNNER_TEMP/verify-version-window.py",
     ),
 }
-# release.yml still accepts only the reviewed v0.4.0 candidate tag; the
-# version-window PR gates must expect the version being released (D-349).
-RELEASE_VERSION = "0.4.0"
-PR_VERSION = "0.5.0"
+RELEASE_VERSION = "0.5.0"
 TAG = "v" + RELEASE_VERSION
-
-
-def expected_version(require_active: bool) -> str:
-    """The candidate release gates v0.4.0; the PR-window gates track the next release."""
-    return RELEASE_VERSION if require_active else PR_VERSION
 
 
 class Reject(Exception):
@@ -179,7 +166,7 @@ def validate_version_pin(words: list[str], workflow: str, version: str) -> None:
 def validate_documents(documents: dict[str, dict], policy) -> None:
     for workflow, (job, step_name, require_active, script_path) in WINDOW_STEPS.items():
         step = named_step(documents[workflow], workflow, job, step_name)
-        version = expected_version(require_active)
+        version = RELEASE_VERSION
         if require_active:
             validate_release_window(policy, step, workflow, script_path, version)
         else:
@@ -220,7 +207,7 @@ def self_test(documents: dict[str, dict], policy) -> tuple[int, int]:
         raise SystemExit(f"release workflow control {label} accepted a weakened version gate")
 
     for workflow, (job, step_name, require_active, _script_path) in WINDOW_STEPS.items():
-        version = expected_version(require_active)
+        version = RELEASE_VERSION
         accepted("valid " + workflow + " counterpart", copy.deepcopy(documents))
         mutant = copy.deepcopy(documents)
         step = named_step(mutant[workflow], workflow, job, step_name)
@@ -263,7 +250,7 @@ def self_test(documents: dict[str, dict], policy) -> tuple[int, int]:
     if identity["run"].count(f'[[ "$RELEASE_TAG" == "{TAG}" ]]') != 1:
         raise SystemExit("release workflow self-test tag-guard anchor is absent")
     identity["run"] = identity["run"].replace(f'[[ "$RELEASE_TAG" == "{TAG}" ]]',
-                                               '[[ "$RELEASE_TAG" == "v0.4.1" ]]', 1)
+                                               '[[ "$RELEASE_TAG" == "v0.5.1" ]]', 1)
     rejected("release tag accepts the wrong version", mutant, "release-policy-tag-pin")
     return positives, controls
 

@@ -344,7 +344,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/CMakeLists.txt": {
-      "blob": "72a4e13b292426fe3c2ec75f2a7322c6851d530b",
+      "blob": "487ff7cf8b1398803590864de11f2ced0ce43019",
       "mode": "100644"
     },
     "tests/baseline/perf-gate-v1.txt": {
@@ -360,7 +360,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/ppu-cost-workload.json": {
-      "blob": "3bcf477bd672643f29ca28243e5b0958044f7448",
+      "blob": "a9a5e5bc9fafed4df0fe286e2e1968b61d607e9c",
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "8254a05452f5fdf195608e0697345cb759901c011c88a818335564796be163c5"
+  "source_tree_digest": "4f198305494d4b60e239feb98aeb3a862a5f5b647233f65c54d5b191f01d9b7e"
 }
 ```

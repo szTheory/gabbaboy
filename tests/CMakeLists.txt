@@ -5443,6 +5443,11 @@ set_tests_properties(state_size_bound state_audio_bound state_format_contract
   state_precodec_gate PROPERTIES TIMEOUT 30)
 set_tests_properties(state_tracer PROPERTIES TIMEOUT 60)
 set_tests_properties(state_precodec_gate PROPERTIES FIXTURES_SETUP gbb_state_precodec_receipt)
+# This proof compiles and inspects its own controls. Windows CI run 48864320309
+# timed it out while it shared the runner with multiple long replay probes.
+if(WIN32)
+  set_tests_properties(state_precodec_gate PROPERTIES PROCESSORS 4)
+endif()
 set_tests_properties(state_tracer PROPERTIES FIXTURES_REQUIRED gbb_state_precodec_receipt)
 
 add_executable(test_state_codec test_state_codec.c)
