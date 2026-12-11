@@ -67,6 +67,7 @@ GabbaBoy v0.5.0 improves software emulation of DMG pixel transfer, including the
 * **ci:** make Windows test harnesses portable ([94f6b97](https://github.com/szTheory/gabbaboy/commit/94f6b973971b74ce7ba97586abba0fada9e52234))
 * **test:** reconcile D-209 closeout contracts ([b28c9a9](https://github.com/szTheory/gabbaboy/commit/b28c9a99a7ca618e7687d0db2173034657a99d11))
 * **v0.4:** reconcile D-209 notice evidence ([07e1dc8](https://github.com/szTheory/gabbaboy/commit/07e1dc80e757c9f2eb5e15fb2ea3100e044e47fe))
+* **v0.5:** refresh pinned CMakeLists blob in PPU cost workload ([53e2243](https://github.com/szTheory/gabbaboy/commit/53e22435ea10050ea59b5c7a2017fc76f8c07da2))
 
 
 ### Performance Improvements
