@@ -4157,7 +4157,7 @@ def check_version_window(root: Path) -> None:
     require_call(name, WINDOW_JOB, {"steps": [judge_steps[0]]}, WINDOW_CALL, conditional=True)
     expected_judge_run = WINDOW_JUDGE_RUN + (
         '\npython3 -I trusted/tests/scripts/verify-version-window.py --check-tracked '
-        '--rev "$PR_HEAD" --expect-version 0.4.0 --repo version-pr'
+        '--rev "$PR_HEAD" --expect-version 0.5.0 --repo version-pr'
         '\npython3 -I trusted/tests/scripts/verify-v02-adoption.py --release-notes '
         '"$RUNNER_TEMP/version-pr-body.md" --repo version-pr --rev "$PR_HEAD"'
     )
@@ -4433,7 +4433,7 @@ def check_version_pr_gate(root: Path) -> None:
     require_call(name, VERSION_PR_JOB, {"steps": [window]}, VERSION_PR_WINDOW_CALL)
     require_call(name, VERSION_PR_JOB, {"steps": [window]},
                  'python3 -I trusted/tests/scripts/verify-version-window.py --check-tracked '
-                 '--rev "$PR_HEAD" --expect-version 0.4.0 --repo version-pr')
+                 '--rev "$PR_HEAD" --expect-version 0.5.0 --repo version-pr')
     require_call(name, VERSION_PR_JOB, {"steps": [window]},
                  'python3 -I trusted/tests/scripts/verify-v02-adoption.py --release-notes '
                  '"$RUNNER_TEMP/version-pr-body.md" --repo version-pr --rev "$PR_HEAD"')
