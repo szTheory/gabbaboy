@@ -303,7 +303,7 @@
       ],
       "approval_basis": "Delegated release orchestration under AGENTS.md applies the exact-release state policy to the owner-authorized v0.5.0 release.",
       "approved_by": "delegated-phase-orchestrator",
-      "base_revision": "d4b19c6afecaa53d436150d08106d2845c5bb967",
+      "base_revision": "e4eb1176ba12f5a657331e232c261e3496ae8f57",
       "decision": "Advance the exact native state release token from 0.4.0 to 0.5.0 and compile the three canonical fixtures with that token.",
       "decision_refs": [
         "DECISIONS.md#D-113",
