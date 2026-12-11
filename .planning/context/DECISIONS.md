@@ -1460,3 +1460,7 @@ Self-test coverage is extended by a positive control that proves the squashed, u
 ## D-347 — Coverage self-test uses the standard 60-second budget (2026-12-10)
 
 The D-346 controls took `workflow_policy_coverage_controls` to 748 self-test checks and it crossed its pinned 30-second CTest cap on the hosted runner (30.01 s timeout; 9.1 s locally on the same revision). The cap is a deliberate budget pin, so this decision raises it to 60 seconds, the project base per-test budget and the same value its sibling `workflow_policy_coverage` check already uses. The checker still rejects any other configured timeout; no work, coverage, or allowed-test rule changes.
+
+## D-349 — Release gates expect the version being released (2026-12-10)
+
+Both `release-please.yml` and `version-pr-gate.yml` hardcoded `--expect-version 0.4.0`, so the regenerated `0.5.0` version PR could never pass its own version-window gate even after the window record was reset. This updates both expectations to `0.5.0`; nothing else in the gates changes. Follow-up: derive the expected version from `.release-please-manifest.json` at the PR head so each release does not need this edit.
