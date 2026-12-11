@@ -79,6 +79,19 @@ target_compile_features(gabbaboy_core PUBLIC c_std_17)
 set_target_properties(gabbaboy_core PROPERTIES C_EXTENSIONS OFF)
 set_target_properties(gabbaboy_core PROPERTIES EXPORT_NAME core)
 
+option(GABBABOY_BUILD_LIBRETRO "Build the experimental Linux libretro core" OFF)
+if(GABBABOY_BUILD_LIBRETRO)
+  if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "The experimental libretro target is available on Linux")
+  endif()
+  set_target_properties(gabbaboy_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  add_library(gabbaboy_libretro MODULE src/libretro/adapter.c)
+  target_link_libraries(gabbaboy_libretro PRIVATE GabbaBoy::core)
+  target_link_options(gabbaboy_libretro PRIVATE "LINKER:--exclude-libs,ALL")
+  set_target_properties(gabbaboy_libretro PROPERTIES
+    PREFIX "" C_EXTENSIONS OFF C_VISIBILITY_PRESET hidden)
+endif()
+
 # Shared acceptance library (runner and player smoke). Internal: never installed or exported.
 # The helpers are compiled once into gabbaboy_accept_bare, which names no core. A normal target links
 # gabbaboy_accept, which adds the normal core exactly once. A mutant target links gabbaboy_accept_bare
