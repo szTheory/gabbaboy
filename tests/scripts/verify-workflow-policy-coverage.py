@@ -2718,6 +2718,18 @@ def _self_test(root: Path, revision: str) -> int:
     corrected_reuse_job = copy.deepcopy(reuse_baseline_job)
     corrected_reuse_job["steps"][reuse_index]["run"] = corrected_reuse_run
 
+    # The receipt-reuse wiring stays pinned to G with the runner-stamp repair.
+    # The only admission difference is the exact v0.5.0 publication target.
+    for step_name, old, new in (
+        ("Require trusted repository, main workflow ref, and exact tag identity", "v0.4.0", "v0.5.0"),
+        ("Require an active version window at the exact source SHA", "--expect-version 0.4.0",
+         "--expect-version 0.5.0"),
+    ):
+        _, step = recovery_step(corrected_reuse_job, step_name, "Linux")
+        if step["run"].count(old) != (2 if old == "v0.4.0" else 1):
+            reject("release recovery Linux version admission anchor differs from immutable G")
+        step["run"] = step["run"].replace(old, new)
+
     def validate_linux_receipt_reuse_profile(tree: dict) -> None:
         for field in ("env", "defaults"):
             if tree.get(field) != reuse_baseline.get(field):
@@ -2729,7 +2741,7 @@ def _self_test(root: Path, revision: str) -> int:
             if job.get(field) != reuse_baseline_job.get(field):
                 reject(f"release recovery Linux job must not override {field}")
         if job != corrected_reuse_job:
-            reject("release recovery Linux candidate job must match immutable G plus the local receipt runner stamp")
+            reject("release recovery Linux candidate job must match immutable G plus the local receipt runner stamp and v0.5.0 admission")
 
     local_reuse_tree = _parse_workflow_text(candidate_release, "release.yml", candidate_namespace)
     validate_linux_receipt_reuse_profile(local_reuse_tree)
