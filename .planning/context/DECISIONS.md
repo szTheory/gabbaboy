@@ -1464,3 +1464,7 @@ The D-346 controls took `workflow_policy_coverage_controls` to 748 self-test che
 ## D-348 — Release at every milestone boundary, previews in between (2026-12-10)
 
 The owner set a durable release cadence: publish a GitHub release at the end of every milestone, after the closeout has left the repository clean (archived planning, green required checks, verified artifacts), and cut clearly labeled preview releases when a testable deliverable needs smoke testing before a milestone closes. Rationale: incremental value and early real-game testing instead of waiting several milestones. Each release keeps the existing evidence standards: checksums, receipts, support/limitation notes, and the exact source revision. A milestone is not considered releasable until its closeout is green; previews never imply milestone qualification.
+
+## D-349 — Release gates expect the version being released (2026-12-10)
+
+Both `release-please.yml` and `version-pr-gate.yml` hardcoded `--expect-version 0.4.0`, so the regenerated `0.5.0` version PR could never pass its own version-window gate even after the window record was reset. This updates both expectations to `0.5.0`; nothing else in the gates changes. Follow-up: derive the expected version from `.release-please-manifest.json` at the PR head so each release does not need this edit.
