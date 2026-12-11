@@ -61,6 +61,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.kind == 'full' }}
         run: |
           python3 -I .github/scripts/verify-workflow-policy.py --check --root .
+          python3 -I tests/scripts/verify-workflow-policy-coverage.py --self-test --root . --rev "$GITHUB_SHA"
           cmake --preset phase1
           cmake --build --preset phase1 --target measure_ppu
           ctest --test-dir build -R '^ppu_cost_workload$' --output-on-failure --no-tests=error
