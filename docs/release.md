@@ -528,11 +528,10 @@ attempt. See [`preview.md`](preview.md) for controls and player behavior.
 
 ## Support and troubleshooting
 
-The versioned [v0.5.0 support ledger](support/v0.5.0.md) records the bootless
+The versioned [support ledger](support/v0.4.0.md) records the bootless
 DMG-CPU-B and CGB-CPU-E software models, the cartridge and save matrix, the
-CGB test-ROM corpus rows, exclusions, and known issues. The earlier v0.4.0
-[support ledger](support/v0.4.0.md) and [v0.1.0 ledger](support/v0.1.0.md)
-remain the records for those releases. The
+CGB test-ROM corpus rows, exclusions, and known issues; the earlier
+[v0.1.0 ledger](support/v0.1.0.md) remains the record for that release. The
 CGB corpus is a bounded set of test ROMs; its counts are software-model
 results, not a game compatibility percentage. No CGB game-level evidence
 exists. Physical CGB-E remains UNKNOWN/POLICY, and there are no physical DMG

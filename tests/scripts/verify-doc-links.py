@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -23,6 +24,9 @@ PREFIX = re.compile(r"\bgabbaboy-v(\d+\.\d+\.\d+)\b", re.IGNORECASE)
 HISTORICAL = re.compile(
     r"\b(?:earlier|previous|historical|remains? the record|that release|unchanged|fixes-only|records both versions)\b",
     re.IGNORECASE)
+# The v0.5 qualification preserves the released v0.4 guide byte for byte.
+V04_RELEASE_REV = "3de1b0e427f37a202be4469dd818266f359c8b20"
+V04_RELEASE_GUIDE_SHA256 = "6d0e4eb35c82f48f48b2bff1724d52c0b6a0216156f49460990ee111f7e16353"
 if not __debug__:
     raise SystemExit("verify-doc-links refuses to run under python -O (checks must stay on)")
 
@@ -110,6 +114,8 @@ def target_path(source: str, target: str) -> str | None:
 def check_documents(files: dict[str, str], version: str, ledger: str, existing: set[str]) -> int:
     count = 0
     for source, text in files.items():
+        frozen_v04_guide = (version == "0.5.0" and source == "docs/release.md" and
+                            hashlib.sha256(text.encode("utf-8")).hexdigest() == V04_RELEASE_GUIDE_SHA256)
         found = PREFIX.search(text)
         if found and found.group(1) != version:
             raise Reject("doc-prefix-stale", f"{source} names gabbaboy-v{found.group(1)}; tree is v{version}")
@@ -124,13 +130,15 @@ def check_documents(files: dict[str, str], version: str, ledger: str, existing: 
                 raise Reject("doc-link-missing", f"{source} links to absent path {resolved}")
             if resolved.startswith("docs/support/") and LEDGER.fullmatch(PurePosixPath(resolved).name):
                 if resolved != ledger:
+                    if frozen_v04_guide and resolved == "docs/support/v0.4.0.md":
+                        continue
                     context = text[max(0, start - 140):min(len(text), end + 140)]
                     if not HISTORICAL.search(context):
                         raise Reject("doc-link-stale-ledger", f"{source} links to {resolved}; current is {ledger}")
     return count
 
 
-def self_test() -> int:
+def self_test(repo: Path) -> int:
     existing = {"README.md", "docs", "docs/guide.md", "docs/support", "docs/support/v0.1.0.md",
                 "docs/support/v0.2.1.md"}
     current = "docs/support/v0.2.1.md"
@@ -140,9 +148,10 @@ def self_test() -> int:
         raise Reject("control-wrong-result", "current-ledger positive twin failed")
     controls = 1
 
-    def reject(label: str, files: dict[str, str], expected: str) -> None:
+    def reject(label: str, files: dict[str, str], expected: str,
+               version: str = "0.2.1", ledger: str = current) -> None:
         try:
-            check_documents(files, "0.2.1", current, existing)
+            check_documents(files, version, ledger, existing)
         except Reject as error:
             if error.code != expected:
                 raise Reject("control-wrong-reason", f"{label} returned {error.code}") from error
@@ -161,7 +170,18 @@ def self_test() -> int:
         raise Reject("control-wrong-result", "matching-prefix positive twin failed")
     controls += 1
     reject("stale version prefix", {"README.md": "gabbaboy-v0.1.0\n"}, "doc-prefix-stale")
-    return controls + 1
+    controls += 1
+
+    _, _, published_paths, _ = tree(repo, V04_RELEASE_REV)
+    existing.update(published_paths)
+    guide_path = "docs/release.md"
+    v04_guide = read_at(repo, V04_RELEASE_REV, guide_path)
+    v05_ledger = "docs/support/v0.5.0.md"
+    if check_documents({guide_path: v04_guide}, "0.5.0", v05_ledger, existing) == 0:
+        raise Reject("control-wrong-result", "pinned v0.4 release guide had no checked links")
+    reject("modified v0.4 release guide", {guide_path: v04_guide + "\n"},
+           "doc-link-stale-ledger", "0.5.0", v05_ledger)
+    return controls + 2
 
 
 def main() -> int:
@@ -174,7 +194,7 @@ def main() -> int:
         version, ledger, existing, paths = tree(args.repo, args.rev)
         files = {path: read_at(args.repo, args.rev, path) for path in paths}
         links = check_documents(files, version, ledger, existing)
-        controls = self_test() if args.self_test else 0
+        controls = self_test(args.repo) if args.self_test else 0
     except Reject as error:
         print(f"REJECT {error.code}: {error.message}", file=sys.stderr)
         return 1
