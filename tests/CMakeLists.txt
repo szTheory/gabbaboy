@@ -1632,12 +1632,12 @@ set_tests_properties(ppu_object_progress_controls ppu_output_160_controls
 add_test(NAME ppu_fetch_evidence_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-fetch-evidence)
-set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls;planning")
+set_tests_properties(ppu_fetch_evidence_controls PROPERTIES TIMEOUT 60 COST 24 LABELS "ppu;fixture-controls;planning")
 add_test(NAME ppu_object_evidence_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-object-evidence)
 set_tests_properties(ppu_object_evidence_controls
-  PROPERTIES TIMEOUT 120 LABELS "ppu;fixture-controls;planning")
+  PROPERTIES TIMEOUT 120 COST 56 LABELS "ppu;fixture-controls;planning")
 gbb_add_v02_contract(v02_adoption_docs 60
   [=["checks": [1-9][0-9]*, "mode": "check".*"positive_success": true.*"target": "docs"]=]
   verify-v02-adoption.py --check docs)
@@ -5506,6 +5506,8 @@ add_test(NAME state_pin_planning
     --planning-check --rev "${GBB_STATE_SOURCE_REV}" --base "${GBB_STATE_PIN_BASE_REV}"
     --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(state_portable_pins state_pin_controls state_pin_planning PROPERTIES TIMEOUT 60)
+# Start the ~29-second self-test early under the four-worker schedule; the timeout is unchanged.
+set_tests_properties(state_pin_controls PROPERTIES COST 29)
 set_tests_properties(state_pin_planning PROPERTIES LABELS "planning" FIXTURES_SETUP gbb_state_pin_evidence)
 set_tests_properties(state_portable_pins PROPERTIES FIXTURES_REQUIRED gbb_state_pin_evidence)
 
