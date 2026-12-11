@@ -791,12 +791,12 @@ def _preview_wait_deadlines(job: dict, job_id: str, preview_workflow: str,
     ]
     if job_id == "player-package-smoke-macos":
         expected.extend(["--require", "macos-player-package", "--planning-skippable", "macos-player-package"])
-    expected.extend(["--deadline-seconds", "5100"])
+    expected.extend(["--deadline-seconds", "5400"])
     if job_id == "player-package-smoke-macos":
         expected.extend(["--github-output", "$GITHUB_OUTPUT", "--attempt-job", "macos-player-package"])
     if event.words != expected:
         reject(f"preview job {job_id} exact-head waiter arguments differ from the required literal command")
-    return ["5100"]
+    return ["5400"]
 
 
 def validate_fixture_repro_triggers(workflow: str, policy_namespace: dict) -> None:
@@ -818,16 +818,16 @@ def validate_phase23_timeout_profile(ci_workflow: str, preview_workflow: str,
     if sanitizer_tests is None or sanitizer_tests.get("timeout-minutes") != "75":
         reject("linux-sanitizers-tests timeout must retain the approved 75-minute cap")
     windows = ci_tree.get("jobs", {}).get("native-windows")
-    if windows is None or windows.get("timeout-minutes") != "75":
-        reject("native-windows timeout must match the configured 75 minutes")
+    if windows is None or windows.get("timeout-minutes") != "80":
+        reject("native-windows timeout must match the configured 80 minutes")
     for job_id in PREVIEW_BUDGET_JOBS:
         job = preview_tree.get("jobs", {}).get(job_id)
         if job is None:
             reject(f"preview timeout policy is missing job {job_id}")
-        if job.get("timeout-minutes") != "95":
-            reject(f"preview job {job_id} must retain a 95-minute cap for the 85-minute exact-head wait")
-        if _preview_wait_deadlines(job, job_id, preview_workflow, preview_tree, policy_namespace) != ["5100"]:
-            reject(f"preview job {job_id} must wait 5,100 seconds for the exact-head CI result")
+        if job.get("timeout-minutes") != "100":
+            reject(f"preview job {job_id} must retain a 100-minute cap for the 90-minute exact-head wait")
+        if _preview_wait_deadlines(job, job_id, preview_workflow, preview_tree, policy_namespace) != ["5400"]:
+            reject(f"preview job {job_id} must wait 5,400 seconds for the exact-head CI result")
     if release_workflow is not None:
         release_tree = _parse_workflow_text(release_workflow, "release.yml", policy_namespace)
         candidate_fuzz = release_tree.get("jobs", {}).get("candidate-fuzz")
@@ -3044,16 +3044,16 @@ def _self_test(root: Path, revision: str) -> int:
                     lambda mutant=mutant: validate_phase23_timeout_profile(
                         candidate_ci, candidate_preview, candidate_namespace, mutant))
     for job_id in PREVIEW_BUDGET_JOBS:
-        for old, stale in (("--deadline-seconds 5100", "--deadline-seconds 4500"),
-                           ("    timeout-minutes: 95", "    timeout-minutes: 85")):
+        for old, stale in (("--deadline-seconds 5400", "--deadline-seconds 4500"),
+                           ("    timeout-minutes: 100", "    timeout-minutes: 85")):
             mutant = _replace_job_block_value(candidate_preview, job_id, old, stale)
             rejected(f"D-165 preview budget {job_id} {stale}",
                      lambda mutant=mutant: validate_phase23_timeout_profile(
                          candidate_ci, mutant, candidate_namespace))
         for old, stale, reason in (
-            ("--deadline-seconds 5100", "--deadline-seconds 4800",
+            ("--deadline-seconds 5400", "--deadline-seconds 4800",
              "exact-head waiter arguments differ from the required literal command"),
-            ("    timeout-minutes: 95", "    timeout-minutes: 90", "must retain a 95-minute cap"),
+            ("    timeout-minutes: 100", "    timeout-minutes: 90", "must retain a 100-minute cap"),
         ):
             mutant = _replace_job_block_value(candidate_preview, job_id, old, stale)
             rejected_as(f"D-177 preview budget {job_id} {stale}", reason,
@@ -3066,12 +3066,12 @@ def _self_test(root: Path, revision: str) -> int:
                 lambda: validate_phase23_timeout_profile(
                     stale_floor_cap, candidate_preview, candidate_namespace))
     stale_windows = _replace_job_block_value(
-        candidate_ci, "native-windows", "    timeout-minutes: 75", "    timeout-minutes: 60")
+        candidate_ci, "native-windows", "    timeout-minutes: 80", "    timeout-minutes: 60")
     rejected("stale native-Windows 60-minute cap", lambda: validate_phase23_timeout_profile(stale_windows, candidate_preview, candidate_namespace))
     stale_windows_70 = _replace_job_block_value(
-        candidate_ci, "native-windows", "    timeout-minutes: 75", "    timeout-minutes: 70")
+        candidate_ci, "native-windows", "    timeout-minutes: 80", "    timeout-minutes: 70")
     rejected_as("stale native-Windows 70-minute cap",
-                "native-windows timeout must match the configured 75 minutes",
+                "native-windows timeout must match the configured 80 minutes",
                 lambda: validate_phase23_timeout_profile(
                     stale_windows_70, candidate_preview, candidate_namespace))
     stale_sanitizer_tests = _replace_job_block_value(
@@ -3109,24 +3109,24 @@ def _self_test(root: Path, revision: str) -> int:
                     candidate_ci, unpinned_linux_runner, candidate_namespace))
     for job_id in PREVIEW_BUDGET_JOBS:
         injected_container = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 95",
-            "    timeout-minutes: 95\n    container:\n      image: ubuntu:22.04\n      env:\n        BASH_ENV: .github/scripts/override.sh")
+            candidate_preview, job_id, "    timeout-minutes: 100",
+            "    timeout-minutes: 100\n    container:\n      image: ubuntu:22.04\n      env:\n        BASH_ENV: .github/scripts/override.sh")
         rejected_as(f"job container in {job_id} overrides waiter shell environment",
                     "may not use a job container or services",
                     lambda injected_container=injected_container: validate_phase23_timeout_profile(
                         candidate_ci, injected_container, candidate_namespace))
         injected_services = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 95",
-            "    timeout-minutes: 95\n    services:\n      override:\n        image: ubuntu:22.04\n        env:\n          BASH_ENV: .github/scripts/override.sh")
+            candidate_preview, job_id, "    timeout-minutes: 100",
+            "    timeout-minutes: 100\n    services:\n      override:\n        image: ubuntu:22.04\n        env:\n          BASH_ENV: .github/scripts/override.sh")
         rejected_as(f"job service in {job_id} adds an unreviewed service environment",
                     "may not use a job container or services",
                     lambda injected_services=injected_services: validate_phase23_timeout_profile(
                         candidate_ci, injected_services, candidate_namespace))
         stale_wait = _replace_job_block_value(
-            candidate_preview, job_id, "--deadline-seconds 5100", "--deadline-seconds 3900")
+            candidate_preview, job_id, "--deadline-seconds 5400", "--deadline-seconds 3900")
         rejected(f"stale {job_id} 65-minute exact-head wait", lambda stale_wait=stale_wait: validate_phase23_timeout_profile(candidate_ci, stale_wait, candidate_namespace))
         comment_only_wait = _replace_job_block_value(
-            candidate_preview, job_id, "--deadline-seconds 5100",
+            candidate_preview, job_id, "--deadline-seconds 5400",
             '--deadline-seconds "$WAIT_SECONDS" # --deadline-seconds 4800')
         rejected(f"comment-only 80-minute deadline in stale {job_id} waiter",
                  lambda comment_only_wait=comment_only_wait: validate_phase23_timeout_profile(
@@ -3160,14 +3160,14 @@ def _self_test(root: Path, revision: str) -> int:
                  lambda injected_step_env=injected_step_env: validate_phase23_timeout_profile(
                      candidate_ci, injected_step_env, candidate_namespace))
         injected_job_env = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 95",
-            "    timeout-minutes: 95\n    env:\n      BASH_ENV: .github/scripts/override.sh")
+            candidate_preview, job_id, "    timeout-minutes: 100",
+            "    timeout-minutes: 100\n    env:\n      BASH_ENV: .github/scripts/override.sh")
         rejected(f"injected BASH_ENV in {job_id} job environment",
                  lambda injected_job_env=injected_job_env: validate_phase23_timeout_profile(
                      candidate_ci, injected_job_env, candidate_namespace))
         job_shell_override = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 95",
-            "    timeout-minutes: 95\n    defaults:\n      run:\n        shell: sh")
+            candidate_preview, job_id, "    timeout-minutes: 100",
+            "    timeout-minutes: 100\n    defaults:\n      run:\n        shell: sh")
         rejected(f"overridden shell in {job_id} run defaults",
                  lambda job_shell_override=job_shell_override: validate_phase23_timeout_profile(
                      candidate_ci, job_shell_override, candidate_namespace))
@@ -3189,7 +3189,7 @@ def _self_test(root: Path, revision: str) -> int:
                     lambda preceding_env_file_writer=preceding_env_file_writer: validate_phase23_timeout_profile(
                         candidate_ci, preceding_env_file_writer, candidate_namespace))
         stale_cap = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 95", "    timeout-minutes: 75")
+            candidate_preview, job_id, "    timeout-minutes: 100", "    timeout-minutes: 75")
         rejected(f"stale {job_id} 75-minute job cap", lambda stale_cap=stale_cap: validate_phase23_timeout_profile(candidate_ci, stale_cap, candidate_namespace))
     root_env = "  PREVIEW_RETENTION_DAYS: 14\n"
     if candidate_preview.count(root_env) != 1:
@@ -3204,12 +3204,12 @@ def _self_test(root: Path, revision: str) -> int:
         candidate_ci, root_shell_override, candidate_namespace))
     macos_block = candidate_namespace["_workflow_job_block"](
         candidate_ci, "native-macos")
-    if macos_block is None or not re.search(r"(?m)^    timeout-minutes: 55\s*$", macos_block):
-        reject("native-macos timeout must match the configured 55 minutes")
+    if macos_block is None or not re.search(r"(?m)^    timeout-minutes: 60\s*$", macos_block):
+        reject("native-macos timeout must match the configured 60 minutes")
     windows_block = candidate_namespace["_workflow_job_block"](
         candidate_ci, "native-windows")
-    if windows_block is None or not re.search(r"(?m)^    timeout-minutes: 75\s*$", windows_block):
-        reject("native-windows timeout must match the configured 75 minutes")
+    if windows_block is None or not re.search(r"(?m)^    timeout-minutes: 80\s*$", windows_block):
+        reject("native-windows timeout must match the configured 80 minutes")
     with tempfile.TemporaryDirectory(prefix="gbb-macos-timeout-ledger.") as directory:
         timeout_fixture = Path(directory)
         for relative in candidate_workflows:
@@ -3233,13 +3233,13 @@ def _self_test(root: Path, revision: str) -> int:
                 reject(f"native-macos timeout mismatch refused for the wrong reason: {error}")
             controls += 1
         else:
-            reject("native-macos 40-minute ledger row was accepted against the 55-minute workflow")
+            reject("native-macos 40-minute ledger row was accepted against the 60-minute workflow")
         # Preserve the original 40-minute refusal and reject the newly stale 50-minute cap
         # independently in the workflow and ledger directions.
         fresh_ledger = json.loads(git_text(root, candidate, ".github/ci-timeouts.json").decode("utf-8"))
         ledger_path.write_text(json.dumps(fresh_ledger, indent=1) + "\n", encoding="utf-8")
         ci_fixture_path = timeout_fixture / ".github/workflows/ci.yml"
-        stale_macos_block = macos_block.replace("    timeout-minutes: 55", "    timeout-minutes: 50", 1)
+        stale_macos_block = macos_block.replace("    timeout-minutes: 60", "    timeout-minutes: 50", 1)
         if stale_macos_block == macos_block:
             reject("cannot create stale 50-minute macOS workflow control")
         ci_fixture_path.write_text(candidate_ci.replace(macos_block, stale_macos_block, 1), encoding="utf-8")
@@ -3250,7 +3250,7 @@ def _self_test(root: Path, revision: str) -> int:
                 reject(f"stale macOS workflow cap refused for the wrong reason: {error}")
             controls += 1
         else:
-            reject("native-macos 50-minute workflow was accepted against the 55-minute ledger")
+            reject("native-macos 50-minute workflow was accepted against the 60-minute ledger")
         ci_fixture_path.write_bytes(git_text(root, candidate, ".github/workflows/ci.yml"))
         stale_ledger_rows = (
             ("ci.yml:native-macos", 50),

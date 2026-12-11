@@ -220,7 +220,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
   "schema": "gabbaboy.ppu-qualification.v1",
   "source_blob_identities": {
     ".github/ci-timeouts.json": {
-      "blob": "c24620074bbba0262ea42b2fa66855825301145e",
+      "blob": "2cf934879342d0449bb7392b582bd0eeae71df64",
       "mode": "100644"
     },
     ".github/scripts/verify-test-inventory.sh": {
@@ -232,7 +232,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "b39df4ccbad8c9f043b76188b2a04ed18fbdf74c",
+      "blob": "f4c1d8ee6b8bd466d13519b68e5381889a6da81b",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -444,7 +444,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
-      "blob": "0246ddd38237a378f5179133ff3bdedc3d394036",
+      "blob": "c83f5757906b6df35b431624f95c1b535844841a",
       "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "82814e87640f05ae7f4ecec30a99d59342096cda7c70f0618d42d077974c8f2b"
+  "source_tree_digest": "8254a05452f5fdf195608e0697345cb759901c011c88a818335564796be163c5"
 }
 ```

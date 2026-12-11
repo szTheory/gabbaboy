@@ -57,6 +57,14 @@ jobs:
           fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
+      - name: Check PPU workload and workflow wiring before the full PR matrix
+        if: ${{ github.event_name == 'pull_request' && steps.classify.outputs.kind == 'full' }}
+        run: |
+          python3 -I .github/scripts/verify-workflow-policy.py --check --root .
+          cmake --preset phase1
+          cmake --build --preset phase1 --target measure_ppu
+          ctest --test-dir build -R '^ppu_cost_workload$' --output-on-failure --no-tests=error
+
   planning-checks:
     # D-21/D-22: the cheap lane for a planning-only change. It configures without building and runs only the tests
     # labelled planning; required-native then needs this job to succeed and every heavy job to be skipped.
@@ -369,11 +377,10 @@ jobs:
 
   native-macos:
     name: native-macos-arm64
-    # Timeout ledger (D-20): p50 17.80 min in main run 40156247875, so ceil(2 x p50) = 36. Phase 23 run 42679813590 reached the old 40-minute cap at 1928/1942 tests; owner-approved D-164 raises this cap to 50 for completion without treating that run as a timing sample.
-    # Qualification run 43090469563 attempt 2 stopped at 50 minutes after 1940/1942 passing tests.
-    # The 55-minute outer budget adds bounded headroom; all test deadlines remain unchanged.
+    # Run 48800613243 passed the inventory just before the 55-minute cap.
+    # Allow five minutes for timing variance and required evidence checks.
     runs-on: macos-15
-    timeout-minutes: 55
+    timeout-minutes: 60
     needs: changes
     if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
@@ -438,8 +445,9 @@ jobs:
         run: cmake --install build --prefix build/package-prefix
       - name: Run and verify required test inventory
         run: |
-          ctest --test-dir build --output-on-failure --no-tests=error --output-junit ctest.xml
+          ctest --test-dir build --stop-on-failure --output-on-failure --no-tests=error --output-junit ctest.xml
           bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests.txt --installed
+          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core
       - name: Retain state pin receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -448,21 +456,13 @@ jobs:
           path: build/state-pin-receipt.json
           if-no-files-found: error
           retention-days: 7
-      - name: Print no-host-clock proof
-        shell: bash
-        run: ctest --test-dir build -R '^no_host_clock$' --no-tests=error -V
-      - name: Print DMG baseline check result
-        shell: bash
-        run: bash tests/scripts/verify-dmg-baseline.sh
-      - name: Verify DMG baseline JUnit inventory
-        shell: bash
-        run: bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core
 
   native-windows:
     name: native-windows-x64
-    # Two 70-minute Windows runs completed 1803/1804 and 1802/1804 tests; every completed case passed. Matched W/H medians were 1.5-1.625x. Proposal: raise only this job timeout to 75 minutes; inventory and four-worker scheduling stay unchanged. Historical p50 is unchanged.
+    # Run 48800613243 passed the inventory just before the 75-minute cap.
+    # Match macOS with five minutes of additional evidence and timing headroom.
     runs-on: windows-2022
-    timeout-minutes: 75
+    timeout-minutes: 80
     needs: changes
     if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
     env:
@@ -545,8 +545,9 @@ jobs:
       - name: Run and verify required test inventory
         shell: bash
         run: |
-          ctest --test-dir build --output-on-failure --no-tests=error --output-junit ctest.xml
+          ctest --test-dir build --stop-on-failure --output-on-failure --no-tests=error --output-junit ctest.xml
           bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests.txt --installed
+          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core
       - name: Retain state pin receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -555,15 +556,6 @@ jobs:
           path: build/state-pin-receipt.json
           if-no-files-found: error
           retention-days: 7
-      - name: Print no-host-clock proof
-        shell: bash
-        run: ctest --test-dir build -R '^no_host_clock$' --no-tests=error -V
-      - name: Print DMG baseline check result
-        shell: bash
-        run: bash tests/scripts/verify-dmg-baseline.sh
-      - name: Verify DMG baseline JUnit inventory
-        shell: bash
-        run: bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core
 
   linux-sanitizers:
     name: linux-asan-ubsan
