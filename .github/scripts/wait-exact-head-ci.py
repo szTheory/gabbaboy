@@ -5,8 +5,11 @@ Rule (phase 06.1 D-07): among ci.yml pull_request runs for exactly the given hea
 run with the highest run_number decides. A run keeps its id and run_number across re-runs;
 only run_attempt grows, so ordering is by run_number alone and run_attempt is used for
 list/detail consistency, failure debouncing and the player artifact name. An older success
-never satisfies a newer failed or pending run. Any doubt (malformed or truncated data,
-list/detail disagreement, transport errors) waits, and the deadline fails closed.
+never satisfies a newer failed or pending run. A cancelled run is treated as superseded: the
+same head may gain a newer run_number on a later poll, so the waiter re-resolves the newest
+run each poll and keeps waiting instead of failing on the stale cancellation. Any doubt
+(malformed or truncated data, list/detail disagreement, transport errors) waits, and the
+deadline fails closed.
 
 The gate is read-only: it only issues GET requests through `gh api` and never builds a
 shell string or a jq program from its inputs.
@@ -125,7 +128,13 @@ def decide(sha, listing, fetch_detail, fetch_jobs, required, state, planning_ski
                 {"run_id": run_id, "run_attempt": attempt, "job_attempts": job_attempts,
                  "kind": "planning" if planning else "full"})
 
-    # Any non-success terminal conclusion: believe it only after consecutive agreeing polls.
+    if conclusion == "cancelled":
+        # A cancelled run is superseded, not a verdict on the head: a rerun or replacement run
+        # with a higher run_number may appear on a later poll. Re-resolve the newest run each
+        # poll and keep waiting; only a completed failure or the deadline fails the gate.
+        return _wait(state, "newest run {} attempt {} was cancelled (superseded)".format(run_id, attempt))
+
+    # Any other non-success terminal conclusion: believe it only after consecutive agreeing polls.
     key = (run_id, attempt)
     if state.get("key") == key:
         state["streak"] = state.get("streak", 0) + 1
@@ -332,7 +341,27 @@ def _poll_cases():
         ("list/detail run_attempt mismatch -> WAIT", req, [
             {"listing": make_listing(done(2, 20, "success", attempt=1)),
              "details": {2: done(2, 20, "success", attempt=2)}, "jobs": ok, "expect": "WAIT"}]),
-        terminal("cancelled needs two polls -> WAIT then FAIL", "cancelled"),
+        ("cancelled newest waits instead of failing -> WAIT", req, [
+            {"listing": make_listing(done(1, 10, "cancelled")),
+             "details": {1: done(1, 10, "cancelled")}, "expect": "WAIT"}]),
+        ("cancelled newest then a newer pending run -> WAIT", req, [
+            {"listing": make_listing(done(1, 10, "cancelled")),
+             "details": {1: done(1, 10, "cancelled")}, "expect": "WAIT"},
+            {"listing": make_listing(done(1, 10, "cancelled"), pending(2, 20)),
+             "details": {2: pending(2, 20)}, "expect": "WAIT"}]),
+        ("cancelled newest then a newer success -> PASS", req, [
+            {"listing": make_listing(done(1, 10, "cancelled")),
+             "details": {1: done(1, 10, "cancelled")}, "expect": "WAIT"},
+            {"listing": make_listing(done(1, 10, "cancelled"), done(2, 20, "success")),
+             "details": {2: done(2, 20, "success")}, "jobs": ok, "expect": "PASS"}]),
+        ("cancelled newest with no successor keeps waiting -> WAIT, WAIT", req, [
+            {"listing": make_listing(done(1, 10, "cancelled")),
+             "details": {1: done(1, 10, "cancelled")}, "expect": "WAIT"},
+            {"listing": make_listing(done(1, 10, "cancelled")),
+             "details": {1: done(1, 10, "cancelled")}, "expect": "WAIT"}]),
+        ("older failure + newer cancelled -> WAIT (cancelled is not a failure verdict)", req, [
+            {"listing": make_listing(done(1, 10, "failure"), done(2, 20, "cancelled")),
+             "details": {2: done(2, 20, "cancelled")}, "expect": "WAIT"}]),
         terminal("timed_out needs two polls -> WAIT then FAIL", "timed_out"),
         terminal("action_required needs two polls -> WAIT then FAIL", "action_required"),
         ("a new attempt between polls resets the debounce -> WAIT, WAIT", req, [
@@ -375,6 +404,28 @@ def _gate_case_deadline():
     _check("deadline prints the legacy message", True,
            "No completed successful pull-request CI run for {} appeared within 2 minutes.".format(SELF_SHA)
            in err.getvalue())
+
+
+def _gate_case_cancelled_deadline():
+    """A cancelled run with no successor keeps waiting and fails only at the deadline."""
+    run = make_run(2, 20, 1, "completed", "cancelled")
+    clock_now = [0]
+
+    def clock():
+        return clock_now[0]
+
+    def sleep(seconds):
+        clock_now[0] += seconds
+
+    fetchers = {"list": lambda: make_listing(run), "detail": lambda i: _copy(run),
+                "jobs": lambda i: make_jobs({})}
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = run_gate(SELF_SHA, "o/r", ["required-native"], 120, 10, clock, sleep, fetchers)
+    _check("cancelled run reaches the deadline instead of failing early", 1, rc)
+    _check("cancelled run reports superseded waits", True, "was cancelled (superseded)" in out.getvalue())
+    _check("cancelled run prints the deadline failure", True,
+           "FAIL deadline reached" in err.getvalue())
 
 
 def _gate_case_player_output():
@@ -490,6 +541,7 @@ def run_self_test():
         count += 1
     for fn, label in ((_bad_sha_cases, "invalid SHA or repo exits 2 before any fetch"),
                       (_gate_case_deadline, "deadline fails closed with the legacy message"),
+                      (_gate_case_cancelled_deadline, "a cancelled run waits for the deadline"),
                       (_gate_case_player_output, "player mode writes the job-level run_attempt"),
                       (_gate_case_planning_output, "planning run writes kind=planning and excuses the skipped player job"),
                       (_gate_case_unknown_skippable, "--planning-skippable must name a required job"),

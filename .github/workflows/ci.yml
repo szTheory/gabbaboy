@@ -159,6 +159,12 @@ jobs:
         run: python3 -I tests/scripts/verify-test-budget.py --self-test
       - name: Build
         run: cmake --build --preset phase1 --verbose
+      - name: Pre-gate slow platform-sensitive controls
+        # Fail fast on the controls that have timed out or failed most often on hosted runners,
+        # before the expensive observations, package install, and full suite. This is not a
+        # required context and does not replace the full suite, which still runs unchanged.
+        shell: bash
+        run: ctest --test-dir build -R '^(ppu_object_evidence_controls|ppu_fetch_evidence_controls|workflow_policy_coverage|workflow_policy_coverage_controls|state_pin_controls|ppu_qualification_driver_controls)$' --output-on-failure --no-tests=error
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json
@@ -418,6 +424,12 @@ jobs:
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$STATE_PIN_BASE"
       - name: Build
         run: cmake --build --preset phase1 --verbose
+      - name: Pre-gate slow platform-sensitive controls
+        # Fail fast on the controls that have timed out or failed most often on hosted runners,
+        # before the expensive observations, package install, and full suite. This is not a
+        # required context and does not replace the full suite, which still runs unchanged.
+        shell: bash
+        run: ctest --test-dir build -R '^(ppu_object_evidence_controls|ppu_fetch_evidence_controls|workflow_policy_coverage|workflow_policy_coverage_controls|state_pin_controls|ppu_qualification_driver_controls)$' --output-on-failure --no-tests=error
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json
@@ -513,6 +525,12 @@ jobs:
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$env:GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$env:STATE_PIN_BASE"
       - name: Build
         run: cmake --build --preset phase1 --verbose
+      - name: Pre-gate slow platform-sensitive controls
+        # Fail fast on the controls that have timed out or failed most often on hosted runners,
+        # before the expensive observations, package install, and full suite. This is not a
+        # required context and does not replace the full suite, which still runs unchanged.
+        shell: bash
+        run: ctest --test-dir build -R '^(ppu_object_evidence_controls|ppu_fetch_evidence_controls|workflow_policy_coverage|workflow_policy_coverage_controls|state_pin_controls|ppu_qualification_driver_controls)$' --output-on-failure --no-tests=error
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json
