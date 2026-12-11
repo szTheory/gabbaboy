@@ -496,3 +496,6 @@ the exact serialized release token from 0.3.0. Its native-state pins apply to
 that exact release: a state written by 0.3.0 is refused by 0.4.0, and a state
 written by 0.4.0 is refused by 0.3.0. Battery saves remain the cross-version
 persistence path.
+
+Release 0.5.0 advances the release token and keeps format and behavior version 2.
+Native states require the exact release that wrote them.

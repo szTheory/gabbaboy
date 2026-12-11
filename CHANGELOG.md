@@ -2,6 +2,14 @@
 
 ## [0.5.0](https://github.com/szTheory/gabbaboy/compare/v0.4.0...v0.5.0) (2026-12-11)
 
+GabbaBoy v0.5.0 improves software emulation of DMG pixel transfer, including the fetch FIFO, window restarts, and object timing. The historical external DMG timing run executed four ROMs and recorded zero passes. CGB mode-3 timing and physical-console behavior remain outside the qualified scope.
+
+- [v0.5.0 support ledger](https://github.com/szTheory/gabbaboy/blob/v0.5.0/docs/support/v0.5.0.md)
+- Save states load only in the exact GabbaBoy release that wrote them.
+- Host mode is POSIX-only; Windows refuses `--save-dir`.
+- No CGB game-level evidence exists. The macOS player archive is unsigned and not notarized.
+- Instruction count: +9.6% versus v0.2.0 (receipt: tests/baseline/perf-attribution-v1.json; measured at f80bdf54c6c7).
+- The Ir attribution figure was measured at f80bdf54c6c7 on main before the release commit; the release-binding Ir check is the perf-gate receipt verified at the tagged source.
 
 ### Features
 

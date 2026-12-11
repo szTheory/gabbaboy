@@ -304,7 +304,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "docs/state-format.md": {
-      "blob": "130edf7102ec114667f349896f318d650fec960e",
+      "blob": "dbd400f7c291624a313dc42fd1412fffcf459347",
       "mode": "100644"
     },
     "docs/support/unreleased.md": {
@@ -364,7 +364,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
-      "blob": "2efa8a192e55c26dc2ab7db1d27d6a38af538a97",
+      "blob": "b025bd593502613c05f5e804203d0213a8309d47",
       "mode": "100644"
     },
     "tests/data/state-forks.json": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "314c0795ecdd8970f83f8818bc5d15a9ccbbe7844e672a45e6c236e6e9f07e69"
+  "source_tree_digest": "f521b87cc29c7679c9ba718c94cd58af7abc9452c74223909ab9b6a437b5c10d"
 }
 ```
