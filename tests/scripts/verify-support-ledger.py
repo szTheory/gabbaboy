@@ -586,8 +586,8 @@ def _count_receipt_cases(observations: list[dict]) -> dict:
 def validate_data_v2(data: dict, expected_version: str, expected_case_count: int = V2_REQUIRED_CASES) -> None:
     if type(data) is not dict or type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         fail("unsupported ledger schema")
-    if not re.fullmatch(r"0\.[234]\.[0-9]+", expected_version) or data.get("version") != expected_version:
-        fail("v0.2/v0.3/v0.4 ledger version/profile identity is missing or unstable")
+    if not re.fullmatch(r"0\.[2345]\.[0-9]+", expected_version) or data.get("version") != expected_version:
+        fail("v0.2/v0.3/v0.4/v0.5 ledger version/profile identity is missing or unstable")
     game = data.get("game_evidence")
     if (type(game) is not dict or game.get("status") != "absent" or
             game.get("statement") != "No CGB game-level evidence exists"):
@@ -1326,6 +1326,63 @@ def render_v04_ledger(data: dict, disclosure: dict, claims: dict,
     return rendered[:position] + evidence_block + "\n" + rendered[position:]
 
 
+# Phase 28 / v0.5.0: the DMG PPU timing scope is generator-owned so the tracked ledger stays an exact fixed
+# point. These statements are the software-only boundary; validate_v05_visible_disclosures refuses a ledger that
+# hides any required scope or limit in a comment, code block, or inline code span.
+V05_SCOPE_PARAGRAPHS = (
+    "## v0.5.0 DMG PPU timing qualification",
+    "",
+    "This ledger adds the v0.5.0 DMG PPU timing software scope to the inherited v0.4.0 support boundary. "
+    "All v0.5.0 evidence is software-only; no physical-console, gameplay, perceptual, or broad-compatibility "
+    "result is claimed.",
+    "",
+    "The required external PPU corpus is the four pinned Mooneye DMG timing ROMs (`intr_2_mode3_timing.s`, "
+    "`intr_2_mode0_timing.s`, `hblank_ly_scx_timing-GS.s`, `intr_2_mode0_timing_sprites.s`). The historical "
+    "Phase 25 run at `9e7458fdf93b458786cc3b2abf35aa74cb0f75f1` executed 4/4 eligible cases and passed 0/4: "
+    "two timed out before a result marker and two reported their source assertion-failure signature. The five "
+    "Mealybug candidates remain excluded for unresolved image/font rights and DMG-CPU-B provenance. This 0/4 "
+    "failure ledger is preserved; no external ROM was rerun for v0.5.0, and a project-owned control pass does "
+    "not turn it into external-corpus success.",
+    "",
+    "DMG APU playback uses the scoped DMG APU model on both the DMG-CPU-B and CGB-CPU-E software profiles. "
+    "CGB mode-3 timing is not claimed or qualified. The v0.4.0 scoped support claims and non-claims remain in "
+    "force and are inherited unchanged.",
+    "",
+)
+
+
+def render_v05_ledger(data: dict, disclosure: dict | None = None) -> str:
+    """Render the v0.5.0 software boundary as the v2 fixed point plus the reviewed DMG PPU timing scope."""
+    if disclosure is None:
+        disclosure = load_disclosure(ROOT)
+    if not str(data.get("version", "")).startswith("0.5."):
+        fail("v0.5 renderer requires a v0.5.x ledger")
+    rendered = render_v2_ledger(data, disclosure)
+    disclosure_block = "\n".join(disclosure_paragraphs(disclosure, data["version"]))
+    position = rendered.find(disclosure_block)
+    if position < 0 or rendered.find(disclosure_block, position + 1) >= 0:
+        fail("v0.5 renderer could not locate the historical disclosure block exactly once")
+    block = "\n".join(V05_SCOPE_PARAGRAPHS)
+    return rendered[:position] + block + "\n" + rendered[position:]
+
+
+def validate_v05_visible_disclosures(raw: bytes) -> None:
+    """Require the v0.5.0 scope and limits to stay visible Markdown, not hidden in comments or code blocks."""
+    visible = visible_markdown_text(raw)
+    required = [
+        "DMG PPU timing software scope",
+        "All v0.5.0 evidence is software-only",
+        "executed 4/4 eligible cases and passed 0/4",
+        "0/4 failure ledger is preserved",
+        "DMG APU playback uses the scoped DMG APU model on both the DMG-CPU-B and CGB-CPU-E software profiles",
+        "CGB mode-3 timing is not claimed or qualified",
+    ]
+    for phrase in required:
+        normalized = re.sub(r"\s+", " ", phrase).strip()
+        if normalized not in visible:
+            fail("REJECT v05-disclosure-hidden: required v0.5.0 scope or limit is hidden in a comment or code block")
+
+
 def create_current_ledger(receipt_path: pathlib.Path, output: pathlib.Path | None = None,
                           root: pathlib.Path = ROOT) -> dict:
     receipt_path = receipt_path.resolve(strict=True)
@@ -1371,6 +1428,8 @@ def write_generated_ledger(data: dict, root: pathlib.Path, output: pathlib.Path 
         rendered = (render_v3_ledger(data, load_disclosure(root), claims) if data["version"] == "0.3.0" else
                     render_v04_ledger(data, load_disclosure(root), claims, root, rev))
         target.write_bytes(rendered.encode("utf-8"))
+    elif data["version"].startswith("0.5."):
+        target.write_bytes(render_v05_ledger(data, load_disclosure(root)).encode("utf-8"))
     else:
         target.write_bytes(render_v2_ledger(data).encode("utf-8"))
     return target
@@ -3790,6 +3849,9 @@ def require_generated(raw: bytes, label: str, version: str, disclosure: dict,
             validate_v04_visible_disclosures(raw, claims)
         generated = (render_v3_ledger(data, disclosure, claims) if version == "0.3.0" else
                      render_v04_ledger(data, disclosure, claims, root, rev)).encode("utf-8")
+    elif version.startswith("0.5."):
+        validate_v05_visible_disclosures(raw)
+        generated = render_v05_ledger(data, disclosure).encode("utf-8")
     else:
         generated = render_v2_ledger(data, disclosure).encode("utf-8")
     if generated != raw:

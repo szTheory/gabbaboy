@@ -403,7 +403,7 @@ An independent adversarial review of the merged draft then found 2 blockers, 8 m
 - Savestate-compatibility precedent:
   - [SameBoy releases](https://github.com/LIJI32/SameBoy/releases) (an explicit cross-version floor, BESS);
   - [Dolphin](https://bugs.dolphin-emu.org/issues/11815) (version-bumped states; in-game saves are the cross-version path).
-- Sibling lessons: `/Users/jon/projects/muhtari/.planning/LESSONS.md` (MU-REL-001/002, XFER-026) and `/Users/jon/projects/cogmaster/.planning/LESSONS.md` (XFER-008, -027, -039, -064).
+- Sibling lessons: `/home/user/projects/muhtari/.planning/LESSONS.md` (MU-REL-001/002, XFER-026) and `/home/user/projects/cogmaster/.planning/LESSONS.md` (XFER-008, -027, -039, -064).
 </canonical_refs>
 
 <code_context>

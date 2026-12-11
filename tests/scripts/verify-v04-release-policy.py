@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the exact v0.4.0 release version is pinned into its trusted workflows."""
+"""Check the exact approved release version in the trusted workflows."""
 from __future__ import annotations
 
 import argparse
@@ -32,7 +32,8 @@ WINDOW_STEPS = {
         "$RUNNER_TEMP/verify-version-window.py",
     ),
 }
-VERSION = "0.4.0"
+RELEASE_VERSION = "0.5.0"
+TAG = "v" + RELEASE_VERSION
 
 
 class Reject(Exception):
@@ -117,7 +118,7 @@ def has_option(words: list[str], option: str, value: str) -> bool:
         and words[words.index(option) + 1] == value
 
 
-def validate_pr_window(policy, step: dict, workflow: str, script_path: str) -> None:
+def validate_pr_window(policy, step: dict, workflow: str, script_path: str, version: str) -> None:
     invocations = checker_invocations(policy, step, workflow, script_path)
     if len(invocations) != 2:
         raise Reject("release-policy-version-window-call", f"{workflow} must separately check the active window and tracked output")
@@ -128,10 +129,10 @@ def validate_pr_window(policy, step: dict, workflow: str, script_path: str) -> N
     if active[0].count("--check") != 1 or "--expect-version" in active[0]:
         raise Reject("release-policy-inactive-window-pin", f"{workflow} active-window check must allow the normal inactive pre-freeze record")
     if (tracked[0].count("--check-tracked") != 1 or "--check" in tracked[0]
-            or not has_option(tracked[0], "--expect-version", VERSION)
+            or not has_option(tracked[0], "--expect-version", version)
             or not has_option(tracked[0], "--repo", "version-pr")
             or not has_option(tracked[0], "--rev", "$PR_HEAD")):
-        raise Reject("release-policy-version-pin", f"{workflow} tracked version check must pin {VERSION} on the exact PR head")
+        raise Reject("release-policy-version-pin", f"{workflow} tracked version check must pin {version} on the exact PR head")
 
     adoption_path = "trusted/tests/scripts/verify-v02-adoption.py"
     adoption_calls = [event.words for event in shell_events(policy, step, workflow)
@@ -143,32 +144,33 @@ def validate_pr_window(policy, step: dict, workflow: str, script_path: str) -> N
         raise Reject("release-policy-notes-call", f"{workflow} must validate the exact PR release-notes body")
 
 
-def validate_release_window(policy, step: dict, workflow: str, script_path: str) -> None:
+def validate_release_window(policy, step: dict, workflow: str, script_path: str, version: str) -> None:
     invocations = checker_invocations(policy, step, workflow, script_path)
     if len(invocations) != 1:
         raise Reject("release-policy-version-window-call", f"{workflow} must execute one trusted version-window checker")
     words = invocations[0]
     if (words.count("--check-tracked") != 1 or words.count("--check") != 0
             or words.count("--require-active") != 1
-            or not has_option(words, "--expect-version", VERSION)):
-        raise Reject("release-policy-version-pin", f"{workflow} must require an active exact {VERSION} tracked window")
+            or not has_option(words, "--expect-version", version)):
+        raise Reject("release-policy-version-pin", f"{workflow} must require an active exact {version} tracked window")
 
 
-def validate_version_pin(words: list[str], workflow: str) -> None:
+def validate_version_pin(words: list[str], workflow: str, version: str) -> None:
     if words.count("--expect-version") != 1:
         raise Reject("release-policy-version-pin", f"{workflow} must pin exactly one expected release version")
     index = words.index("--expect-version")
-    if index + 1 >= len(words) or words[index + 1] != VERSION:
-        raise Reject("release-policy-version-pin", f"{workflow} must require version {VERSION}")
+    if index + 1 >= len(words) or words[index + 1] != version:
+        raise Reject("release-policy-version-pin", f"{workflow} must require version {version}")
 
 
 def validate_documents(documents: dict[str, dict], policy) -> None:
     for workflow, (job, step_name, require_active, script_path) in WINDOW_STEPS.items():
         step = named_step(documents[workflow], workflow, job, step_name)
+        version = RELEASE_VERSION
         if require_active:
-            validate_release_window(policy, step, workflow, script_path)
+            validate_release_window(policy, step, workflow, script_path, version)
         else:
-            validate_pr_window(policy, step, workflow, script_path)
+            validate_pr_window(policy, step, workflow, script_path, version)
 
     release = documents["release.yml"]
     identity = named_step(
@@ -176,9 +178,9 @@ def validate_documents(documents: dict[str, dict], policy) -> None:
         "Require trusted repository, main workflow ref, and exact tag identity",
     )
     guards = [event.words for event in shell_events(policy, identity, "release.yml")
-              if event.words == ["[[", "$RELEASE_TAG", "==", "v0.4.0", "]]"]]
+              if event.words == ["[[", "$RELEASE_TAG", "==", TAG, "]]"]]
     if len(guards) != 1:
-        raise Reject("release-policy-tag-pin", "release.yml must accept only the v0.4.0 candidate tag")
+        raise Reject("release-policy-tag-pin", f"release.yml must accept only the {TAG} candidate tag")
 
 
 def self_test(documents: dict[str, dict], policy) -> tuple[int, int]:
@@ -205,19 +207,20 @@ def self_test(documents: dict[str, dict], policy) -> tuple[int, int]:
         raise SystemExit(f"release workflow control {label} accepted a weakened version gate")
 
     for workflow, (job, step_name, require_active, _script_path) in WINDOW_STEPS.items():
+        version = RELEASE_VERSION
         accepted("valid " + workflow + " counterpart", copy.deepcopy(documents))
         mutant = copy.deepcopy(documents)
         step = named_step(mutant[workflow], workflow, job, step_name)
         original = step["run"]
-        if original.count("--expect-version 0.4.0") != 1:
+        if original.count(f"--expect-version {version}") != 1:
             raise SystemExit(f"release workflow self-test anchor is absent in {workflow}")
-        step["run"] = original.replace("--expect-version 0.4.0", "", 1)
+        step["run"] = original.replace(f"--expect-version {version}", "", 1)
         rejected(workflow + " missing expected version", mutant, "release-policy-version-pin")
 
         accepted("valid " + workflow + " counterpart", copy.deepcopy(documents))
         mutant = copy.deepcopy(documents)
         step = named_step(mutant[workflow], workflow, job, step_name)
-        step["run"] = step["run"].replace("--expect-version 0.4.0", "--expect-version 0.3.0", 1)
+        step["run"] = step["run"].replace(f"--expect-version {version}", "--expect-version 0.3.0", 1)
         rejected(workflow + " wrong expected version", mutant, "release-policy-version-pin")
 
         if not require_active:
@@ -227,7 +230,7 @@ def self_test(documents: dict[str, dict], policy) -> tuple[int, int]:
             anchor = "--check tests/data/version-window.json"
             if step["run"].count(anchor) != 1:
                 raise SystemExit(f"release workflow self-test active-check anchor is absent in {workflow}")
-            step["run"] = step["run"].replace(anchor, anchor + " --expect-version 0.4.0", 1)
+            step["run"] = step["run"].replace(anchor, anchor + f" --expect-version {version}", 1)
             rejected(workflow + " pins the inactive pre-freeze window", mutant,
                      "release-policy-inactive-window-pin")
 
@@ -240,14 +243,14 @@ def self_test(documents: dict[str, dict], policy) -> tuple[int, int]:
             step["run"] = step["run"].replace(anchor, "python3 -I trusted/tests/scripts/untrusted-notes.py --release-notes", 1)
             rejected(workflow + " omits trusted release-notes validation", mutant, "release-policy-notes-call")
 
-    accepted("valid v0.4.0 tag counterpart", copy.deepcopy(documents))
+    accepted(f"valid {TAG} tag counterpart", copy.deepcopy(documents))
     mutant = copy.deepcopy(documents)
     identity = named_step(mutant["release.yml"], "release.yml", "candidate",
                           "Require trusted repository, main workflow ref, and exact tag identity")
-    if identity["run"].count('[[ "$RELEASE_TAG" == "v0.4.0" ]]') != 1:
+    if identity["run"].count(f'[[ "$RELEASE_TAG" == "{TAG}" ]]') != 1:
         raise SystemExit("release workflow self-test tag-guard anchor is absent")
-    identity["run"] = identity["run"].replace('[[ "$RELEASE_TAG" == "v0.4.0" ]]',
-                                               '[[ "$RELEASE_TAG" == "v0.4.1" ]]', 1)
+    identity["run"] = identity["run"].replace(f'[[ "$RELEASE_TAG" == "{TAG}" ]]',
+                                               '[[ "$RELEASE_TAG" == "v0.5.1" ]]', 1)
     rejected("release tag accepts the wrong version", mutant, "release-policy-tag-pin")
     return positives, controls
 
@@ -275,10 +278,10 @@ def main() -> int:
         revision, policy, documents = load_source_and_workflows(repo, args.rev)
         if args.self_test:
             positives, controls = self_test(documents, policy)
-            print(f"release workflow v0.4.0 controls pass positives={positives} controls={controls} rev={revision}")
+            print(f"release workflow controls pass positives={positives} controls={controls} rev={revision}")
         else:
             validate_documents(documents, policy)
-            print(f"release workflow v0.4.0 pins pass rev={revision}")
+            print(f"release workflow pins pass rev={revision}")
         return 0
     except Reject as error:
         print(f"REJECT {error.code}: {error}", file=sys.stderr)
