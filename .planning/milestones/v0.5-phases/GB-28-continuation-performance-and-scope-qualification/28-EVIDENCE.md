@@ -232,7 +232,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "b39df4ccbad8c9f043b76188b2a04ed18fbdf74c",
+      "blob": "0a8d5165e413e7e0870c8b61902a0ad81b552b39",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -344,7 +344,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/CMakeLists.txt": {
-      "blob": "95cdfd5b00d485822625c579f2def66859e9297c",
+      "blob": "ff29c55c1d425f3918a23bd903e5fcfcdbd6b5f1",
       "mode": "100644"
     },
     "tests/baseline/perf-gate-v1.txt": {
@@ -360,7 +360,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/ppu-cost-workload.json": {
-      "blob": "e4c3cb339f6921a2afe314e5cdf734e6679fa02c",
+      "blob": "b4320026d8387b0856794301f754c8f899f24c47",
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "ae7559806c0d1c1d42fa52b39f080c5e554d19a16082b261e07501e5ffe0db8a"
+  "source_tree_digest": "1e640604de7e4c9cc12cba48e3fc5a2b49a0fd30a6f87e0207ef8b251885b749"
 }
 ```
