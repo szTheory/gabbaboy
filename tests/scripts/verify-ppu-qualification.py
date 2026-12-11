@@ -30,13 +30,43 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 
+class Reject(ValueError):
+    """A source, claim, or receipt contract failed closed."""
+
+
 ROOT = Path(__file__).resolve().parents[2]
 PLANNING_DIRECTORY = ".planning"
 PHASE_DIRECTORY_COMPONENT = "phases"
+ARCHIVED_PHASE_DIRECTORY_COMPONENT = "v0.5-phases"
 PHASE_ARTIFACT_ROOT = PurePosixPath(PLANNING_DIRECTORY) / PHASE_DIRECTORY_COMPONENT
-PHASE = (PHASE_ARTIFACT_ROOT / "GB-28-continuation-performance-and-scope-qualification").as_posix()
-PHASE25 = PHASE_ARTIFACT_ROOT / "GB-25-admit-dmg-ppu-fixtures-and-controls"
-PHASE27 = PHASE_ARTIFACT_ROOT / "GB-27-window-and-object-timing"
+ARCHIVED_PHASE_ARTIFACT_ROOT = (PurePosixPath(PLANNING_DIRECTORY) / "milestones" /
+                                ARCHIVED_PHASE_DIRECTORY_COMPONENT)
+PHASE28_SLUG = "GB-28-continuation-performance-and-scope-qualification"
+
+
+def resolve_phase_artifact_root(root: Path) -> PurePosixPath:
+    """Resolve exactly one v0.5 phase root: live tree or milestone archive.
+
+    Both-present and neither-present are distinct fail-closed errors. A live
+    duplicate can therefore never shadow archived evidence, and the report
+    path, Phase 25/27 source paths, and the source allowlist all derive from
+    this one resolved root.
+    """
+    probe = PurePosixPath(PHASE28_SLUG) / "28-EVIDENCE.md"
+    present = [candidate for candidate in (PHASE_ARTIFACT_ROOT, ARCHIVED_PHASE_ARTIFACT_ROOT)
+               if root.joinpath(*candidate.parts, *probe.parts).is_file()]
+    if len(present) == 2:
+        raise Reject("v0.5 phase report exists in both the live tree and the archive; "
+                     "refusing to choose an ambiguous layout")
+    if not present:
+        raise Reject("v0.5 phase report is missing from both the live tree and the archive")
+    return present[0]
+
+
+PHASE_ROOT = resolve_phase_artifact_root(ROOT)
+PHASE = (PHASE_ROOT / PHASE28_SLUG).as_posix()
+PHASE25 = PHASE_ROOT / "GB-25-admit-dmg-ppu-fixtures-and-controls"
+PHASE27 = PHASE_ROOT / "GB-27-window-and-object-timing"
 REPORT_PATH = f"{PHASE}/28-EVIDENCE.md"
 RECEIPT_PATH = "build/phase28/qualification-recovery/final-receipt.json"
 BASELINE_PATH = (PHASE25 / "25-BASELINE.json").as_posix()
@@ -125,7 +155,6 @@ SOURCE_PATHS = tuple(sorted({
     ".github/workflows/ci.yml",
     PREFLIGHT_WORKFLOW,
     "tests/cmake/ci-lanes.cmake",
-    ".planning/context/DECISIONS.md",
     ".planning/milestones/v0.4-REQUIREMENTS.md",
     ".planning/milestones/v0.4-ROADMAP.md",
     BASELINE_PATH,
@@ -295,10 +324,6 @@ REQUIRED_FETCH_FIXTURES = {
     "dmg_object_low_data", "dmg_object_high_address", "dmg_object_high_data", "dmg_object_merge",
     "dmg_object_overlap", "dmg_window_history", "dmg_window_restart",
 }
-
-
-class Reject(ValueError):
-    """A source, claim, or receipt contract failed closed."""
 
 
 def read_bounded_file(path: Path, maximum: int, label: str) -> bytes:
@@ -2300,6 +2325,37 @@ def self_test(root: Path) -> int:
     validate_report(report, snapshot)
     positives = 1
     controls = 0
+
+    def phase_root_fixture(base: Path, layout: PurePosixPath) -> None:
+        target = base.joinpath(*layout.parts, PHASE28_SLUG)
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "28-EVIDENCE.md").write_bytes(b"report")
+
+    with tempfile.TemporaryDirectory(prefix="gbb-v05-layout-live-") as temporary:
+        base = Path(temporary)
+        phase_root_fixture(base, PHASE_ARTIFACT_ROOT)
+        if resolve_phase_artifact_root(base) != PHASE_ARTIFACT_ROOT:
+            raise Reject("live-only v0.5 layout did not resolve to the live tree")
+        positives += 1
+    with tempfile.TemporaryDirectory(prefix="gbb-v05-layout-archive-") as temporary:
+        base = Path(temporary)
+        phase_root_fixture(base, ARCHIVED_PHASE_ARTIFACT_ROOT)
+        if resolve_phase_artifact_root(base) != ARCHIVED_PHASE_ARTIFACT_ROOT:
+            raise Reject("archive-only v0.5 layout did not resolve to the archive")
+        positives += 1
+    with tempfile.TemporaryDirectory(prefix="gbb-v05-layout-both-") as temporary:
+        base = Path(temporary)
+        phase_root_fixture(base, PHASE_ARTIFACT_ROOT)
+        phase_root_fixture(base, ARCHIVED_PHASE_ARTIFACT_ROOT)
+        expect_reject("live duplicate shadows archived evidence",
+                      lambda: resolve_phase_artifact_root(base),
+                      "both the live tree and the archive")
+        controls += 1
+    with tempfile.TemporaryDirectory(prefix="gbb-v05-layout-none-") as temporary:
+        expect_reject("missing v0.5 phase evidence",
+                      lambda: resolve_phase_artifact_root(Path(temporary)),
+                      "missing from both the live tree and the archive")
+        controls += 1
 
     def certificate_declaration(certificate: bytes) -> str:
         lines = certificate.decode("ascii").rstrip("\n").splitlines()

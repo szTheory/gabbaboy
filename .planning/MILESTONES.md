@@ -1,14 +1,40 @@
 # Milestones
 
-## v0.5 DMG PPU Timing (Planning; owner-approved 2026-12-02)
+## v0.5 DMG PPU Timing (Shipped: 2026-12-10)
 
-**Status:** The owner approved the four-phase roadmap on 2026-12-02. Phase 25 discussion is complete; no implementation has started.
-**Goal:** Implement fetch-latched DMG BG/window rendering and dot-driven mode-3 timing, qualified by a bounded, rights-checked software corpus and project-owned controls.
-**Proposed phases:** Phase 25 admits fixtures and controls; Phase 26 implements fetch-latched pixels; Phase 27 adds window/object timing and shared boundaries; Phase 28 covers continuation, performance, and scope qualification. The combined cap is 32 plans across four phases.
-**Boundaries:** DMG timing only; CGB timing remains unchanged. No physical hardware claim is made. Preserve every v0.4 accepted gap, release artifact, and the unreplayed failed Acid2 comparison. Before Phase 25 planning, the immutable plan-cap gate must distinguish the six retained v0.4 directories while rejecting unknown orphans.
-**Next:** Plan Phase 25 — Admit DMG PPU Fixtures and Controls with `$gsd-plan-phase 25`.
+**Phases completed:** 4 phases, 28 plans, 49 tasks
 
-**Research:** [v0.5 synthesis](research/v0.5/SUMMARY.md) · [requirements](REQUIREMENTS.md) · [decisions](context/DECISIONS.md).
+**Key accomplishments:**
+- Fail-closed PPU admission controls preserve the nine-case inventory and halt before ROM reproduction while source rights and bounded execution profiles remain unresolved.
+- Four pinned Mooneye PPU timing ROMs now have repeatable build identities and a bounded software runner, with all five Mealybug screenshot cases still excluded.
+- Committed source archives retain the exact PPU fixture evidence while consumer installs stay limited to core products, and offline controls preserve the CPU/timer and core boundaries.
+- The four admitted ROMs were executed once and produced a complete non-pass software observation; the ordinary regression suite now passes after the reserved integration repair.
+- The retained notice, planning, state-fork, and compatibility checks now account for the PPU package, and all 1,958 ordinary tests pass without repeating the ROM run.
+- A supported-DMG background fetch now preserves its sampled bytes through pixel output and a public-run partial-state save/load under the 2/2 state contract.
+- Hand-derived DMG fetch cases now discriminate map, bitplane, register and live-palette sampling, with fixed pixel/stage controls and four source-copy defect kills.
+- DMG fine-scroll startup follows the fixed 8+N software timeline, captures live SCX at named callback boundaries, and has independent pixel/time/state and mutation controls.
+- Window map, tile, and plane bytes now drive DMG pixels through retained source state, with serialization and fixed-pixel controls.
+- The DMG fetch FIFO now has verified wrapped backpressure, per-instance ownership, lifecycle cleanup, and stage-aware save-state validation.
+- Nine DMG fetch latches now have focused public save/load continuation cuts and committed-source omission controls.
+- D-298's coupled 2/2 state pins and source-bound Phase 26 evidence now pass focused software checks.
+- DMG object fetch now latches raw plane bytes through output and public restore, with independent pixel, event, and causal-negative controls
+- Fetched DMG objects compose by raw index and rank, with guest-timed BGP/OBP cutoffs and causal controls.
+- DMG objects now pause background fetching according to the authored progress table, with bounded state continuation and exact output-count controls.
+- Ordinary DMG window entry now restarts only BG fetch work, preserves object/output state and saves WY history, with causal restart and palette cutoff controls.
+- Shifted HBlank mode, STAT, bus, and line-cadence observations now share one output-driven event contract with causal software-model controls.
+- The complete 222-descriptor Phase 26+27 state schema now has final 2/2 pins and current continuation evidence attached to the existing D-298 disposition.
+- Exact-source local evidence now binds Phase 27's focused DMG timing controls and conservative claims, while integrated qualification remains reserved for Phase 28.
+- DMG window-restart state now has an explicit public save/load continuation witness, causal omission checks, and an exact current-source compatibility pin.
+- Captured 6,510 pre-change CGB boundary rows and added live plus exact-commit comparisons for both CGB execution modes.
+- Added a source-bound DMG background/window/object workload with independently checked pixels, timing, and finite emulated work.
+- The existing Linux perf-gate route now invokes a source-bound collector with one 600-second parent deadline and always-retained legacy and supplemental evidence.
+- The source-bound report preserves the historical 4/4-executed, 0/4-passed corpus result and keeps final qualification pending its separate measured receipt.
+
+---
+
+## v0.5 DMG PPU Timing (Archived: 2026-12-10)
+
+The shipped entry above is authoritative. The full roadmap, requirements, audit, and four phase records are preserved under [milestones/v0.5-ROADMAP.md](milestones/v0.5-ROADMAP.md), [milestones/v0.5-REQUIREMENTS.md](milestones/v0.5-REQUIREMENTS.md), and [milestones/v0.5-phases/](milestones/v0.5-phases/). Archive-relative phase links in the archived roadmap were rewritten from `phases/…` to `v0.5-phases/…` when the milestone moved.
 
 ## v0.4 Evidence Floor (Closed with accepted gaps: 2026-11-17)
 
