@@ -1,5 +1,71 @@
 # Changelog
 
+## [0.5.0](https://github.com/szTheory/gabbaboy/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **23.1-01:** enforce root map and visible section contracts ([88f851e](https://github.com/szTheory/gabbaboy/commit/88f851e37409a41d41a11e307fe1543bd75246e5))
+* **23.1-01:** validate report maps and protected headings ([3c6f946](https://github.com/szTheory/gabbaboy/commit/3c6f946f5c4e2a44a8266038b06fc97b2bab83b8))
+* **24-01:** account for blocked microtest cohort ([8acd9a9](https://github.com/szTheory/gabbaboy/commit/8acd9a9ed322b49d2a017698c0ec50c2e4220a5a))
+* **24-01:** add bounded Acid2 fixture admission ([3d0587d](https://github.com/szTheory/gabbaboy/commit/3d0587d49e7d88815c6af7dc36f4810579a8dc48))
+* **24-01:** add bounded shared diagnostic oracle ([c3a6c04](https://github.com/szTheory/gabbaboy/commit/c3a6c044b12ada3ab0e9f6d3313e24f9fc6f5036))
+* **24-01:** add causal assessment and cap controls ([a7d49bb](https://github.com/szTheory/gabbaboy/commit/a7d49bb4b7dbf9d0088cfe6800f3f19ddddc6d39))
+* **24-01:** add immutable eight-requirement assessment ([b5eb1a6](https://github.com/szTheory/gabbaboy/commit/b5eb1a6f01a9abba724997916725332df69ba7b7))
+* **24-01:** admit scoped gbmicrotest bootless case ([ce0cdca](https://github.com/szTheory/gabbaboy/commit/ce0cdca22b8338442a574f030e47f59f04c99fc2))
+* **24-01:** pin closeout rights evidence ([e930e3d](https://github.com/szTheory/gabbaboy/commit/e930e3d7f8d2f8b2fc38be5cffb91985354f0ec4))
+* **24-01:** prepare scoped gbmicrotest derivative bundle ([247f4ea](https://github.com/szTheory/gabbaboy/commit/247f4eaf8c2002c5b2aacba4625fadda083e82a0))
+* **24-01:** record blocked Acid2 diagnostic gate ([c38cdb3](https://github.com/szTheory/gabbaboy/commit/c38cdb314a127006664f5b5171bad7e20844a281))
+
+
+### Bug Fixes
+
+* **21:** allow nested candidate evidence records ([ba649c4](https://github.com/szTheory/gabbaboy/commit/ba649c482b42ea928caaf7287f0b9199effd6f33))
+* **21:** refresh CGB no-game evidence boundary ([ebb69fd](https://github.com/szTheory/gabbaboy/commit/ebb69fd4128d1f46d0fcdd3d91d2220708ebeb8a))
+* **23.1-01:** close D-198 parser boundaries ([12fcb17](https://github.com/szTheory/gabbaboy/commit/12fcb174885d7682cade9c88a5316c00fa4b0c0a))
+* **23.1-01:** close requirements and comment bypasses ([46e1fbb](https://github.com/szTheory/gabbaboy/commit/46e1fbb080cc34a7582c7d5aa29c3cd689126652))
+* **23.1-01:** constrain YAML syntax whitespace ([9991327](https://github.com/szTheory/gabbaboy/commit/9991327df736f668bd8c98f4fd9441a4c563905b))
+* **23.1-01:** preserve exact lifecycle stop wording ([123920b](https://github.com/szTheory/gabbaboy/commit/123920bccd5a0bc86e9bc3caf0e5906ca4c55cd4))
+* **23.1-01:** refuse unsupported disposition prefixes ([05f9fa9](https://github.com/szTheory/gabbaboy/commit/05f9fa9cdcbd0f94db20e87a6abf5d829826a72c))
+* **23.1-01:** reject protected YAML root aliases and skipped disposition rows ([af36fa2](https://github.com/szTheory/gabbaboy/commit/af36fa2f4c0f35dc6b537a3e736f5cd264b83593))
+* **23.1-01:** reject YAML root aliases and malformed scalars ([6df11f3](https://github.com/szTheory/gabbaboy/commit/6df11f34ce19ee54c4b3270ed6214c61dbdd7927))
+* **23.1-01:** share YAML line boundaries across frontmatter readers ([344530a](https://github.com/szTheory/gabbaboy/commit/344530a99e68705d206881a977d765185fbc650b))
+* **23.1:** close handoff parser review findings ([5a54f2f](https://github.com/szTheory/gabbaboy/commit/5a54f2feedd78e9ed9f4c0dcc429685ff1e60775))
+* **23.1:** close planning hygiene review findings ([cf17a03](https://github.com/szTheory/gabbaboy/commit/cf17a03c8d62908355a08eaf8fdaecc04ca62981))
+* **23.1:** match historical report status heading ([8eccc8a](https://github.com/szTheory/gabbaboy/commit/8eccc8af649ee43c65626f550be0c7bd5adfa625))
+* **23.1:** match immutable Phase 22 criteria ([865115f](https://github.com/szTheory/gabbaboy/commit/865115ff476f28e498bfefad19ec2f634d5ab576))
+* **23.1:** normalize historical criterion result cells ([635e4be](https://github.com/szTheory/gabbaboy/commit/635e4bede7e5e3797f513866e003ec7b64b452be))
+* **23.1:** order final handoff checks after state reconciliation ([0ada846](https://github.com/szTheory/gabbaboy/commit/0ada84697b0db5bfa92cfa9507850f087838fc87))
+* **23.1:** use mandatory post-execution review once ([b6e7f15](https://github.com/szTheory/gabbaboy/commit/b6e7f15994c8a011c480c03f8939dd9340064f24))
+* **24-01:** align assessment checks with pinned source facts ([883fdbb](https://github.com/szTheory/gabbaboy/commit/883fdbba160b0afcd2b35d8c0363b2cba598c016))
+* **24-01:** fail closed on repeated BOM in gap plans ([65b31a6](https://github.com/szTheory/gabbaboy/commit/65b31a69840bfec232806f808f03fb44c6e21174))
+* **24-01:** import deterministic archive writer ([511140c](https://github.com/szTheory/gabbaboy/commit/511140c4edffc3f00e512fef3e1a09727a28ebcc))
+* **24-01:** keep runtime qualification inside deadline ([fe725bf](https://github.com/szTheory/gabbaboy/commit/fe725bfe996a2fff2c57a0e2164a3243ca6d8cb8))
+* **24-01:** preserve blocked diagnostic outcomes and receipts ([083df32](https://github.com/szTheory/gabbaboy/commit/083df323f20c3d0b134c7f567ffee7b630b64619))
+* **24-01:** preserve historical diagnostic evidence ([77f6c1a](https://github.com/szTheory/gabbaboy/commit/77f6c1a5e6c658bafc0948c7be97bd9c680db455))
+* **24-01:** record review-only gbmicrotest bytes ([620dd02](https://github.com/szTheory/gabbaboy/commit/620dd02522935b627569ceedb1a7e08816706ccb))
+* **24-01:** resolve diagnostic inventory path ([03ec946](https://github.com/szTheory/gabbaboy/commit/03ec9463568ad47287ad3397511236d7caff1c93))
+* **24-01:** scope gbmicrotest admission to one case ([7acfc78](https://github.com/szTheory/gabbaboy/commit/7acfc7828393ad41a429a80af81dd9c612105781))
+* **24-01:** validate Acid2 profile runner model ([4a6c618](https://github.com/szTheory/gabbaboy/commit/4a6c6186fa45b1e59722b8e81e3cc72b538fbcba))
+* **24-01:** validate admitted Acid2 runtime slice ([d87813d](https://github.com/szTheory/gabbaboy/commit/d87813d7de05a5b7414c4cbce341ff523459d2a9))
+* **24:** bind primary game metadata to rights no-go ([7a6fdb7](https://github.com/szTheory/gabbaboy/commit/7a6fdb700fa1763d146575dc278e4799e58ac25a))
+* **24:** CR-01 reject summary frontmatter aliases ([5802c68](https://github.com/szTheory/gabbaboy/commit/5802c68f0b64d1a3b3487059f3a2ee8e9dbb91ce))
+* **24:** CR-02 bind cap exception to D-205 ([18b4931](https://github.com/szTheory/gabbaboy/commit/18b4931f90e9d60555f191f4101731a2a41b7d2b))
+* **24:** CR-02 bind D-205 CLI fixtures ([71e139b](https://github.com/szTheory/gabbaboy/commit/71e139be2c625bac873a0ad8aa4af70784c5cad2))
+* **24:** CR-03 refuse aliased gap closure plans ([8a7fd89](https://github.com/szTheory/gabbaboy/commit/8a7fd89fae6f22efc109d316999036d65524bb53))
+* **24:** WR-01 refresh Phase 24 handoff routes ([ae42807](https://github.com/szTheory/gabbaboy/commit/ae428074a026052fc5269132ddeaa206030f383a))
+* **24:** WR-02 correct expected plan count ([578de83](https://github.com/szTheory/gabbaboy/commit/578de83754a0934f208453fe527df7b44798d52c))
+* bound retries for SDL proxy CONNECT failures ([93d1be9](https://github.com/szTheory/gabbaboy/commit/93d1be95acd5042ca16b9b5f839f4e596c2cb43e))
+* **ci:** make Windows test harnesses portable ([94f6b97](https://github.com/szTheory/gabbaboy/commit/94f6b973971b74ce7ba97586abba0fada9e52234))
+* **test:** reconcile D-209 closeout contracts ([b28c9a9](https://github.com/szTheory/gabbaboy/commit/b28c9a99a7ca618e7687d0db2173034657a99d11))
+* **v0.4:** reconcile D-209 notice evidence ([07e1dc8](https://github.com/szTheory/gabbaboy/commit/07e1dc80e757c9f2eb5e15fb2ea3100e044e47fe))
+
+
+### Performance Improvements
+
+* **23.1-01:** batch YAML scalar positive controls ([7fda5b2](https://github.com/szTheory/gabbaboy/commit/7fda5b2fb11d62a680dc4a7340eee7c85e2caf90))
+* **23.1-01:** keep hygiene controls within timeout ([00f69d9](https://github.com/szTheory/gabbaboy/commit/00f69d9b4a12811912f247873eef6e49cc3bac1d))
+
 ## [0.4.0](https://github.com/szTheory/gabbaboy/compare/v0.3.0...v0.4.0) (2026-11-11)
 
 ## v0.4.0 support and limitations
