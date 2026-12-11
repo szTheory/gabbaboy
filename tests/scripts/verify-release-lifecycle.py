@@ -62,9 +62,9 @@ SOURCES = "tests/data/release-api/SOURCES.md"
 RECOVERY_ADOPTION = "tests/scripts/verify-v02-adoption.py"
 RECOVERY_CLAIMS = "tests/scripts/verify-cgb-corpus-claims.py"
 RECOVERY_RELEASE_DOC = "docs/release.md"
-# The historical v0.3 recovery source remains RECOVERY_SOURCE_SHA. Pin the reviewed production
-# checker separately so the original tagged notes are exercised by the exact current checker.
-RECOVERY_ADOPTION_PIN_SHA = "40a70f3f63c9b18e96a94d61ecbd13dd09d3a01c"
+# Pin the reviewed v0.5 adoption checker by content so its identity survives a squash merge.
+# The recovery still exercises the original notes at RECOVERY_SOURCE_SHA.
+RECOVERY_ADOPTION_SHA256 = "c2edb5ea1eb174c7875995994af2855c2de55131cea5ff63f9c0fad342714eeb"
 PLATFORM_PRODUCT_ARCHIVES = (
     "gabbaboy-core-macos-arm64.tar.gz",
     "gabbaboy-preview-macos-arm64.tar.gz",
@@ -1073,7 +1073,7 @@ def self_test_post_tag_recovery(rev: str) -> tuple[int, int, str, str]:
     claims_source = git_show(rev, RECOVERY_CLAIMS)
     if b"\r" in release_doc or not release_doc:
         raise Reject("recovery-document", "release documentation must be readable immutable UTF-8 with LF endings")
-    if adoption_source != git_show(RECOVERY_ADOPTION_PIN_SHA, RECOVERY_ADOPTION) \
+    if sha256_bytes(adoption_source) != RECOVERY_ADOPTION_SHA256 \
             or (ROOT / RECOVERY_ADOPTION).read_bytes() != adoption_source:
         raise Reject("recovery-adoption-source", "the production adoption checker differs from its immutable policy pin")
     if claims_source != git_show(RECOVERY_SOURCE_SHA, RECOVERY_CLAIMS) \
