@@ -2031,6 +2031,17 @@ CI_QUALIFICATION_PUSH = (
 CI_PERF_GATE_CONDITION = (
     f"({CI_QUALIFICATION_PUSH}) || ({CI_PULL_REQUEST_FULL_CONDITION})"
 )
+CI_RELEASE_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+CI_RELEASE_EVIDENCE_CONDITION = f"{CI_RELEASE_PUSH} && needs.changes.outputs.v050_release == 'true'"
+CI_RELEASE_PUSH_SCRIPT = """\
+set -euo pipefail
+if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then exit 0; fi
+before=$(git show "$PUSH_BEFORE:.release-please-manifest.json" | jq -er '.["."]')
+after=$(git show "$GITHUB_SHA:.release-please-manifest.json" | jq -er '.["."]')
+if [[ "$before" == 0.4.0 && "$after" == 0.5.0 ]]; then
+  echo 'v050_release=true' >> "$GITHUB_OUTPUT"
+fi
+"""
 CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
 # The classifier is the copy stored at the base commit, so a change cannot loosen the rule that judges it. A base
 # that has no copy, cannot be resolved or has an all-zero parent classifies as full (D-21).
@@ -2713,6 +2724,14 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
         raise Reject("producer-write-authority", "ci.changes must hold only contents: read")
     if changes.get("outputs", {}).get("kind") != "${{ steps.classify.outputs.kind }}":
         raise Reject("planning-lane", "ci.changes must publish kind from its classify step")
+    release_steps = [step for step in changes.get("steps", []) if step.get("id") == "release_push"]
+    if (changes.get("outputs", {}).get("v050_release") != "${{ steps.release_push.outputs.v050_release }}"
+            or len(release_steps) != 1
+            or _normalise_if(release_steps[0].get("if", "")) != CI_RELEASE_PUSH
+            or release_steps[0].get("env") != {"PUSH_BEFORE": "${{ github.event.before }}"}
+            or release_steps[0].get("shell") != "bash"
+            or release_steps[0].get("run", "").strip() != CI_RELEASE_PUSH_SCRIPT.strip()):
+        raise Reject("release-push-selector", "ci.changes must identify the exact v0.5.0 version transition on a main push")
     classify = [step for step in changes.get("steps", []) if step.get("id") == "classify"]
     run = str(classify[0].get("run", "")) if len(classify) == 1 else ""
     for pin in CI_CLASSIFIER_PINS:
@@ -2731,8 +2750,12 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
         require_call(workflow, "planning-checks", lane, command)
     for job_id in CI_HEAVY_JOBS:
         job = _require_job(workflow, tree, job_id)
-        if job_id in ("native-linux", "perf-gate"):
+        if job_id == "native-linux":
             expected_condition = CI_PERF_GATE_CONDITION
+        elif job_id == "perf-gate":
+            expected_condition = f"{CI_PERF_GATE_CONDITION} || ({CI_RELEASE_EVIDENCE_CONDITION})"
+        elif job_id == "linux-sanitizers":
+            expected_condition = f"({CI_PULL_REQUEST_FULL_CONDITION}) || ({CI_RELEASE_EVIDENCE_CONDITION})"
         elif job_id == "macos-player-package":
             expected_condition = f"{CI_PULL_REQUEST_FULL_CONDITION} && needs.player-gate.outputs.player_required == 'true'"
         else:
