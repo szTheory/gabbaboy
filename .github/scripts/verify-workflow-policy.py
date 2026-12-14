@@ -2591,8 +2591,15 @@ def check_fixture_admission_workflows(root: Path) -> None:
 
         overlay = [step for step in job.get("steps", [])
                    if f'git show "${{GITHUB_SHA}}:tests/scripts/verify-fixture-admission.py"' in str(step.get("run", ""))]
-        if len(overlay) != 1 or job["steps"].index(overlay[0]) >= job["steps"].index(stage_step):
-            raise Reject("fixture-product-trust", f"release.{job_id} must load the trusted byte-policy checker before building")
+        if (len(overlay) != 1 or "if" in overlay[0] or
+                job["steps"].index(overlay[0]) >= min(job["steps"].index(reuse_step), job["steps"].index(stage_step))):
+            raise Reject("fixture-product-trust", f"release.{job_id} must load both trusted fixture checkers before reuse or build")
+        # The admission checker invokes its sibling for committed PPU payloads.
+        # Both scripts must come from the trusted workflow commit on every platform.
+        for script in ("verify-fixture-admission.py", "verify-ppu-fixtures.py"):
+            command = f'git show "${{GITHUB_SHA}}:tests/scripts/{script}" > "$RUNNER_TEMP/{script}"'
+            _fixture_step_event("release", job_id, job, overlay[0]["name"], command,
+                                "fixture-product-trust", exact=True)
 
     # The publisher is a separate job from the tagged candidate build. It reads only uploaded draft bytes into the
     # trusted checkout and runs the check without a token; the producer's GITHUB_ENV and RUNNER_TEMP cannot cross jobs.
