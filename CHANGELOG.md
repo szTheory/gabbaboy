@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.5.0](https://github.com/szTheory/gabbaboy/compare/v0.4.0...v0.5.0) (2026-12-11)
+## [0.5.0](https://github.com/szTheory/gabbaboy/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 GabbaBoy v0.5.0 improves software emulation of DMG pixel transfer, including the fetch FIFO, window restarts, and object timing. The historical external DMG timing run executed four ROMs and recorded zero passes. CGB mode-3 timing and physical-console behavior remain outside the qualified scope.
 
