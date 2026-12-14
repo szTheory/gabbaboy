@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<systemList>
+    <system>
+        <name>gabbaboy-preview</name>
+        <fullname>GabbaBoy Preview</fullname>
+        <path>%ROMPATH%/gabbaboy-preview</path>
+        <extension>.gb .GB .gbc .GBC</extension>
+        <command label="GabbaBoy (RetroArch Flatpak)">sh "$HOME/.local/share/gabbaboy-preview/launch-retroarch.sh" %ROM%</command>
+        <platform>gb, gbc</platform>
+        <theme>gb</theme>
+    </system>
+</systemList>
