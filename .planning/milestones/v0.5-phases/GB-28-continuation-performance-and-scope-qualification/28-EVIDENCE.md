@@ -228,11 +228,11 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     ".github/scripts/verify-workflow-policy.py": {
-      "blob": "1294f48ce9868285d7925971bb7ee4c657ba54a5",
+      "blob": "ff101690dc6add0b44cc7874caeebbb22be634a4",
       "mode": "100644"
     },
     ".github/workflows/ci.yml": {
-      "blob": "fb86641d80d8752189ad959ab507e26cb252e818",
+      "blob": "5138d5bef04523f19a72d57f3a8a0278d574ae40",
       "mode": "100644"
     },
     ".github/workflows/phase28-observability-preflight.yml": {
@@ -444,7 +444,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100755"
     },
     "tests/scripts/verify-workflow-policy-coverage.py": {
-      "blob": "9cbdfa090b01a21da6c14562aa5ae5a0980453d8",
+      "blob": "736bf2d9a6030286d463516b1d575d9c5f9d0287",
       "mode": "100644"
     },
     "tests/test_cgb_ppu_boundary.c": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "8161341c0b7d77654ece238371211eb2d04475314ec877e29b3955e890fc5baa"
+  "source_tree_digest": "e83bf2e4cd3915f62d3d12465736bbf17b209371312315994690f9110878e098"
 }
 ```
