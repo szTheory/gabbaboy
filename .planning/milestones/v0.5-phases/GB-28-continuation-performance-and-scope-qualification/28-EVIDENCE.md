@@ -364,7 +364,7 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
       "mode": "100644"
     },
     "tests/data/state-compatibility.json": {
-      "blob": "19c073838090a553414e051e7af5063cfe1496ad",
+      "blob": "67a2883ce60d35596325c38705c68855b2a7a214",
       "mode": "100644"
     },
     "tests/data/state-forks.json": {
@@ -532,6 +532,6 @@ The exact final-head receipt is `not-collected` here. It must bind the post-repo
     "tests/test_state_codec.c",
     "tests/test_state_fork.c"
   ],
-  "source_tree_digest": "e83bf2e4cd3915f62d3d12465736bbf17b209371312315994690f9110878e098"
+  "source_tree_digest": "b32048696a93dc102e5a478c133f0ab0afe922e978d8226f84e19f27b9ba9a8c"
 }
 ```
