@@ -135,6 +135,8 @@ def identity_at_revision(repo: Path, rev: str) -> tuple[str, str]:
 
 RELEASE_VERSION, LEDGER = tree_identity(DEFAULT_ROOT)
 LEDGER_VERSION = LEDGER.rsplit("/v", 1)[1].removesuffix(".md")
+# The release guide preserves the reviewed v0.4 publication contract.
+RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION == "0.5.0" else LEDGER_VERSION
 ABSENCE_STATEMENT = "No CGB game-level evidence exists"
 ABSENCE_SENTENCE = "No CGB game-level evidence exists."
 
@@ -588,7 +590,7 @@ REQUIRED: dict[str, tuple[tuple[str, str], ...]] = {
         ("no fuzz campaign result is claimed by this document", "fuzz-limit-missing"),
         ("installed-prefix check", "installed-proof-missing"),
         ("downloaded-asset check", "downloaded-proof-missing"),
-        (f"[support ledger](support/v{LEDGER_VERSION}.md)", "support-ledger-link-missing"),
+        (f"[support ledger](support/v{RELEASE_GUIDE_LEDGER_VERSION}.md)", "support-ledger-link-missing"),
         (ABSENCE_STATEMENT, "absence-statement-missing"),
         ("Physical CGB-E remains UNKNOWN/POLICY", "physical-cgb-limit-missing"),
         ("does not establish physical-device, perceptual, or hardware equivalence",
@@ -3100,7 +3102,7 @@ def run_self_test_release_notes_v04(root: Path = DEFAULT_ROOT,
         # The source-bound v0.4 positive must still require an explicit revision.
         write_lf(notes, valid)
         try:
-            check_release_notes(notes, root, None, root)
+            check_release_notes(notes, root, None, root, version_override="0.4.0")
         except ContractError as error:
             require("release-notes-revision-required" in str(error),
                     f"release-notes-v04-missing-revision-wrong-reason:{error}")

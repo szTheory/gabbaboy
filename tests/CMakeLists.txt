@@ -1730,11 +1730,16 @@ gbb_add_ledger_contract(release_disclosure_controls
   [=[release-disclosure controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
   --self-test-disclosure)
 unset(GBB_LEDGER_MIN)
+# After v0.4, exercise its exact-version controls on the published source.
+set(GBB_V04_RELEASE_TEST_REV "${GBB_STATE_SOURCE_REV}")
+if(NOT PROJECT_VERSION STREQUAL "0.4.0")
+  set(GBB_V04_RELEASE_TEST_REV "3de1b0e427f37a202be4469dd818266f359c8b20")
+endif()
 # Phase 23 D-01/D-03: the existing release-notes judge must reject copy that omits either
 # source-bound candidate reason, even when the old disclosure checks still pass.
 gbb_add_v02_contract(release_notes_v04_controls 90
   [=[release-notes-v04 controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
-  verify-v02-adoption.py --self-test-release-notes-v04 --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+  verify-v02-adoption.py --self-test-release-notes-v04 --rev "${GBB_V04_RELEASE_TEST_REV}" --repo "${PROJECT_SOURCE_DIR}")
 # Phase 17 RM-028 / D-19 (17-08): the version-PR content window. The contract test checks the tracked record is a
 # well-formed inactive (or statically valid active) record and that every generator input the window digests exists in
 # the tree; the controls run the checker over disposable repositories (body overwrite, stale head/input, a changed
@@ -5355,7 +5360,7 @@ gbb_add_ledger_contract(release_notes_v04
   --repo "${PROJECT_SOURCE_DIR}" --output "${PROJECT_BINARY_DIR}/release-notes-v0.4.0-preface.md")
 gbb_add_ledger_contract(support_ledger_v04_tracer
   [=[support-ledger-v04 tracer pass version=0\.4\.0 candidates=2 positives=[1-9][0-9]* controls=[1-9][0-9]* phase-links=4 default-versions=0\.3\.0,0\.4\.0 link-controls=4]=]
-  --self-test-tracer --rev "${GBB_STATE_SOURCE_REV}")
+  --self-test-tracer --rev "${GBB_V04_RELEASE_TEST_REV}")
 set(GBB_LEDGER_MIN -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=16)
 gbb_add_ledger_contract(support_claims_controls
   [=[support-claims controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
