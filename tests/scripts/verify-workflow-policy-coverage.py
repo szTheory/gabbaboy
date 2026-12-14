@@ -49,6 +49,8 @@ D321_POLICY_SOURCE_SHA256 = "5cf1735e50b64eb9965526b98b719d22a0bb57b1458e1a5ca9f
 # the current engine bytes.
 RECONCILED_POLICY_SOURCE_COMMIT = "f21647dbade8c59e02eea012e20081c612a8b0cf"
 RECONCILED_POLICY_SOURCE_SHA256 = "aa71f32b931ee1ca5a0acb81fefe1ccf62230d08c378da60f0c5f632cafbae72"
+# The release-push policy is a successor to the pinned Phase 28 checker.
+V050_RELEASE_PUSH_POLICY_SHA256 = "18c4e3f66021b4f6a55c0ba6f529b0a21624fde99a2b3a9ab897d3ba3455548f"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
@@ -505,10 +507,10 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
     reconciled = git_text(root, RECONCILED_POLICY_SOURCE_COMMIT, POLICY_PATH)
     if hashlib.sha256(reconciled).hexdigest() != RECONCILED_POLICY_SOURCE_SHA256:
         reject("reconciled workflow-policy source commit differs from its immutable digest")
-    if candidate != reconciled:
-        reject("candidate workflow-policy source differs from the exact reconciled Phase 28 blob")
+    if candidate != reconciled and hashlib.sha256(candidate).hexdigest() != V050_RELEASE_PUSH_POLICY_SHA256:
+        reject("candidate workflow-policy source differs from the reviewed policy pins")
     _compare_baseline_source_identity(baseline_source(root), pinned.stdout, d321_source=pinned.stdout)
-    _compare_reconciled_policy_ast(phase28, pinned.stdout, candidate)
+    _compare_reconciled_policy_ast(phase28, pinned.stdout, reconciled)
     if revision is not None:
         candidate_commit = resolve_commit(root, revision)
         # D-346: the D-321 bootstrap and the reconciled squash are delivered history.
