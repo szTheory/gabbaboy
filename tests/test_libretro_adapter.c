@@ -5,6 +5,7 @@
  * from a crash. Unknown case names exit 2. */
 #include "libretro.h"
 
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,13 +24,64 @@ static struct {
     unsigned video_calls;
     uint64_t audio_frames;
     uint32_t pixels[WIDTH * HEIGHT];
+    unsigned messages;      /* on-screen messages, either interface */
+    int message_extended;   /* the last one used the extended interface */
+    unsigned message_time;  /* its duration: milliseconds (extended) or frames (basic) */
+    char message[512];
+    unsigned log_lines;
+    char log[4096];         /* every log line, concatenated */
 } seen;
+
+/* What the fake frontend offers: a message interface version (-1: no answer at all) and whether it accepts
+ * the pixel format. */
+static int g_message_version = 1;
+static int g_refuse_xrgb;
+
+static void frontend_log(enum retro_log_level level, const char *format, ...)
+{
+    char line[512];
+    va_list args;
+    (void)level;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    ++seen.log_lines;
+    if (strlen(seen.log) + strlen(line) < sizeof(seen.log))
+        strcat(seen.log, line);
+}
 
 static bool environment(unsigned command, void *data)
 {
-    if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT)
-        return *(const enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888;
-    return command == RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS;
+    switch (command) {
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        return !g_refuse_xrgb && *(const enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        ((struct retro_log_callback *)data)->log = frontend_log;
+        return true;
+    case RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION:
+        if (g_message_version < 0)
+            return false;
+        *(unsigned *)data = (unsigned)g_message_version;
+        return true;
+    case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: {
+        const struct retro_message_ext *message = data;
+        ++seen.messages;
+        seen.message_extended = 1;
+        seen.message_time = message->duration;
+        snprintf(seen.message, sizeof(seen.message), "%s", message->msg);
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_MESSAGE: {
+        const struct retro_message *message = data;
+        ++seen.messages;
+        seen.message_extended = 0;
+        seen.message_time = message->frames;
+        snprintf(seen.message, sizeof(seen.message), "%s", message->msg);
+        return true;
+    }
+    default:
+        return command == RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS;
+    }
 }
 
 static void video(const void *data, unsigned width, unsigned height, size_t pitch)
@@ -71,14 +123,18 @@ static uint8_t *make_rom(uint8_t cartridge_type, uint8_t ram_code)
     return rom;
 }
 
-/* Fill in the header checksum and hand the image to the adapter as a frontend would. */
-static int start(uint8_t *rom)
+static void fix_checksum(uint8_t *rom)
 {
     uint8_t checksum = 0;
     for (size_t i = 0x134; i <= 0x14C; ++i)
         checksum = (uint8_t)(checksum - rom[i] - 1u);
     rom[0x14D] = checksum;
+}
 
+/* Fill in the header checksum and hand the image to the adapter as a frontend would. */
+static int start(uint8_t *rom)
+{
+    fix_checksum(rom);
     memset(&seen, 0, sizeof(seen));
     retro_set_environment(environment);
     retro_set_video_refresh(video);
@@ -217,7 +273,119 @@ static int refused_import(void)
     REQUIRE(every_pixel_is(0x000000u));
     REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
     REQUIRE(memcmp(save, before, size) == 0);
+    REQUIRE(seen.messages == 1u);
+    REQUIRE(strstr(seen.message, "The saved game was not loaded") != NULL && strstr(seen.message, "[") != NULL);
     retro_deinit();
+    return 0;
+}
+
+/* Load content the adapter must refuse, with a sentinel path the messages must never repeat. Exactly one
+ * message arrives, it is the expected text, and the log holds the same text once. */
+static int refusal(const char *expect, const uint8_t *data, size_t size)
+{
+    static const char path[] = "/home/SentinelUser/Sentinel Title.gb";
+    memset(&seen, 0, sizeof(seen));
+    retro_set_environment(environment);
+    retro_set_video_refresh(video);
+    retro_set_audio_sample_batch(audio_batch);
+    retro_set_input_poll(input_poll);
+    retro_set_input_state(input_state);
+    retro_init();
+    const struct retro_game_info content = {path, data, size, NULL};
+    const bool loaded = retro_load_game(&content);
+    if (seen.messages != 1u || strcmp(seen.message, expect) != 0)
+        printf("expected [%s]\ngot %u [%s]\n", expect, seen.messages, seen.message);
+    REQUIRE(!loaded);
+    REQUIRE(seen.messages == 1u);
+    REQUIRE(strcmp(seen.message, expect) == 0);
+    REQUIRE(seen.log_lines == 1u && strstr(seen.log, expect) != NULL);
+    REQUIRE(strstr(seen.message, "Sentinel") == NULL && strstr(seen.log, "Sentinel") == NULL);
+    REQUIRE(strstr(seen.message, "/home") == NULL && strstr(seen.log, "/home") == NULL);
+    retro_deinit();
+    return 0;
+}
+
+static int load_refusal(void)
+{
+    uint8_t *rom;
+
+    REQUIRE(refusal("GabbaBoy was given no game to run [no cartridge data]", NULL, 0) == 0);
+
+    g_refuse_xrgb = 1;
+    rom = make_rom(0x00, 0x00);
+    REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    REQUIRE(refusal("Your frontend cannot show the picture format GabbaBoy needs [XRGB8888 was refused]",
+                    rom, ROM_BYTES) == 0);
+    g_refuse_xrgb = 0;
+    free(rom);
+
+    rom = make_rom(0x00, 0x00);
+    REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    REQUIRE(refusal("GabbaBoy could not start this game because it has less cartridge data than its header "
+                    "declares [256 bytes]", rom, 0x100) == 0);
+    free(rom);
+
+    rom = make_rom(0x00, 0x00);
+    REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    rom[0x14D] ^= 0x55u;
+    REQUIRE(refusal("GabbaBoy could not start this game because its cartridge header does not check out "
+                    "[header checksum $B2, 32768 bytes]", rom, ROM_BYTES) == 0);
+    free(rom);
+
+    rom = make_rom(0xFC, 0x00); /* pocket camera */
+    REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    REQUIRE(refusal("GabbaBoy does not support this kind of cartridge yet [cartridge type $FC]",
+                    rom, ROM_BYTES) == 0);
+    free(rom);
+
+    rom = make_rom(0x03, 0x01);
+    REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    REQUIRE(refusal("GabbaBoy does not support this cartridge memory size yet [RAM size code $01]",
+                    rom, ROM_BYTES) == 0);
+    free(rom);
+
+    rom = make_rom(0x00, 0x00);
+    REQUIRE(rom != NULL);
+    rom[0x148] = 0x0A;
+    fix_checksum(rom);
+    REQUIRE(refusal("GabbaBoy does not support this cartridge size yet [ROM size code $0A]",
+                    rom, ROM_BYTES) == 0);
+    free(rom);
+
+    rom = make_rom(0x00, 0x00);
+    REQUIRE(rom != NULL);
+    rom[0x143] = 0x84; /* colour flag with a PGB bit */
+    fix_checksum(rom);
+    REQUIRE(refusal("GabbaBoy does not support this cartridge's console mode yet [mode flag $84 at $0143]",
+                    rom, ROM_BYTES) == 0);
+    free(rom);
+    return 0;
+}
+
+/* The same refusal through a frontend with the basic message only, and with none of the optional interfaces. */
+static int message_fallback(void)
+{
+    static const char expect[] = "GabbaBoy was given no game to run [no cartridge data]";
+    for (int version = -1; version <= 1; ++version) {
+        g_message_version = version;
+        memset(&seen, 0, sizeof(seen));
+        retro_set_environment(environment);
+        retro_init();
+        const struct retro_game_info content = {NULL, NULL, 0, NULL};
+        REQUIRE(!retro_load_game(&content));
+        REQUIRE(seen.messages == 1u);
+        REQUIRE(strcmp(seen.message, expect) == 0);
+        REQUIRE(seen.message_extended == (version >= 1));
+        REQUIRE(seen.message_time == (version >= 1 ? 10000u : 600u));
+        REQUIRE(strstr(seen.log, expect) != NULL);
+        retro_deinit();
+    }
+    g_message_version = 1;
     return 0;
 }
 
@@ -285,6 +453,8 @@ int main(int argc, char **argv)
         {"halt_frames", halt_frames},
         {"refused_import", refused_import},
         {"content_info", content_info},
+        {"load_refusal", load_refusal},
+        {"message_fallback", message_fallback},
     };
     if (argc < 2)
         return 2;

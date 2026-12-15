@@ -61,7 +61,7 @@ static const struct retro_input_descriptor descriptors[] = {
 
 static void log_message(enum retro_log_level level, const char *format, ...)
 {
-    char message[256];
+    char message[384];
     va_list args;
     va_start(args, format);
     vsnprintf(message, sizeof(message), format, args);
@@ -72,20 +72,88 @@ static void log_message(enum retro_log_level level, const char *format, ...)
         fprintf(stderr, "[GabbaBoy] %s\n", message);
 }
 
-static const char *load_error(gbb_error error)
+/* Player messages stay up about ten seconds: 10000 ms on the extended interface, 600 frames on the basic one. */
+enum { MESSAGE_MS = 10000, MESSAGE_FRAMES = 600, MESSAGE_PRIORITY = 3, MESSAGE_CAPACITY = 256 };
+
+/* Show one on-screen message and write the same text to the log. A frontend without the extended interface
+ * (no answer or version 0) still gets the basic message. Text is built only from fixed sentences and numbers,
+ * never from a path, file name or title. */
+static void show_message(enum retro_log_level level, const char *text)
 {
+    unsigned version = 0;
+    log_message(level, "%s", text);
+    if (!environment)
+        return;
+    if (environment(RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION, &version) && version >= 1u) {
+        const struct retro_message_ext message = {
+            text, MESSAGE_MS, MESSAGE_PRIORITY, level, RETRO_MESSAGE_TARGET_OSD,
+            RETRO_MESSAGE_TYPE_NOTIFICATION, -1,
+        };
+        if (environment(RETRO_ENVIRONMENT_SET_MESSAGE_EXT, (void *)&message))
+            return;
+    }
+    const struct retro_message basic = {text, MESSAGE_FRAMES};
+    (void)environment(RETRO_ENVIRONMENT_SET_MESSAGE, (void *)&basic);
+}
+
+/* A header byte, or -1 when the content does not reach it. */
+static int header_byte(const uint8_t *rom, size_t size, size_t offset)
+{
+    return rom && offset < size ? rom[offset] : -1;
+}
+
+/* One sentence about the emulator, then the technical detail in brackets. The wording names what GabbaBoy
+ * does not support and never blames the player or the file. */
+static void describe_refusal(char *out, size_t capacity, gbb_error error, const uint8_t *rom, size_t size)
+{
+    const int type = header_byte(rom, size, 0x147);
+    const int rom_code = header_byte(rom, size, 0x148);
+    const int ram_code = header_byte(rom, size, 0x149);
+    const int checksum = header_byte(rom, size, 0x14D);
+    const int mode = header_byte(rom, size, 0x143);
     switch (error) {
-    case GBB_INVALID_ROM: return "malformed header or header checksum";
-    case GBB_ROM_TRUNCATED: return "truncated ROM";
-    case GBB_ROM_TOO_LARGE: return "ROM exceeds cartridge limit";
-    case GBB_ROM_SIZE_MISMATCH: return "ROM size does not match header";
-    case GBB_UNSUPPORTED_CARTRIDGE: return "unsupported cartridge type";
-    case GBB_UNSUPPORTED_CARTRIDGE_VARIANT: return "unsupported cartridge wiring";
-    case GBB_UNSUPPORTED_ROM_SIZE: return "unsupported ROM size";
-    case GBB_UNSUPPORTED_RAM_SIZE: return "unsupported cartridge RAM size";
-    case GBB_UNSUPPORTED_EXECUTION_MODE: return "unsupported CGB execution mode";
-    case GBB_OUT_OF_MEMORY: return "out of memory";
-    default: return "core error";
+    case GBB_INVALID_ROM:
+        snprintf(out, capacity, "GabbaBoy could not start this game because its cartridge header does not "
+                 "check out [header checksum $%02X, %zu bytes]", (unsigned)(checksum < 0 ? 0 : checksum), size);
+        break;
+    case GBB_ROM_TRUNCATED:
+        snprintf(out, capacity, "GabbaBoy could not start this game because it has less cartridge data than "
+                 "its header declares [%zu bytes]", size);
+        break;
+    case GBB_ROM_TOO_LARGE:
+        snprintf(out, capacity, "GabbaBoy does not support a cartridge this large yet [%zu bytes, type $%02X]",
+                 size, (unsigned)(type < 0 ? 0 : type));
+        break;
+    case GBB_ROM_SIZE_MISMATCH:
+        snprintf(out, capacity, "GabbaBoy could not start this game because its size does not match its "
+                 "header [%zu bytes, size code $%02X]", size, (unsigned)(rom_code < 0 ? 0 : rom_code));
+        break;
+    case GBB_UNSUPPORTED_CARTRIDGE:
+        snprintf(out, capacity, "GabbaBoy does not support this kind of cartridge yet [cartridge type $%02X]",
+                 (unsigned)(type < 0 ? 0 : type));
+        break;
+    case GBB_UNSUPPORTED_CARTRIDGE_VARIANT:
+        snprintf(out, capacity, "GabbaBoy does not support this cartridge wiring yet [cartridge type $%02X, "
+                 "unsupported wiring]", (unsigned)(type < 0 ? 0 : type));
+        break;
+    case GBB_UNSUPPORTED_ROM_SIZE:
+        snprintf(out, capacity, "GabbaBoy does not support this cartridge size yet [ROM size code $%02X]",
+                 (unsigned)(rom_code < 0 ? 0 : rom_code));
+        break;
+    case GBB_UNSUPPORTED_RAM_SIZE:
+        snprintf(out, capacity, "GabbaBoy does not support this cartridge memory size yet [RAM size code $%02X]",
+                 (unsigned)(ram_code < 0 ? 0 : ram_code));
+        break;
+    case GBB_UNSUPPORTED_EXECUTION_MODE:
+        snprintf(out, capacity, "GabbaBoy does not support this cartridge's console mode yet [mode flag $%02X "
+                 "at $0143]", (unsigned)(mode < 0 ? 0 : mode));
+        break;
+    case GBB_OUT_OF_MEMORY:
+        snprintf(out, capacity, "GabbaBoy ran out of memory while starting this game [allocation failed]");
+        break;
+    default:
+        snprintf(out, capacity, "GabbaBoy could not start this game [core error %d]", (int)error);
+        break;
     }
 }
 
@@ -161,11 +229,12 @@ bool retro_load_game(const struct retro_game_info *content)
 {
     enum retro_pixel_format pixel_format = RETRO_PIXEL_FORMAT_XRGB8888;
     if (!content || !content->data || content->size == 0) {
-        log_message(RETRO_LOG_ERROR, "load refused: no cartridge bytes");
+        show_message(RETRO_LOG_ERROR, "GabbaBoy was given no game to run [no cartridge data]");
         return false;
     }
     if (!environment || !environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &pixel_format)) {
-        log_message(RETRO_LOG_ERROR, "load refused: frontend did not accept XRGB8888");
+        show_message(RETRO_LOG_ERROR, "Your frontend cannot show the picture format GabbaBoy needs "
+                     "[XRGB8888 was refused]");
         return false;
     }
 
@@ -180,7 +249,9 @@ bool retro_load_game(const struct retro_game_info *content)
     if (result == GBB_OK)
         result = gbb_load_rom(instance, rom, content->size);
     if (result != GBB_OK) {
-        log_message(RETRO_LOG_ERROR, "load refused: %s (%d)", load_error(result), (int)result);
+        char text[MESSAGE_CAPACITY];
+        describe_refusal(text, sizeof(text), result, rom, content->size);
+        show_message(RETRO_LOG_ERROR, text);
         gbb_destroy(instance);
         return false;
     }
@@ -192,7 +263,8 @@ bool retro_load_game(const struct retro_game_info *content)
         if (!battery || gbb_copy_battery(instance, battery, size) != GBB_OK) {
             free(battery);
             gbb_destroy(instance);
-            log_message(RETRO_LOG_ERROR, "load refused: cannot initialize battery save");
+            show_message(RETRO_LOG_ERROR, "GabbaBoy ran out of memory while preparing the save area "
+                         "[battery buffer]");
             return false;
         }
     }
@@ -332,8 +404,10 @@ void retro_run(void)
             gbb_error result = gbb_import_battery(game.instance, game.battery, game.battery_size);
             if (result != GBB_OK) {
                 game.import_refused = true;
-                log_message(RETRO_LOG_WARN, "battery save refused (%d); the save is left untouched and "
-                            "this session starts with fresh cartridge RAM", (int)result);
+                char text[MESSAGE_CAPACITY];
+                snprintf(text, sizeof(text), "The saved game was not loaded; your save is left untouched and "
+                         "this session starts fresh [battery import refused, code %d]", (int)result);
+                show_message(RETRO_LOG_WARN, text);
             }
             game.import_pending = false;
         }

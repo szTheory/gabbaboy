@@ -14,7 +14,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import content_info)
+foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   set_tests_properties(libretro_adapter_${case} PROPERTIES PASS_REGULAR_EXPRESSION "PASS ${case}")
@@ -51,3 +51,11 @@ gbb_libretro_adapter_mutant(frame_loop
   [=[while (used < budget && idle_passes < 2u) {]=]
   [=[for (unsigned once = 0; once < 1u; ++once) {]=]
   halt_frames)
+
+# A load refusal that keeps the formatted text but never shows it.
+gbb_libretro_adapter_mutant(silent_refusal
+  [=[        show_message(RETRO_LOG_ERROR, text);
+        gbb_destroy(instance);]=]
+  [=[        (void)text;
+        gbb_destroy(instance);]=]
+  load_refusal)
