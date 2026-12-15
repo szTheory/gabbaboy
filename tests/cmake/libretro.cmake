@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch)
+foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch battery_layout)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -69,6 +69,12 @@ gbb_libretro_adapter_mutant(skip_catch_up
   [=[const gbb_error result = gbb_rtc_catch_up(game.instance, rtc_elapsed);]=]
   [=[const gbb_error result = gbb_rtc_catch_up(game.instance, 0);]=]
   battery_relaunch)
+
+# The control appends the core clock block to raw SAVE_RAM; the layout case must reject the length first.
+gbb_libretro_adapter_mutant(append_clock
+  [=[return game.save_ram_size;]=]
+  [=[return game.save_ram_size + (game.save_ram_size != 0u && game.rtc_size != 0u ? GBB_RTC_BLOCK_SIZE : 0u);]=]
+  battery_layout)
 
 # A load refusal that keeps the formatted text but never shows it.
 gbb_libretro_adapter_mutant(silent_refusal

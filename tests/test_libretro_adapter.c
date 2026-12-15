@@ -4,6 +4,7 @@
  * Every failing check prints "FAIL <case>: file:line expr" and exits 1, so a mutated adapter is told apart
  * from a crash. Unknown case names exit 2. */
 #include "libretro.h"
+#include "gabbaboy/gabbaboy.h"
 
 #include <stdarg.h>
 #include <stdint.h>
@@ -307,6 +308,147 @@ static int battery_relaunch(void)
     REQUIRE(ram[1] == 3u); /* the previously applied three days are not counted again */
     REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
     frontend_save_and_unload();
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 0;
+}
+
+static int check_battery_layout(uint8_t cartridge_type, uint8_t ram_code,
+                                size_t expected_save_size, size_t expected_rtc_size)
+{
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    uint8_t *rom = make_rom(cartridge_type, ram_code);
+    REQUIRE(rom != NULL);
+    REQUIRE(start(rom) == 0);
+
+    void *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t save_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    void *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    REQUIRE(save_size == expected_save_size);
+    REQUIRE((save != NULL) == (expected_save_size != 0u));
+    REQUIRE(rtc_size == expected_rtc_size);
+    REQUIRE((rtc != NULL) == (expected_rtc_size != 0u));
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) == NULL);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM) == 0u);
+    if (cartridge_type == 0x06u) {
+        REQUIRE(save_size == 512u);
+        const uint8_t *bytes = save;
+        for (size_t i = 0; i < save_size; ++i)
+            REQUIRE(bytes[i] == 0xFFu); /* unpacked canonical MBC2 nibbles */
+    }
+
+    retro_run();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == expected_save_size);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_RTC) == expected_rtc_size);
+    retro_reset();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    retro_run();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+
+    retro_deinit();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == NULL);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_RTC) == 0u);
+    return 0;
+}
+
+/* RetroArch truncates a Preview 1 timer .srm at the raw RAM boundary, so its old 21-byte clock tail is not
+ * imported; a fresh clock and the original RAM prefix survive the next full-size write-back. */
+static int battery_layout(void)
+{
+    static const struct {
+        uint8_t type;
+        uint8_t ram_code;
+        size_t save_size;
+        size_t rtc_size;
+    } cases[] = {
+        {0x00u, 0x00u, 0u, 0u},       /* ROM only */
+        {0x05u, 0x00u, 0u, 0u},       /* MBC2 volatile RAM */
+        {0x03u, 0x02u, 8192u, 0u},    /* MBC1 battery RAM */
+        {0x06u, 0x00u, 512u, 0u},     /* MBC2 battery RAM, unpacked */
+        {0x0Fu, 0x00u, 0u, 29u},      /* MBC3 timer only */
+        {0x10u, 0x02u, 8192u, 29u},   /* MBC3 timer + battery RAM */
+        {0x13u, 0x02u, 8192u, 0u},    /* MBC3 battery RAM only */
+        {0x1Bu, 0x03u, 32768u, 0u},   /* MBC5 battery RAM */
+        {0x1Eu, 0x03u, 32768u, 0u},   /* MBC5 rumble + battery RAM */
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+        REQUIRE(check_battery_layout(cases[i].type, cases[i].ram_code,
+                                     cases[i].save_size, cases[i].rtc_size) == 0);
+
+    static const uint8_t preview1_guest[] = {
+        0x3E, 0x0A,                   /* LD A,$0A */
+        0xEA, 0x00, 0x00,             /* LD ($0000),A: enable cartridge RAM/RTC */
+        0xAF, 0xEA, 0x00, 0x40,       /* Select RAM bank 0 */
+        0xFA, 0x00, 0xA0,             /* Read the original save marker */
+        0xEA, 0x02, 0xA0,             /* Record it in a separate RAM byte */
+        0xAF, 0xEA, 0x00, 0x60,       /* Latch RTC: write 0 */
+        0x3E, 0x01, 0xEA, 0x00, 0x60, /* then write 1 */
+        0x3E, 0x0B, 0xEA, 0x00, 0x40, /* Select RTC day low */
+        0xFA, 0x00, 0xA0, 0x47,       /* LD A,($A000); LD B,A */
+        0xAF, 0xEA, 0x00, 0x40,       /* Select RAM bank 0 */
+        0x78, 0xEA, 0x01, 0xA0,       /* LD A,B; LD ($A001),A */
+        0x18, 0xFE                    /* JR -2 */
+    };
+    static uint8_t expected_ram[8192];
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    for (size_t i = 0; i < 8192u + GBB_RTC_BLOCK_SIZE; ++i)
+        g_frontend_store.ram[i] = (uint8_t)(i * 17u + 3u);
+    g_frontend_store.ram[0] = 0x42u;
+    g_frontend_store.ram_size = 8192u + GBB_RTC_BLOCK_SIZE;
+    uint8_t *preview1_clock = g_frontend_store.ram + 8192u;
+    memset(preview1_clock, 0, GBB_RTC_BLOCK_SIZE);
+    preview1_clock[0] = 'G';
+    preview1_clock[1] = 'B';
+    preview1_clock[2] = 'R';
+    preview1_clock[3] = 'T';
+    preview1_clock[4] = 1u;
+    preview1_clock[9] = 12u; /* nonfresh but valid clock tail, lost at the .srm boundary */
+    preview1_clock[10] = 34u;
+    preview1_clock[11] = 5u;
+    preview1_clock[12] = 17u;
+    memcpy(preview1_clock + 14u, preview1_clock + 9u, 5u);
+    memcpy(expected_ram, g_frontend_store.ram, sizeof(expected_ram));
+    g_fake_unix_time = INT64_C(2000000000);
+    g_fake_unix_time_available = true;
+
+    uint8_t *rom = make_rom(0x10u, 0x02u);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, preview1_guest, sizeof(preview1_guest));
+    REQUIRE(start(rom) == 0);
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && ram_size == 8192u);
+    REQUIRE(rtc != NULL && rtc_size == TEST_RTC_REGION_SIZE);
+    REQUIRE(g_frontend_store.rtc_size == 0u); /* Preview 1 supplied no separate .rtc */
+    frontend_load_store();
+    REQUIRE(ram[0] == 0x42u);
+    for (unsigned frame = 0; frame < 3u; ++frame)
+        retro_run();
+    REQUIRE(ram[2] == 0x42u); /* the guest read the prefix before recording it */
+    REQUIRE(ram[1] == 0u);    /* the discarded tail did not advance the fresh clock */
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == ram);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 8192u);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_RTC_REGION_SIZE);
+    expected_ram[1] = 0u;
+    expected_ram[2] = 0x42u;
+    frontend_save_and_unload();
+    REQUIRE(g_frontend_store.ram_size == 8192u);
+    REQUIRE(memcmp(g_frontend_store.ram, expected_ram, sizeof(expected_ram)) == 0);
+    REQUIRE(g_frontend_store.rtc_size == TEST_RTC_REGION_SIZE);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == NULL);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_RTC) == 0u);
     retro_deinit();
     g_fake_unix_time_available = false;
     return 0;
@@ -740,6 +882,7 @@ int main(int argc, char **argv)
         {"stop_wake", stop_wake},
         {"stop_wake_unselected", stop_wake_unselected},
         {"battery_relaunch", battery_relaunch},
+        {"battery_layout", battery_layout},
     };
     if (argc < 2)
         return 2;
