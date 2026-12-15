@@ -3114,22 +3114,22 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->tac = (uint8_t)(value & 7u);
         timer_set_signal(m, timer_input(m), m->time_half_dots);
     }
-    /* MODEL: UNKNOWN GATE-33 research:14 -- serial data and control write behaviour */
+    /* MODEL: UNKNOWN GATE-33 research:14 -- serial data and control write behaviour; rewrite during a transfer applies, restart and cancel are a software choice with no hardware measurement */
     else if (address == 0xFF01) {
-        if (m->serial_active) { m->bus_unsupported = 1; m->bus_unsupported_address = address; }
-        else m->serial_data = value;
+        /* A guest may rewrite SB mid-transfer; the byte is stored and the transfer goes on. */
+        m->serial_data = value;
     }
     else if (address == 0xFF02) {
-        if (m->serial_active) {
-            m->bus_unsupported = 1;
-            m->bus_unsupported_address = address;
+        /* Rewrite during a transfer is a software choice with no hardware measurement: bit 7 clear
+         * cancels, bit 7 set restarts (internal clock counts again, external waits for a partner). */
+        m->serial_control = (uint8_t)(value & 0x81u);
+        m->serial_bits = 0;
+        if (value & 0x80u) {
+            m->serial_active = 1;
+            m->serial_edge_remaining = (value & 1u) ? 512u : 0u;
         } else {
-            m->serial_control = (uint8_t)(value & 0x81u);
-            if (value & 0x80u) {
-                m->serial_active = 1;
-                m->serial_bits = 0;
-                if (value & 1u) m->serial_edge_remaining = 512u;
-            }
+            m->serial_active = 0;
+            m->serial_edge_remaining = 0;
         }
     }
     /* MODEL: UNKNOWN GATE-34 research:14 -- CGB-E NR52 transitions are guest-tested; DMG length retention is unexecuted and remains frozen */

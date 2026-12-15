@@ -75,7 +75,7 @@ occurs exactly once in code and once in the table.
 | GATE-30 | BOTH | - | basis="OAM DMA start requests and byte period are shared; its CPU-rate conversion is declared by GATE-90" | write8 | FF46 records the pending OAM DMA page and starts the shared transfer period |
 | GATE-31 | BOTH | - | basis="DIV reset and frame-sequencer edge use the same selected-speed tap on both models, D-11" | write8 | DIV write resets the counter and clocks the frame sequencer through the shared helper |
 | GATE-32 | UNKNOWN | - | research:14 | write8 | TAC write glitch timing |
-| GATE-33 | UNKNOWN | - | research:14 | write8 | serial data and control write behaviour |
+| GATE-33 | UNKNOWN | - | research:14 | write8 | serial data and control write behaviour; rewrite during a transfer applies, restart and cancel are a software choice with no hardware measurement |
 | GATE-34 | UNKNOWN | - | research:14 | write8 | CGB-E NR52 off/on behavior is guest-tested; DMG length-counter retention has no executed case and remains outside the frozen baseline |
 | GATE-35 | BOTH | - | basis="CGB current-byte alias; DMG alias remains scoped software policy" | write8 | active Wave RAM writes alias the current byte; the CGB guest checks the write/read and latch separation |
 | GATE-36 | BOTH | - | basis="APU register writes are gated by NR52 power; Wave RAM is decoded separately" | write8 | CGB off-state writes are ignored except Wave RAM; read masks and post-on state are guest-checked |

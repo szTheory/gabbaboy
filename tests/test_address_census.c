@@ -55,6 +55,36 @@ static int run_address(gbb_instance *m, uint8_t *rom, const char *mode, uint16_t
     return 0;
 }
 
+/* Guest: start a transfer on the given clock, then rewrite SB and SC while it is pending (cancel,
+ * restart on each clock), then HALT. Serial writes never end a session. */
+static void build_serial_guest(uint8_t *rom, int external) {
+    size_t n = 0x150u;
+    const uint8_t start = external ? 0x80 : 0x81;
+    const uint8_t writes[][2] = {{0x02, start}, {0x01, 0x5A}, {0x02, start}, {0x02, 0x00},
+                                 {0x01, 0xA5}, {0x02, 0x81}, {0x02, 0x80}, {0x01, 0x00}};
+    for (size_t i = 0; i < sizeof(writes) / sizeof(writes[0]); ++i) {
+        rom[n++] = 0x3E; rom[n++] = writes[i][1];
+        rom[n++] = 0xE0; rom[n++] = writes[i][0];
+    }
+    rom[n++] = 0x76;
+}
+
+static int run_serial_rewrites(gbb_instance *m, uint8_t *rom, const char *mode) {
+    for (int external = 0; external <= 1; ++external) {
+        memset(rom + 0x150, 0, 64);
+        build_serial_guest(rom, external);
+        fix_checksum(rom);
+        if (gbb_load_rom(m, rom, 32768u) != GBB_OK) { printf("FAIL census: load serial %s\n", mode); return 1; }
+        const gbb_run_result r = gbb_run(m, RUN_BUDGET, NULL, 0);
+        if (r.reason != GBB_STOP_BUDGET && r.reason != GBB_STOP_HALTED_IDLE &&
+            r.reason != GBB_STOP_OUTPUT_FULL) {
+            printf("FAIL census: %s serial rewrite external=%d reason=%d\n", mode, external, (int)r.reason);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     gbb_profile profile = GBB_PROFILE_DMG_CPU_B;
@@ -89,6 +119,7 @@ int main(int argc, char **argv) {
             ++runs;
         }
     }
+    if (run_serial_rewrites(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
     gbb_destroy(m);
     free(rom);
     printf("PASS census %s runs=%u\n", argv[1], runs);
