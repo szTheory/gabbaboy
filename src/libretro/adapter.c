@@ -174,6 +174,18 @@ static void clock_import_message(gbb_error error)
     show_message(RETRO_LOG_WARN, text);
 }
 
+/* Keep import fault injection in the adapter harness; shipped builds call the core API directly. */
+static gbb_error adapter_import_battery(const uint8_t *bytes, size_t size)
+{
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern gbb_error gbb_libretro_test_import_battery(gbb_instance *instance, const uint8_t *data,
+                                                       size_t data_size);
+    return gbb_libretro_test_import_battery(game.instance, bytes, size);
+#else
+    return gbb_import_battery(game.instance, bytes, size);
+#endif
+}
+
 static void apply_clock_catch_up(void)
 {
     const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
@@ -212,8 +224,8 @@ static void import_battery_regions(void)
     if (game.save_ram_size != 0u) {
         /* The untouched scratch suffix is the fresh core clock for the first RAM import. */
         memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
-        const gbb_error result = gbb_import_battery(game.instance, game.battery_snapshot,
-                                                    game.battery_snapshot_size);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
         if (result != GBB_OK) {
             game.ram_import_refused = true;
             battery_import_message(result);
@@ -223,8 +235,8 @@ static void import_battery_regions(void)
 
     if (game.rtc_size != 0u) {
         memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);
-        const gbb_error result = gbb_import_battery(game.instance, game.battery_snapshot,
-                                                    game.battery_snapshot_size);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
         if (result != GBB_OK) {
             game.rtc_import_refused = true;
             clock_import_message(result);
