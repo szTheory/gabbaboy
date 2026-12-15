@@ -65,7 +65,7 @@
         "bus_unsupported": 0
       },
       "required_fields": [
-        "bus_unsupported_address"
+        "serial_data"
       ],
       "required_categories": [
         "serial"
