@@ -2022,3 +2022,6 @@ address_census_dmg
 address_census_cgb
 address_census_cgb_compat
 address_census_stop_control
+address_census_dmg_upper
+address_census_cgb_upper
+address_census_cgb_compat_upper

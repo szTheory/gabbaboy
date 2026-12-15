@@ -6,7 +6,7 @@
  * state), so a bank switch, an OAM DMA start or an interrupt enable written at one address cannot
  * mask the next. ROMs are built at run time; nothing binary is committed. A failure prints
  * "FAIL census", the mode, the address and the stop reason, and exits 1. Hostile VRAM DMA setups and serial
- * rewrites follow the address sweep. Unknown mode names exit 2. */
+ * rewrites follow the first half of the sweep. Unknown mode names exit 2. */
 #include "gabbaboy/gabbaboy.h"
 #include "gabbaboy_test.h"
 
@@ -131,7 +131,14 @@ static int run_hdma_sequences(gbb_instance *m, uint8_t *rom, const char *mode) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
+    /* "<mode>" visits the first half of the sweep (the I/O page first) and then the serial and
+     * VRAM DMA sequences; "<mode> upper" visits the second half. Each half fits the 60 s test budget. */
+    if (argc != 2 && argc != 3) return 2;
+    int upper = 0;
+    if (argc == 3) {
+        if (strcmp(argv[2], "upper") != 0) return 2;
+        upper = 1;
+    }
     gbb_profile profile = GBB_PROFILE_DMG_CPU_B;
     uint8_t cgb_flag = 0x00;
     if (strcmp(argv[1], "dmg") == 0) {
@@ -151,7 +158,7 @@ int main(int argc, char **argv) {
     unsigned runs = 0;
     /* The I/O page comes first: that is where a restored refusal is most likely, so a failure
      * shows up quickly. Every address from $0000 to $FFFF is still visited exactly once. */
-    for (uint32_t step = 0; step <= 0xFFFFu; ++step) {
+    for (uint32_t step = upper ? 0x8000u : 0u; step <= (upper ? 0xFFFFu : 0x7FFFu); ++step) {
         const uint32_t address = (step + 0xFF00u) & 0xFFFFu;
         /* OAM and VRAM are also exercised with the LCD off, where they are always reachable. */
         const int two = (address >= 0x8000u && address <= 0x9FFFu) ||
@@ -164,10 +171,12 @@ int main(int argc, char **argv) {
             ++runs;
         }
     }
-    if (run_serial_rewrites(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
-    if (run_hdma_sequences(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
+    if (!upper) {
+        if (run_serial_rewrites(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
+        if (run_hdma_sequences(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
+    }
     gbb_destroy(m);
     free(rom);
-    printf("PASS census %s runs=%u\n", argv[1], runs);
+    printf("PASS census %s%s runs=%u\n", argv[1], upper ? " upper" : "", runs);
     return 0;
 }

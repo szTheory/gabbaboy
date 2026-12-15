@@ -10,7 +10,10 @@ set_target_properties(test_address_census PROPERTIES C_EXTENSIONS OFF)
 foreach(mode dmg cgb cgb_compat)
   add_test(NAME address_census_${mode} COMMAND test_address_census ${mode})
   set_tests_properties(address_census_${mode} PROPERTIES
-    TIMEOUT 120 PASS_REGULAR_EXPRESSION "PASS census ${mode} ")
+    TIMEOUT 60 PASS_REGULAR_EXPRESSION "PASS census ${mode} ")
+  add_test(NAME address_census_${mode}_upper COMMAND test_address_census ${mode} upper)
+  set_tests_properties(address_census_${mode}_upper PROPERTIES
+    TIMEOUT 60 PASS_REGULAR_EXPRESSION "PASS census ${mode} upper ")
 endforeach()
 
 # gbb_address_census_mutant(name anchor replacement mode): the real core with one edit, built as its
@@ -44,7 +47,7 @@ function(gbb_address_census_mutant name anchor replacement mode)
     COMMAND ${CMAKE_COMMAND} "-DGBB_CMD=$<TARGET_FILE:test_address_census_${name}>;${mode}"
       -DGBB_EXPECT_CODE=1 "-DGBB_EXPECT_REGEX=FAIL census"
       -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
-  set_tests_properties(address_census_stop_control PROPERTIES TIMEOUT 120)
+  set_tests_properties(address_census_stop_control PROPERTIES TIMEOUT 60)
 endfunction()
 
 # A former refusal restored: the pre-flight map refuses the unused register $FF03 again.
