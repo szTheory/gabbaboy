@@ -186,6 +186,18 @@ static gbb_error adapter_import_battery(const uint8_t *bytes, size_t size)
 #endif
 }
 
+/* Keep copy fault injection in the adapter harness; shipped builds call the core API directly. */
+static gbb_error adapter_copy_battery(gbb_instance *instance, uint8_t *bytes, size_t capacity)
+{
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern gbb_error gbb_libretro_test_copy_battery(const gbb_instance *source, uint8_t *output,
+                                                     size_t output_capacity);
+    return gbb_libretro_test_copy_battery(instance, bytes, capacity);
+#else
+    return gbb_copy_battery(instance, bytes, capacity);
+#endif
+}
+
 static void apply_clock_catch_up(void)
 {
     const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
@@ -251,8 +263,8 @@ static void refresh_battery_regions(void)
 {
     if (game.battery_snapshot_size == 0u || game.ram_import_refused)
         return;
-    const gbb_error result = gbb_copy_battery(game.instance, game.battery_snapshot,
-                                              game.battery_snapshot_size);
+    const gbb_error result = adapter_copy_battery(game.instance, game.battery_snapshot,
+                                                   game.battery_snapshot_size);
     if (result != GBB_OK) {
         log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
         return;
@@ -471,7 +483,7 @@ bool retro_load_game(const struct retro_game_info *content)
         return false;
     }
     if (battery_snapshot_size != 0u &&
-        gbb_copy_battery(instance, candidate_snapshot, battery_snapshot_size) != GBB_OK) {
+        adapter_copy_battery(instance, candidate_snapshot, battery_snapshot_size) != GBB_OK) {
         free(candidate_save_ram);
         free(candidate_rtc);
         free(candidate_snapshot);

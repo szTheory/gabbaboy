@@ -44,6 +44,9 @@ static unsigned g_fake_unix_time_calls;
 static unsigned g_battery_import_calls;
 static unsigned g_battery_import_fail_call;
 static unsigned g_battery_import_failures;
+static unsigned g_battery_copy_calls;
+static unsigned g_battery_copy_fail_call;
+static unsigned g_battery_copy_failures;
 
 enum { TEST_RTC_REGION_SIZE = 29 };
 static struct {
@@ -73,6 +76,19 @@ gbb_error gbb_libretro_test_import_battery(gbb_instance *instance, const uint8_t
         return GBB_INVALID_ARGUMENT;
     }
     return gbb_import_battery(instance, bytes, size);
+}
+
+/* Inject one failed snapshot and poison only the adapter's private output buffer. */
+gbb_error gbb_libretro_test_copy_battery(const gbb_instance *instance, uint8_t *bytes, size_t capacity)
+{
+    ++g_battery_copy_calls;
+    if (g_battery_copy_fail_call != 0u && g_battery_copy_calls == g_battery_copy_fail_call) {
+        ++g_battery_copy_failures;
+        if (bytes != NULL && capacity <= 65536u)
+            memset(bytes, 0xC7, capacity);
+        return GBB_INVALID_ARGUMENT;
+    }
+    return gbb_copy_battery(instance, bytes, capacity);
 }
 
 static void frontend_log(enum retro_log_level level, const char *format, ...)
@@ -920,6 +936,105 @@ static int rtc_refused(void)
     return 0;
 }
 
+/* Failed exports keep the published snapshot stable, then recover and preserve the current game on load failure. */
+static int battery_copy_failure(void)
+{
+    static const uint8_t program[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00, /* enable MBC3 RAM/RTC */
+        0xAF, 0xEA, 0x00, 0x40,       /* select RAM bank 0 */
+        0x3E, 0x5A, 0xEA, 0x00, 0xA0, /* write new guest progress */
+        0x18, 0xFE,                   /* loop */
+    };
+
+    uint8_t *seed_rom = make_rom(0x10, 0x02);
+    REQUIRE(seed_rom != NULL);
+    REQUIRE(start(seed_rom) == 0);
+    uint8_t valid_rtc[TEST_RTC_REGION_SIZE];
+    uint8_t *seed_rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(seed_rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == sizeof(valid_rtc));
+    memcpy(valid_rtc, seed_rtc, sizeof(valid_rtc));
+    retro_deinit();
+
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    memset(g_frontend_store.ram, 0xFF, 8192u);
+    g_frontend_store.ram[0] = 0x42u;
+    g_frontend_store.ram_size = 8192u;
+    memcpy(g_frontend_store.rtc, valid_rtc, sizeof(valid_rtc));
+    write_i64_le(g_frontend_store.rtc + GBB_RTC_BLOCK_SIZE, INT64_C(2000000000));
+    g_frontend_store.rtc_size = TEST_RTC_REGION_SIZE;
+    g_frontend_store.rtc_present = true;
+    g_fake_unix_time = INT64_C(2000000010);
+    g_fake_unix_time_available = true;
+    g_battery_copy_calls = 0u;
+    g_battery_copy_fail_call = 0u;
+    g_battery_copy_failures = 0u;
+
+    uint8_t *rom = make_rom(0x10, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, program, sizeof(program));
+    REQUIRE(start(rom) == 0);
+    frontend_load_store();
+
+    uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(save != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 8192u);
+    REQUIRE(rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_RTC_REGION_SIZE);
+    uint8_t before_ram[8192u];
+    uint8_t before_rtc[TEST_RTC_REGION_SIZE];
+    memcpy(before_ram, save, sizeof(before_ram));
+    memcpy(before_rtc, rtc, sizeof(before_rtc));
+
+    g_battery_copy_fail_call = g_battery_copy_calls + 1u; /* the next copy is this frame's snapshot */
+    retro_run();
+    REQUIRE(g_battery_copy_calls == 2u && g_battery_copy_failures == 1u);
+    REQUIRE(memcmp(save, before_ram, sizeof(before_ram)) == 0);
+    REQUIRE(memcmp(rtc, before_rtc, sizeof(before_rtc)) == 0);
+    REQUIRE(strstr(seen.log, "Game clock advanced by 10 seconds") != NULL);
+    REQUIRE(strstr(seen.log, "Battery snapshot failed (code 1)") != NULL);
+
+    g_battery_copy_fail_call = 0u;
+    for (unsigned frame = 0; frame < 2u; ++frame) {
+        retro_run();
+        REQUIRE(g_battery_copy_calls == 3u + frame);
+        REQUIRE(g_battery_copy_failures == 1u);
+    }
+    REQUIRE(save[0] == 0x5Au); /* the completed guest write appeared after copy recovery */
+    REQUIRE(memcmp(rtc, before_rtc, sizeof(before_rtc)) != 0); /* clock and stamp were published together */
+
+    uint8_t recovered_ram[8192u];
+    uint8_t recovered_rtc[TEST_RTC_REGION_SIZE];
+    memcpy(recovered_ram, save, sizeof(recovered_ram));
+    memcpy(recovered_rtc, rtc, sizeof(recovered_rtc));
+
+    uint8_t *candidate_rom = make_rom(0x10, 0x02);
+    REQUIRE(candidate_rom != NULL);
+    fix_checksum(candidate_rom);
+    static const char candidate_path[] = "/home/SentinelUser/candidate.gb";
+    const struct retro_game_info candidate = {candidate_path, candidate_rom, ROM_BYTES, NULL};
+    g_battery_copy_fail_call = g_battery_copy_calls + 1u;
+    const bool candidate_loaded = retro_load_game(&candidate);
+    free(candidate_rom);
+    REQUIRE(!candidate_loaded);
+    REQUIRE(g_battery_copy_calls == 5u && g_battery_copy_failures == 2u);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(memcmp(save, recovered_ram, sizeof(recovered_ram)) == 0);
+    REQUIRE(memcmp(rtc, recovered_rtc, sizeof(recovered_rtc)) == 0);
+    REQUIRE(seen.messages == 1u);
+    REQUIRE(strstr(seen.message, "[initial battery snapshot failed]") != NULL);
+    REQUIRE(strstr(seen.message, "Sentinel") == NULL && strstr(seen.log, "Sentinel") == NULL);
+
+    g_battery_copy_fail_call = 0u;
+    frontend_save_and_unload(); /* explicitly unload the retained prior game */
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == NULL);
+    REQUIRE(g_frontend_store.ram[0] == 0x5Au);
+    REQUIRE(memcmp(g_frontend_store.rtc, recovered_rtc, sizeof(recovered_rtc)) == 0);
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 0;
+}
+
 /* Load content the adapter must refuse, with a sentinel path the messages must never repeat. Exactly one
  * message arrives, it is the expected text, and the log holds the same text once. */
 static int refusal(const char *expect, const uint8_t *data, size_t size)
@@ -1203,6 +1318,7 @@ int main(int argc, char **argv)
         {"stop_wake_unselected", stop_wake_unselected},
         {"battery_relaunch", battery_relaunch},
         {"battery_layout", battery_layout},
+        {"battery_copy_failure", battery_copy_failure},
     };
     if (argc < 2)
         return 2;

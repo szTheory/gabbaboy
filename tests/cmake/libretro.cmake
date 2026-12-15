@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch battery_layout)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch battery_layout battery_copy_failure)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -96,6 +96,18 @@ gbb_libretro_adapter_mutant(write_refused_rtc
   [=[    if (game.rtc_size == 0u)
         return;]=]
   rtc_refused write)
+
+# Publishing poisoned private scratch after a failed snapshot must be detected by the byte-preservation case.
+gbb_libretro_adapter_mutant(publish_failed_copy
+  [=[    if (result != GBB_OK) {
+        log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
+        return;
+    }]=]
+  [=[    if (result == GBB_BUFFER_TOO_SMALL) {
+        log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
+        return;
+    }]=]
+  battery_copy_failure)
 
 # A load refusal that keeps the formatted text but never shows it.
 gbb_libretro_adapter_mutant(silent_refusal
