@@ -350,7 +350,7 @@
       ],
       "approval_basis": "The phase owner approved the behavior-version bump in the Phase 31 context before implementation; Phase 31 plan 09 executes it. Authority: AGENTS.md#Workflow-contract.",
       "approved_by": "phase-owner",
-      "base_revision": "c5755e4d96ceaaf7ed49f9e821abe40611fa8408",
+      "base_revision": "1a1401b98c958600fa8c765563522d32e8ae5418",
       "decision": "Advance the native-state behavior token from 2 to 3 once, after every Phase 31 behavior change, and keep format version 2 and release 0.5.0.",
       "decision_refs": [
         "DECISIONS.md#D-113",
