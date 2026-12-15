@@ -37,6 +37,25 @@ static struct {
  * the pixel format. */
 static int g_message_version = 1;
 static int g_refuse_xrgb;
+static int64_t g_fake_unix_time;
+static bool g_fake_unix_time_available;
+
+enum { TEST_RTC_REGION_SIZE = 29 };
+static struct {
+    uint8_t ram[65536];
+    size_t ram_size;
+    uint8_t rtc[TEST_RTC_REGION_SIZE];
+    size_t rtc_size;
+} g_frontend_store;
+
+/* The adapter's private test seam. Production builds do not export this function. */
+bool gbb_libretro_test_time(int64_t *out)
+{
+    if (!out || !g_fake_unix_time_available)
+        return false;
+    *out = g_fake_unix_time;
+    return true;
+}
 
 static void frontend_log(enum retro_log_level level, const char *format, ...)
 {
@@ -151,6 +170,148 @@ static int start(uint8_t *rom)
     return loaded ? 0 : 1;
 }
 
+/* Model RetroArch's save loading: it copies only a positive file prefix after load and before the first
+ * frame, truncating longer files at the adapter's advertised memory size. */
+static void frontend_load_store(void)
+{
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    if (ram && ram_size && g_frontend_store.ram_size) {
+        const size_t count = g_frontend_store.ram_size < ram_size ? g_frontend_store.ram_size : ram_size;
+        memcpy(ram, g_frontend_store.ram, count);
+    }
+
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    if (rtc && rtc_size && g_frontend_store.rtc_size) {
+        const size_t count = g_frontend_store.rtc_size < rtc_size ? g_frontend_store.rtc_size : rtc_size;
+        memcpy(rtc, g_frontend_store.rtc, count);
+    }
+}
+
+/* Model the frontend writing whole, currently advertised regions before it unloads the game. */
+static void frontend_save_and_unload(void)
+{
+    const uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    if (ram && ram_size <= sizeof(g_frontend_store.ram)) {
+        memcpy(g_frontend_store.ram, ram, ram_size);
+        g_frontend_store.ram_size = ram_size;
+    }
+
+    const uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    if (rtc && rtc_size <= sizeof(g_frontend_store.rtc)) {
+        memcpy(g_frontend_store.rtc, rtc, rtc_size);
+        g_frontend_store.rtc_size = rtc_size;
+    }
+    retro_unload_game();
+}
+
+static int battery_relaunch(void)
+{
+    static const uint8_t first_program[] = {
+        0x3E, 0x0A,                   /* LD A,$0A */
+        0xEA, 0x00, 0x00,             /* LD ($0000),A: enable cartridge RAM/RTC */
+        0xAF,                         /* XOR A */
+        0xEA, 0x00, 0x40,             /* LD ($4000),A: select RAM bank 0 */
+        0x3E, 0x5A,                   /* LD A,$5A */
+        0xEA, 0x00, 0xA0,             /* LD ($A000),A: game progress marker */
+        0x3E, 0x08,                   /* LD A,$08: RTC seconds */
+        0xEA, 0x00, 0x40,             /* LD ($4000),A */
+        0xAF,                         /* XOR A */
+        0xEA, 0x00, 0xA0,             /* LD ($A000),A */
+        0x3E, 0x09, 0xEA, 0x00, 0x40, /* Select RTC minutes */
+        0xAF, 0xEA, 0x00, 0xA0,       /* Clear minutes */
+        0x3E, 0x0A, 0xEA, 0x00, 0x40, /* Select RTC hours */
+        0xAF, 0xEA, 0x00, 0xA0,       /* Clear hours */
+        0x3E, 0x0B, 0xEA, 0x00, 0x40, /* Select RTC day low */
+        0xAF, 0xEA, 0x00, 0xA0,       /* Clear day low */
+        0x3E, 0x0C, 0xEA, 0x00, 0x40, /* Select RTC day high */
+        0xAF, 0xEA, 0x00, 0xA0,       /* Clear day high */
+        0xAF, 0xEA, 0x00, 0x60,       /* Latch RTC: write 0 */
+        0x3E, 0x01, 0xEA, 0x00, 0x60, /* then write 1 */
+        0x18, 0xFE                    /* JR -2 */
+    };
+    static const uint8_t second_program[] = {
+        0x3E, 0x0A,                   /* LD A,$0A */
+        0xEA, 0x00, 0x00,             /* LD ($0000),A: enable cartridge RAM/RTC */
+        0xAF,                         /* XOR A */
+        0xEA, 0x00, 0x40,             /* LD ($4000),A: select RAM bank 0 */
+        0xFA, 0x00, 0xA0,             /* LD A,($A000): read marker before writing anything */
+        0xEA, 0x02, 0xA0,             /* LD ($A002),A: record what the fresh guest observed */
+        0xAF, 0xEA, 0x00, 0x60,       /* Latch RTC: write 0 */
+        0x3E, 0x01, 0xEA, 0x00, 0x60, /* then write 1 */
+        0x3E, 0x0B, 0xEA, 0x00, 0x40, /* Select latched RTC day low */
+        0xFA, 0x00, 0xA0, 0x47,      /* LD A,($A000); LD B,A */
+        0xAF, 0xEA, 0x00, 0x40,       /* Select RAM bank 0 for the guest result */
+        0x78,                         /* LD A,B */
+        0xEA, 0x01, 0xA0,             /* LD ($A001),A: expose day to the test */
+        0x18, 0xFE                    /* JR -2 */
+    };
+    const int64_t initial_time = INT64_C(2000000000);
+    g_fake_unix_time = initial_time;
+    g_fake_unix_time_available = true;
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+
+    uint8_t *rom = make_rom(0x10, 0x02); /* timer + 8 KiB battery RAM */
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, first_program, sizeof(first_program));
+    REQUIRE(start(rom) == 0);
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && ram_size == 8192u);
+    REQUIRE(rtc != NULL && rtc_size == TEST_RTC_REGION_SIZE && rtc != ram);
+    frontend_load_store();
+    for (unsigned frame = 0; frame < 3u; ++frame)
+        retro_run();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == ram);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(ram[0] == 0x5Au);
+    REQUIRE(rtc[0] == 'G' && rtc[1] == 'B' && rtc[2] == 'R' && rtc[3] == 'T');
+
+    frontend_save_and_unload();
+    REQUIRE(g_frontend_store.ram_size == 8192u);
+    REQUIRE(g_frontend_store.ram[0] == 0x5Au);
+    REQUIRE(g_frontend_store.rtc_size == TEST_RTC_REGION_SIZE);
+    g_fake_unix_time += INT64_C(259200); /* three closed days */
+
+    rom = make_rom(0x10, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, second_program, sizeof(second_program));
+    REQUIRE(start(rom) == 0); /* new adapter instance and independently generated guest */
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 8192u);
+    REQUIRE(rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_RTC_REGION_SIZE);
+    frontend_load_store();
+    for (unsigned frame = 0; frame < 3u; ++frame)
+        retro_run();
+    REQUIRE(ram[2] == 0x5Au); /* the second guest read the original progress marker */
+    REQUIRE(ram[1] == 3u);     /* the guest-latched RTC day includes the closed interval */
+    frontend_save_and_unload();
+
+    rom = make_rom(0x10, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, second_program, sizeof(second_program));
+    REQUIRE(start(rom) == 0); /* no additional host time has elapsed */
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && rtc != NULL);
+    frontend_load_store();
+    for (unsigned frame = 0; frame < 3u; ++frame)
+        retro_run();
+    REQUIRE(ram[2] == 0x5Au);
+    REQUIRE(ram[1] == 3u); /* the previously applied three days are not counted again */
+    REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
+    frontend_save_and_unload();
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 0;
+}
+
 static int every_pixel_is(uint32_t colour)
 {
     for (size_t i = 0; i < WIDTH * HEIGHT; ++i)
@@ -244,41 +405,57 @@ static int halt_frames(void)
     return 0;
 }
 
-/* The frontend fills SAVE_RAM with bytes the core refuses (the clock block has the wrong magic). The guest
- * writes cartridge RAM and turns the screen dark once the value reads back, so the write really happened. */
+/* A hostile clock cannot reject good RAM or have its buffer rewritten by this session. */
 static int refused_import(void)
 {
     static const uint8_t program[] = {
         0xAF, 0xE0, 0x47,       /* XOR A; LDH (BGP),A        white */
         0x3E, 0x0A,             /* LD A,$0A */
         0xEA, 0x00, 0x00,       /* LD ($0000),A              enable cartridge RAM */
-        0x3E, 0x42,             /* LD A,$42 */
-        0xEA, 0x00, 0xA0,       /* LD ($A000),A */
+        0xAF,                   /* XOR A */
+        0xEA, 0x00, 0x40,       /* LD ($4000),A              select RAM bank 0 */
         0xFA, 0x00, 0xA0,       /* LD A,($A000) */
         0xFE, 0x42,             /* CP $42 */
-        0x20, 0xF4,             /* JR NZ,-12 */
+        0x20, 0x04,             /* JR NZ,+4: the good save must be imported */
         0x3E, 0xFF, 0xE0, 0x47, /* LD A,$FF; LDH (BGP),A     dark */
-        0x18, 0xEE,             /* JR -18 */
+        0x18, 0xFE,             /* JR -2 */
     };
-    static uint8_t before[9000];
     uint8_t *rom = make_rom(0x10, 0x02); /* MBC3 with timer, 8 KiB of battery RAM */
     REQUIRE(rom != NULL);
     memcpy(rom + 0x150, program, sizeof(program));
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    memset(g_frontend_store.ram, 0xFF, 8192u);
+    g_frontend_store.ram[0] = 0x42;
+    g_frontend_store.ram_size = 8192u;
+    memset(g_frontend_store.rtc, 0x5A, sizeof(g_frontend_store.rtc));
+    g_frontend_store.rtc[0] = 'X'; /* invalid GBRT magic, while the RAM file is valid */
+    g_frontend_store.rtc_size = sizeof(g_frontend_store.rtc);
+    g_fake_unix_time = INT64_C(2000000000);
+    g_fake_unix_time_available = true;
     REQUIRE(start(rom) == 0);
+    frontend_load_store();
 
     uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
     const size_t size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
-    REQUIRE(save != NULL && size > 8192u && size <= sizeof(before));
-    memset(save, 0x5A, size);
-    memcpy(before, save, size);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(save != NULL && size == 8192u);
+    REQUIRE(rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_RTC_REGION_SIZE);
+    uint8_t before[TEST_RTC_REGION_SIZE];
+    memcpy(before, rtc, sizeof(before));
     for (unsigned frame = 0; frame < 60u; ++frame)
         retro_run();
     REQUIRE(every_pixel_is(0x000000u));
     REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
-    REQUIRE(memcmp(save, before, size) == 0);
+    REQUIRE(save[0] == 0x42u);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(memcmp(rtc, before, sizeof(before)) == 0);
     REQUIRE(seen.messages == 1u);
-    REQUIRE(strstr(seen.message, "The saved game was not loaded") != NULL && strstr(seen.message, "[") != NULL);
+    static const char clock_refusal[] = "The game clock was not loaded; your saved game is fine and the clock "
+                                        "starts over this session [clock file refused, code ";
+    REQUIRE(strncmp(seen.message, clock_refusal, sizeof(clock_refusal) - 1u) == 0);
+    REQUIRE(strstr(seen.message, "]") != NULL);
     retro_deinit();
+    g_fake_unix_time_available = false;
     return 0;
 }
 
@@ -562,6 +739,7 @@ int main(int argc, char **argv)
         {"lockup_continue", lockup_continue},
         {"stop_wake", stop_wake},
         {"stop_wake_unselected", stop_wake_unselected},
+        {"battery_relaunch", battery_relaunch},
     };
     if (argc < 2)
         return 2;

@@ -4,17 +4,20 @@
 # the test executable; the loadable module is a separate, Linux-only packaging concern.
 
 function(gbb_libretro_adapter_executable target adapter_source)
-  add_executable(${target} "${PROJECT_SOURCE_DIR}/tests/test_libretro_adapter.c" "${adapter_source}")
-  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src/libretro")
+  add_executable(${target} "${PROJECT_SOURCE_DIR}/tests/test_libretro_adapter.c" "${adapter_source}"
+    "${PROJECT_SOURCE_DIR}/src/player/catch_up_policy.c")
+  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src/libretro"
+    "${PROJECT_SOURCE_DIR}/src/player")
   target_link_libraries(${target} PRIVATE GabbaBoy::core)
   target_compile_features(${target} PRIVATE c_std_17)
-  target_compile_definitions(${target} PRIVATE GABBABOY_LIBRETRO_VERSION="${PROJECT_VERSION}")
+  target_compile_definitions(${target} PRIVATE GABBABOY_LIBRETRO_VERSION="${PROJECT_VERSION}"
+    GABBABOY_LIBRETRO_TEST=1)
   set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
 endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected)
+foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -60,6 +63,12 @@ gbb_libretro_adapter_mutant(frame_loop
   [=[while (used < budget && idle_passes < 2u) {]=]
   [=[for (unsigned once = 0; once < 1u; ++once) {]=]
   halt_frames)
+
+# The control skips the adapter's positive elapsed-time application; the guest must observe the wrong day.
+gbb_libretro_adapter_mutant(skip_catch_up
+  [=[const gbb_error result = gbb_rtc_catch_up(game.instance, rtc_elapsed);]=]
+  [=[const gbb_error result = gbb_rtc_catch_up(game.instance, 0);]=]
+  battery_relaunch)
 
 # A load refusal that keeps the formatted text but never shows it.
 gbb_libretro_adapter_mutant(silent_refusal
