@@ -62,3 +62,47 @@ unproven. The accepted v0.4 gaps remain unchanged: seven requirements are Comple
 Pending, Phase 24 Task 7 is incomplete, Phase 20/21/23.1 verification is stale, and the D-103
 exact-final-head gate remains unfulfilled. No owner gameplay, image-reading, or physical-hardware
 action is expected.
+
+## Phase 31 — play does not halt
+
+This section records what the development core does now where it used to stop the session, and what
+no evidence yet covers. It is an unreleased note, not a qualification of any release.
+
+What changed, former stop by former stop:
+
+- A read from cartridge RAM that is not present, from unused I/O and from the unusable range
+  `$FEA0-$FEFF` now returns a documented value and the guest keeps running on the DMG and CGB
+  profiles. Every address can be read and written without ending the run.
+- A write to the serial registers while a transfer is pending, with no link partner, is applied
+  instead of ending the run. A control write cancels or restarts the transfer, and an external clock
+  stays pending. Save and load continue identically.
+- STOP wakes on a press of a selected joypad button with no host wake event. STOP while a selected
+  button is already held does not stop the machine; it halts, or does nothing when an enabled
+  interrupt is pending.
+- An illegal opcode locks the CPU, and the clock, picture, sound and timers keep running. The
+  lockup is cleared by reset.
+- A VRAM DMA with an unusable source reads `$FF`, and a destination outside the selected VRAM bank
+  folds back into it. The invalid-block stop is gone.
+- The libretro core delivers one frame and its audio per call even for a game that halts the CPU
+  many times per frame, keeps running through STOP and a locked-up game, and shows an on-screen
+  message with the reason when a game or battery import cannot load.
+- Native states now carry behavior version 3 with format version 2. States written by behavior
+  version 2 are refused; battery saves are unaffected.
+
+Choices made without hardware evidence (software choices): the serial restart and cancel behavior,
+the values read from the unusable range and unused I/O, the destination wrap of a VRAM DMA, the
+decision that STOP with a held button halts or does nothing, and the timing of the CPU lockup.
+
+Not covered:
+
+- DMG sprite DMA from ROM or cartridge RAM was not changed.
+- The SDL player and the host runner frame loops were not audited for guests that halt the CPU many
+  times per frame. HALT-04 covers the libretro core only, and a reading of the source suggests those
+  loops may not fill a frame. This is tracked as a pending todo in the planning notes.
+- The invalid-state fatal stop in the libretro adapter has no automated test, because public calls
+  cannot reach that state.
+- The owner-game replay of the title-screen stop has not run. HALT-02 stays open until that replay
+  runs and passes or the owner accepts it as unverified.
+- The Linux shared-library build and the Steam Deck install belong to the release phase and have not
+  run. No Deck check has been performed.
+- Real saves must not be used with a development core until the save phase.
