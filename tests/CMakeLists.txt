@@ -478,7 +478,7 @@ add_test(NAME cgb_hdma_overflow_policy_controls
   COMMAND ${CMAKE_COMMAND}
     "-DGBB_CMD=$<TARGET_FILE:test_cgb_hdma_internal>;overflow_flip"
     -DGBB_EXPECT_CODE=1
-    -DGBB_EXPECT_REGEX=overflow\ policy:\ cursor\ wrapped
+    -DGBB_EXPECT_REGEX=overflow\ policy:\ destination\ did\ not\ fold\ into\ the\ selected\ VRAM\ bank
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 
 # Public-API guest wake/steal cases use original inline CGB ROMs and the installed core API.
@@ -2907,7 +2907,7 @@ set(GBB_NATIVE_GUIDE_CGB_PHRASES
   "returns `GBB_UNSUPPORTED_EXECUTION_MODE`"
   "returns `GBB_UNSUPPORTED_PROFILE` on the CGB profile"
   "follows the selected WRAM bank"
-  "stop with `GBB_STOP_UNSUPPORTED_BUS`"
+  "returns a documented value instead of"
   "bit 15 is rejected, not masked"
   "a set never recolours a completed frame"
   "minimum pitch is 320 bytes"

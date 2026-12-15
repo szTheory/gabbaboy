@@ -197,7 +197,7 @@ static int case_hdma_visibility(void) {
     REQUIRE(hdma_visibility_matches_compat(&compat));
     REQUIRE(!hdma_visibility_matches_cgb(&compat) && !hdma_visibility_matches_compat(&cgb));
     for (uint16_t address = 0xFF51; address <= 0xFF55; ++address)
-        REQUIRE(expect_probe(V_DMG, NULL, 0, address, STOP) == 0);
+        REQUIRE(expect_probe(V_DMG, NULL, 0, address, 0xFF) == 0);
     PASS("cgb_hdma_visibility");
     return 0;
 }
@@ -281,14 +281,13 @@ static int case_vbk_tracer(void) {
     REQUIRE(vb == 0);
     gbb_destroy(m);
 
-    /* DMG: a read still stops atomically, a write is a silent no-op (C4). */
+    /* DMG: the read returns $FF without stopping, a write is a silent no-op (C4). */
     prog d = { {0}, 0 };
     keep_io(&d, 0x4F, 0);
     m = load_view(V_DMG, d.b, d.n, NULL, 0);
     REQUIRE(m != NULL);
-    REQUIRE(gbb_run(m, RUN_BUDGET, NULL, 0).reason == GBB_STOP_UNSUPPORTED_BUS);
-    REQUIRE(reject_atomically(m) == 0);
-    REQUIRE(gbb_test_last_unsupported_address(m) == 0xFF4F);
+    REQUIRE(gbb_run(m, RUN_BUDGET, NULL, 0).reason != GBB_STOP_UNSUPPORTED_BUS);
+    REQUIRE(hram(m, 0) == 0xFF);
     gbb_destroy(m);
 
     prog w = { {0}, 0 };
@@ -352,9 +351,9 @@ static int case_svbk_select(void) {
     REQUIRE(gbb_peek_ram(m, 0xD000) == 0x66);
     gbb_destroy(m);
 
-    /* DMG: read stops; write is a no-op and WRAM stays on bank 1. */
+    /* DMG: the read returns $FF; write is a no-op and WRAM stays on bank 1. */
     const uint8_t none[1] = {0};
-    REQUIRE(expect_probe(V_DMG, none, 0, 0xFF70, STOP) == 0);
+    REQUIRE(expect_probe(V_DMG, none, 0, 0xFF70, 0xFF) == 0);
     prog d = { {0}, 0 };
     write_io(&d, 0x70, 0x05);
     write_io(&d, 0x80, 0x01);
@@ -371,7 +370,7 @@ static int case_svbk_select(void) {
 }
 
 /* Addresses that no register owns on the CGB profile: a write is ignored and a read returns $FF in
- * both CGB columns, while the DMG profile keeps stopping on the ones it always stopped on. */
+ * both CGB columns, while the DMG profile also reads $FF from them and ignores the write. */
 static int case_unmapped_cgb(void) {
     uint16_t addrs[64];
     size_t n = 0;
@@ -392,11 +391,13 @@ static int case_unmapped_cgb(void) {
         REQUIRE(expect_probe(V_CGB, setup, sizeof(setup), addrs[i], 0xFF) == 0);
         REQUIRE(expect_probe(V_COMPAT, setup, sizeof(setup), addrs[i], 0xFF) == 0);
     }
-    /* Control: the DMG profile still stops on a sample of them, so the probe distinguishes the
-     * profiles rather than always seeing $FF. */
+    /* The DMG profile reads $FF too, even after a write of $5A, so the write was ignored. */
     const uint16_t dmg_stops[] = { 0xFF03, 0xFF0E, 0xFF15, 0xFF2F, 0xFF4E, 0xFF50, 0xFF67, 0xFF78, 0xFF7F };
     for (size_t i = 0; i < sizeof(dmg_stops) / sizeof(dmg_stops[0]); ++i)
-        REQUIRE(expect_probe(V_DMG, NULL, 0, dmg_stops[i], STOP) == 0);
+    {
+        const uint8_t setup[] = { 0x3E, 0x5A, 0xE0, (uint8_t)dmg_stops[i] };
+        REQUIRE(expect_probe(V_DMG, setup, sizeof(setup), dmg_stops[i], 0xFF) == 0);
+    }
     PASS("cgb_visibility_unmapped_cgb");
     return 0;
 }
@@ -413,21 +414,21 @@ static int case_boundaries(void) {
     static const boundary_cell cells[] = {
         /* FF4B / FF4C */
         { "FF4B WX",     {0x3E, 0x5A, 0xE0, 0x4B}, 4, 0xFF4B, 0x5A, 0x5A, 0x5A },
-        { "FF4C KEY0",   {0}, 0, 0xFF4C, STOP, 0xFF, 0xFF },
+        { "FF4C KEY0",   {0}, 0, 0xFF4C, 0xFF, 0xFF, 0xFF },
         /* FF4F / FF50 */
-        { "FF4F VBK",    {0}, 0, 0xFF4F, STOP, 0xFE, 0xFE },
-        { "FF50",        {0}, 0, 0xFF50, STOP, 0xFF, 0xFF },
+        { "FF4F VBK",    {0}, 0, 0xFF4F, 0xFF, 0xFE, 0xFE },
+        { "FF50",        {0}, 0, 0xFF50, 0xFF, 0xFF, 0xFF },
         /* FF74 and FF75 / FF76 */
-        { "FF74 init",   {0}, 0, 0xFF74, STOP, 0x00, 0xFF },
-        { "FF74 stored", {0x3E, 0x33, 0xE0, 0x74}, 4, 0xFF74, STOP, 0x33, 0xFF },
-        { "FF75 init",   {0}, 0, 0xFF75, STOP, 0x8F, 0x8F },
-        { "FF75 stored", {0x3E, 0xA5, 0xE0, 0x75}, 4, 0xFF75, STOP, 0xAF, 0xAF },
-        { "FF76",        {0}, 0, 0xFF76, STOP, 0x00, 0xFF },
+        { "FF74 init",   {0}, 0, 0xFF74, 0xFF, 0x00, 0xFF },
+        { "FF74 stored", {0x3E, 0x33, 0xE0, 0x74}, 4, 0xFF74, 0xFF, 0x33, 0xFF },
+        { "FF75 init",   {0}, 0, 0xFF75, 0xFF, 0x8F, 0x8F },
+        { "FF75 stored", {0x3E, 0xA5, 0xE0, 0x75}, 4, 0xFF75, 0xFF, 0xAF, 0xAF },
+        { "FF76",        {0}, 0, 0xFF76, 0xFF, 0x00, 0xFF },
         /* FF77 / FF78 */
-        { "FF77",        {0}, 0, 0xFF77, STOP, 0x00, 0xFF },
-        { "FF78",        {0}, 0, 0xFF78, STOP, 0xFF, 0xFF },
+        { "FF77",        {0}, 0, 0xFF77, 0xFF, 0x00, 0xFF },
+        { "FF78",        {0}, 0, 0xFF78, 0xFF, 0xFF, 0xFF },
         /* FF7F / FF80 */
-        { "FF7F",        {0}, 0, 0xFF7F, STOP, 0xFF, 0xFF },
+        { "FF7F",        {0}, 0, 0xFF7F, 0xFF, 0xFF, 0xFF },
         { "FF80 HRAM",   {0x3E, 0x42, 0xE0, 0x80}, 4, 0xFF80, 0x42, 0x42, 0x42 },
     };
     for (size_t i = 0; i < sizeof(cells) / sizeof(cells[0]); ++i) {
@@ -736,8 +737,8 @@ static int case_ir_modes(void) {
         REQUIRE(ir_guest_byte_matches("cgb-ir-modes", "COMPAT", (unsigned)i,
                                       compat.reads[i], 0xFF));
 
-    /* DMG retains its prior fail-closed read and ignored-write policy. */
-    REQUIRE(expect_probe(V_DMG, NULL, 0, 0xFF56, STOP) == 0);
+    /* DMG reads $FF and ignores the write. */
+    REQUIRE(expect_probe(V_DMG, NULL, 0, 0xFF56, 0xFF) == 0);
     prog dmg_write = { {0}, 0 };
     write_io(&dmg_write, 0x56, 0xC1);
     write_io(&dmg_write, 0x80, 0x5A);
@@ -948,18 +949,18 @@ static void fill_cgb(void) {
     add_cell(V_CGB, 0xFF77, 0x00, 0x5A, 0x00, 0xA5, 0x00, K_IMPL, 0, "Pan Docs PCM34; writes ignored");
 }
 
-/* DMG column (D-09): every address that is not a pre-CGB register stops on read, atomically, and a
+/* DMG column (D-09): every address that is not a pre-CGB register reads $FF and a
  * write is a silent no-op. The write values reuse the CGB ones so the same stores are attempted. */
 static void fill_dmg(void) {
     uint16_t un[64];
     const size_t nun = unused_addresses(un);
-    for (size_t i = 0; i < nun; ++i) add_cell(V_DMG, un[i], STOP, 0x5A, STOP, 0xA5, STOP, K_IMPL, 0, "unused_hwio-GS (fail-closed, D-09)");
+    for (size_t i = 0; i < nun; ++i) add_cell(V_DMG, un[i], 0xFF, 0x5A, 0xFF, 0xA5, 0xFF, K_IMPL, 0, "unused_hwio-GS ($FF, writes ignored)");
     static const uint16_t regs[] = {
         0xFF4C, 0xFF4D, 0xFF4F, 0xFF51, 0xFF52, 0xFF53, 0xFF54, 0xFF55, 0xFF56,
         0xFF68, 0xFF69, 0xFF6A, 0xFF6B, 0xFF6C, 0xFF70, 0xFF72, 0xFF73, 0xFF74, 0xFF75, 0xFF76, 0xFF77
     };
     for (size_t i = 0; i < sizeof(regs) / sizeof(regs[0]); ++i)
-        add_cell(V_DMG, regs[i], STOP, 0x05, STOP, 0xFE, STOP, K_IMPL, 0, "D-09 DMG FF4C-FF7F fail-closed");
+        add_cell(V_DMG, regs[i], 0xFF, 0x05, 0xFF, 0xFE, 0xFF, K_IMPL, 0, "DMG FF4C-FF7F reads $FF, writes ignored");
 }
 
 static void build_table(void) {

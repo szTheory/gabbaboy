@@ -53115,12 +53115,12 @@
       "status": "limitation",
       "model_gate": "UNKNOWN/research:14",
       "evidence_kind": "limitation",
-      "evidence": "FEA0-FEFF remains fail-closed on both models; no admitted case selects a broader unusable-memory behavior.",
+      "evidence": "FEA0-FEFF no longer stops a read: blocked OAM reads $FF, an accessible DMG reads $00 and an accessible CGB profile reads the doubled high nibble of the low address byte; these are software choices, not hardware measurements.",
       "tests": [
         "model_gates"
       ],
       "owner": "core owner",
-      "revisit": "Revisit with a source-backed model discriminator while retaining bounded, fail-closed access.",
+      "revisit": "Revisit with a source-backed model discriminator; accesses stay bounded and writes stay no-ops.",
       "applicability": "DMG and CGB reads in FEA0-FEFF",
       "source": "src/core/gabbaboy.c MODEL tag GATE-40; docs/model-gates.md"
     },
@@ -53244,7 +53244,7 @@
       "status": "limitation",
       "model_gate": "UNKNOWN/research:14",
       "evidence_kind": "limitation",
-      "evidence": "DMG, compatibility and unarmed STOP paths retain the original sleep model and have no new discriminator here.",
+      "evidence": "DMG, compatibility and unarmed STOP paths sleep until a selected joypad line reads low or a STOP_WAKE event arrives; a held selected button prevents the stop (software choice, no hardware measurement).",
       "tests": [
         "model_gates"
       ],

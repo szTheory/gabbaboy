@@ -1152,7 +1152,8 @@ def verify_state_documentation(state_format: str, cartridge_saves: str) -> None:
     required_format_claims = (
         "| 0 | 4 | Magic | ASCII `GBBS` |",
         "| 4 | 2 | Format version | `2` |",
-        "| 14 | 2 | Behavior version | `2` |",
+        "| 14 | 2 | Behavior version | `3` |",
+        "Format 2/behavior 2 states written before Phase 31 are rejected as unsupported",
         "| 6 | 2 | Header size | `64` |",
         "| 20 | 32 | ROM identity | SHA-256 of the complete loaded ROM |",
         "| 60 | 4 | CRC-32 | CRC described below |",

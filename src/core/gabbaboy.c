@@ -605,8 +605,8 @@ struct gbb_instance {
     uint64_t instruction_start_half_dots;
     uint16_t serial_edge_remaining;
     int serial_active;
-    /* Deferred-access latch (OQ5): set by a write the core refuses to model (serial while a
-     * transfer is active, or a DEFERRED CGB register); reported as GBB_STOP_UNSUPPORTED_BUS after
+    /* Deferred-access latch (OQ5): set by an I/O cell marked IO_DEFERRED_* or by the time-horizon
+     * guard in bus_read and bus_write; reported as GBB_STOP_UNSUPPORTED_BUS after
      * the instruction retires. bus_unsupported_address is the refused address (a failed read
      * pre-flight records its address here too, with no other state change). */
     int bus_unsupported;
@@ -827,7 +827,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
 #define GBB_STATE_FORMAT_VERSION 2u
-#define GBB_STATE_BEHAVIOR_VERSION 2u
+#define GBB_STATE_BEHAVIOR_VERSION 3u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
@@ -1651,7 +1651,7 @@ typedef struct {
 
 /* DMG-column cells of CGB-only registers: the profile does not decode them (D-09), so the value is
  * inert. The reason says so rather than inventing a hardware claim. */
-#define PB_NA(v) { (v), PROV_POLICY, SRC_V01_POLICY_D025, "not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored)" }
+#define PB_NA(v) { (v), PROV_POLICY, SRC_V01_POLICY_D025, "not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored)" }
 #define PB_INIT0 "initial $00 per D-10; no hardware oracle for this CGB register"
 #define PB_IDX_VERIFY "no hardware oracle for CGB-mode index"
 
@@ -1933,7 +1933,7 @@ static uint8_t *wram_byte_mut(gbb_instance *m, uint16_t address) {
 typedef enum {
     IO_UNSET = 0,     /* zero-initialised hole: a row missing from the table */
     IO_EXISTING,      /* handled by the pre-CGB read8/write8 chain */
-    IO_DMG_STOP,      /* DMG only: reads stop UNSUPPORTED_BUS, writes are ignored */
+    IO_DMG_STOP,      /* DMG only: reads $FF, writes are ignored (name is historical) */
     IO_CONST_FF,      /* reads $FF, writes ignored */
     IO_KEY1,
     IO_VBK,
@@ -2514,7 +2514,7 @@ static uint8_t cart_read(const gbb_instance *m, uint16_t address) {
             return 0xFFu;
         case CART_ROM_ONLY:
         default:
-            return 0xFFu;
+            return 0xFFu; /* absent cartridge RAM: the undriven data bus reads $FF on both profiles */
         }
     }
     return 0xFFu;
@@ -2531,7 +2531,7 @@ static void hdma_request(gbb_instance *m) {
         m->hdma.pending_hblank = 1u;
 }
 
-/* MODEL: CGB_ONLY GATE-93 GUARD=model_is_cgb -- HDMA preflight accepts only cartridge ROM/RAM and direct WRAM windows */
+/* MODEL: CGB_ONLY GATE-93 GUARD=model_is_cgb -- HDMA sources are cartridge ROM/RAM and direct WRAM; every other window reads $FF */
 static int hdma_source_valid(const gbb_instance *m, uint16_t address) {
     if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB) return 0;
     if (address < 0x8000u)
@@ -2540,49 +2540,31 @@ static int hdma_source_valid(const gbb_instance *m, uint16_t address) {
            (address >= 0xC000u && address <= 0xDFFFu);
 }
 
-/* MODEL: CGB_ONLY GATE-94 GUARD=model_is_cgb -- HDMA reads only the reviewed mapper or WRAM storage path */
-static int hdma_source_read(const gbb_instance *m, uint16_t address, uint8_t *value) {
-    if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB || value == NULL ||
-        !hdma_source_valid(m, address)) return 0;
+/* MODEL: CGB_ONLY GATE-94 GUARD=model_is_cgb -- HDMA reads only the reviewed mapper or WRAM storage path; any other source yields $FF without touching host memory */
+static uint8_t hdma_source_read(const gbb_instance *m, uint16_t address) {
+    if (!hdma_source_valid(m, address)) return 0xFFu;
     if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu))
-        *value = cart_read(m, address);
-    else
-        *value = *wram_byte(m, address);
-    return 1;
+        return cart_read(m, address);
+    return *wram_byte(m, address);
 }
 
-/* MODEL: CGB_ONLY GATE-95 GUARD=model_is_cgb -- validate an entire block before admission and sample VBK once */
+/* MODEL: CGB_ONLY GATE-95 GUARD=model_is_cgb -- admit every block; the destination is folded into $8000-$9FF0 and VBK is sampled once */
 static int hdma_admit_block(gbb_instance *m) {
     if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB) return 0;
     if (!m->hdma.pending_hblank) return 1;
-    if (m->hdma.blocks_remaining == 0u ||
-        m->hdma.source_cursor > UINT16_MAX - 15u ||
-        m->hdma.destination_cursor < 0x8000u ||
-        m->hdma.destination_cursor > 0x9FF0u) return 0;
-    for (unsigned i = 0u; i < 16u; ++i) {
-        const uint16_t address = (uint16_t)(m->hdma.source_cursor + i);
-        if (!hdma_source_valid(m, address)) return 0;
+    if (m->hdma.blocks_remaining == 0u) {
+        m->hdma.pending_hblank = 0u; /* nothing left to move */
+        return 1;
     }
+    /* The destination wraps past $9FFF back to $8000 (UNKNOWN on hardware), and a
+     * cursor that was never written starts inside VRAM too. */
+    m->hdma.destination_cursor = (uint16_t)(0x8000u | (m->hdma.destination_cursor & 0x1FF0u));
     m->hdma.pending_hblank = 0u;
     m->hdma.active = 1u;
     m->hdma.byte_index = 0u;
     m->hdma.byte_phase = 0u;
     m->hdma.block_vram_bank = m->vram_bank;
     return 1;
-}
-
-/* MODEL: CGB_ONLY GATE-98 GUARD=model_is_cgb -- invalid block stop retains FF55 remaining status */
-static void hdma_stop_at_invalid_block(gbb_instance *m, uint16_t address) {
-    if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB) return;
-    m->bus_unsupported = 1u;
-    m->bus_unsupported_address = address;
-    m->hdma.active = 0u;
-    m->hdma.pending_hblank = 0u;
-    m->hdma.mode = 0u;
-    m->hdma.byte_index = 0u;
-    m->hdma.byte_phase = 0u;
-    if (m->hdma.blocks_remaining != 0u)
-        m->hdma.control_readback = (uint8_t)(0x80u | ((m->hdma.blocks_remaining - 1u) & 0x7Fu));
 }
 
 /* MODEL: CGB_ONLY GATE-96 GUARD=model_is_cgb -- HDMA commits one byte every four master half-dots after OAM and before PPU */
@@ -2593,14 +2575,9 @@ static void hdma_advance_half_dot(gbb_instance *m) {
     if ((int)++m->hdma.byte_phase < byte_limit) return; /* P13-05-M08 */
     m->hdma.byte_phase = 0u;
     const uint16_t source = (uint16_t)(m->hdma.source_cursor + m->hdma.byte_index);
-    const unsigned destination = (unsigned)(m->hdma.destination_cursor - 0x8000u) +
-                                 m->hdma.byte_index;
-    uint8_t value = 0xFFu;
-    if (destination >= GBB_VRAM_BANK_SIZE ||
-        !hdma_source_read(m, source, &value)) {
-        hdma_stop_at_invalid_block(m, source);
-        return;
-    }
+    const unsigned destination = ((unsigned)(m->hdma.destination_cursor - 0x8000u) +
+                                  m->hdma.byte_index) & (GBB_VRAM_BANK_SIZE - 1u);
+    const uint8_t value = hdma_source_read(m, source);
     const unsigned write_bank = m->hdma.block_vram_bank ^ (GBB_P13_MUT(43) ? 1u : 0u); /* P13-05-M04 */
     if (!GBB_P13_MUT(41))
         m->vram[write_bank][destination] = value; /* P13-05-M02 */
@@ -2762,10 +2739,22 @@ static uint8_t read8(const gbb_instance *m, uint16_t address) {
         return cpu_vram_access_allowed(m) ? m->vram[m->vram_bank][address - 0x8000] : 0xFF;
     if (address >= 0xFE00 && address <= 0xFE9F)
         return cpu_oam_access_allowed(m) ? m->oam[address - 0xFE00] : 0xFF;
+    /* MODEL: UNKNOWN GATE-40 research:14 -- FEA0-FEFF unusable range. Blocked OAM reads $FF. When
+     * OAM is accessible, DMG reads $00 (Pan Docs: the range is not usable; $00 is a software choice
+     * for the DMG, not a hardware measurement) and the CGB profile reads the high nibble of the low
+     * address byte in both nibbles (Pan Docs CGB-E behaviour, TCAGBD; revision-scoped software choice). */
+    if (address >= 0xFEA0u && address <= 0xFEFFu) {
+        if (!cpu_oam_access_allowed(m)) return 0xFFu;
+        if (!model_is_cgb(m)) return 0x00u;
+        return (uint8_t)((address & 0xF0u) | ((address >> 4) & 0x0Fu));
+    }
     if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu)) return cart_read(m, address);
     /* MODEL: BOTH GATE-23 basis=wram-echo-map -- work RAM and echo mapping; CGB WRAM banking is selected in wram_byte */
     if (address >= 0xC000 && address <= 0xFDFF) return *wram_byte(m, address);
     if (address >= 0xFF80 && address <= 0xFFFE) return m->hram[address - 0xFF80];
+    /* Unused I/O on the DMG profile (FF03, FF08-FF0E, FF15, FF1F, FF27-FF2F, FF4C-FF7F and the
+     * unwired addresses between): reads $FF and writes are ignored (Pan Docs memory map; the Mooneye
+     * unused_hwio test records the $FF default). The CGB profile decodes these through io_read_cgb. */
     return 0xFF;
 }
 
@@ -3102,22 +3091,22 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->tac = (uint8_t)(value & 7u);
         timer_set_signal(m, timer_input(m), m->time_half_dots);
     }
-    /* MODEL: UNKNOWN GATE-33 research:14 -- serial data and control write behaviour */
+    /* MODEL: UNKNOWN GATE-33 research:14 -- serial data and control write behaviour; rewrite during a transfer applies, restart and cancel are a software choice with no hardware measurement */
     else if (address == 0xFF01) {
-        if (m->serial_active) { m->bus_unsupported = 1; m->bus_unsupported_address = address; }
-        else m->serial_data = value;
+        /* A guest may rewrite SB mid-transfer; the byte is stored and the transfer goes on. */
+        m->serial_data = value;
     }
     else if (address == 0xFF02) {
-        if (m->serial_active) {
-            m->bus_unsupported = 1;
-            m->bus_unsupported_address = address;
+        /* Rewrite during a transfer is a software choice with no hardware measurement: bit 7 clear
+         * cancels, bit 7 set restarts (internal clock counts again, external waits for a partner). */
+        m->serial_control = (uint8_t)(value & 0x81u);
+        m->serial_bits = 0;
+        if (value & 0x80u) {
+            m->serial_active = 1;
+            m->serial_edge_remaining = (value & 1u) ? 512u : 0u;
         } else {
-            m->serial_control = (uint8_t)(value & 0x81u);
-            if (value & 0x80u) {
-                m->serial_active = 1;
-                m->serial_bits = 0;
-                if (value & 1u) m->serial_edge_remaining = 512u;
-            }
+            m->serial_active = 0;
+            m->serial_edge_remaining = 0;
         }
     }
     /* MODEL: UNKNOWN GATE-34 research:14 -- CGB-E NR52 transitions are guest-tested; DMG length retention is unexecuted and remains frozen */
@@ -3256,24 +3245,9 @@ static int read_supported_map(const gbb_instance *m, uint16_t address) {
     /* MODEL: CGB_ONLY GATE-39 GUARD=model_is_cgb -- on the CGB profile FF00-FF7F readability comes from io_visibility[]; the DMG chain below is unchanged */
     if (m != NULL && model_is_cgb(m) && address >= 0xFF00u && address <= 0xFF7Fu)
         return io_cgb_cell(m, address)->kind != IO_DEFERRED_RW;
-    /* MODEL: UNKNOWN GATE-40 research:14 -- FEA0-FEFF stays fail-closed on both profiles this phase (A6) */
-    return address < 0xA000 || (address >= 0xFE00 && address <= 0xFE9F) ||
-           (address >= 0xA000 && address <= 0xBFFF && m != NULL &&
-            ((m->cartridge_ram != NULL && m->cartridge_ram_size != 0u) ||
-             m->cart.ram_window_mapped)) ||
-           address == 0xFF00 || address == 0xFF01 || address == 0xFF02 ||
-           (address >= 0xFF10 && address <= 0xFF14) ||
-           (address >= 0xFF16 && address <= 0xFF19) ||
-           (address >= 0xFF1A && address <= 0xFF1E) ||
-           (address >= 0xFF20 && address <= 0xFF23) ||
-           (address >= 0xFF30 && address <= 0xFF3F) ||
-           (address >= 0xFF24 && address <= 0xFF26) ||
-           (address >= 0xFF04 && address <= 0xFF07) || address == 0xFF0F || address == 0xFFFF ||
-           (address >= 0xFF40 && address <= 0xFF46) ||
-           (address >= 0xFF47 && address <= 0xFF4B) ||
-           (address >= 0xC000 && address <= 0xDFFF) ||
-           (address >= 0xE000 && address <= 0xFDFF) ||
-           (address >= 0xFF80 && address <= 0xFFFE);
+    /* Nothing is refused any more (Phase 31): every address reads a named value in read8. The map
+     * stays so a future deferred register can still fail closed before it changes state. */
+    return 1;
 }
 
 /* The pre-flight check also records the refused address for the test seam; it changes nothing the
@@ -5528,13 +5502,9 @@ static int state_validate_relations(const gbb_instance *instance,
          (instance->profile != GBB_PROFILE_CGB_CPU_E || instance->exec_mode != GBB_MODE_CGB)) ||
         (hdma_active != 0u && (hdma_destination < 0x8000u || hdma_destination > 0x9FF0u ||
                                hdma_source > UINT16_MAX - 15u)))
-        return 0; /* the active-block bounds are exactly what hdma_admit_block admitted */
+        return 0; /* the active-block bounds are exactly what hdma_admit_block folds into VRAM */
     if ((hdma_active != 0u || hdma_pending != 0u) &&
         (((hdma_source & 0x0Fu) != 0u) || ((hdma_destination & 0x0Fu) != 0u))) return 0;
-    if (hdma_active != 0u) {
-        for (unsigned i = 0u; i < 16u; ++i)
-            if (!hdma_source_valid(instance, (uint16_t)(hdma_source + i))) return 0;
-    }
     if (wram_bank != (svbk == 0u ? 1u : svbk)) return 0;
     if (instance->profile == GBB_PROFILE_DMG_CPU_B &&
         (double_speed != 0u || key1_armed != 0u || vram_bank != 0u || wram_bank != 1u ||
@@ -6536,6 +6506,20 @@ static int stop_case(const gbb_instance *m) {
     return held ? (pending ? 2 : 1) : (pending ? 3 : 4);
 }
 
+/* MODEL: BOTH GATE-00 basis="STOP with a selected button held, and the stopped wake, read the same joypad lines on both models" */
+static int stop_button_held(const gbb_instance *m) {
+    return (joypad_value(m) & 0x0Fu) != 0x0Fu;
+}
+
+/* STOP on the DMG, compatibility and unarmed paths: a held selected button
+ * means the CPU does not stop (software choice, matches the armed table). */
+/* MODEL: BOTH GATE-00 basis="held-button STOP decision shared by the DMG, compat and unarmed paths" */
+static void stop_plain(gbb_instance *m, uint16_t pc) {
+    if (!stop_button_held(m)) { m->pc=(uint16_t)(pc+2u); m->stopped=1u; return; }
+    if ((m->ie & m->interrupt_flags & 0x1Fu) != 0) { m->pc=(uint16_t)(pc+1u); return; }
+    m->pc=(uint16_t)(pc+2u); m->halted=1u;
+}
+
 /* MODEL: BOTH GATE-00 basis="no SM83 opcode difference" */
 static decoded decode(const gbb_instance *m) {
     uint8_t op = read8(m, m->pc);
@@ -6810,7 +6794,7 @@ static void execute(gbb_instance *m, uint8_t cost) {
             /* MODEL: UNKNOWN GATE-62 research:14 -- STOP on the DMG, compat and unarmed paths */
             case 0x10:
                 /* MODEL: CGB_ONLY GATE-74 GUARD=model_is_cgb -- CGB mode STOP with KEY1 armed takes the implemented speed-switch path (D-01/D-23) */
-                if (!model_is_cgb(m)) { m->pc=(uint16_t)(pc+2u); m->stopped=1u; break; }
+                if (!model_is_cgb(m)) { stop_plain(m, pc); break; }
                 switch (stop_case(m)) { /* P12-M33 */
                 case 1: m->pc = (uint16_t)(pc + 2u); m->halted = 1u; break;
                 case 2: m->pc = (uint16_t)(pc + 1u); break;
@@ -6819,7 +6803,7 @@ static void execute(gbb_instance *m, uint8_t cost) {
                     m->pc = (uint16_t)(pc + 2u);
                     m->stop_switch_pending = 4u; /* P12-M33 */
                     break;
-                default: m->pc=(uint16_t)(pc+2u); m->stopped=1u; break;
+                default: stop_plain(m, pc); break;
                 }
                 break; /* P12-M34: STOP must not execute RLCA. */
             case 0x07: { uint8_t c=(uint8_t)(m->a>>7); m->a=(uint8_t)((m->a<<1)|c); m->f=c?0x10:0; m->pc++; break; }
@@ -7096,8 +7080,22 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
         instance->hdma.byte_phase = 0u; /* P13-05-M14: run boundary drops byte remainder */
     if (budget_half_dots != 0) apply_input_events_now(instance);
     while (result.consumed_half_dots < budget_half_dots) {
-        if (instance->locked) { result.reason=GBB_STOP_LOCKUP; result.lockup_pc=instance->lockup_pc; result.lockup_opcode=instance->lockup_opcode; return result; }
+        if (instance->locked) {
+            /* The CPU stays locked and ignores interrupts; time, picture, sound
+             * and timers keep advancing one machine cycle at a time. */
+            const uint32_t locked_cycle = 8u >> instance->double_speed;
+            result.reason=GBB_STOP_LOCKUP; result.lockup_pc=instance->lockup_pc; result.lockup_opcode=instance->lockup_opcode;
+            if (budget_half_dots - result.consumed_half_dots < locked_cycle) return result;
+            if (!audio_preflight(instance, locked_cycle)) { result.reason=GBB_STOP_OUTPUT_FULL; return result; }
+            /* GBB_HORIZON_GUARD: lockup */
+            if (!state_time_fits(instance->time_half_dots, locked_cycle)) { result.reason=GBB_STOP_NO_PROGRESS; return result; }
+            advance_devices(instance, locked_cycle);
+            result.consumed_half_dots += locked_cycle;
+            continue;
+        }
         if (instance->stopped) {
+            /* A selected joypad line reading low wakes STOP; no host event is needed. */
+            if (stop_button_held(instance)) { instance->stopped = 0u; continue; }
             uint64_t remaining = budget_half_dots - result.consumed_half_dots;
             /* GBB_HORIZON_GUARD: stop-wait */
             uint64_t available = GBB_STATE_TIME_LIMIT - instance->time_half_dots;
@@ -7112,6 +7110,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 instance->time_half_dots += step;
                 result.consumed_half_dots += step;
                 apply_input_events_now(instance);
+                if (instance->stopped && stop_button_held(instance)) instance->stopped = 0u;
             }
             if (instance->stopped) {
                 result.reason = step < remaining && instance->time_half_dots == GBB_STATE_TIME_LIMIT
@@ -7179,12 +7178,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 result.reason = GBB_STOP_OUTPUT_FULL;
                 return result;
             }
-            if (hdma_pending_at_boundary && !hdma_admit_block(instance)) {
-                hdma_stop_at_invalid_block(instance, instance->hdma.source_cursor);
-                instance->bus_unsupported = 0;
-                result.reason = GBB_STOP_UNSUPPORTED_BUS;
-                return result;
-            }
+            if (hdma_pending_at_boundary) (void)hdma_admit_block(instance);
             if (drop_hdma_for_wake) {
                 instance->hdma.active = 0u;
                 instance->hdma.pending_hblank = 0u;
@@ -7227,12 +7221,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 result.reason = GBB_STOP_OUTPUT_FULL;
                 return result;
             }
-            if (instance->hdma.pending_hblank && !hdma_admit_block(instance)) {
-                hdma_stop_at_invalid_block(instance, instance->hdma.source_cursor);
-                instance->bus_unsupported = 0;
-                result.reason = GBB_STOP_UNSUPPORTED_BUS;
-                return result;
-            }
+            if (instance->hdma.pending_hblank) (void)hdma_admit_block(instance);
             gbb_diagnostic_record operation[GBB_DIAGNOSTIC_OPERATION_RESERVE];
             if (instance->diagnostic_output != NULL) {
                 instance->diagnostic_operation = operation;

@@ -734,17 +734,18 @@ static int expect_invalid_source(uint16_t source) {
     memset(events, 0, sizeof(events));
     gbb_test_observer_set(m, events, 256u);
     gbb_run_result run = gbb_run(m, 104u, NULL, 0u);
-    if (run.reason != GBB_STOP_UNSUPPORTED_BUS || run.consumed_half_dots != 40u) {
-        fprintf(stderr, "address matrix: invalid source %04X accepted reason=%d consumed=%llu\n",
+    if (run.reason != GBB_STOP_BUDGET || run.consumed_half_dots != 104u) {
+        fprintf(stderr, "address matrix: invalid source %04X ended the run reason=%d consumed=%llu\n",
                 source, run.reason, (unsigned long long)run.consumed_half_dots);
         gbb_destroy(m);
         return 1;
     }
     REQUIRE(!m->hdma.active && !m->hdma.pending_hblank && m->hdma.mode == 0u &&
-            m->hdma.blocks_remaining == 1u && m->hdma.source_cursor == source &&
-            m->hdma.destination_cursor == 0x8000u &&
-            m->hdma.control_readback == 0x80u);
-    for (unsigned i = 0u; i < 16u; ++i) REQUIRE(m->vram[0][i] == 0xA5u);
+            m->hdma.blocks_remaining == 0u && m->hdma.source_cursor == (uint16_t)(source + 16u) &&
+            m->hdma.destination_cursor == 0x8010u &&
+            m->hdma.control_readback == 0xFFu);
+    for (unsigned i = 0u; i < 16u; ++i) REQUIRE(m->vram[0][i] == 0xFFu);
+    for (unsigned i = 16u; i < 32u; ++i) REQUIRE(m->vram[0][i] == 0xA5u);
     const size_t event_count = gbb_test_observer_count(m);
     for (size_t i = 0u; i < event_count; ++i) {
         if (events[i].address >= source && events[i].address < (uint32_t)source + 16u) {
@@ -753,7 +754,7 @@ static int expect_invalid_source(uint16_t source) {
             return 1;
         }
     }
-    REQUIRE(save_address_status(m, 0x80u) == 0);
+    REQUIRE(save_address_status(m, 0xFFu) == 0);
     gbb_destroy(m);
     return 0;
 }
@@ -851,27 +852,27 @@ static int expect_vbk_changes_between_blocks(void) {
     return 0;
 }
 
-static int expect_prefix_then_invalid(uint16_t source, uint8_t cart_type,
-                                      uint8_t rom_size_code, uint8_t ram_size_code,
-                                      size_t rom_size, uint16_t next_source,
-                                      const uint8_t *prefix) {
+static int expect_prefix_then_ff(uint16_t source, uint8_t cart_type,
+                                 uint8_t rom_size_code, uint8_t ram_size_code,
+                                 size_t rom_size, uint16_t next_source,
+                                 const uint8_t *prefix) {
     gbb_instance *m = NULL;
     REQUIRE(address_fixture_create(&m, source, 0x8000u, 0x01u, cart_type,
                                    rom_size_code, ram_size_code, rom_size) == 0);
     if (cart_type == 0x03u) write8(m, 0x0000u, 0x0Au);
     gbb_run_result run = gbb_run(m, 168u, NULL, 0u);
-    if (run.reason != GBB_STOP_UNSUPPORTED_BUS || run.consumed_half_dots != 104u) {
-        fprintf(stderr, "address matrix: continuation source %04X did not stop at %04X\n",
+    if (run.reason != GBB_STOP_BUDGET || run.consumed_half_dots != 168u) {
+        fprintf(stderr, "address matrix: continuation source %04X ended the run at %04X\n",
                 source, next_source);
         gbb_destroy(m);
         return 1;
     }
     REQUIRE(memcmp(m->vram[0], prefix, 16u) == 0);
-    for (unsigned i = 16u; i < 32u; ++i) REQUIRE(m->vram[0][i] == 0xA5u);
+    for (unsigned i = 16u; i < 32u; ++i) REQUIRE(m->vram[0][i] == 0xFFu);
     REQUIRE(!m->hdma.active && !m->hdma.pending_hblank && m->hdma.mode == 0u &&
-            m->hdma.blocks_remaining == 1u && m->hdma.source_cursor == next_source &&
-            m->hdma.destination_cursor == 0x8010u && m->hdma.control_readback == 0x80u);
-    REQUIRE(save_address_status(m, 0x80u) == 0);
+            m->hdma.blocks_remaining == 0u && m->hdma.source_cursor == (uint16_t)(next_source + 16u) &&
+            m->hdma.destination_cursor == 0x8020u && m->hdma.control_readback == 0xFFu);
+    REQUIRE(save_address_status(m, 0xFFu) == 0);
     gbb_destroy(m);
     return 0;
 }
@@ -885,12 +886,13 @@ static int test_address_matrix(void) {
     REQUIRE(address_fixture_create(&m, 0x7FF0u, 0x8000u, 0x01u, 0x01u, 1u, 0u,
                                    65536u) == 0);
     gbb_run_result rom_prefix = gbb_run(m, 168u, NULL, 0u);
-    REQUIRE(rom_prefix.reason == GBB_STOP_UNSUPPORTED_BUS &&
-            rom_prefix.consumed_half_dots == 104u &&
+    REQUIRE(rom_prefix.reason == GBB_STOP_BUDGET &&
+            rom_prefix.consumed_half_dots == 168u &&
             memcmp(m->vram[0], m->rom + 0x7FF0u, 16u) == 0 &&
-            m->hdma.source_cursor == 0x8000u && m->hdma.blocks_remaining == 1u &&
-            m->hdma.control_readback == 0x80u);
-    REQUIRE(save_address_status(m, 0x80u) == 0);
+            m->hdma.source_cursor == 0x8010u && m->hdma.blocks_remaining == 0u &&
+            m->hdma.control_readback == 0xFFu);
+    for (unsigned i = 16u; i < 32u; ++i) REQUIRE(m->vram[0][i] == 0xFFu);
+    REQUIRE(save_address_status(m, 0xFFu) == 0);
     gbb_destroy(m);
 
     REQUIRE(address_fixture_create(&m, 0xA000u, 0x8000u, 0x00u, 0x00u, 0u, 0u,
@@ -938,12 +940,12 @@ static int test_address_matrix(void) {
 
     REQUIRE(address_fixture_create(&m, 0xDFF0u, 0x8000u, 0x01u, 0x00u, 0u, 0u,
                                    32768u) == 0);
-    REQUIRE(expect_prefix_then_invalid(0xDFF0u, 0x00u, 0u, 0u, 32768u,
+    REQUIRE(expect_prefix_then_ff(0xDFF0u, 0x00u, 0u, 0u, 32768u,
                                        0xE000u, m->wram[1] + 0x0FF0u) == 0);
     gbb_destroy(m);
 
     static const uint16_t invalid_sources[] = {
-        0x8000u, 0xE000u, 0xFE00u, 0xFEA0u, 0xFF00u, 0xFF80u
+        0x8000u, 0x9FF0u, 0xE000u, 0xFE00u, 0xFEA0u, 0xFF00u, 0xFF80u, 0xFFF0u
     };
     for (size_t i = 0u; i < sizeof(invalid_sources) / sizeof(invalid_sources[0]); ++i)
         REQUIRE(expect_invalid_source(invalid_sources[i]) == 0);
@@ -963,6 +965,8 @@ static int test_address_flip(void) {
     gbb_destroy(m);
     return 0;
 }
+
+static int overflow_wrap_check(gbb_instance *unused, int inject);
 
 static int test_overflow_policy(void) {
     gbb_instance *m = NULL;
@@ -985,41 +989,47 @@ static int test_overflow_policy(void) {
     REQUIRE(save_address_status(m, 0xFFu) == 0);
     gbb_destroy(m);
 
-    REQUIRE(address_fixture_create(&m, 0xC000u, 0x9FF0u, 0x01u, 0x00u, 0u, 0u,
-                                   32768u) == 0);
-    gbb_run_result overflow = gbb_run(m, 168u, NULL, 0u);
-    REQUIRE(overflow.reason == GBB_STOP_UNSUPPORTED_BUS && overflow.consumed_half_dots == 104u &&
-            memcmp(m->vram[0] + 0x1FF0u, m->wram[0], 16u) == 0 &&
-            m->hdma.destination_cursor == 0xA000u && m->hdma.source_cursor == 0xC010u &&
-            m->hdma.blocks_remaining == 1u && !m->hdma.active && !m->hdma.pending_hblank &&
-            m->hdma.mode == 0u && m->hdma.control_readback == 0x80u);
-    REQUIRE(save_address_status(m, 0x80u) == 0);
+    REQUIRE(overflow_wrap_check(NULL, 0) == 0);
 
-    hdma_register_write(m, 0xFF55u, 0x00u);
-    gbb_run_result retry = gbb_run(m, 64u, NULL, 0u);
-    REQUIRE(retry.reason == GBB_STOP_UNSUPPORTED_BUS && retry.consumed_half_dots == 0u &&
-            m->hdma.destination_cursor == 0xA000u && m->hdma.blocks_remaining == 1u &&
-            m->hdma.control_readback == 0x80u);
-    hdma_register_write(m, 0xFF53u, 0x00u);
-    hdma_register_write(m, 0xFF54u, 0x00u);
-    REQUIRE(m->hdma.destination_cursor == 0x8000u);
-    hdma_register_write(m, 0xFF55u, 0x00u);
-    gbb_run_result repaired = gbb_run(m, 64u, NULL, 0u);
-    REQUIRE(repaired.consumed_half_dots == 64u &&
-            memcmp(m->vram[0], m->wram[0] + 16u, 16u) == 0 &&
+    /* A cursor that was never written (reset value 0) still lands in VRAM. */
+    REQUIRE(address_fixture_create(&m, 0xC000u, 0x8000u, 0x00u, 0x00u, 0u, 0u,
+                                   32768u) == 0);
+    m->hdma.destination_cursor = 0x0000u;
+    gbb_run_result unwritten = gbb_run(m, 104u, NULL, 0u);
+    REQUIRE(unwritten.reason == GBB_STOP_BUDGET && unwritten.consumed_half_dots == 104u &&
+            memcmp(m->vram[0], m->wram[0], 16u) == 0 &&
             m->hdma.destination_cursor == 0x8010u && m->hdma.control_readback == 0xFFu);
     gbb_destroy(m);
     return 0;
 }
 
-static int test_overflow_flip(void) {
-    uint32_t destination_cursor = 0xA000u;
-    destination_cursor = 0x8000u; /* injected narrow-offset wrap */
-    if (destination_cursor != 0xA000u) {
-        fprintf(stderr, "overflow policy: cursor wrapped\n");
-        return 1;
-    }
+/* Two blocks from $9FF0: the second lands back at $8000 of the same bank, the whole
+ * run stays inside the selected bank, and the run does not stop. `inject` corrupts the
+ * result to prove the check can fail. */
+static int overflow_wrap_check(gbb_instance *unused, int inject) {
+    (void)unused;
+    gbb_instance *m = NULL;
+    REQUIRE(address_fixture_create(&m, 0xC000u, 0x9FF0u, 0x01u, 0x00u, 0u, 0u,
+                                   32768u) == 0);
+    gbb_run_result run = gbb_run(m, 168u, NULL, 0u);
+    if (inject) m->vram[0][0] = 0xA5u; /* injected: the second block did not wrap */
+    REQUIRE(run.reason == GBB_STOP_BUDGET && run.consumed_half_dots == 168u &&
+            memcmp(m->vram[0] + 0x1FF0u, m->wram[0], 16u) == 0 &&
+            memcmp(m->vram[0], m->wram[0] + 16u, 16u) == 0 &&
+            m->hdma.destination_cursor == 0x8010u && m->hdma.source_cursor == 0xC020u &&
+            m->hdma.blocks_remaining == 0u && !m->hdma.active && !m->hdma.pending_hblank &&
+            m->hdma.mode == 0u && m->hdma.control_readback == 0xFFu);
+    for (unsigned i = 16u; i < 0x1FF0u; ++i) REQUIRE(m->vram[0][i] == 0xA5u);
+    for (unsigned i = 0u; i < GBB_VRAM_BANK_SIZE; ++i) REQUIRE(m->vram[1][i] == 0xA5u);
+    REQUIRE(save_address_status(m, 0xFFu) == 0);
+    gbb_destroy(m);
     return 0;
+}
+
+static int test_overflow_flip(void) {
+    if (overflow_wrap_check(NULL, 1) == 0) return 0;
+    fprintf(stderr, "overflow policy: destination did not fold into the selected VRAM bank\n"); /* the control's CTest regex */
+    return 1;
 }
 
 static int competing_fixture_create(gbb_instance **out, int speed, int ime,

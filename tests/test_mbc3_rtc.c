@@ -78,17 +78,19 @@ static gbb_instance *load_program(uint8_t type, uint8_t ram_code, const program 
 /* Run a fixed emulated duration. A halted guest returns HALTED_IDLE after consuming
  * one eligible idle stretch, so progress is counted in consumed half-dots, not calls.
  * The guest programs finish well inside the duration and latched bytes do not move
- * afterwards. Returns 0 when the guest hit an illegal opcode, lockup or invalid state. */
+ * afterwards. Returns 0 when the run ended in an unsupported opcode, bus access or invalid state. */
 static int run_for(gbb_instance *machine, uint64_t half_dots) {
     uint64_t done = 0u;
     while (done < half_dots) {
         const gbb_run_result run = gbb_run(machine, half_dots - done, NULL, 0u);
         if (run.reason == GBB_STOP_UNSUPPORTED_OPCODE || run.reason == GBB_STOP_INVALID_STATE ||
-            run.reason == GBB_STOP_LOCKUP)
+            run.reason == GBB_STOP_UNSUPPORTED_BUS)
             return 0;
-        /* The final HALT of a program, with nothing left to run, ends in a bus-level
-         * stop; the guest has finished and the RAM results are asserted by the caller. */
-        if (run.reason == GBB_STOP_UNSUPPORTED_BUS) return 1;
+        /* After the final HALT, with nothing left to run, the guest wakes at the next VBlank and
+         * executes the zero-filled rest of the address space until it reaches an illegal opcode and
+         * locks up (a bus access no longer stops the core). The guest has finished by then, and the
+         * caller asserts the RAM results; a lockup before they are written fails those assertions. */
+        if (run.reason == GBB_STOP_LOCKUP) return 1;
         done += run.consumed_half_dots;
         /* Halted with nothing able to wake it: the guest has finished. */
         if (run.reason == GBB_STOP_HALTED_IDLE && run.consumed_half_dots == 0u) return 1;

@@ -53,6 +53,90 @@ static int event_stop_wake(void) {
     return 0;
 }
 
+/* STOP leaves on a button press on a selected joypad line with no STOP_WAKE
+ * event, and STOP while a selected button is held does not stop the machine.
+ * mode: 0 DMG, 1 CGB running a DMG ROM, 2 CGB native with KEY1 unarmed. */
+static gbb_instance *stop_button_machine(int mode, const uint8_t *program, size_t size) {
+    uint8_t rom[32768];
+    make_rom(rom, program, size);
+    if (mode == 2) rom[0x143] = 0xC0u;
+    uint8_t checksum = 0;
+    for (size_t i = 0x134; i <= 0x14c; ++i) checksum = (uint8_t)(checksum - rom[i] - 1u);
+    rom[0x14d] = checksum;
+    gbb_instance *m = NULL;
+    if (gbb_create(mode == 0 ? GBB_PROFILE_DMG_CPU_B : GBB_PROFILE_CGB_CPU_E, &m) != GBB_OK ||
+        gbb_load_rom(m, rom, sizeof(rom)) != GBB_OK) {
+        gbb_destroy(m);
+        return NULL;
+    }
+    return m;
+}
+
+static int stop_button_wake_one(int mode) {
+    /* Select the action row, STOP, then mark C000 and spin. */
+    const uint8_t p[] = {0x3E,0x10,0xE0,0x00, 0x10,0x00, 0x3E,0x55,0xEA,0x00,0xC0, 0x18,0xFE};
+    gbb_instance *m = stop_button_machine(mode, p, sizeof(p)); REQUIRE(m != NULL);
+    uint64_t t = 0;
+    gbb_run_result r = gbb_run(m, 200, NULL, 0);
+    t += r.consumed_half_dots;
+    REQUIRE(r.reason == GBB_STOP_STOPPED);
+    r = gbb_run(m, 400, NULL, 0);
+    t += r.consumed_half_dots;
+    REQUIRE(r.reason == GBB_STOP_STOPPED && gbb_peek_ram(m, 0xC000) == 0);
+    /* A press on the unselected direction row does not wake. */
+    const gbb_input_event other = {t + 1000u, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_RIGHT};
+    REQUIRE(gbb_queue_events(m, &other, 1) == GBB_OK);
+    r = gbb_run(m, 1200, NULL, 0);
+    t += r.consumed_half_dots;
+    REQUIRE(r.reason == GBB_STOP_STOPPED && gbb_peek_ram(m, 0xC000) == 0);
+    /* A state saved while stopped loads and still wakes on a press. */
+    size_t size = 0; REQUIRE(gbb_state_size(m, &size) == GBB_OK);
+    uint8_t *state = malloc(size); REQUIRE(state != NULL);
+    REQUIRE(gbb_save_state(m, state, size) == GBB_OK);
+    REQUIRE(gbb_load_state(m, state, size) == GBB_OK);
+    free(state);
+    const gbb_input_event press = {t + 2000u, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_A};
+    REQUIRE(gbb_queue_events(m, &press, 1) == GBB_OK);
+    r = gbb_run(m, 4000, NULL, 0);
+    REQUIRE(r.reason == GBB_STOP_BUDGET && gbb_peek_ram(m, 0xC000) == 0x55);
+    gbb_destroy(m);
+    return 0;
+}
+
+static int stop_button_held_one(int mode) {
+    /* A press at 100 half-dots is held when STOP runs at 128. Pending IE.4:
+     * STOP is a one-byte no-op, so 3E 55 runs and C000 gets 0x55. */
+    const uint8_t pending[] = {0x3E,0x10,0xE0,0x00, 0x3E,0x10,0xE0,0xFF,
+                               0x00,0x00,0x00,0x00,0x00,0x00,
+                               0x10, 0x3E,0x55,0xEA,0x00,0xC0, 0x18,0xFE};
+    gbb_instance *m = stop_button_machine(mode, pending, sizeof(pending)); REQUIRE(m != NULL);
+    const gbb_input_event held = {100, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_A};
+    REQUIRE(gbb_queue_events(m, &held, 1) == GBB_OK);
+    gbb_run_result r = gbb_run(m, 400, NULL, 0);
+    REQUIRE(r.reason == GBB_STOP_BUDGET && r.consumed_half_dots == 400);
+    REQUIRE(gbb_peek_ram(m, 0xC000) == 0x55);
+    gbb_destroy(m);
+    /* No pending interrupt: STOP acts as a two-byte HALT, not a stop. */
+    const uint8_t quiet[] = {0x3E,0x10,0xE0,0x00,
+                             0x00,0x00,0x00,0x00,0x00,0x00,
+                             0x10, 0x3E,0x55,0xEA,0x00,0xC0, 0x18,0xFE};
+    m = stop_button_machine(mode, quiet, sizeof(quiet)); REQUIRE(m != NULL);
+    const gbb_input_event held2 = {60, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_A};
+    REQUIRE(gbb_queue_events(m, &held2, 1) == GBB_OK);
+    r = gbb_run(m, 400, NULL, 0);
+    REQUIRE(r.reason == GBB_STOP_HALTED_IDLE && gbb_peek_ram(m, 0xC000) == 0);
+    gbb_destroy(m);
+    return 0;
+}
+
+static int event_stop_wake_button(void) {
+    for (int mode = 0; mode < 3; ++mode) {
+        REQUIRE(stop_button_wake_one(mode) == 0);
+        REQUIRE(stop_button_held_one(mode) == 0);
+    }
+    return 0;
+}
+
 static int event_boundary(void) {
     const uint8_t p[] = {0x00};
     gbb_instance *m = load_program(p, sizeof(p)); REQUIRE(m != NULL);
@@ -286,7 +370,7 @@ static int run_output_capacity(void) {
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     active_case = argv[1];
-    if (strcmp(argv[1], "event_stop_wake") == 0) return event_stop_wake();
+    if (strcmp(argv[1], "event_stop_wake") == 0) return event_stop_wake() | event_stop_wake_button();
     if (strcmp(argv[1], "event_boundary") == 0) return event_boundary();
     if (strcmp(argv[1], "event_queue_order") == 0) return event_queue_order();
     if (strcmp(argv[1], "event_queue_atomic") == 0) return event_queue_atomic();

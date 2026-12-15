@@ -23,7 +23,7 @@
 #define FUZZ_STATE_RAM_BYTES 8192u
 #define FUZZ_STATE_HEADER_BYTES 64u
 #define FUZZ_STATE_FORMAT_VERSION 2u
-#define FUZZ_STATE_BEHAVIOR_VERSION 2u
+#define FUZZ_STATE_BEHAVIOR_VERSION 3u
 #define FUZZ_STATE_WIRE_LIMIT 524352u
 #define FUZZ_STATE_INSTANCE_BYTES_LIMIT (1024u * 1024u)
 #define FUZZ_STATE_OPERATION_LIMIT 16u
@@ -217,7 +217,6 @@ static void fuzz_loader(gbb_instance *machine, const uint8_t *data, size_t size)
         const gbb_run_result run = gbb_run(machine, FUZZ_RUN_LIMIT, NULL, 0u);
         require_contract(run.consumed_half_dots <= FUZZ_RUN_LIMIT);
         require_contract(run.reason == GBB_STOP_BUDGET ||
-                         run.reason == GBB_STOP_UNSUPPORTED_BUS ||
                          run.reason == GBB_STOP_INVALID_STATE);
     }
 }
@@ -387,8 +386,7 @@ static void fuzz_cgb_io(gbb_instance *machine, const uint8_t *data, size_t size)
     const gbb_run_result run = gbb_run(machine, FUZZ_RUN_LIMIT, NULL, 0u);
     require_contract(run.consumed_half_dots <= FUZZ_RUN_LIMIT);
     require_contract(run.reason == GBB_STOP_BUDGET ||
-                     run.reason == GBB_STOP_HALTED_IDLE ||
-                     run.reason == GBB_STOP_UNSUPPORTED_BUS);
+                     run.reason == GBB_STOP_HALTED_IDLE);
     require_banks(machine, 1);
 }
 
@@ -426,8 +424,7 @@ static void fuzz_cgb_hdma(gbb_instance *machine, const uint8_t *data, size_t siz
         consumed_total += run.consumed_half_dots;
         remaining -= run.consumed_half_dots;
         ++run_calls;
-        if (run.reason == GBB_STOP_UNSUPPORTED_BUS ||
-            run.reason == GBB_STOP_INVALID_STATE ||
+        if (run.reason == GBB_STOP_INVALID_STATE ||
             run.reason == GBB_STOP_LOCKUP || run.consumed_half_dots == 0u)
             break;
         require_contract(run.reason == GBB_STOP_BUDGET ||
@@ -723,9 +720,14 @@ static void fuzz_speed(gbb_instance *machine, const uint8_t *data, size_t size,
     }
 
     if (scenario == 3u) {
-        const gbb_input_event press = {0u, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_RIGHT};
+        /* The DMG held-button program presses after its STOP has retired (the guest reaches STOP in
+         * about 512 half-dots), so the selected press itself must end STOP: STOP with a button
+         * already held no longer stops, and no host wake event is queued for this program. The
+         * CGB twin and the route mutant keep the earlier press, which is held at their STOP. */
+        const uint64_t press_time = dmg_held_path ? UINT64_C(4096) : UINT64_C(0);
+        const gbb_input_event press = {press_time, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_RIGHT};
         require_contract(gbb_queue_events(machine, &press, 1u) == GBB_OK);
-        if (!cgb_profile) {
+        if (!cgb_profile && !dmg_held_path) {
             const gbb_input_event wake = {256u, GBB_INPUT_STOP_WAKE, 1u};
             require_contract(gbb_queue_events(machine, &wake, 1u) == GBB_OK);
         }
@@ -787,11 +789,6 @@ static void fuzz_speed(gbb_instance *machine, const uint8_t *data, size_t size,
                          (run.reason == GBB_STOP_HALTED_IDLE) ||
                          (run.reason == GBB_STOP_STOPPED) ||
                          (run.reason == GBB_STOP_NO_PROGRESS)
-#ifdef GBB_FUZZ_STANDALONE_TEST
-                         || (speed_mutation == GBB_FUZZ_SPEED_MUTATION_DMG_ROUTE &&
-                             !cgb_profile && scenario == 3u && !dmg_held_path &&
-                             run.reason == GBB_STOP_UNSUPPORTED_BUS)
-#endif
                          );
 
         unsigned stop_in_run = 0u;

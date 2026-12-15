@@ -75,14 +75,14 @@ occurs exactly once in code and once in the table.
 | GATE-30 | BOTH | - | basis="OAM DMA start requests and byte period are shared; its CPU-rate conversion is declared by GATE-90" | write8 | FF46 records the pending OAM DMA page and starts the shared transfer period |
 | GATE-31 | BOTH | - | basis="DIV reset and frame-sequencer edge use the same selected-speed tap on both models, D-11" | write8 | DIV write resets the counter and clocks the frame sequencer through the shared helper |
 | GATE-32 | UNKNOWN | - | research:14 | write8 | TAC write glitch timing |
-| GATE-33 | UNKNOWN | - | research:14 | write8 | serial data and control write behaviour |
+| GATE-33 | UNKNOWN | - | research:14 | write8 | serial data and control write behaviour; rewrite during a transfer applies, restart and cancel are a software choice with no hardware measurement |
 | GATE-34 | UNKNOWN | - | research:14 | write8 | CGB-E NR52 off/on behavior is guest-tested; DMG length-counter retention has no executed case and remains outside the frozen baseline |
 | GATE-35 | BOTH | - | basis="CGB current-byte alias; DMG alias remains scoped software policy" | write8 | active Wave RAM writes alias the current byte; the CGB guest checks the write/read and latch separation |
 | GATE-36 | BOTH | - | basis="APU register writes are gated by NR52 power; Wave RAM is decoded separately" | write8 | CGB off-state writes are ignored except Wave RAM; read masks and post-on state are guest-checked |
 | GATE-37 | CGB_ONLY | model_is_cgb | - | write8 | IE bits 5-7 are stored on the CGB profile; DMG keeps IE & $1F (OQ2); interrupt dispatch still masks with $1F |
 | GATE-38 | BOTH | - | basis=wram-echo-map | write8 | work RAM and echo mapping; CGB WRAM banking is selected in wram_byte |
-| GATE-39 | CGB_ONLY | model_is_cgb | - | read_supported_map | on the CGB profile FF00-FF7F readability comes from io_visibility[]; only DEFERRED read cells stop; the DMG chain is unchanged |
-| GATE-40 | UNKNOWN | - | research:14 | read_supported | FEA0-FEFF stays fail-closed on both profiles this phase (A6) |
+| GATE-39 | CGB_ONLY | model_is_cgb | - | read_supported_map | on the CGB profile FF00-FF7F readability comes from io_visibility[]; only DEFERRED read cells stop (none remain); the DMG path now accepts every address |
+| GATE-40 | UNKNOWN | - | research:14 | read8 | FEA0-FEFF reads $FF when OAM is blocked; when accessible the DMG profile reads $00 and the CGB profile reads the high nibble of the low address byte in both nibbles; software choices, not hardware measurements |
 | GATE-41 | UNKNOWN | - | research:14 | apply_input_events_now | STOP wake conditions outside the armed CGB speed-switch path |
 | GATE-42 | BOTH | - | basis="no SM83 opcode difference" | instruction_address | HALT bug PC repeat is an SM83 trait |
 | GATE-43 | BOTH | - | basis="DMG semantics: LCDC bit 0 gates BG and window; runs for the DMG profile and compat mode, CGB mode uses ppu_cgb_background" | ppu_background_color | the function now runs only under DMG semantics; the CGB-mode sibling is ppu_cgb_background |
@@ -104,7 +104,7 @@ occurs exactly once in code and once in the table.
 | GATE-59 | BOTH | - | basis=profile-argument-validated | gbb_create | the switch accepts exactly the two implemented profiles (D-01) |
 | GATE-60 | BOTH | - | basis="no SM83 opcode difference" | decode | illegal-opcode decode is identical on DMG and CGB |
 | GATE-61 | BOTH | - | basis="no SM83 opcode difference" | execute | HALT and the halt bug |
-| GATE-62 | UNKNOWN | - | research:14 | execute | STOP on the DMG, compat and unarmed paths |
+| GATE-62 | UNKNOWN | - | research:14 | execute | STOP on the DMG, compat and unarmed paths; wakes when a selected joypad line reads low, and STOP with a selected button already held does not stop (HALT with a 2-byte instruction, or a 1-byte no-op when an interrupt is pending), the same decision the armed CGB table uses (software choice; no hardware measurement) |
 | GATE-63 | BOTH | - | basis="no SM83 opcode difference" | enter_interrupt | interrupt entry timing is a CPU trait |
 | GATE-64 | BOTH | - | basis="no SM83 opcode difference" | gbb_run_internal | illegal-opcode lockup is a CPU trait |
 | GATE-65 | BOTH | - | basis="DIV and the divider phase reset at STOP on both models; shared divider_reset, D-02/D-39" | gbb_run_internal | DIV and divider phase reset through the shared helper on both STOP paths |
@@ -135,12 +135,11 @@ occurs exactly once in code and once in the table.
 | GATE-90 | CGB_ONLY | double_speed | - | advance_devices_to | cpu_ticks scales instruction cost, bus offsets, interrupt and halt literals, timer reload (GATE-54), serial (GATE-55) and OAM DMA period |
 | GATE-91 | CGB_ONLY | model_is_cgb | - | ppu_set_mode | only a visible-line CGB mode-3-to-0 edge latches an ordinary HBlank request |
 | GATE-92 | CGB_ONLY | model_is_cgb | - | hdma_request | an armed waiting HBlank request is latched once at the selected safe event boundary |
-| GATE-93 | CGB_ONLY | model_is_cgb | - | hdma_source_valid | block admission accepts only ROM, cartridge-mapped A000-BFFF or direct C000-DFFF WRAM |
-| GATE-94 | CGB_ONLY | model_is_cgb | - | hdma_source_read | cart_read supplies absent/disabled cartridge bytes as FF; direct WRAM uses wram_byte |
-| GATE-95 | CGB_ONLY | model_is_cgb | - | hdma_admit_block | all 16 source addresses and destination offsets validate before mutation; VBK is sampled once |
+| GATE-93 | CGB_ONLY | model_is_cgb | - | hdma_source_valid | block source reads reach only ROM, cartridge-mapped A000-BFFF or direct C000-DFFF WRAM; every other source reads $FF |
+| GATE-94 | CGB_ONLY | model_is_cgb | - | hdma_source_read | cart_read supplies absent/disabled cartridge bytes as FF; direct WRAM uses wram_byte; an unreadable source yields $FF without a host read |
+| GATE-95 | CGB_ONLY | model_is_cgb | - | hdma_admit_block | admission never refuses a source; the destination is folded into $8000-$9FF0 (wrap past $9FFF is UNKNOWN on hardware); VBK is sampled once |
 | GATE-96 | CGB_ONLY | model_is_cgb | - | hdma_advance_half_dot | one byte commits per four master half-dots after OAM and before PPU; 64-half-dot duration is policy |
 | GATE-97 | CGB_ONLY | model_is_cgb | - | hdma_register_write | FF55 starts or clears the bounded HBlank request and updates private status |
-| GATE-98 | CGB_ONLY | model_is_cgb | - | hdma_stop_at_invalid_block | invalid block stop preserves remaining FF55 status and rejects before the next block mutates |
 | GATE-99 | CGB_ONLY | model_is_cgb | - | hdma_start_headroom_available | FF55 starts reserve finite byte-work headroom before master-time overflow |
 <!-- model-gates-end -->
 
@@ -206,9 +205,9 @@ checks only that a guest can program FF55 and read its active one-block status a
 | --- | --- | --- | --- |
 | GATE-91 | ppu_set_mode | resolved CGB_ONLY | only the visible mode-3-to-0 edge latches the HBlank request |
 | GATE-92 | hdma_request | resolved CGB_ONLY | one pending request is held until the current instruction retires |
-| GATE-93 | hdma_source_valid | resolved CGB_ONLY | whole source windows are checked before block admission |
+| GATE-93 | hdma_source_valid | resolved CGB_ONLY | whole source windows are checked before block admission (superseded by Phase 31: every block is admitted and an unreadable source reads `$FF`) |
 | GATE-94 | hdma_source_read | resolved CGB_ONLY | source map is limited to cart and WRAM helpers |
-| GATE-95 | hdma_admit_block | resolved CGB_ONLY | a full block validates before admission and samples VBK once |
+| GATE-95 | hdma_admit_block | resolved CGB_ONLY | a full block validates before admission and samples VBK once (superseded by Phase 31: every block is admitted and the destination is folded into VRAM) |
 | GATE-96 | hdma_advance_half_dot | resolved CGB_ONLY | service consumes bounded master time with the selected four-half-dot cadence |
 | GATE-97 | hdma_register_write | resolved CGB_ONLY | FF55 initializes private cursors and exposes active or completed status |
 | GATE-99 | hdma_start_headroom_available | resolved CGB_ONLY | accepted FF55 starts reserve checked master-time headroom for their finite byte work |
@@ -217,6 +216,8 @@ checks only that a guest can program FF55 and read its active one-block status a
 
 The address matrix pins the three admitted windows and rejects echo, VRAM, OAM, FEA0-FEFF, I/O and
 HRAM before a block can mutate. Valid prefixes and the rejected block's cursors/count are preserved.
+(Superseded by Phase 31: no block is rejected; every block is admitted and a source outside the three
+windows reads `$FF`. The rows below are Phase 13 history.)
 The `$9FF0` final block and widened `$A000` continuation are explicit software policy; no physical
 CGB-E bus or overflow status has been measured. These results extend the earlier tracer's gate
 resolutions and keep physical timing and arbitration UNKNOWN.
@@ -225,9 +226,9 @@ resolutions and keep physical timing and arbitration UNKNOWN.
 | --- | --- | --- | --- |
 | GATE-93 | hdma_source_valid | resolved CGB_ONLY | the narrow map is ROM, cartridge mapping and direct WRAM; echo is rejected |
 | GATE-94 | hdma_source_read | resolved CGB_ONLY | mapper reads preserve `$FF` for absent or disabled RAM; WRAM reads use selected bank |
-| GATE-95 | hdma_admit_block | resolved CGB_ONLY | all source bytes and the destination are checked before first mutation; VBK is sampled per block |
+| GATE-95 | hdma_admit_block | resolved CGB_ONLY | all source bytes and the destination are checked before first mutation; VBK is sampled per block (superseded by Phase 31: no refusal) |
 | GATE-97 | hdma_register_write | resolved CGB_ONLY | cursors continue across blocks; idle writes can repair the widened overflow continuation |
-| GATE-98 | hdma_stop_at_invalid_block | resolved CGB_ONLY | invalid source or destination stops with prefix, cursors and remaining FF55 status preserved |
+| GATE-98 | hdma_stop_at_invalid_block | resolved CGB_ONLY | invalid source or destination stops with prefix, cursors and remaining FF55 status preserved (superseded by Phase 31: the function no longer exists) |
 
 ## Phase 13 plan 13-04 dispositions
 
@@ -299,7 +300,7 @@ Every one of the 31 inherited `research:14` gates has either an executed scoped 
 | GATE-34 | CGB-CPU-E NR52 off/on; DMG-CPU-B length-counter retention | src/core/gabbaboy.c MODEL tag GATE-34; docs/model-gates.md | limitation | test | CGB-E NR52 off/on and DIV continuation pass; DMG length-counter retention remains unexecuted and UNKNOWN. | cgb_apu_power | core owner | Keep UNKNOWN until the independent DMG length-retention fixture and baseline revision required by GATE-15 exist. |
 | GATE-35 | CGB-CPU-E active Wave RAM write alias and CH3 latch; DMG software policy | src/core/gabbaboy.c MODEL tag GATE-35; docs/model-gates.md | resolved | test | Active Wave RAM current-byte writes and subsequent reads are checked without refilling the CH3 sample latch. | cgb_apu_wave_access | core owner | Reopen only if pinned CGB-E evidence contradicts write alias or sample-buffer separation. |
 | GATE-36 | CGB-CPU-E APU off-state register writes | src/core/gabbaboy.c MODEL tag GATE-36; docs/model-gates.md | resolved | test | CGB off-state APU writes are ignored except independently writable Wave RAM. | cgb_apu_off_writes | core owner | Reopen only if pinned CGB-E register evidence contradicts the tested off-state behavior. |
-| GATE-40 | DMG and CGB reads in FEA0-FEFF | src/core/gabbaboy.c MODEL tag GATE-40; docs/model-gates.md | limitation | limitation | FEA0-FEFF remains fail-closed on both models; no admitted case selects a broader unusable-memory behavior. | model_gates | core owner | Revisit with a source-backed model discriminator while retaining bounded, fail-closed access. |
+| GATE-40 | DMG and CGB reads in FEA0-FEFF | src/core/gabbaboy.c MODEL tag GATE-40; docs/model-gates.md | limitation | limitation | FEA0-FEFF no longer stops a read: blocked OAM reads $FF, an accessible DMG reads $00 and an accessible CGB profile reads the doubled high nibble of the low address byte; these are software choices, not hardware measurements. | model_gates | core owner | Revisit with a source-backed model discriminator; accesses stay bounded and writes stay no-ops. |
 | GATE-41 | STOP wake conditions outside the armed CGB speed-switch path | src/core/gabbaboy.c MODEL tag GATE-41; docs/model-gates.md | limitation | limitation | STOP wake conditions outside the armed CGB speed-switch path remain unqualified. | model_gates | core owner | Revisit with separate button, interrupt and model-path wake fixtures. |
 | GATE-44 | CGB OAM scan during active DMA | src/core/gabbaboy.c MODEL tag GATE-44; docs/model-gates.md | limitation | limitation | OAM scan against DMA in flight remains unmeasured; the inherited AGE cases do not isolate scan/DMA ordering. | model_gates | core owner | Revisit with an OAM scan plus active-DMA boundary fixture and intended-defect control. |
 | GATE-47 | CGB mode-3 fetcher push timing | src/core/gabbaboy.c MODEL tag GATE-47; docs/model-gates.md | limitation | limitation | CGB mode-3 fetcher push timing is not established by the six admitted full-frame comparisons. | cgb_age_m3_membership, cgb_age_m3_pixel_controls | core owner | Revisit a named fetcher-push discriminator with source-derived expected timing and a mutation control. |
@@ -308,7 +309,7 @@ Every one of the 31 inherited `research:14` gates has either an executed scoped 
 | GATE-50 | CGB line length and LY edge timing | src/core/gabbaboy.c MODEL tag GATE-50; docs/model-gates.md | limitation | limitation | CGB line length and LY edge timing are not selected by current row or image evidence. | model_gates | core owner | Revisit with line-edge reads that distinguish CGB line-length and LY update boundaries. |
 | GATE-54 | DMG versus CGB single-speed timer reload and IF delay | src/core/gabbaboy.c MODEL tag GATE-54; docs/model-gates.md | limitation | limitation | Single-speed timer reload and IF-delay model differences remain outside the selected phase evidence. | model_gates | core owner | Revisit with exact overflow-to-reload and IF assertions at adjacent half-dot boundaries. |
 | GATE-55 | DMG versus CGB serial internal clock rate and fast-serial SC | src/core/gabbaboy.c MODEL tag GATE-55; docs/model-gates.md | limitation | limitation | Serial internal-clock rate and fast-serial SC behavior remain unqualified. | model_gates | core owner | Revisit with independent CGB normal/fast serial period evidence and a mode boundary control. |
-| GATE-62 | DMG, compatibility and unarmed STOP paths | src/core/gabbaboy.c MODEL tag GATE-62; docs/model-gates.md | limitation | limitation | DMG, compatibility and unarmed STOP paths retain the original sleep model and have no new discriminator here. | model_gates | core owner | Revisit each remaining STOP path with a profile-scoped wake fixture before any shared behavior change. |
+| GATE-62 | DMG, compatibility and unarmed STOP paths | src/core/gabbaboy.c MODEL tag GATE-62; docs/model-gates.md | limitation | limitation | DMG, compatibility and unarmed STOP paths sleep until a selected joypad line reads low or a STOP_WAKE event arrives; a held selected button prevents the stop (software choice, no hardware measurement). | model_gates | core owner | Revisit each remaining STOP path with a profile-scoped wake fixture before any shared behavior change. |
 | GATE-76 | CGB CRAM CPU access during mode 3 | src/core/gabbaboy.c MODEL tag GATE-76; docs/model-gates.md | limitation | limitation | CRAM access remains a plain mode-3 predicate; edge offsets are unresearched. | model_gates | core owner | Revisit with a CGB-E CRAM lock-edge oracle and adjacent pass/fail boundary reads. |
 | GATE-77 | CGB OPRI storage and post-boot object priority | src/core/gabbaboy.c MODEL tag GATE-77; docs/model-gates.md | limitation | limitation | OPRI is stored without a proven post-boot object-priority effect in this corpus. | model_gates | core owner | Revisit with an independent object-overlap priority fixture and source-backed CGB-E expectation. |
 <!-- cgb-research14-ledger-end -->

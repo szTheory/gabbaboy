@@ -47,10 +47,10 @@
     },
     {
       "id": "bus_unsupported",
-      "sha256": "397b2f8f029a927d6b0fbebaee64bf0bcbb23b9e95e2c6eb448b731e3b92e92e",
+      "sha256": "b8122d10aa1e49a7a3508fd73fc4856f6bf93d852cb120a618967becb3c867a6",
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_bus_rom",
-      "purpose": "Original ROM starts a serial transfer then writes the active transfer register, exposing the deferred unsupported-bus result and its consumed latch at the public save boundary.",
+      "purpose": "Original ROM restarts an internal-clock serial transfer in a loop and rewrites SB while it is pending, and the run continues, so the public save boundary holds a rewritten pending transfer.",
       "profiles": [
         "dmg",
         "cgb"
@@ -60,12 +60,13 @@
         "cgb": 140448
       },
       "boundary_origin": "guest-run",
-      "boundary_predicate": "Serial transfer register write returns GBB_STOP_UNSUPPORTED_BUS and consumes the deferred latch",
+      "boundary_predicate": "SB and SC were rewritten while a transfer is pending and the run continued to its budget with the restarted transfer still pending with a nonzero countdown and SB holding the rewritten byte",
       "required_boundary_values": {
         "bus_unsupported": 0
       },
       "required_fields": [
-        "bus_unsupported_address"
+        "serial_data",
+        "serial_edge_remaining"
       ],
       "required_categories": [
         "serial"
@@ -1451,7 +1452,7 @@
   "disposition_catalogs": [
     {
       "path": "tests/external/cgb-corpus-inventory.json",
-      "sha256": "408814db2442dd4300f5c7ec1dfe51a639336c51e2ade4609cc3ebede78d7803",
+      "sha256": "49893b50398f183a88b5533805f9a8d491d7fccf47b0bb8b5a32d4a32a8849b1",
       "case_count": 107,
       "expected_failure": 82,
       "pass": 16,
@@ -2102,8 +2103,7 @@
       "case": "mooneye-mbc:mooneye-emulator-only-mbc2-bits-romb",
       "expected_observations": [
         "final-canonical-state-bytes",
-        "pcm",
-        "post-load-canonical-state-bytes-or-save-status",
+        "post-load-canonical-state-bytes",
         "run-result"
       ],
       "field": "cart.rom_bank_lo"
@@ -2503,9 +2503,7 @@
       "case": "generated:native_pipeline:cgb",
       "expected_observations": [
         "final-canonical-state-bytes",
-        "pcm",
-        "post-load-canonical-state-bytes-or-save-status",
-        "run-result"
+        "post-load-canonical-state-bytes"
       ],
       "field": "hdma.destination_cursor"
     },
@@ -3074,7 +3072,7 @@
       "case": "generated:bus_unsupported:cgb",
       "expected_observations": ["post-load-canonical-save-rejected"],
       "field": "serial_active",
-      "malformed_target_reason": "At the bus_unsupported CGB cut, serial_control=0x80 denotes an active external transfer; clearing serial_active while leaving that restored control bit set violates the serial relation, so canonical save rejects the omitted target."
+      "malformed_target_reason": "At the serial-rewrite CGB cut, serial_control=0x81 denotes an active internal transfer; clearing serial_active while leaving that restored control bit set violates the serial relation, so canonical save rejects the omitted target."
     },
     {
       "case": "cgb-speed:speed",
@@ -3087,7 +3085,7 @@
       "case": "generated:bus_unsupported:cgb",
       "expected_observations": ["post-load-canonical-save-rejected"],
       "field": "serial_control",
-      "malformed_target_reason": "At the bus_unsupported CGB cut, an active external serial transfer has serial_control=0x80 and zero edge countdown; any distinct legal single-field control value breaks the active/control/countdown invariant, so canonical save rejects the omitted target."
+      "malformed_target_reason": "At the serial-rewrite CGB cut, an active internal serial transfer has serial_control=0x81 and a nonzero edge countdown; any distinct legal single-field control value breaks the active/control/countdown invariant, so canonical save rejects the omitted target."
     },
     {
       "case": "cgb-speed:speed",
@@ -3097,10 +3095,9 @@
       "field": "serial_data"
     },
     {
-      "case": "mooneye-cgb:mooneye-acceptance-timer-tim00",
+      "case": "generated:bus_unsupported:cgb",
       "expected_observations": [
-        "final-canonical-state-bytes",
-        "post-load-canonical-state-bytes-or-save-status"
+        "post-load-canonical-state-bytes"
       ],
       "field": "serial_edge_remaining"
     },
@@ -3224,10 +3221,7 @@
       "case": "accept:libbet",
       "expected_observations": [
         "final-canonical-state-bytes",
-        "frame-and-metadata",
-        "pcm",
-        "post-load-canonical-state-bytes-or-save-status",
-        "run-result"
+        "post-load-canonical-state-bytes"
       ],
       "field": "wram"
     },

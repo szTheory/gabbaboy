@@ -2123,7 +2123,7 @@ static int test_dma_state_relation(gbb_instance *target, const uint8_t *saved, s
 /* WR-A02. FF53 is the only write that sets the destination cursor's high byte, and it
  * always ORs in 0x8000. Until the guest writes FF53, FF54 changes only the low byte of
  * the reset cursor 0, so 0x0000..0x00F0 (low nibble clear) is reachable while idle or
- * pending. hdma_admit_block refuses any block whose cursor is outside 0x8000..0x9FF0,
+ * pending. hdma_admit_block folds the cursor into 0x8000..0x9FF0 before a block starts,
  * so an active block never has a low cursor, and such a state is refused. */
 static int test_hdma_destination_relation(gbb_instance *source, gbb_instance *target,
                                           const uint8_t *saved, size_t size) {
@@ -2287,14 +2287,15 @@ static int state_semantic_bounds(void) {
     REQUIRE_CASE("state_semantic_bounds", test_load_rejects_mutations(target, saved, size,
                                     invalid_serial_relation,
                                     sizeof(invalid_serial_relation) / sizeof(invalid_serial_relation[0])));
-    const test_state_edit invalid_hdma_source[] = {
+    /* An active block whose source is not DMA-readable is a valid state: the block reads $FF. */
+    const test_state_edit unreadable_hdma_source[] = {
         {"hdma.mode", 0u, 2u}, {"hdma.active", 0u, 1u},
         {"hdma.pending_hblank", 0u, 0u}, {"hdma.blocks_remaining", 0u, 1u},
         {"hdma.source_cursor", 0u, 0x8000u}, {"hdma.destination_cursor", 0u, 0x8000u}
     };
-    REQUIRE_CASE("state_semantic_bounds", test_load_rejects_mutations(target, saved, size,
-                                    invalid_hdma_source,
-                                    sizeof(invalid_hdma_source) / sizeof(invalid_hdma_source[0])));
+    REQUIRE_CASE("state_semantic_bounds", test_load_accepts_mutations(target, saved, size,
+                                    unreadable_hdma_source,
+                                    sizeof(unreadable_hdma_source) / sizeof(unreadable_hdma_source[0])));
     const test_state_edit invalid_hdma_destination[] = {
         {"hdma.mode", 0u, 2u}, {"hdma.active", 0u, 1u},
         {"hdma.pending_hblank", 0u, 0u}, {"hdma.blocks_remaining", 0u, 1u},
@@ -2469,6 +2470,8 @@ static int state_identity(void) {
         (uint16_t)(GBB_STATE_RELEASE_PATCH + 1u), GBB_STATE_UNSUPPORTED_VERSION));
     REQUIRE_CASE("state_identity", test_header_rejection(target_a, saved, state_size, 14u,
         (uint16_t)(GBB_STATE_BEHAVIOR_VERSION + 1u), GBB_STATE_UNSUPPORTED_VERSION));
+    REQUIRE_CASE("state_identity", test_header_rejection(target_a, saved, state_size, 14u,
+        2u, GBB_STATE_UNSUPPORTED_VERSION));
     uint8_t *header_mutant = malloc(state_size);
     REQUIRE_CASE("state_identity", header_mutant != NULL);
     memcpy(header_mutant, saved, state_size);

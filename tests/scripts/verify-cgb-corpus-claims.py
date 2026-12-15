@@ -28,10 +28,10 @@ CLAIM_DOCS = {
     "player": "src/player/limitations.h",
 }
 PROFILE_ROWS = {
-    ("$FF76", "DMG"): ("stop", "ignored"),
+    ("$FF76", "DMG"): ("$FF", "ignored"),
     ("$FF76", "CGB"): ("channel 2:channel 1 digital DAC values", "ignored"),
     ("$FF76", "COMPAT"): ("$FF", "ignored"),
-    ("$FF77", "DMG"): ("stop", "ignored"),
+    ("$FF77", "DMG"): ("$FF", "ignored"),
     ("$FF77", "CGB"): ("channel 4:channel 3 digital DAC values", "ignored"),
     ("$FF77", "COMPAT"): ("$FF", "ignored"),
 }

@@ -1809,9 +1809,9 @@ MALFORMED_TARGET_REASONS = {
     ("hdma.active", "generated:native_pipeline_hdma:cgb"):
         "The native_pipeline_hdma CGB cut is mid-byte with nonzero HDMA byte phase; the accepted-state invariant requires an active transfer for that phase, so omitting hdma.active causes canonical save rejection.",
     ("serial_control", "generated:bus_unsupported:cgb"):
-        "At the bus_unsupported CGB cut, an active external serial transfer has serial_control=0x80 and zero edge countdown; any distinct legal single-field control value breaks the active/control/countdown invariant, so canonical save rejects the omitted target.",
+        "At the serial-rewrite CGB cut, an active internal serial transfer has serial_control=0x81 and a nonzero edge countdown; any distinct legal single-field control value breaks the active/control/countdown invariant, so canonical save rejects the omitted target.",
     ("serial_active", "generated:bus_unsupported:cgb"):
-        "At the bus_unsupported CGB cut, serial_control=0x80 denotes an active external transfer; clearing serial_active while leaving that restored control bit set violates the serial relation, so canonical save rejects the omitted target.",
+        "At the serial-rewrite CGB cut, serial_control=0x81 denotes an active internal transfer; clearing serial_active while leaving that restored control bit set violates the serial relation, so canonical save rejects the omitted target.",
     ("tac", "generated:timer_reload:cgb"):
         "At the timer_reload CGB cut, divider_counter=0x005C and timer_signal=1; TAC value 5 is the only accepted selector in this fixture whose enabled tap is high, so omitting tac causes canonical save rejection.",
     ("timer_reload_pending", "generated:timer_reload:cgb"):
