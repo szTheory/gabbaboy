@@ -2514,7 +2514,7 @@ static uint8_t cart_read(const gbb_instance *m, uint16_t address) {
             return 0xFFu;
         case CART_ROM_ONLY:
         default:
-            return 0xFFu;
+            return 0xFFu; /* absent cartridge RAM: the undriven data bus reads $FF on both profiles */
         }
     }
     return 0xFFu;
@@ -3257,10 +3257,8 @@ static int read_supported_map(const gbb_instance *m, uint16_t address) {
     if (m != NULL && model_is_cgb(m) && address >= 0xFF00u && address <= 0xFF7Fu)
         return io_cgb_cell(m, address)->kind != IO_DEFERRED_RW;
     /* MODEL: UNKNOWN GATE-40 research:14 -- FEA0-FEFF stays fail-closed on both profiles this phase (A6) */
-    return address < 0xA000 || (address >= 0xFE00 && address <= 0xFE9F) ||
-           (address >= 0xA000 && address <= 0xBFFF && m != NULL &&
-            ((m->cartridge_ram != NULL && m->cartridge_ram_size != 0u) ||
-             m->cart.ram_window_mapped)) ||
+    /* A000-BFFF is always readable; cart_read supplies the value when nothing is mapped there. */
+    return address < 0xC000 || (address >= 0xFE00 && address <= 0xFE9F) ||
            address == 0xFF00 || address == 0xFF01 || address == 0xFF02 ||
            (address >= 0xFF10 && address <= 0xFF14) ||
            (address >= 0xFF16 && address <= 0xFF19) ||

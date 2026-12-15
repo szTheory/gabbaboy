@@ -24,7 +24,8 @@ static void fix_checksum(uint8_t *rom) {
     rom[0x14D] = sum;
 }
 
-static gbb_instance *load_program(const uint8_t *program, size_t length) {
+static gbb_instance *load_profile_program(gbb_profile profile, const uint8_t *program,
+                                          size_t length) {
     uint8_t *rom = calloc(1, 32768);
     if (rom == NULL) return NULL;
     memcpy(rom + 0x100, program, length);
@@ -33,13 +34,17 @@ static gbb_instance *load_program(const uint8_t *program, size_t length) {
     fix_checksum(rom);
     assert(rom[0x14d] == 0);
     gbb_instance *machine = NULL;
-    if (gbb_create(GBB_PROFILE_DMG_CPU_B, &machine) != GBB_OK ||
+    if (gbb_create(profile, &machine) != GBB_OK ||
         gbb_load_rom(machine, rom, 32768) != GBB_OK) {
         gbb_destroy(machine);
         machine = NULL;
     }
     free(rom);
     return machine;
+}
+
+static gbb_instance *load_program(const uint8_t *program, size_t length) {
+    return load_profile_program(GBB_PROFILE_DMG_CPU_B, program, length);
 }
 
 static int reject_atomically(gbb_instance *m) {
@@ -74,7 +79,7 @@ static int unsupported_reads(void) {
     /* Each operand family must reject before a timed read, flag change or HL update. */
     static const uint8_t hl_reads[] = {0x46,0x4e,0x56,0x5e,0x66,0x6e,0x7e,
         0x86,0x8e,0x96,0x9e,0xa6,0xae,0xb6,0xbe,0x34,0x35,0x2a,0x3a};
-    static const uint16_t absent[] = {0xa000,0xff03,0xff08,0xff7f};
+    static const uint16_t absent[] = {0xff03,0xff08,0xff7f};
     for (size_t a = 0; a < sizeof(absent) / sizeof(absent[0]); ++a) {
         for (size_t i = 0; i < sizeof(hl_reads); ++i) {
             const uint8_t p[] = {0x21,(uint8_t)absent[a],(uint8_t)(absent[a] >> 8),hl_reads[i]};
@@ -115,7 +120,7 @@ static int unsupported_reads(void) {
 
 static int unsupported_stack(void) {
     /* FE9F is the last OAM byte; its second stack byte at FEA0 is unusable. */
-    static const uint16_t addresses[] = {0xa000,0xfe9f,0xff02};
+    static const uint16_t addresses[] = {0xfe9f,0xff02};
     static const uint8_t reads[] = {0xc1,0xd1,0xe1,0xf1,0xc9,0xd9,0xc8,0xd0};
     for (size_t a = 0; a < sizeof(addresses) / sizeof(addresses[0]); ++a) {
         for (size_t i = 0; i < sizeof(reads); ++i) {
@@ -125,7 +130,7 @@ static int unsupported_stack(void) {
             REQUIRE(reject_atomically(m) == 0); gbb_destroy(m);
         }
     }
-    /* An untaken return performs no stack read, even with an absent stack. */
+    /* An untaken return performs no stack read, even with a stack in cartridge space. */
     const uint8_t p[] = {0x31,0x00,0xa0,0xc0,0xd8,0x00};
     gbb_instance *m = load_program(p, sizeof(p)); REQUIRE(m != NULL);
     gbb_trace_record t[4]; gbb_run_result r = gbb_run(m, 64, t, 4);
@@ -138,11 +143,11 @@ static int unsupported_stack(void) {
     REQUIRE(r.reason == GBB_STOP_BUDGET && r.consumed_half_dots == 80 && r.trace_count == 6);
     REQUIRE(all[5].pc == 0x107 && all[5].sp == 0xa000);
     gbb_destroy(m);
-    const uint8_t taken_nz[] = {0x31,0x00,0xa0,0xb7,0xc0};
+    const uint8_t taken_nz[] = {0x31,0x02,0xff,0xb7,0xc0};
     m = load_program(taken_nz, sizeof(taken_nz)); REQUIRE(m != NULL);
     REQUIRE(gbb_run(m, 32, NULL, 0).consumed_half_dots == 32);
     REQUIRE(reject_atomically(m) == 0); gbb_destroy(m);
-    const uint8_t taken_c[] = {0x31,0x00,0xa0,0x37,0xd8};
+    const uint8_t taken_c[] = {0x31,0x02,0xff,0x37,0xd8};
     m = load_program(taken_c, sizeof(taken_c)); REQUIRE(m != NULL);
     REQUIRE(gbb_run(m, 32, NULL, 0).consumed_half_dots == 32);
     REQUIRE(reject_atomically(m) == 0); gbb_destroy(m);
@@ -150,8 +155,8 @@ static int unsupported_stack(void) {
 }
 
 static int unsupported_fetch(void) {
-    static const uint16_t pc[] = {0xa000,0xfea0,0xff03};
-    static const uint8_t opcode[] = {0,0,0};
+    static const uint16_t pc[] = {0xfea0,0xff03};
+    static const uint8_t opcode[] = {0,0};
     for (size_t i = 0; i < sizeof(pc) / sizeof(pc[0]); ++i) {
         uint8_t rom[32768] = {0};
         rom[0x100] = 0xc3; rom[0x101] = (uint8_t)pc[i]; rom[0x102] = (uint8_t)(pc[i] >> 8);
@@ -242,14 +247,22 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (strcmp(argv[1], "absent_cart") == 0) {
-        const uint8_t read_program[] = {0x21,0x00,0xA0,0x7E};
-        gbb_instance *m = load_program(read_program, sizeof(read_program));
-        REQUIRE(m != NULL);
-        gbb_trace_record trace[4];
-        gbb_run_result r = gbb_run(m, 32, trace, 4);
-        REQUIRE(r.reason == GBB_STOP_UNSUPPORTED_BUS && r.consumed_half_dots == 24);
-        REQUIRE(r.trace_count == 1 && trace[0].pc == 0x0100);
-        gbb_destroy(m);
+        /* No cartridge RAM: the read returns $FF and execution carries on, on both profiles. */
+        const uint8_t read_program[] = {0x21,0x00,0xA0,0x7E,0x47};
+        static const gbb_profile profiles[] = {GBB_PROFILE_DMG_CPU_B, GBB_PROFILE_CGB_CPU_E};
+        gbb_instance *m = NULL;
+        gbb_run_result r;
+        for (size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); ++i) {
+            m = load_profile_program(profiles[i], read_program, sizeof(read_program));
+            REQUIRE(m != NULL);
+            gbb_trace_record trace[4], snapshot;
+            r = gbb_run(m, 48, trace, 4);
+            REQUIRE(r.reason == GBB_STOP_BUDGET && r.consumed_half_dots == 48);
+            REQUIRE(r.trace_count == 3 && trace[0].pc == 0x0100);
+            gbb_test_cpu_snapshot(m, &snapshot);
+            REQUIRE(snapshot.a == 0xFF && snapshot.b == 0xFF && snapshot.pc == 0x0105);
+            gbb_destroy(m);
+        }
         const uint8_t write_program[] = {0x21,0x00,0xA0,0x3E,0x55,0x77};
         m = load_program(write_program, sizeof(write_program));
         REQUIRE(m != NULL);

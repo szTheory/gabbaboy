@@ -2005,3 +2005,5 @@ ppu_window_restart
 ppu_window_object
 ppu_window_restart_controls
 ppu_window_object_controls
+libretro_adapter_unmapped_read
+libretro_adapter_halt_frames

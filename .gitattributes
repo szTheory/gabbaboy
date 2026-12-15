@@ -144,3 +144,6 @@ tests/data/release-disclosure.json text eol=lf
 tests/data/version-window.json text eol=lf
 tests/data/release-api/captured.json text eol=lf
 tests/data/release-api/SOURCES.md text eol=lf
+
+# The vendored libretro header is recorded by SHA-256 in the third-party notices.
+src/libretro/libretro.h text eol=lf
