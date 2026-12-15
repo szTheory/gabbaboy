@@ -13,6 +13,7 @@
 enum { WIDTH = 160, HEIGHT = 144, ROM_BYTES = 32768, FRAME_HALF_DOTS = 140448 };
 
 static const char *g_case = "?";
+static const char *g_info_path;
 
 #define REQUIRE(x) do { if (!(x)) { \
     printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, #x); return 1; \
@@ -184,6 +185,97 @@ static int halt_frames(void)
     return 0;
 }
 
+/* The frontend fills SAVE_RAM with bytes the core refuses (the clock block has the wrong magic). The guest
+ * writes cartridge RAM and turns the screen dark once the value reads back, so the write really happened. */
+static int refused_import(void)
+{
+    static const uint8_t program[] = {
+        0xAF, 0xE0, 0x47,       /* XOR A; LDH (BGP),A        white */
+        0x3E, 0x0A,             /* LD A,$0A */
+        0xEA, 0x00, 0x00,       /* LD ($0000),A              enable cartridge RAM */
+        0x3E, 0x42,             /* LD A,$42 */
+        0xEA, 0x00, 0xA0,       /* LD ($A000),A */
+        0xFA, 0x00, 0xA0,       /* LD A,($A000) */
+        0xFE, 0x42,             /* CP $42 */
+        0x20, 0xF4,             /* JR NZ,-12 */
+        0x3E, 0xFF, 0xE0, 0x47, /* LD A,$FF; LDH (BGP),A     dark */
+        0x18, 0xEE,             /* JR -18 */
+    };
+    static uint8_t before[9000];
+    uint8_t *rom = make_rom(0x10, 0x02); /* MBC3 with timer, 8 KiB of battery RAM */
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, program, sizeof(program));
+    REQUIRE(start(rom) == 0);
+
+    uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const size_t size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(save != NULL && size > 8192u && size <= sizeof(before));
+    memset(save, 0x5A, size);
+    memcpy(before, save, size);
+    for (unsigned frame = 0; frame < 60u; ++frame)
+        retro_run();
+    REQUIRE(every_pixel_is(0x000000u));
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
+    REQUIRE(memcmp(save, before, size) == 0);
+    retro_deinit();
+    return 0;
+}
+
+/* The quoted value of `key = "value"` in the core information file. */
+static int info_value(const char *key, char *out, size_t capacity)
+{
+    FILE *file = fopen(g_info_path, "rb");
+    if (file == NULL)
+        return 0;
+    char line[256];
+    const size_t key_length = strlen(key);
+    int found = 0;
+    while (!found && fgets(line, sizeof(line), file) != NULL) {
+        if (strncmp(line, key, key_length) != 0 || strncmp(line + key_length, " = \"", 4) != 0)
+            continue;
+        const char *value = line + key_length + 4;
+        const char *end = strchr(value, '"');
+        if (end != NULL && (size_t)(end - value) < capacity) {
+            memcpy(out, value, (size_t)(end - value));
+            out[end - value] = '\0';
+            found = 1;
+        }
+    }
+    fclose(file);
+    return found;
+}
+
+static int has_extension(const char *list, const char *extension)
+{
+    const size_t length = strlen(extension);
+    for (const char *at = list; *at != '\0';) {
+        const size_t span = strcspn(at, "|");
+        if (span == length && memcmp(at, extension, length) == 0)
+            return 1;
+        at += span;
+        if (*at == '|')
+            ++at;
+    }
+    return 0;
+}
+
+static int content_info(void)
+{
+    struct retro_system_info info;
+    char value[128];
+    memset(&info, 0, sizeof(info));
+    retro_get_system_info(&info);
+    REQUIRE(g_info_path != NULL);
+    REQUIRE(info_value("corename", value, sizeof(value)) && strcmp(value, info.library_name) == 0);
+    REQUIRE(info_value("display_version", value, sizeof(value)) && strcmp(value, info.library_version) == 0);
+    REQUIRE(info_value("supported_extensions", value, sizeof(value)));
+    REQUIRE(strcmp(value, info.valid_extensions) == 0);
+    static const char *const required[] = {"gb", "gbc", "dmg", "cgb"};
+    for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
+        REQUIRE(has_extension(value, required[i]));
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -192,9 +284,12 @@ int main(int argc, char **argv)
     } cases[] = {
         {"unmapped_read", unmapped_read},
         {"halt_frames", halt_frames},
+        {"refused_import", refused_import},
+        {"content_info", content_info},
     };
     if (argc < 2)
         return 2;
+    g_info_path = argc > 2 ? argv[2] : NULL;
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         if (strcmp(argv[1], cases[i].name) != 0)
             continue;

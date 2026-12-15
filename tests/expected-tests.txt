@@ -2007,3 +2007,6 @@ ppu_window_restart_controls
 ppu_window_object_controls
 libretro_adapter_unmapped_read
 libretro_adapter_halt_frames
+libretro_adapter_refused_import
+libretro_adapter_content_info
+libretro_adapter_halt_frames_control

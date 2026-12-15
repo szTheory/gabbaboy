@@ -14,7 +14,40 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames)
-  add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case})
+foreach(case unmapped_read halt_frames refused_import content_info)
+  add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
+    "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   set_tests_properties(libretro_adapter_${case} PROPERTIES PASS_REGULAR_EXPRESSION "PASS ${case}")
 endforeach()
+
+# gbb_libretro_adapter_mutant(name anchor replacement case): the adapter with one edit, built into its own
+# copy of the harness. The anchor must occur exactly once. The mutant must exit 1 with "FAIL <case>", so a
+# crash or a launch error never counts; the unedited adapter passing is libretro_adapter_<case>.
+function(gbb_libretro_adapter_mutant name anchor replacement case)
+  set(source "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
+  file(READ "${source}" text)
+  string(FIND "${text}" "${anchor}" first)
+  string(FIND "${text}" "${anchor}" last REVERSE)
+  if(first EQUAL -1 OR NOT first EQUAL last)
+    message(FATAL_ERROR
+      "Libretro adapter mutant ${name}: anchor must occur exactly once (first=${first}, last=${last})")
+  endif()
+  string(REPLACE "${anchor}" "${replacement}" text "${text}")
+  set(mutant "${PROJECT_BINARY_DIR}/libretro-mutants/${name}/adapter.c")
+  file(WRITE "${mutant}" "${text}")
+  gbb_libretro_adapter_executable(test_libretro_adapter_${name}_mutant "${mutant}")
+
+  add_test(NAME libretro_adapter_${case}_control
+    COMMAND ${CMAKE_COMMAND} "-DGBB_CMD=$<TARGET_FILE:test_libretro_adapter_${name}_mutant>;${case}"
+      -DGBB_EXPECT_CODE=1 "-DGBB_EXPECT_REGEX=FAIL ${case}"
+      -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
+  # A failing REQUIRE returns without unloading the game, which LeakSanitizer would report over the result.
+  set_tests_properties(libretro_adapter_${case}_control PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+endfunction()
+
+# The frame loop reduced to a single gbb_run_audio call per retro_run.
+gbb_libretro_adapter_mutant(frame_loop
+  [=[while (used < budget && idle_passes < 2u) {]=]
+  [=[for (unsigned once = 0; once < 1u; ++once) {]=]
+  halt_frames)
