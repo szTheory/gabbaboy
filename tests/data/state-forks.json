@@ -50,7 +50,7 @@
       "sha256": "d39bd78a6bb90364ac510d01448849851401ab3dae61dacd168cb576b4ee5591",
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_bus_rom",
-      "purpose": "Original ROM starts an external-clock serial transfer then rewrites SB and SC while it is pending, and the run continues, so the public save boundary holds a rewritten pending transfer.",
+      "purpose": "Original ROM restarts an internal-clock serial transfer in a loop and rewrites SB while it is pending, and the run continues, so the public save boundary holds a rewritten pending transfer.",
       "profiles": [
         "dmg",
         "cgb"
@@ -60,12 +60,13 @@
         "cgb": 140448
       },
       "boundary_origin": "guest-run",
-      "boundary_predicate": "SB and SC were rewritten while a transfer is pending and the run continued to its budget with the transfer still pending and SB holding the rewritten byte",
+      "boundary_predicate": "SB and SC were rewritten while a transfer is pending and the run continued to its budget with the restarted transfer still pending with a nonzero countdown and SB holding the rewritten byte",
       "required_boundary_values": {
         "bus_unsupported": 0
       },
       "required_fields": [
-        "serial_data"
+        "serial_data",
+        "serial_edge_remaining"
       ],
       "required_categories": [
         "serial"
@@ -3074,7 +3075,7 @@
       "case": "generated:bus_unsupported:cgb",
       "expected_observations": ["post-load-canonical-save-rejected"],
       "field": "serial_active",
-      "malformed_target_reason": "At the bus_unsupported CGB cut, serial_control=0x80 denotes an active external transfer; clearing serial_active while leaving that restored control bit set violates the serial relation, so canonical save rejects the omitted target."
+      "malformed_target_reason": "At the serial-rewrite CGB cut, serial_control=0x81 denotes an active internal transfer; clearing serial_active while leaving that restored control bit set violates the serial relation, so canonical save rejects the omitted target."
     },
     {
       "case": "cgb-speed:speed",
@@ -3087,7 +3088,7 @@
       "case": "generated:bus_unsupported:cgb",
       "expected_observations": ["post-load-canonical-save-rejected"],
       "field": "serial_control",
-      "malformed_target_reason": "At the bus_unsupported CGB cut, an active external serial transfer has serial_control=0x80 and zero edge countdown; any distinct legal single-field control value breaks the active/control/countdown invariant, so canonical save rejects the omitted target."
+      "malformed_target_reason": "At the serial-rewrite CGB cut, an active internal serial transfer has serial_control=0x81 and a nonzero edge countdown; any distinct legal single-field control value breaks the active/control/countdown invariant, so canonical save rejects the omitted target."
     },
     {
       "case": "cgb-speed:speed",
