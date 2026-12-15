@@ -219,6 +219,11 @@ static void apply_clock_catch_up(void)
         return;
     }
 
+    if (!saved_valid && saved_at_unix_seconds != 0) {
+        log_message(RETRO_LOG_INFO, "Game clock not advanced: the saved time stamp is invalid.");
+        return;
+    }
+
     char status[160];
     player_catch_up_format_status(decision.status, rtc_elapsed, false, halted, status, sizeof(status));
     if (status[0] == '\0')

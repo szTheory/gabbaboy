@@ -250,6 +250,83 @@ static void write_i64_le(uint8_t bytes[8], int64_t value)
         bytes[i] = (uint8_t)(encoded >> (i * 8u));
 }
 
+static unsigned count_text(const char *text, const char *needle)
+{
+    unsigned count = 0;
+    size_t length = strlen(needle);
+    while ((text = strstr(text, needle)) != NULL) {
+        ++count;
+        text += length;
+    }
+    return count;
+}
+
+static void set_saved_at(int64_t value)
+{
+    write_i64_le(g_frontend_store.rtc + GBB_RTC_BLOCK_SIZE, value);
+}
+
+static bool saved_at_is(int64_t value)
+{
+    uint8_t expected[8];
+    write_i64_le(expected, value);
+    const uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const uint8_t *stamp = rtc ? rtc + GBB_RTC_BLOCK_SIZE
+                               : g_frontend_store.rtc + GBB_RTC_BLOCK_SIZE;
+    return memcmp(stamp, expected, sizeof(expected)) == 0;
+}
+
+static int start_rtc_observer(void)
+{
+    static const uint8_t observer[] = {
+        0x3E, 0x0A,                   /* enable cartridge RAM and clock */
+        0xEA, 0x00, 0x00,
+        0xAF,
+        0xEA, 0x00, 0x40,             /* RAM bank 0 */
+        0xFA, 0x00, 0xA0,
+        0xEA, 0x02, 0xA0,             /* retain guest RAM marker */
+        0xAF,                         /* latch clock */
+        0xEA, 0x00, 0x60,
+        0x3E, 0x01,
+        0xEA, 0x00, 0x60,
+        0x3E, 0x08,
+        0xEA, 0x00, 0x40,
+        0xFA, 0x00, 0xA0,
+        0x57,                         /* D = seconds */
+        0x3E, 0x0B,
+        0xEA, 0x00, 0x40,
+        0xFA, 0x00, 0xA0,
+        0x47,                         /* B = day low */
+        0x3E, 0x0C,
+        0xEA, 0x00, 0x40,
+        0xFA, 0x00, 0xA0,
+        0x4F,                         /* C = day high and carry */
+        0xAF,
+        0xEA, 0x00, 0x40,             /* RAM bank 0 */
+        0x78,
+        0xEA, 0x01, 0xA0,             /* guest-observed day low */
+        0x79,
+        0xEA, 0x03, 0xA0,             /* guest-observed day high/carry */
+        0x7A,
+        0xEA, 0x04, 0xA0,             /* guest-observed seconds */
+        0x18, 0xFE
+    };
+    uint8_t *rom = make_rom(0x10, 0x02);
+    if (rom == NULL)
+        return 1;
+    memcpy(rom + 0x150, observer, sizeof(observer));
+    if (start(rom) != 0)
+        return 1;
+    frontend_load_store();
+    return 0;
+}
+
+static void run_rtc_observer(unsigned frames)
+{
+    for (unsigned i = 0; i < frames; ++i)
+        retro_run();
+}
+
 static int battery_relaunch(void)
 {
     static const uint8_t first_program[] = {
@@ -348,6 +425,180 @@ static int battery_relaunch(void)
     REQUIRE(ram[2] == 0x5Au);
     REQUIRE(ram[1] == 3u); /* the previously applied three days are not counted again */
     REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
+    frontend_save_and_unload();
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 0;
+}
+
+static int rtc_elapsed(void)
+{
+    static const int64_t floor = INT64_C(946684800); /* 2000-01-01T00:00:00Z */
+    static const uint8_t seed_program[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00, /* enable cartridge RAM */
+        0xAF, 0xEA, 0x00, 0x40,       /* RAM bank 0 */
+        0x3E, 0x5A, 0xEA, 0x00, 0xA0, /* persistent guest marker */
+        0x18, 0xFE
+    };
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    g_fake_unix_time = floor;
+    g_fake_unix_time_available = true;
+
+    uint8_t *rom = make_rom(0x10, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, seed_program, sizeof(seed_program));
+    REQUIRE(start(rom) == 0);
+    frontend_load_store();
+    retro_run();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) != NULL);
+    REQUIRE(((uint8_t *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM))[0] == 0x5Au);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) != NULL);
+    frontend_save_and_unload();
+    REQUIRE(g_frontend_store.ram[0] == 0x5Au);
+    REQUIRE(g_frontend_store.rtc_size == TEST_RTC_REGION_SIZE);
+    REQUIRE(saved_at_is(floor));
+
+    /* The supported Unix floor is inclusive, and equal time is logged without an OSD. */
+    g_fake_unix_time = floor;
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(2u);
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 0u && ram[2] == 0x5Au);
+    REQUIRE(saved_at_is(floor));
+    REQUIRE(count_text(seen.log, "no closed time elapsed") == 1u);
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* A late sample wraps day 510 to day 1 and exposes the sticky carry through the guest. */
+    g_frontend_store.rtc[12] = 254u;
+    g_frontend_store.rtc[13] = 1u;
+    g_frontend_store.rtc[17] = 254u;
+    g_frontend_store.rtc[18] = 1u;
+    set_saved_at(floor);
+    g_fake_unix_time = floor + INT64_C(259200);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(3u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && ram[1] == 1u && ram[2] == 0x5Au && ram[3] == 0x80u);
+    REQUIRE(rtc != NULL && rtc[12] == 1u && rtc[13] == 0x80u);
+    REQUIRE(saved_at_is(floor + INT64_C(259200)));
+    REQUIRE(count_text(seen.log, "Game clock advanced by 259200 seconds") == 1u);
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* An absent stamp is distinct from a corrupt nonzero stamp and a usable sample writes one. */
+    set_saved_at(0);
+    g_fake_unix_time = floor + INT64_C(86400);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(2u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 1u);
+    REQUIRE(count_text(seen.log, "the save has no time stamp") == 1u);
+    REQUIRE(saved_at_is(floor + INT64_C(86400)));
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* A nonzero timestamp below the supported floor is invalid and replaced by valid host time. */
+    set_saved_at(floor - 1);
+    g_fake_unix_time = floor + INT64_C(86400);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(2u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 1u);
+    REQUIRE(count_text(seen.log, "the saved time stamp is invalid") == 1u);
+    REQUIRE(saved_at_is(floor + INT64_C(86400)));
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* Signed decoding must reject a high-bit timestamp without treating it as a huge interval. */
+    set_saved_at(-1);
+    g_fake_unix_time = floor + INT64_C(172800);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(2u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 1u);
+    REQUIRE(count_text(seen.log, "the saved time stamp is invalid") == 1u);
+    REQUIRE(saved_at_is(floor + INT64_C(172800)));
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* Recovery to a previously saved future stamp must not replay time after rollback. */
+    memset(g_frontend_store.rtc + 5u, 0, 15u);
+    const int64_t base = floor + INT64_C(100000);
+    set_saved_at(base);
+    g_fake_unix_time = base + INT64_C(259200);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(3u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 3u);
+    REQUIRE(count_text(seen.log, "Game clock advanced by 259200 seconds") == 1u);
+    REQUIRE(saved_at_is(base + INT64_C(259200)));
+    frontend_save_and_unload();
+
+    g_fake_unix_time = base + INT64_C(86400);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(3u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 3u);
+    REQUIRE(count_text(seen.log, "the system clock is earlier than the save") == 1u);
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    g_fake_unix_time = base + INT64_C(259200);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(3u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 3u);
+    REQUIRE(count_text(seen.log, "Game clock advanced by") == 0u);
+    REQUIRE(saved_at_is(base + INT64_C(259200)));
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* The same valid file stays byte-stamped while host time is unavailable on import and refresh. */
+    const int64_t preserved_stamp = base + INT64_C(259200);
+    g_fake_unix_time_available = false;
+    unsigned calls_before = g_fake_unix_time_calls;
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(3u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 3u);
+    REQUIRE(count_text(seen.log, "the system clock is unavailable") == 1u);
+    REQUIRE(g_fake_unix_time_calls - calls_before == 4u);
+    REQUIRE(saved_at_is(preserved_stamp));
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    calls_before = g_fake_unix_time_calls;
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(2u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(ram != NULL && ram[1] == 3u);
+    REQUIRE(count_text(seen.log, "the system clock is unavailable") == 1u);
+    REQUIRE(g_fake_unix_time_calls - calls_before == 3u);
+    REQUIRE(saved_at_is(preserved_stamp));
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+
+    /* A halted guest clock ignores positive wall-time catch-up and reports the actual result. */
+    g_frontend_store.rtc[12] = 20u;
+    g_frontend_store.rtc[13] = 0x40u;
+    g_frontend_store.rtc[9] = 17u;
+    g_frontend_store.rtc[17] = 20u;
+    g_frontend_store.rtc[18] = 0x40u;
+    g_frontend_store.rtc[14] = 17u;
+    set_saved_at(base);
+    g_fake_unix_time_available = true;
+    g_fake_unix_time = base + INT64_C(172800);
+    REQUIRE(start_rtc_observer() == 0);
+    run_rtc_observer(3u);
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && ram[1] == 20u && ram[3] == 0x40u && ram[4] == 17u);
+    REQUIRE(rtc != NULL && rtc[9] == 17u && rtc[12] == 20u && rtc[13] == 0x40u);
+    REQUIRE(count_text(seen.log, "Game clock is halted; not advanced.") == 1u);
+    REQUIRE(count_text(seen.log, "Game clock advanced by") == 0u);
+    REQUIRE(seen.messages == 0u);
     frontend_save_and_unload();
     retro_deinit();
     g_fake_unix_time_available = false;
@@ -1317,6 +1568,7 @@ int main(int argc, char **argv)
         {"stop_wake", stop_wake},
         {"stop_wake_unselected", stop_wake_unselected},
         {"battery_relaunch", battery_relaunch},
+        {"rtc_elapsed", rtc_elapsed},
         {"battery_layout", battery_layout},
         {"battery_copy_failure", battery_copy_failure},
     };
