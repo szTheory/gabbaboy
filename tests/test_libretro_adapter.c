@@ -605,6 +605,125 @@ static int rtc_elapsed(void)
     return 0;
 }
 
+static int battery_reset(void)
+{
+    static const int64_t base = INT64_C(2000000000);
+    static const uint8_t seed_program[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,
+        0xAF, 0xEA, 0x00, 0x40,
+        0x3E, 0x5A, 0xEA, 0x00, 0xA0,
+        0x18, 0xFE
+    };
+    static const uint8_t reset_guest[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00, /* enable RAM and RTC */
+        0xAF, 0xEA, 0x00, 0x40,       /* RAM bank 0 */
+        0xFA, 0x00, 0xA0,
+        0xEA, 0x02, 0xA0,             /* guest reads retained RAM */
+        0xAF, 0xEA, 0x00, 0x60,
+        0x3E, 0x01, 0xEA, 0x00, 0x60, /* latch RTC */
+        0x3E, 0x0B, 0xEA, 0x00, 0x40,
+        0xFA, 0x00, 0xA0,
+        0x47,                         /* B = day low */
+        0x3E, 0x08, 0xEA, 0x00, 0x40,
+        0xFA, 0x00, 0xA0,
+        0x57,                         /* D = seconds */
+        0xAF, 0xEA, 0x00, 0x40,
+        0x78, 0xEA, 0x03, 0xA0,       /* publish observed day */
+        0x7A, 0xEA, 0x04, 0xA0,       /* publish observed seconds */
+        0x3E, 0xA5, 0xEA, 0x00, 0xA0, /* live guest RAM change */
+        0x3E, 0x08, 0xEA, 0x00, 0x40,
+        0x3E, 0x2A, 0xEA, 0x00, 0xA0, /* live guest RTC change */
+        0x18, 0xFE
+    };
+
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    g_fake_unix_time = base;
+    g_fake_unix_time_available = true;
+    g_battery_copy_calls = 0u;
+    g_battery_copy_fail_call = 0u;
+    g_battery_copy_failures = 0u;
+
+    uint8_t *rom = make_rom(0x10, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, seed_program, sizeof(seed_program));
+    REQUIRE(start(rom) == 0);
+    frontend_load_store();
+    retro_run();
+    frontend_save_and_unload();
+    REQUIRE(g_frontend_store.ram[0] == 0x5Au);
+    REQUIRE(saved_at_is(base));
+
+    /* The saved image is day two at base time; the first reset precedes its deferred import. */
+    g_frontend_store.rtc[12] = 2u;
+    g_frontend_store.rtc[13] = 0u;
+    g_frontend_store.rtc[17] = 2u;
+    g_frontend_store.rtc[18] = 0u;
+    set_saved_at(base);
+    g_fake_unix_time = base + INT64_C(86400);
+
+    rom = make_rom(0x10, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, reset_guest, sizeof(reset_guest));
+    REQUIRE(start(rom) == 0);
+    frontend_load_store();
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(ram != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 8192u);
+    REQUIRE(rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_RTC_REGION_SIZE);
+    const unsigned copies_before_first_reset = g_battery_copy_calls;
+    uint8_t ram_before_reset[8192u];
+    uint8_t rtc_before_reset[TEST_RTC_REGION_SIZE];
+    memcpy(ram_before_reset, ram, sizeof(ram_before_reset));
+    memcpy(rtc_before_reset, rtc, sizeof(rtc_before_reset));
+    retro_reset();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == ram);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(g_battery_copy_calls == copies_before_first_reset);
+    REQUIRE(memcmp(ram, ram_before_reset, sizeof(ram_before_reset)) == 0);
+    REQUIRE(memcmp(rtc, rtc_before_reset, sizeof(rtc_before_reset)) == 0);
+
+    retro_run();
+    REQUIRE(g_battery_copy_calls == copies_before_first_reset + 1u);
+    REQUIRE(ram[2] == 0x5Au && ram[3] == 3u && ram[4] == 0u);
+    REQUIRE(ram[0] == 0xA5u && rtc[9] == 0x2Au);
+    REQUIRE(count_text(seen.log, "Game clock advanced by 86400 seconds") == 1u);
+    REQUIRE(seen.messages == 0u);
+
+    /* Model a different valid frontend image arriving before a second reset. */
+    g_fake_unix_time += INT64_C(172800);
+    ram[0] = 0x33u;
+    rtc[9] = 7u;
+    rtc[12] = 7u;
+    rtc[13] = 0u;
+    rtc[14] = 7u;
+    rtc[17] = 7u;
+    rtc[18] = 0u;
+    write_i64_le(rtc + GBB_RTC_BLOCK_SIZE, base + INT64_C(86400));
+    memcpy(ram_before_reset, ram, sizeof(ram_before_reset));
+    memcpy(rtc_before_reset, rtc, sizeof(rtc_before_reset));
+    const unsigned copies_before_second_reset = g_battery_copy_calls;
+    retro_reset();
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == ram);
+    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
+    REQUIRE(g_battery_copy_calls == copies_before_second_reset);
+    REQUIRE(memcmp(ram, ram_before_reset, sizeof(ram_before_reset)) == 0);
+    REQUIRE(memcmp(rtc, rtc_before_reset, sizeof(rtc_before_reset)) == 0);
+
+    retro_run();
+    REQUIRE(ram[2] == 0xA5u && ram[3] == 3u && ram[4] == 0x2Au);
+    REQUIRE(ram[0] == 0xA5u && rtc[9] == 0x2Au && rtc[12] == 3u);
+    REQUIRE(g_battery_copy_calls == copies_before_second_reset + 1u);
+    REQUIRE(count_text(seen.log, "Game clock advanced by 172800 seconds") == 0u);
+    REQUIRE(seen.messages == 0u);
+    frontend_save_and_unload();
+    REQUIRE(g_frontend_store.ram[0] == 0xA5u);
+    REQUIRE(g_frontend_store.rtc[9] == 0x2Au && g_frontend_store.rtc[12] == 3u);
+    REQUIRE(saved_at_is(base + INT64_C(259200)));
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 0;
+}
+
 static int check_battery_layout(uint8_t cartridge_type, uint8_t ram_code,
                                 size_t expected_save_size, size_t expected_rtc_size)
 {
@@ -1569,6 +1688,7 @@ int main(int argc, char **argv)
         {"stop_wake_unselected", stop_wake_unselected},
         {"battery_relaunch", battery_relaunch},
         {"rtc_elapsed", rtc_elapsed},
+        {"battery_reset", battery_reset},
         {"battery_layout", battery_layout},
         {"battery_copy_failure", battery_copy_failure},
     };
