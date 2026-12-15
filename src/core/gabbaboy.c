@@ -6533,6 +6533,20 @@ static int stop_case(const gbb_instance *m) {
     return held ? (pending ? 2 : 1) : (pending ? 3 : 4);
 }
 
+/* MODEL: BOTH GATE-00 basis="STOP with a selected button held, and the stopped wake, read the same joypad lines on both models" */
+static int stop_button_held(const gbb_instance *m) {
+    return (joypad_value(m) & 0x0Fu) != 0x0Fu;
+}
+
+/* STOP on the DMG, compatibility and unarmed paths: a held selected button
+ * means the CPU does not stop (software choice, matches the armed table). */
+/* MODEL: BOTH GATE-00 basis="held-button STOP decision shared by the DMG, compat and unarmed paths" */
+static void stop_plain(gbb_instance *m, uint16_t pc) {
+    if (!stop_button_held(m)) { m->pc=(uint16_t)(pc+2u); m->stopped=1u; return; }
+    if ((m->ie & m->interrupt_flags & 0x1Fu) != 0) { m->pc=(uint16_t)(pc+1u); return; }
+    m->pc=(uint16_t)(pc+2u); m->halted=1u;
+}
+
 /* MODEL: BOTH GATE-00 basis="no SM83 opcode difference" */
 static decoded decode(const gbb_instance *m) {
     uint8_t op = read8(m, m->pc);
@@ -6807,7 +6821,7 @@ static void execute(gbb_instance *m, uint8_t cost) {
             /* MODEL: UNKNOWN GATE-62 research:14 -- STOP on the DMG, compat and unarmed paths */
             case 0x10:
                 /* MODEL: CGB_ONLY GATE-74 GUARD=model_is_cgb -- CGB mode STOP with KEY1 armed takes the implemented speed-switch path (D-01/D-23) */
-                if (!model_is_cgb(m)) { m->pc=(uint16_t)(pc+2u); m->stopped=1u; break; }
+                if (!model_is_cgb(m)) { stop_plain(m, pc); break; }
                 switch (stop_case(m)) { /* P12-M33 */
                 case 1: m->pc = (uint16_t)(pc + 2u); m->halted = 1u; break;
                 case 2: m->pc = (uint16_t)(pc + 1u); break;
@@ -6816,7 +6830,7 @@ static void execute(gbb_instance *m, uint8_t cost) {
                     m->pc = (uint16_t)(pc + 2u);
                     m->stop_switch_pending = 4u; /* P12-M33 */
                     break;
-                default: m->pc=(uint16_t)(pc+2u); m->stopped=1u; break;
+                default: stop_plain(m, pc); break;
                 }
                 break; /* P12-M34: STOP must not execute RLCA. */
             case 0x07: { uint8_t c=(uint8_t)(m->a>>7); m->a=(uint8_t)((m->a<<1)|c); m->f=c?0x10:0; m->pc++; break; }
@@ -7107,6 +7121,8 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
             if (step != 0) {
                 /* step is bounded above by GBB_STATE_TIME_LIMIT - current. */
                 instance->time_half_dots += step;
+            /* A selected joypad line reading low wakes STOP; no host event is needed. */
+            if (stop_button_held(instance)) { instance->stopped = 0u; continue; }
                 result.consumed_half_dots += step;
                 apply_input_events_now(instance);
             }
@@ -7121,6 +7137,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 return result;
             }
             continue;
+                if (instance->stopped && stop_button_held(instance)) instance->stopped = 0u;
         }
         /* MODEL: CGB_ONLY GATE-87 GUARD=cpu_stalled -- CGB switch pause uses its bounded run-loop stall branch */
         if (cpu_stalled(instance)) {
