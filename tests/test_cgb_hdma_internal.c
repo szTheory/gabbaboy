@@ -1028,7 +1028,7 @@ static int overflow_wrap_check(gbb_instance *unused, int inject) {
 
 static int test_overflow_flip(void) {
     if (overflow_wrap_check(NULL, 1) == 0) return 0;
-    fprintf(stderr, "overflow policy: cursor wrapped\n"); /* the control's CTest regex */
+    fprintf(stderr, "overflow policy: destination did not fold into the selected VRAM bank\n"); /* the control's CTest regex */
     return 1;
 }
 

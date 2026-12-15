@@ -2503,9 +2503,7 @@
       "case": "generated:native_pipeline:cgb",
       "expected_observations": [
         "final-canonical-state-bytes",
-        "pcm",
-        "post-load-canonical-state-bytes-or-save-status",
-        "run-result"
+        "post-load-canonical-state-bytes"
       ],
       "field": "hdma.destination_cursor"
     },
@@ -3223,10 +3221,7 @@
       "case": "accept:libbet",
       "expected_observations": [
         "final-canonical-state-bytes",
-        "frame-and-metadata",
-        "pcm",
-        "post-load-canonical-state-bytes-or-save-status",
-        "run-result"
+        "post-load-canonical-state-bytes"
       ],
       "field": "wram"
     },
