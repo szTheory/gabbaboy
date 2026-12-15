@@ -1,6 +1,7 @@
 #include "gabbaboy/gabbaboy.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *active_case = "unknown";
@@ -368,12 +369,55 @@ static int illegal_lockup(void) {
     gbb_instance *m=NULL; REQUIRE(gbb_create(GBB_PROFILE_DMG_CPU_B,&m)==GBB_OK); REQUIRE(gbb_load_rom(m,rom,sizeof(rom))==GBB_OK);
     gbb_run_result first=gbb_run(m,100,NULL,0);
     REQUIRE(first.reason==GBB_STOP_LOCKUP && first.consumed_half_dots==0 && first.lockup_pc==0x100 && first.lockup_opcode==0xd3);
+    /* A locked CPU persists, but the rest of the machine keeps running: the
+       whole budget is consumed to within one machine cycle. */
     gbb_run_result again=gbb_run(m,100,NULL,0);
-    REQUIRE(again.reason==GBB_STOP_LOCKUP && again.consumed_half_dots==0 && again.lockup_pc==first.lockup_pc && again.lockup_opcode==first.lockup_opcode);
+    REQUIRE(again.reason==GBB_STOP_LOCKUP && again.consumed_half_dots>=92 && again.consumed_half_dots<=100 && again.lockup_pc==first.lockup_pc && again.lockup_opcode==first.lockup_opcode);
     REQUIRE(gbb_reset(m)==GBB_OK);
     gbb_run_result reset=gbb_run(m,8,NULL,0);
     REQUIRE(reset.reason==GBB_STOP_LOCKUP && reset.lockup_pc==0x100);
     gbb_destroy(m); return 0;
+}
+
+static int illegal_lockup_continues(void) {
+    /* Timer interrupt enabled and IME on, then an illegal opcode. The timer
+       overflows while the CPU is locked; the vector code must never run. */
+    uint8_t rom[32768];
+    const uint8_t program[]={0x3e,0x04,0xe0,0xff, 0x3e,0x05,0xe0,0x07, 0xfb,0x00, 0xd3};
+    make_rom(rom,program,sizeof(program));
+    const uint8_t vector[]={0x3e,0x77,0xea,0x00,0xc0,0x18,0xfe};
+    memcpy(rom+0x50,vector,sizeof(vector));
+    gbb_instance *a=NULL,*b=NULL;
+    REQUIRE(gbb_create(GBB_PROFILE_DMG_CPU_B,&a)==GBB_OK); REQUIRE(gbb_load_rom(a,rom,sizeof(rom))==GBB_OK);
+    REQUIRE(gbb_create(GBB_PROFILE_DMG_CPU_B,&b)==GBB_OK); REQUIRE(gbb_load_rom(b,rom,sizeof(rom))==GBB_OK);
+    gbb_run_result first=gbb_run(a,200,NULL,0);
+    REQUIRE(first.reason==GBB_STOP_LOCKUP && first.lockup_pc==0x10a && first.lockup_opcode==0xd3);
+    size_t size=0; REQUIRE(gbb_state_size(a,&size)==GBB_OK);
+    uint8_t *before=malloc(size),*after_a=malloc(size),*after_b=malloc(size),*saved=malloc(size);
+    REQUIRE(before!=NULL && after_a!=NULL && after_b!=NULL && saved!=NULL);
+    REQUIRE(gbb_save_state(a,before,size)==GBB_OK);
+    gbb_frame_info info={0}; static uint8_t pixels[160*144];
+    /* Save and reload while locked, then both copies run two frames. */
+    REQUIRE(gbb_save_state(a,saved,size)==GBB_OK);
+    REQUIRE(gbb_load_state(b,saved,size)==GBB_OK);
+    static gbb_audio_frame frames_a[2000],frames_b[2000];
+    size_t count_a=0,count_b=0;
+    gbb_run_result ra=gbb_run_audio(a,2u*140448u,frames_a,2000,&count_a);
+    gbb_run_result rb=gbb_run_audio(b,2u*140448u,frames_b,2000,&count_b);
+    REQUIRE(ra.reason==GBB_STOP_LOCKUP && rb.reason==GBB_STOP_LOCKUP);
+    REQUIRE(ra.lockup_pc==0x10a && ra.lockup_opcode==0xd3 && rb.lockup_pc==0x10a);
+    REQUIRE(ra.consumed_half_dots>=2u*140448u-8u && ra.consumed_half_dots==rb.consumed_half_dots);
+    REQUIRE(count_a>1000u && count_a==count_b);
+    REQUIRE(gbb_copy_frame(a,pixels,sizeof(pixels),160,&info)==GBB_OK && info.generation>0);
+    REQUIRE(gbb_save_state(a,after_a,size)==GBB_OK && gbb_save_state(b,after_b,size)==GBB_OK);
+    REQUIRE(memcmp(before,after_a,size)!=0); /* time, picture and timer moved */
+    REQUIRE(memcmp(after_a,after_b,size)==0);
+    REQUIRE(gbb_peek_ram(a,0xc000)==0); /* no interrupt woke the CPU */
+    REQUIRE(gbb_reset(a)==GBB_OK);
+    gbb_run_result reset=gbb_run(a,200,NULL,0);
+    REQUIRE(reset.reason==GBB_STOP_LOCKUP && reset.lockup_pc==0x10a);
+    free(before); free(after_a); free(after_b); free(saved);
+    gbb_destroy(a); gbb_destroy(b); return 0;
 }
 
 static int flags_edges(void) {
@@ -946,7 +990,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "call_stack") == 0) return call_stack();
     if (strcmp(argv[1], "conditional_budget") == 0) return conditional_budget();
     if (strcmp(argv[1], "base_matrix") == 0) return base_matrix();
-    if (strcmp(argv[1], "illegal_lockup") == 0) return illegal_lockup();
+    if (strcmp(argv[1], "illegal_lockup") == 0) return illegal_lockup() | illegal_lockup_continues();
     if (strcmp(argv[1], "flags_edges") == 0) return flags_edges();
     if (strcmp(argv[1], "base_semantic_tracer") == 0) return base_semantic_tracer();
     if (strcmp(argv[1], "base_conditional_paths") == 0) return base_conditional_paths();

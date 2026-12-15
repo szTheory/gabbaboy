@@ -7107,8 +7107,22 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
         instance->hdma.byte_phase = 0u; /* P13-05-M14: run boundary drops byte remainder */
     if (budget_half_dots != 0) apply_input_events_now(instance);
     while (result.consumed_half_dots < budget_half_dots) {
-        if (instance->locked) { result.reason=GBB_STOP_LOCKUP; result.lockup_pc=instance->lockup_pc; result.lockup_opcode=instance->lockup_opcode; return result; }
+        if (instance->locked) {
+            /* The CPU stays locked and ignores interrupts; time, picture, sound
+             * and timers keep advancing one machine cycle at a time. */
+            const uint32_t locked_cycle = 8u >> instance->double_speed;
+            result.reason=GBB_STOP_LOCKUP; result.lockup_pc=instance->lockup_pc; result.lockup_opcode=instance->lockup_opcode;
+            if (budget_half_dots - result.consumed_half_dots < locked_cycle) return result;
+            if (!audio_preflight(instance, locked_cycle)) { result.reason=GBB_STOP_OUTPUT_FULL; return result; }
+            /* GBB_HORIZON_GUARD: lockup */
+            if (!state_time_fits(instance->time_half_dots, locked_cycle)) { result.reason=GBB_STOP_NO_PROGRESS; return result; }
+            advance_devices(instance, locked_cycle);
+            result.consumed_half_dots += locked_cycle;
+            continue;
+        }
         if (instance->stopped) {
+            /* A selected joypad line reading low wakes STOP; no host event is needed. */
+            if (stop_button_held(instance)) { instance->stopped = 0u; continue; }
             uint64_t remaining = budget_half_dots - result.consumed_half_dots;
             /* GBB_HORIZON_GUARD: stop-wait */
             uint64_t available = GBB_STATE_TIME_LIMIT - instance->time_half_dots;
@@ -7121,10 +7135,9 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
             if (step != 0) {
                 /* step is bounded above by GBB_STATE_TIME_LIMIT - current. */
                 instance->time_half_dots += step;
-            /* A selected joypad line reading low wakes STOP; no host event is needed. */
-            if (stop_button_held(instance)) { instance->stopped = 0u; continue; }
                 result.consumed_half_dots += step;
                 apply_input_events_now(instance);
+                if (instance->stopped && stop_button_held(instance)) instance->stopped = 0u;
             }
             if (instance->stopped) {
                 result.reason = step < remaining && instance->time_half_dots == GBB_STATE_TIME_LIMIT
@@ -7137,7 +7150,6 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 return result;
             }
             continue;
-                if (instance->stopped && stop_button_held(instance)) instance->stopped = 0u;
         }
         /* MODEL: CGB_ONLY GATE-87 GUARD=cpu_stalled -- CGB switch pause uses its bounded run-loop stall branch */
         if (cpu_stalled(instance)) {

@@ -114,7 +114,7 @@ int main(int argc, char **argv) {
         gbb_run_result first = gbb_run(a, 100, NULL, 0);
         REQUIRE(first.reason == GBB_STOP_LOCKUP && first.lockup_pc == 0x100 && first.lockup_opcode == 0xD3);
         gbb_run_result again = gbb_run(a, 100, NULL, 0);
-        REQUIRE(again.reason == GBB_STOP_LOCKUP && again.consumed_half_dots == 0 && again.lockup_pc == first.lockup_pc);
+        REQUIRE(again.reason == GBB_STOP_LOCKUP && again.consumed_half_dots >= 92 && again.consumed_half_dots <= 100 && again.lockup_pc == first.lockup_pc);
         REQUIRE(gbb_reset(a) == GBB_OK);
         gbb_run_result reset = gbb_run(a, 100, NULL, 0);
         REQUIRE(reset.reason == GBB_STOP_LOCKUP && reset.lockup_pc == 0x100 && reset.lockup_opcode == 0xD3);

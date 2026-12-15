@@ -292,7 +292,12 @@ gbb_error gbb_copy_frame(const gbb_instance *instance, uint8_t *pixels,
  * or one stall M-cycle returns GBB_STOP_BUDGET with consumed_half_dots zero.
  * GBB_STOP_HALTED_IDLE means the run has
  * consumed eligible idle ticks and the CPU remains halted; GBB_STOP_STOPPED
- * means STOP is waiting for a modeled wake event. A positive STOP wait can
+ * means STOP is waiting for a modeled wake event; a button press on a
+ * selected joypad line also wakes it, and STOP executed while a selected
+ * button is held does not stop. GBB_STOP_LOCKUP is persistent: after an
+ * illegal opcode the CPU never resumes and no interrupt wakes it, but later
+ * runs still advance time, picture, sound and timers and consume the budget
+ * to within one machine cycle. A positive STOP wait can
  * consume master timeline ticks while CPU, divider, timer and internal serial
  * oscillator work remains frozen. An accepted wake is applied at its timestamp
  * before another CPU fetch. The caller's budget bounds all idle progression.
