@@ -1961,14 +1961,16 @@ def self_test_protected_input_mutation(root: pathlib.Path) -> None:
     mutated = "fixtures/mooneye/daa.gb"
     with tempfile.TemporaryDirectory(prefix="gabbaboy-protected-inputs-") as temp_name:
         checkout = pathlib.Path(temp_name)
-        listing = boundary_listing(root, PHASE25_BOUNDARY_COMMIT, PHASE25_PROTECTED_INPUT_SPECS)
-        for raw_record in listing.split(b"\0"):
-            if not raw_record:
-                continue
-            path = raw_record.split(b"\t", 1)[1].decode("utf-8", "strict")
-            target = checkout.joinpath(*pathlib.PurePosixPath(path).parts)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(git_run(root, "cat-file", "blob", f"{PHASE25_BOUNDARY_COMMIT}:{path}").stdout)
+        # One archive read keeps this control cheap where process creation is slow.
+        archive = git_run(root, "archive", "--format=tar", PHASE25_BOUNDARY_COMMIT, "--",
+                          *PHASE25_PROTECTED_INPUT_SPECS).stdout
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as entries:
+            for entry in entries:
+                if not entry.isfile():
+                    continue
+                target = checkout.joinpath(*pathlib.PurePosixPath(entry.name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(entries.extractfile(entry).read())
         require_protected_input_bytes(root, checkout)
         target = checkout.joinpath(*pathlib.PurePosixPath(mutated).parts)
         original = target.read_bytes()
