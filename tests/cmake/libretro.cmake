@@ -154,3 +154,12 @@ gbb_libretro_adapter_mutant(no_stop_wake_event
   [=[if (game.stopped && (pressed & ~game.buttons))]=]
   [=[if (0 && game.stopped && (pressed & ~game.buttons))]=]
   stop_wake_unselected)
+
+# Keep the player-facing save limits bound to this exact committed support ledger.
+add_test(NAME libretro_save_notes
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-libretro-save-notes.py"
+    --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME libretro_save_notes_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-libretro-save-notes.py"
+    --self-test --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(libretro_save_notes libretro_save_notes_controls PROPERTIES TIMEOUT 15)
