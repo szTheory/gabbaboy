@@ -26,7 +26,7 @@ In native CGB mode, guest reads of FF76 and FF77 return the digital DAC inputs
 for channel pairs 2:1 and 4:3. Each channel contributes its current 4-bit
 waveform value before NR50 level scaling, NR51 routing, host mute, or PCM sample
 generation. The registers are read-only. CGB compatibility mode reads `$FF`
-and ignores writes; the DMG profile keeps its existing fail-closed behavior.
+and ignores writes; the DMG profile reads `$FF` and ignores writes.
 This register mapping follows the pinned [Pan Docs Audio details reference](https://github.com/gbdev/pandocs/blob/0191af06ac49661587dcde3d57a241a626b8df75/src/Audio_details.md).
 
 The authored guest tests cover all four channel nibbles, APU power and DAC
