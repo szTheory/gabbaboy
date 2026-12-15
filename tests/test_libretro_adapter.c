@@ -49,8 +49,9 @@ enum { TEST_RTC_REGION_SIZE = 29 };
 static struct {
     uint8_t ram[65536];
     size_t ram_size;
-    uint8_t rtc[TEST_RTC_REGION_SIZE];
+    uint8_t rtc[64];
     size_t rtc_size;
+    bool rtc_present;
 } g_frontend_store;
 
 /* The adapter's private test seam. Production builds do not export this function. */
@@ -200,7 +201,7 @@ static void frontend_load_store(void)
 
     uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
     const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
-    if (rtc && rtc_size && g_frontend_store.rtc_size) {
+    if (rtc && rtc_size && g_frontend_store.rtc_present && g_frontend_store.rtc_size) {
         const size_t count = g_frontend_store.rtc_size < rtc_size ? g_frontend_store.rtc_size : rtc_size;
         memcpy(rtc, g_frontend_store.rtc, count);
     }
@@ -221,6 +222,7 @@ static void frontend_save_and_unload(void)
     if (rtc && rtc_size <= sizeof(g_frontend_store.rtc)) {
         memcpy(g_frontend_store.rtc, rtc, rtc_size);
         g_frontend_store.rtc_size = rtc_size;
+        g_frontend_store.rtc_present = true;
     }
     retro_unload_game();
 }
@@ -627,7 +629,8 @@ static int refused_import(void)
     g_frontend_store.ram_size = 8192u;
     memcpy(g_frontend_store.rtc, valid_rtc, sizeof(valid_rtc));
     write_i64_le(g_frontend_store.rtc + GBB_RTC_BLOCK_SIZE, INT64_C(2000000000));
-    g_frontend_store.rtc_size = sizeof(g_frontend_store.rtc);
+    g_frontend_store.rtc_size = TEST_RTC_REGION_SIZE;
+    g_frontend_store.rtc_present = true;
     g_fake_unix_time = INT64_C(2000259200); /* 3 days after the saved timestamp */
     g_fake_unix_time_available = true;
     g_fake_unix_time_calls = 0u;
@@ -655,7 +658,6 @@ static int refused_import(void)
         REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
     }
     REQUIRE(every_pixel_is(0x000000u)); /* fresh RAM accepted a guest write and read it back */
-    REQUIRE(seen.messages == 1u);
     REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
     REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
     REQUIRE(seen.messages == 1u);
@@ -712,56 +714,208 @@ static int refused_import(void)
     return 0;
 }
 
-/* A hostile clock cannot reject good RAM or have its buffer rewritten by this session. */
-static int rtc_refused(void)
+/* A RAM guest proves it sees saved progress, can keep writing it, and sees a fresh clock on RTC refusal. */
+static const uint8_t rtc_ram_guest[] = {
+    0xAF, 0xE0, 0x47,             /* BGP = white until the saved marker is admitted */
+    0x3E, 0x0A, 0xEA, 0x00, 0x00, /* enable MBC3 RAM/RTC */
+    0xAF, 0xEA, 0x00, 0x40,       /* select RAM bank 0 */
+    0xFA, 0x00, 0xA0,             /* read saved marker */
+    0xFE, 0x42,                   /* must see $42 */
+    0x20, 0x25,                   /* JR NZ,+37: do not publish the guest-success markers */
+    0x3E, 0x5A, 0xEA, 0x01, 0xA0, /* write new progress at $A001 */
+    0xAF, 0xEA, 0x00, 0x60,       /* latch RTC: write 0 */
+    0x3E, 0x01, 0xEA, 0x00, 0x60, /* then write 1 */
+    0x3E, 0x0B, 0xEA, 0x00, 0x40, /* select latched RTC day low */
+    0xFA, 0x00, 0xA0, 0x47,       /* read day and retain it in B */
+    0xAF, 0xEA, 0x00, 0x40,       /* select RAM bank 0 */
+    0x78, 0xEA, 0x02, 0xA0,       /* store the guest-observed day at $A002 */
+    0x3E, 0xFF, 0xE0, 0x47,       /* BGP = dark: the saved marker was admitted */
+    0x18, 0xFE,                   /* loop */
+    0xAF, 0xE0, 0x47,             /* bad marker: BGP = white */
+    0x18, 0xFE,                   /* loop */
+};
+
+/* A timer-only guest exposes the fresh day-zero clock through its display palette. */
+static const uint8_t rtc_timer_guest[] = {
+    0xAF, 0xE0, 0x47,             /* BGP = white */
+    0x3E, 0x0A, 0xEA, 0x00, 0x00, /* enable MBC3 RTC */
+    0xAF, 0xEA, 0x00, 0x60,       /* latch RTC: write 0 */
+    0x3E, 0x01, 0xEA, 0x00, 0x60, /* then write 1 */
+    0x3E, 0x0B, 0xEA, 0x00, 0x40, /* select day low */
+    0xFA, 0x00, 0xA0,             /* read day */
+    0xFE, 0x00,                   /* fresh clock is day zero */
+    0x20, 0x06,                   /* JR NZ,+6: unexpected nonzero day */
+    0x3E, 0xFF, 0xE0, 0x47,       /* expected: dark */
+    0x18, 0xFE,                   /* loop */
+    0xAF, 0xE0, 0x47,             /* unexpected: white */
+    0x18, 0xFE,                   /* loop */
+};
+
+static int run_rtc_case(const char *case_name, uint8_t cartridge_type,
+                        const uint8_t *file_bytes, size_t file_size, bool file_present,
+                        bool expect_refusal, unsigned expected_day)
 {
-    static const uint8_t program[] = {
-        0xAF, 0xE0, 0x47,       /* XOR A; LDH (BGP),A        white */
-        0x3E, 0x0A,             /* LD A,$0A */
-        0xEA, 0x00, 0x00,       /* LD ($0000),A              enable cartridge RAM */
-        0xAF,                   /* XOR A */
-        0xEA, 0x00, 0x40,       /* LD ($4000),A              select RAM bank 0 */
-        0xFA, 0x00, 0xA0,       /* LD A,($A000) */
-        0xFE, 0x42,             /* CP $42 */
-        0x20, 0x04,             /* JR NZ,+4: the good save must be imported */
-        0x3E, 0xFF, 0xE0, 0x47, /* LD A,$FF; LDH (BGP),A     dark */
-        0x18, 0xFE,             /* JR -2 */
-    };
-    uint8_t *rom = make_rom(0x10, 0x02); /* MBC3 with timer, 8 KiB of battery RAM */
+    const bool has_ram = cartridge_type == 0x10u;
+    uint8_t *rom = make_rom(cartridge_type, has_ram ? 0x02u : 0x00u);
     REQUIRE(rom != NULL);
-    memcpy(rom + 0x150, program, sizeof(program));
+    if (has_ram)
+        memcpy(rom + 0x150, rtc_ram_guest, sizeof(rtc_ram_guest));
+    else
+        memcpy(rom + 0x150, rtc_timer_guest, sizeof(rtc_timer_guest));
+
     memset(&g_frontend_store, 0, sizeof(g_frontend_store));
-    memset(g_frontend_store.ram, 0xFF, 8192u);
-    g_frontend_store.ram[0] = 0x42;
-    g_frontend_store.ram_size = 8192u;
-    memset(g_frontend_store.rtc, 0x5A, sizeof(g_frontend_store.rtc));
-    g_frontend_store.rtc[0] = 'X'; /* invalid GBRT magic, while the RAM file is valid */
-    g_frontend_store.rtc_size = sizeof(g_frontend_store.rtc);
-    g_fake_unix_time = INT64_C(2000000000);
+    if (has_ram) {
+        memset(g_frontend_store.ram, 0xFF, 8192u);
+        g_frontend_store.ram[0] = 0x42u;
+        g_frontend_store.ram[1] = 0x73u;
+        g_frontend_store.ram[2] = 0x74u;
+        g_frontend_store.ram_size = 8192u;
+    }
+    REQUIRE(file_size <= sizeof(g_frontend_store.rtc));
+    if (file_bytes && file_size)
+        memcpy(g_frontend_store.rtc, file_bytes, file_size);
+    g_frontend_store.rtc_size = file_size;
+    g_frontend_store.rtc_present = file_present;
+    g_fake_unix_time = INT64_C(2000259200);
     g_fake_unix_time_available = true;
+    g_battery_import_calls = 0u;
+    g_battery_import_fail_call = 0u;
+    g_battery_import_failures = 0u;
+
     REQUIRE(start(rom) == 0);
     frontend_load_store();
-
     uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
-    const size_t size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
     uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
-    REQUIRE(save != NULL && size == 8192u);
+    REQUIRE(retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == (has_ram ? 8192u : 0u));
+    REQUIRE((save != NULL) == has_ram);
     REQUIRE(rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_RTC_REGION_SIZE);
-    uint8_t before[TEST_RTC_REGION_SIZE];
-    memcpy(before, rtc, sizeof(before));
-    for (unsigned frame = 0; frame < 60u; ++frame)
+
+    uint8_t admitted_rtc[TEST_RTC_REGION_SIZE];
+    memcpy(admitted_rtc, rtc, sizeof(admitted_rtc));
+    for (unsigned frame = 0; frame < 3u; ++frame) {
         retro_run();
-    REQUIRE(every_pixel_is(0x000000u));
-    REQUIRE(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == save);
-    REQUIRE(save[0] == 0x42u);
-    REQUIRE(retro_get_memory_data(RETRO_MEMORY_RTC) == rtc);
-    REQUIRE(memcmp(rtc, before, sizeof(before)) == 0);
-    REQUIRE(seen.messages == 1u);
-    static const char clock_refusal[] = "The game clock was not loaded; your saved game is fine and the clock "
-                                        "starts over this session [clock file refused, code ";
-    REQUIRE(strncmp(seen.message, clock_refusal, sizeof(clock_refusal) - 1u) == 0);
-    REQUIRE(strstr(seen.message, "]") != NULL);
+        if (expect_refusal) {
+            REQUIRE(memcmp(rtc, admitted_rtc, sizeof(admitted_rtc)) == 0);
+            REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
+        }
+    }
+    if (has_ram) {
+        REQUIRE(save[0] == 0x42u);
+        REQUIRE(save[1] == 0x5Au); /* guest RAM write reached the frontend */
+        REQUIRE(save[2] == expected_day); /* guest read the clock registers */
+        REQUIRE(every_pixel_is(0x000000u)); /* guest saw the original RAM marker */
+    } else {
+        REQUIRE(every_pixel_is(expected_day == 0u ? 0x000000u : 0xFFFFFFu));
+    }
+
+    if (expect_refusal) {
+        REQUIRE(seen.messages == 1u);
+        static const char clock_refusal[] = "The game clock was not loaded; your saved game is fine and the clock "
+                                            "starts over this session [clock file refused, code ";
+        REQUIRE(strncmp(seen.message, clock_refusal, sizeof(clock_refusal) - 1u) == 0);
+        REQUIRE(strstr(seen.message, "]") != NULL);
+        REQUIRE(strstr(seen.message, "saved game was not loaded") == NULL);
+
+        retro_reset();
+        for (unsigned frame = 0; frame < 3u; ++frame) {
+            retro_run();
+            REQUIRE(memcmp(rtc, admitted_rtc, sizeof(admitted_rtc)) == 0);
+            REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
+        }
+        if (has_ram) {
+            REQUIRE(save[1] == 0x5Au && save[2] == expected_day);
+            REQUIRE(every_pixel_is(0x000000u));
+        } else {
+            REQUIRE(every_pixel_is(0x000000u));
+        }
+        REQUIRE(seen.messages == 1u);
+    } else {
+        REQUIRE(seen.messages == 0u);
+        REQUIRE(strstr(seen.log, "clock file refused") == NULL);
+        if (expected_day == 3u)
+            REQUIRE(strstr(seen.log, "Game clock advanced by 259200 seconds") != NULL);
+        else
+            REQUIRE(strstr(seen.log, "Game clock advanced by") == NULL);
+    }
+
+    frontend_save_and_unload();
+    REQUIRE(g_frontend_store.rtc_present);
+    if (expect_refusal) {
+        REQUIRE(g_frontend_store.rtc_size == TEST_RTC_REGION_SIZE);
+        REQUIRE(memcmp(g_frontend_store.rtc, admitted_rtc, sizeof(admitted_rtc)) == 0);
+    }
+    if (file_size > TEST_RTC_REGION_SIZE)
+        REQUIRE(g_frontend_store.rtc_size == TEST_RTC_REGION_SIZE); /* suffix was beyond the admitted prefix */
+    if (has_ram)
+        REQUIRE(g_frontend_store.ram[1] == 0x5Au && g_frontend_store.ram[2] == expected_day);
+    printf("CASE %s: %s, admitted RTC bytes=%u, original RTC file bytes=%zu\n", case_name,
+           expect_refusal ? "refused and frozen" : "accepted", TEST_RTC_REGION_SIZE, file_size);
     retro_deinit();
+    return 0;
+}
+
+/* Exercise real malformed clock blocks and admitted prefixes through fake frontend files and guest reads. */
+static int rtc_refused(void)
+{
+    uint8_t *seed_rom = make_rom(0x10, 0x02);
+    REQUIRE(seed_rom != NULL);
+    REQUIRE(start(seed_rom) == 0);
+    uint8_t valid_rtc[TEST_RTC_REGION_SIZE];
+    uint8_t *seed_rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    REQUIRE(seed_rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == sizeof(valid_rtc));
+    memcpy(valid_rtc, seed_rtc, sizeof(valid_rtc));
+    retro_deinit();
+
+    uint8_t file[64];
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[0] = 'X';
+    REQUIRE(run_rtc_case("bad magic", 0x10, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[4] = 2u;
+    REQUIRE(run_rtc_case("bad version", 0x10, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    memset(file, 0x5A, sizeof(file));
+    REQUIRE(run_rtc_case("garbage", 0x10, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[9] = 0x40u;
+    REQUIRE(run_rtc_case("corrupt live seconds", 0x10, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[14] = 0x40u;
+    REQUIRE(run_rtc_case("corrupt latched seconds", 0x10, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[20] = 1u;
+    REQUIRE(run_rtc_case("nonzero reserved byte", 0x10, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[0] = 'X';
+    REQUIRE(run_rtc_case("short invalid prefix", 0x10, file, 4u, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    memset(file + TEST_RTC_REGION_SIZE, 0xD3, 8u);
+    file[20] = 1u;
+    REQUIRE(run_rtc_case("overlong invalid prefix", 0x10, file, 37u, true, true, 0u) == 0);
+
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    file[0] = 'X';
+    REQUIRE(run_rtc_case("timer-only malformed clock", 0x0F, file, TEST_RTC_REGION_SIZE, true, true, 0u) == 0);
+
+    /* A valid 21-byte block has no timestamp; the fresh zero stamp prevents catch-up. */
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    REQUIRE(run_rtc_case("valid short prefix", 0x10, file, GBB_RTC_BLOCK_SIZE, true, false, 0u) == 0);
+
+    /* The frontend admits only the valid 29-byte prefix of this longer file. */
+    memcpy(file, valid_rtc, sizeof(valid_rtc));
+    write_i64_le(file + GBB_RTC_BLOCK_SIZE, INT64_C(2000000000));
+    memset(file + TEST_RTC_REGION_SIZE, 0xE7, 8u);
+    REQUIRE(run_rtc_case("valid overlong prefix", 0x10, file, 37u, true, false, 3u) == 0);
+
+    REQUIRE(run_rtc_case("empty clock file", 0x10, NULL, 0u, true, false, 0u) == 0);
+    REQUIRE(run_rtc_case("missing clock file", 0x10, NULL, 0u, false, false, 0u) == 0);
+
     g_fake_unix_time_available = false;
     return 0;
 }

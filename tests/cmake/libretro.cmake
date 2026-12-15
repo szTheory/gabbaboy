@@ -82,6 +82,21 @@ gbb_libretro_adapter_mutant(write_refused_ram
   [=[if (game.battery_snapshot_size == 0u || (game.ram_import_refused && game.save_ram_size == 0u))]=]
   refused_import)
 
+# Importing an unvalidated RTC before RAM loses otherwise valid guest progress.
+gbb_libretro_adapter_mutant(clock_before_ram
+  [=[        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);]=]
+  [=[        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
+        memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);]=]
+  rtc_refused)
+
+# A refused RTC region remains frozen even while good RAM continues to publish.
+gbb_libretro_adapter_mutant(write_refused_rtc
+  [=[    if (game.rtc_size == 0u || game.rtc_import_refused)
+        return;]=]
+  [=[    if (game.rtc_size == 0u)
+        return;]=]
+  rtc_refused write)
+
 # A load refusal that keeps the formatted text but never shows it.
 gbb_libretro_adapter_mutant(silent_refusal
   [=[        show_message(RETRO_LOG_ERROR, text);
