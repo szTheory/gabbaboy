@@ -125,6 +125,10 @@ class BaseView:
         self._lessons: str | None = None
         self._decisions: str | None = None
         self._plan_paths: set[str] | None = None
+        # Planning lives in a private submodule from the maintenance/private-planning change on: a base whose
+        # ".planning" entry is a gitlink (mode 160000) carries no planning files in the public tree.
+        entry = git(repo, "ls-tree", self.rev, ".planning")
+        self.planning_gitlink = entry.returncode == 0 and entry.stdout.startswith("160000 ")
 
     def show(self, path: str) -> str | None:
         exists = git(self.repo, "cat-file", "-e", f"{self.rev}:{path}")
@@ -139,6 +143,10 @@ class BaseView:
         return self.show(ALLOWLIST_REL)
 
     def resolves(self, ref: str) -> bool:
+        if self.planning_gitlink:
+            # Existence cannot be verified from the public tree; the ref format is still checked by
+            # parse_allowlist before any row reaches this point.
+            return True
         if DECISION_REF.match(ref):
             if self._decisions is None:
                 self._decisions = self.show(".planning/context/DECISIONS.md") or ""
@@ -442,6 +450,26 @@ def self_test() -> int:
         (repo / ALLOWLIST_REL).write_text("a\t300\t0.4\tGB-CI-004\ttrigger\n", encoding="utf-8")
         assert BaseView(repo, seeded).allowlist() == "a\t120\t0.4\tGB-CI-004\ttrigger\n"
         controls += 1
+
+        # A base whose .planning is a gitlink (private planning submodule) cannot resolve refs from the public
+        # tree: a well-formed ref is accepted there, a malformed one is still rejected at parse time, and a base
+        # with a real .planning tree keeps rejecting an unresolvable ref.
+        assert not base.planning_gitlink
+        controls += 1
+        assert git(repo, "rm", "-rq", "--cached", ".planning").returncode == 0
+        assert git(repo, "update-index", "--add", "--cacheinfo", f"160000,{base_rev},.planning").returncode == 0
+        gitlink_rev = commit({}, "private planning")
+        gitlink_base = BaseView(repo, gitlink_rev)
+        assert gitlink_base.planning_gitlink
+        for ref in ("GB-CI-004", "GB-CI-123", "D-999", "16-03"):
+            expect(f"gitlink base accepts well-formed ref {ref}",
+                   judge(tests, [row("a", ref=ref)], base=gitlink_base)[0], None)
+        found = []
+        parse_allowlist("a\t120\t0.4\tnonsense\ttrigger\n", found)
+        assert any("ref-unresolved" in f for f in found), found
+        controls += 1
+        expect("real-tree base still rejects unresolvable ref",
+               judge(tests, [row("a", ref="D-999")], base=BaseView(repo, head_rev))[0], "ref-unresolved")
 
     # A symbolic base is refused at the command line before anything is read.
     import contextlib
