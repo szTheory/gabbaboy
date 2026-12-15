@@ -605,8 +605,8 @@ struct gbb_instance {
     uint64_t instruction_start_half_dots;
     uint16_t serial_edge_remaining;
     int serial_active;
-    /* Deferred-access latch (OQ5): set by a write the core refuses to model (serial while a
-     * transfer is active, or a DEFERRED CGB register); reported as GBB_STOP_UNSUPPORTED_BUS after
+    /* Deferred-access latch (OQ5): set by an I/O cell marked IO_DEFERRED_* or by the time-horizon
+     * guard in bus_read and bus_write; reported as GBB_STOP_UNSUPPORTED_BUS after
      * the instruction retires. bus_unsupported_address is the refused address (a failed read
      * pre-flight records its address here too, with no other state change). */
     int bus_unsupported;
