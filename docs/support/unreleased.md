@@ -101,8 +101,8 @@ Not covered:
   loops may not fill a frame. This is tracked as a pending todo in the planning notes.
 - The invalid-state fatal stop in the libretro adapter has no automated test, because public calls
   cannot reach that state.
-- The owner-game replay of the title-screen stop has not run. HALT-02 stays open until that replay
-  runs and passes or the owner accepts it as unverified.
+- The owner-game replay of the title-screen stop passed on the libretro adapter (3600 frames, with and
+  without input, no stop or message). The optional library refusal sweep has not run.
 - The Linux shared-library build and the Steam Deck install belong to the release phase and have not
   run. No Deck check has been performed.
 - Real saves must not be used with a development core until the save phase.
