@@ -47,10 +47,10 @@
     },
     {
       "id": "bus_unsupported",
-      "sha256": "397b2f8f029a927d6b0fbebaee64bf0bcbb23b9e95e2c6eb448b731e3b92e92e",
+      "sha256": "d39bd78a6bb90364ac510d01448849851401ab3dae61dacd168cb576b4ee5591",
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_bus_rom",
-      "purpose": "Original ROM starts a serial transfer then writes the active transfer register, exposing the deferred unsupported-bus result and its consumed latch at the public save boundary.",
+      "purpose": "Original ROM starts an external-clock serial transfer then rewrites SB and SC while it is pending, and the run continues, so the public save boundary holds a rewritten pending transfer.",
       "profiles": [
         "dmg",
         "cgb"
@@ -60,7 +60,7 @@
         "cgb": 140448
       },
       "boundary_origin": "guest-run",
-      "boundary_predicate": "Serial transfer register write returns GBB_STOP_UNSUPPORTED_BUS and consumes the deferred latch",
+      "boundary_predicate": "SB and SC were rewritten while a transfer is pending and the run continued to its budget with the transfer still pending and SB holding the rewritten byte",
       "required_boundary_values": {
         "bus_unsupported": 0
       },

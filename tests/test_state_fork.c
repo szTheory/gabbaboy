@@ -101,8 +101,9 @@ static void build_generated_apu_rom(uint8_t rom[GENERATED_APU_ROM_SIZE]) {
 
 static void build_generated_bus_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
     static const uint8_t program[] = {
-        0x3Eu, 0x80u, 0xE0u, 0x02u, /* Start internal-clock serial transfer. */
-        0x3Eu, 0x55u, 0xE0u, 0x01u, /* Writes during transfer latch deferred bus state. */
+        0x3Eu, 0x80u, 0xE0u, 0x02u, /* Start external-clock serial transfer (stays pending). */
+        0x3Eu, 0x55u, 0xE0u, 0x01u, /* Rewrite SB during the pending transfer. */
+        0x3Eu, 0x80u, 0xE0u, 0x02u, /* Rewrite SC during the pending transfer. */
         0x18u, 0xFEu
     };
     finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x80u, 0x00u,
@@ -1175,15 +1176,16 @@ static int verify_generated_boundary_predicates(const char *case_id,
                case_id);
     } else if (strncmp(case_id, "generated:bus_unsupported:",
                        sizeof("generated:bus_unsupported:") - 1u) == 0) {
-        const int passed = prefix.reason == GBB_STOP_UNSUPPORTED_BUS &&
-            source->bus_unsupported == 0 && source->bus_unsupported_address == 0xFF01u;
+        const int passed = prefix.reason == GBB_STOP_BUDGET &&
+            source->bus_unsupported == 0 && source->serial_active == 1 &&
+            source->serial_control == 0x80u && source->serial_data == 0x55u;
         if (!passed) {
-            fprintf(stderr, "state-fork boundary predicate failed: %s reason=%d bus_unsupported=%d address=%04x\n",
-                case_id, (int)prefix.reason, source->bus_unsupported,
-                (unsigned)source->bus_unsupported_address);
+            fprintf(stderr, "state-fork boundary predicate failed: %s reason=%d bus_unsupported=%d serial_active=%d control=%02x data=%02x\n",
+                case_id, (int)prefix.reason, source->bus_unsupported, source->serial_active,
+                (unsigned)source->serial_control, (unsigned)source->serial_data);
             return 0;
         }
-        printf("boundary-predicate case=%s id=bus_unsupported value=0 context=unsupported-bus-return\n",
+        printf("boundary-predicate case=%s id=bus_unsupported value=0 context=serial-rewrite-pending\n",
                case_id);
     }
     return 1;
