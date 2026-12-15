@@ -20,13 +20,41 @@
 #define CENSUS_RUNS 73984u
 #define CENSUS_SHARDS 10u
 
+/* Every guest ends by storing a marker in high RAM just before its HALT, so a run that never executed
+ * (or stopped short) cannot pass on the stop reason alone. The guests also copy what they observe into
+ * the neighbouring bytes, where the host reads it with gbb_peek_ram. */
+#define MARK_ADDRESS 0xFF92u
+#define MARK_VALUE 0x5Cu
+#define SERIAL_DATA_COPY 0xFF90u
+#define SERIAL_CONTROL_COPY 0xFF91u
+#define HDMA_CONTROL_COPY 0xFF93u
+#define SERIAL_DATA_LAST 0x3Cu
+
+/* ld a,$5C; ldh ($92),a */
+static size_t put_marker(uint8_t *rom, size_t n) {
+    rom[n++] = 0x3E; rom[n++] = MARK_VALUE;
+    rom[n++] = 0xE0; rom[n++] = (uint8_t)MARK_ADDRESS;
+    return n;
+}
+
+/* ldh a,(source); ldh (copy),a */
+static size_t put_copy(uint8_t *rom, size_t n, uint8_t source, uint16_t copy) {
+    rom[n++] = 0xF0; rom[n++] = source;
+    rom[n++] = 0xE0; rom[n++] = (uint8_t)copy;
+    return n;
+}
+
+static int reached_end(const gbb_instance *m) {
+    return gbb_peek_ram(m, MARK_ADDRESS) == MARK_VALUE;
+}
+
 static void fix_checksum(uint8_t *rom) {
     uint8_t sum = 0u;
     for (size_t i = 0x134u; i <= 0x14Cu; ++i) sum = (uint8_t)(sum - rom[i] - 1u);
     rom[0x14Du] = sum;
 }
 
-/* Guest: [LCD off] read A, write the value back, write $A5, read A, HALT. */
+/* Guest: [LCD off] read A, write the value back, write $A5, read A, mark, HALT. */
 static size_t build_guest(uint8_t *rom, uint16_t address, int lcd_off) {
     const uint8_t lo = (uint8_t)address, hi = (uint8_t)(address >> 8);
     size_t n = 0x150u;
@@ -36,6 +64,7 @@ static size_t build_guest(uint8_t *rom, uint16_t address, int lcd_off) {
     rom[n++] = 0x3E; rom[n++] = 0xA5;                /* ld a,$A5 */
     rom[n++] = 0xEA; rom[n++] = lo; rom[n++] = hi;   /* ld (address),a: a second value */
     rom[n++] = 0xFA; rom[n++] = lo; rom[n++] = hi;   /* ld a,(address) */
+    n = put_marker(rom, n);
     rom[n++] = 0x76;                                 /* halt */
     return n;
 }
@@ -55,20 +84,30 @@ static int run_address(gbb_instance *m, uint8_t *rom, const char *mode, uint16_t
                lcd_off, (int)r.reason, (unsigned)gbb_test_last_unsupported_address(m));
         return 1;
     }
+    /* A write to $FF46 starts an OAM DMA, which holds the CPU off the ROM for 160 machine cycles; the
+     * guest then fetches $FF and wanders, so the only claim for that one address is the stop reason. */
+    if (address != 0xFF46u && !reached_end(m)) {
+        printf("FAIL census: %s $%04X lcd_off=%d guest did not finish\n", mode, address, lcd_off);
+        return 1;
+    }
     return 0;
 }
 
 /* Guest: start a transfer on the given clock, then rewrite SB and SC while it is pending (cancel,
- * restart on each clock), then HALT. Serial writes never end a session. */
+ * restart on each clock), copy SB and SC out, mark, HALT. Serial writes never end a session. The last
+ * writes leave SB = $3C and an external-clock transfer pending, which no partner ever completes. */
 static void build_serial_guest(uint8_t *rom, int external) {
     size_t n = 0x150u;
     const uint8_t start = external ? 0x80 : 0x81;
     const uint8_t writes[][2] = {{0x02, start}, {0x01, 0x5A}, {0x02, start}, {0x02, 0x00},
-                                 {0x01, 0xA5}, {0x02, 0x81}, {0x02, 0x80}, {0x01, 0x00}};
+                                 {0x01, 0xA5}, {0x02, 0x81}, {0x02, 0x80}, {0x01, SERIAL_DATA_LAST}};
     for (size_t i = 0; i < sizeof(writes) / sizeof(writes[0]); ++i) {
         rom[n++] = 0x3E; rom[n++] = writes[i][1];
         rom[n++] = 0xE0; rom[n++] = writes[i][0];
     }
+    n = put_copy(rom, n, 0x01, SERIAL_DATA_COPY);
+    n = put_copy(rom, n, 0x02, SERIAL_CONTROL_COPY);
+    n = put_marker(rom, n);
     rom[n++] = 0x76;
 }
 
@@ -84,12 +123,21 @@ static int run_serial_rewrites(gbb_instance *m, uint8_t *rom, const char *mode) 
             printf("FAIL census: %s serial rewrite external=%d reason=%d\n", mode, external, (int)r.reason);
             return 1;
         }
+        /* The rewrites were admitted: the guest finished, SB holds the last byte written and the last
+         * SC write left a transfer pending (bit 7). */
+        if (!reached_end(m) || gbb_peek_ram(m, SERIAL_DATA_COPY) != SERIAL_DATA_LAST ||
+            (gbb_peek_ram(m, SERIAL_CONTROL_COPY) & 0x80u) == 0u) {
+            printf("FAIL census: %s serial rewrite external=%d not admitted end=%d sb=%02X sc=%02X\n", mode,
+                   external, reached_end(m), (unsigned)gbb_peek_ram(m, SERIAL_DATA_COPY),
+                   (unsigned)gbb_peek_ram(m, SERIAL_CONTROL_COPY));
+            return 1;
+        }
     }
     return 0;
 }
 
 /* Guest: program FF51-FF55 with a hostile setup (invalid source, high or never-written
- * destination), start one transfer, then HALT. A VRAM DMA setup never ends a session. The
+ * destination), start one transfer, copy FF55 out, mark, HALT. A VRAM DMA setup never ends a session. The
  * variants cover both transfer modes and the LCD on and off. */
 static void build_hdma_guest(uint8_t *rom, uint16_t source, int write_destination,
                              uint16_t destination, uint8_t start, int lcd_off) {
@@ -105,6 +153,8 @@ static void build_hdma_guest(uint8_t *rom, uint16_t source, int write_destinatio
         rom[n++] = 0x3E; rom[n++] = writes[i][1];
         rom[n++] = 0xE0; rom[n++] = writes[i][0];
     }
+    n = put_copy(rom, n, 0x55, HDMA_CONTROL_COPY);
+    n = put_marker(rom, n);
     rom[n++] = 0x76;
 }
 
@@ -127,6 +177,20 @@ static int run_hdma_sequences(gbb_instance *m, uint8_t *rom, const char *mode) {
             printf("FAIL census: %s hdma source=$%04X destination=%s%04X start=%02X lcd_off=%d reason=%d\n",
                    mode, sources[s], written ? "$" : "unwritten ", written ? destinations[d] : 0u,
                    starts[t], lcd_off, (int)r.reason);
+            return 1;
+        }
+        /* The guest finished. In CGB mode the transfer was also admitted: a finished general-purpose
+         * transfer reads $FF, and a started HBlank transfer with the LCD on is still running (bit 7
+         * clear). The DMG profile and compatibility mode have no such register to read back. */
+        const unsigned control = gbb_peek_ram(m, HDMA_CONTROL_COPY);
+        int admitted = 1;
+        if (strcmp(mode, "cgb") == 0) {
+            if ((starts[t] & 0x80u) == 0u) admitted = control == 0xFFu;
+            else if (!lcd_off) admitted = (control & 0x80u) == 0u;
+        }
+        if (!reached_end(m) || !admitted) {
+            printf("FAIL census: %s hdma not admitted source=$%04X start=%02X lcd_off=%d end=%d control=%02X\n",
+                   mode, sources[s], starts[t], lcd_off, reached_end(m), control);
             return 1;
         }
     }
