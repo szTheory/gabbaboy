@@ -271,6 +271,13 @@ def validate_ledger(block: str, inventory: dict[str, Any]) -> None:
             row[5] = ("Six admitted AGE images remain source/reference comparisons; current pixel totals "
                       "and signatures come from the complete receipt, so the mode-3/window model "
                       "remains unresolved.")
+        if gate == "GATE-40":
+            # Phase 31: the inventory blob is pinned by the state-fork spec until plan 31-09 re-pins it,
+            # so the published row is checked against the current behaviour text here.
+            row[5] = ("FEA0-FEFF no longer stops a read: blocked OAM reads $FF, an accessible DMG reads $00 "
+                      "and an accessible CGB profile reads the doubled high nibble of the low address byte; "
+                      "these are software choices, not hardware measurements.")
+            row[8] = "Revisit with a source-backed model discriminator; accesses stay bounded and writes stay no-ops."
         require(actual.get(gate) == row, f"research14-ledger-row-mismatch:{gate}")
 
 
