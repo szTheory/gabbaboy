@@ -25,7 +25,7 @@ signed. The header is exactly 64 bytes:
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `2` |
+| 14 | 2 | Behavior version | `3` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -499,3 +499,10 @@ persistence path.
 
 Release 0.5.0 advances the release token and keeps format and behavior version 2.
 Native states require the exact release that wrote them.
+
+Phase 31 advances the behavior version from 2 to 3 and keeps format version 2.
+The core no longer stops at an illegal opcode, an unmapped bus access or a serial
+write, so the serialized machine can now sit in states the earlier core could
+not reach. Format 2/behavior 2 states written before Phase 31 are rejected as
+unsupported before their body is parsed or applied. Battery saves remain the
+cross-version persistence path.

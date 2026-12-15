@@ -2470,6 +2470,8 @@ static int state_identity(void) {
         (uint16_t)(GBB_STATE_RELEASE_PATCH + 1u), GBB_STATE_UNSUPPORTED_VERSION));
     REQUIRE_CASE("state_identity", test_header_rejection(target_a, saved, state_size, 14u,
         (uint16_t)(GBB_STATE_BEHAVIOR_VERSION + 1u), GBB_STATE_UNSUPPORTED_VERSION));
+    REQUIRE_CASE("state_identity", test_header_rejection(target_a, saved, state_size, 14u,
+        2u, GBB_STATE_UNSUPPORTED_VERSION));
     uint8_t *header_mutant = malloc(state_size);
     REQUIRE_CASE("state_identity", header_mutant != NULL);
     memcpy(header_mutant, saved, state_size);
