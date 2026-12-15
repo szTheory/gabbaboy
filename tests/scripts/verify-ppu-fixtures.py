@@ -340,14 +340,19 @@ def committed_blob_exists(root: pathlib.Path, revision: str, path: str) -> bool:
     return any(row for row in listing.stdout.split(b"\x00") if row)
 
 
-def bounded_phase_git_blob(root: pathlib.Path, revision: str, slug: str,
-                           filename: str, limit: int) -> bytes:
-    """Read one phase file from the live tree or the v0.5 archive, never both."""
+def committed_phase_path(root: pathlib.Path, revision: str, slug: str, filename: str) -> str:
+    """Find one phase file in the commit, in the live tree or the v0.5 archive."""
     present = [path for path in phase_file_candidates(slug, filename)
                if committed_blob_exists(root, revision, path)]
     if len(present) != 1:
         raise Reject(f"committed phase file missing or ambiguous: {slug}/{filename}")
-    return bounded_git_blob(root, revision, present[0], limit)
+    return present[0]
+
+
+def bounded_phase_git_blob(root: pathlib.Path, revision: str, slug: str,
+                           filename: str, limit: int) -> bytes:
+    path = committed_phase_path(root, revision, slug, filename)
+    return bounded_git_blob(root, revision, path, limit)
 
 
 def working_phase_path(root: pathlib.Path, slug: str, filename: str) -> str:
@@ -1777,16 +1782,29 @@ def self_test_packaging(root: pathlib.Path, build_dir: pathlib.Path) -> int:
             shutil.rmtree(prefix)
 
 
-def committed_boundary_tree(root: pathlib.Path, rev: str) -> dict[str, tuple[str, str]]:
-    resolved = revision(root, rev)
+def boundary_listing(root: pathlib.Path, rev: str, paths: tuple[str, ...]) -> bytes:
     result = subprocess.run(
-        ["git", "ls-tree", "-r", "-z", resolved, "--", *PHASE25_BOUNDARY_TREE_SPECS],
+        ["git", "ls-tree", "-r", "-z", revision(root, rev), "--", *paths],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
     )
     if result.returncode != 0 or len(result.stdout) > MAX_BOUNDARY_TREE_BYTES:
         raise Reject("cannot read bounded immutable CPU/timer/core boundary tree")
+    return result.stdout
+
+
+def committed_boundary_tree(root: pathlib.Path, rev: str,
+                            planning_revision: str | None = None) -> dict[str, tuple[str, str]]:
+    paths = PHASE25_BOUNDARY_TREE_SPECS
+    if planning_revision is None:
+        listing = boundary_listing(root, rev, paths)
+    else:
+        product_paths = tuple(path for path in paths if not path.startswith(".planning/"))
+        planning_paths = tuple(path for path in paths if path.startswith(".planning/"))
+        listing = boundary_listing(root, rev, product_paths) + boundary_listing(root, planning_revision, planning_paths)
+    if len(listing) > MAX_BOUNDARY_TREE_BYTES:
+        raise Reject("combined immutable CPU/timer/core boundary tree exceeds its byte bound")
     records: dict[str, tuple[str, str]] = {}
-    for raw_record in result.stdout.split(b"\0"):
+    for raw_record in listing.split(b"\0"):
         if not raw_record:
             continue
         try:
@@ -1850,15 +1868,17 @@ def require_boundary_tree_identities(
             require_boundary_identity(path, expected[path], actual[path])
 
 
-def require_boundary_worktree(root: pathlib.Path, rev: str) -> None:
+def require_boundary_worktree(root: pathlib.Path, rev: str, *, planning_revision: str | None = None) -> None:
+    paths = tuple(path for path in PHASE25_BOUNDARY_TREE_SPECS
+                  if planning_revision is None or not path.startswith(".planning/"))
     difference = subprocess.run(
-        ["git", "diff", "--quiet", rev, "--", *PHASE25_BOUNDARY_TREE_SPECS],
+        ["git", "diff", "--quiet", rev, "--", *paths],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
     )
     if difference.returncode != 0:
         raise Reject("CPU/timer/core/v0.4 boundary worktree differs from its immutable commit")
     status = subprocess.run(
-        ["git", "status", "--short", "--untracked-files=all", "--", *PHASE25_BOUNDARY_TREE_SPECS],
+        ["git", "status", "--short", "--untracked-files=all", "--", *paths],
         cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
     )
     if status.returncode != 0 or status.stdout:
@@ -1889,15 +1909,15 @@ def run_mooneye_contract(root: pathlib.Path, rev: str) -> None:
         raise Reject(f"existing CPU/timer Mooneye verifier failed: {detail}")
 
 
-def check_boundaries(root: pathlib.Path, rev: str) -> int:
+def check_boundaries(root: pathlib.Path, rev: str, planning_revision: str | None = None) -> int:
     try:
         resolved = revision(root, rev)
         baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
         expected = committed_boundary_tree(root, baseline)
-        actual = committed_boundary_tree(root, resolved)
+        actual = committed_boundary_tree(root, resolved, planning_revision)
         phase_label, phase_source = phase_core_exception_for_tree(root, expected, actual)
         require_boundary_tree_identities(expected, actual, phase_source, phase_label)
-        require_boundary_worktree(root, resolved)
+        require_boundary_worktree(root, resolved, planning_revision=planning_revision)
         run_mooneye_contract(root, resolved)
         if phase_source is None:
             print(f"PASS: immutable Phase 25 CPU/timer/core/CGB/v0.4 boundaries match {baseline}; existing Mooneye CPU/timer verifier passed")
@@ -1914,7 +1934,7 @@ def check_boundaries(root: pathlib.Path, rev: str) -> int:
         return 1
 
 
-def self_test_boundaries(root: pathlib.Path) -> int:
+def self_test_boundaries(root: pathlib.Path, planning_revision: str | None = None) -> int:
     root = root.resolve(strict=True)
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
@@ -1922,10 +1942,10 @@ def self_test_boundaries(root: pathlib.Path) -> int:
         raise Reject("cannot resolve HEAD for boundary self-test")
     resolved = head.stdout.decode("ascii", "strict").strip()
     revision(root, resolved)
-    if check_boundaries(root, resolved) != 0:
+    if check_boundaries(root, resolved, planning_revision) != 0:
         raise Reject("positive immutable CPU/timer boundary check failed")
     baseline = committed_boundary_tree(root, PHASE25_BOUNDARY_COMMIT)
-    current = committed_boundary_tree(root, resolved)
+    current = committed_boundary_tree(root, resolved, planning_revision)
     phase_label, phase_source = phase_core_exception_for_tree(root, baseline, current)
     if phase_label is None or phase_source is None:
         raise Reject("current core does not match an exact pinned phase exception")
@@ -2084,7 +2104,8 @@ def _offline_python_driver() -> str:
     ))
 
 
-def self_test_offline(root: pathlib.Path, *, configure_testing: bool, build_runner: bool) -> int:
+def self_test_offline(root: pathlib.Path, *, configure_testing: bool, build_runner: bool,
+                      planning_revision: str | None = None) -> int:
     root = root.resolve(strict=True)
     build_root = (root / "build").resolve(strict=True)
     owned_parent = build_root / "ppu"
@@ -2196,6 +2217,8 @@ def self_test_offline(root: pathlib.Path, *, configure_testing: bool, build_runn
             # cmd.exe while leaving a Python child from python3.cmd running.
             boundary_command = [str(real_python), "-I", str(python_driver),
                                 str(pathlib.Path(__file__).resolve()), "--self-test-boundaries"]
+            if planning_revision is not None:
+                boundary_command.extend(["--planning-revision", planning_revision])
             boundary = subprocess.run(boundary_command, cwd=root, env=env,
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                       timeout=30, check=False)
@@ -4823,11 +4846,21 @@ def self_test_object_evidence() -> int:
         return 1
 
 
-def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path) -> str:
+def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.Path,
+                                planning_revision: str | None = None) -> str:
     source_root = source_root.resolve(strict=True)
-    baseline_path = working_phase_path(source_root, PHASE25_SLUG, "25-BASELINE.json")
-    evidence_path = working_phase_path(source_root, PHASE25_SLUG, "25-EVIDENCE.md")
-    evidence_raw = candidate_file_bytes(source_root, evidence_path, MAX_EVIDENCE_BYTES)
+    planning_inputs: dict[str, bytes] = {}
+    if planning_revision is None:
+        baseline_path = working_phase_path(source_root, PHASE25_SLUG, "25-BASELINE.json")
+        evidence_path = working_phase_path(source_root, PHASE25_SLUG, "25-EVIDENCE.md")
+        evidence_raw = candidate_file_bytes(source_root, evidence_path, MAX_EVIDENCE_BYTES)
+    else:
+        planned = revision(source_root, planning_revision)
+        baseline_path = committed_phase_path(source_root, planned, PHASE25_SLUG, "25-BASELINE.json")
+        evidence_path = committed_phase_path(source_root, planned, PHASE25_SLUG, "25-EVIDENCE.md")
+        evidence_raw = bounded_git_blob(source_root, planned, evidence_path, MAX_EVIDENCE_BYTES)
+        planning_inputs[baseline_path] = bounded_git_blob(source_root, planned, baseline_path, MAX_LEDGER_BYTES)
+        planning_inputs[evidence_path] = evidence_raw
     record, _markdown = evidence_record(evidence_raw)
     source_rev = text(record["implementation_revision"], "implementation revision", limit=40)
     paths = set(SOURCE_CANDIDATE_FILES) | ALL_ADMITTED_CANDIDATE_FILES | set(EXECUTION_CONTROL_FILES)
@@ -4845,7 +4878,9 @@ def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.
     total = 0
     for relative in sorted(paths):
         limit = limits.get(relative, MAX_ROM_BYTES if relative in ACTIVE_PAYLOAD_FILES else MAX_CLOSURE_FILE_BYTES)
-        data = candidate_file_bytes(source_root, relative, limit)
+        data = planning_inputs.get(relative)
+        if data is None:
+            data = candidate_file_bytes(source_root, relative, limit)
         total += len(data)
         if total > MAX_CLOSURE_TOTAL_BYTES:
             raise Reject("evidence candidate snapshot exceeds the total byte bound")
@@ -4862,11 +4897,11 @@ def snapshot_evidence_candidate(source_root: pathlib.Path, destination: pathlib.
     return git_run(destination, "rev-parse", "HEAD", env=fixture_env()).stdout.decode().strip()
 
 
-def self_test_evidence(candidate_root: pathlib.Path) -> int:
+def self_test_evidence(candidate_root: pathlib.Path, planning_revision: str | None = None) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-evidence-candidate-") as temporary:
             candidate = pathlib.Path(temporary) / "candidate"
-            candidate_rev = snapshot_evidence_candidate(candidate_root, candidate)
+            candidate_rev = snapshot_evidence_candidate(candidate_root, candidate, planning_revision)
             result = run_cli(candidate, "--check-evidence", "--rev", candidate_rev, timeout=30)
             if result.returncode != 0:
                 detail = (result.stdout + result.stderr).decode("utf-8", "replace")[:MAX_REASON_CHARS]
@@ -4878,11 +4913,11 @@ def self_test_evidence(candidate_root: pathlib.Path) -> int:
         return 1
 
 
-def self_test_baseline_evidence(candidate_root: pathlib.Path) -> int:
+def self_test_baseline_evidence(candidate_root: pathlib.Path, planning_revision: str | None = None) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="gabbaboy-gb25-baseline-controls-") as temporary:
             candidate = pathlib.Path(temporary) / "candidate"
-            candidate_rev = snapshot_evidence_candidate(candidate_root, candidate)
+            candidate_rev = snapshot_evidence_candidate(candidate_root, candidate, planning_revision)
             baseline = bounded_phase_git_blob(candidate, candidate_rev, PHASE25_SLUG, "25-BASELINE.json", MAX_LEDGER_BYTES)
             evidence = bounded_phase_git_blob(candidate, candidate_rev, PHASE25_SLUG, "25-EVIDENCE.md", MAX_EVIDENCE_BYTES)
             docs = bounded_git_blob(candidate, candidate_rev, PPU_CORPUS_DOC_PATH, MAX_EVIDENCE_BYTES)
@@ -6694,10 +6729,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ppu-runner", type=pathlib.Path)
     parser.add_argument("--repo", type=pathlib.Path)
     parser.add_argument("--candidate-root", type=pathlib.Path)
+    parser.add_argument("--planning-revision", help="exact Git revision for the published planning records")
     parser.add_argument("--stage", choices=("source",))
     parser.add_argument("--protocol-scope", choices=("parser", "report"))
     parser.add_argument("--owned-scope", choices=("pixel", "boundary", "shared-boundary", "cadence"))
     args = parser.parse_args(argv)
+    if args.planning_revision is not None and not any((args.check_boundaries, args.self_test_boundaries,
+            args.self_test_offline, args.self_test_evidence, args.self_test_baseline_evidence)):
+        parser.error("--planning-revision applies only to boundary, offline, or evidence checks")
     if args.self_test_object_evidence:
         if any((args.rev, args.build_dir, args.install_prefix, args.report, args.runner,
                 args.ppu_runner, args.repo, args.candidate_root, args.stage,
@@ -6742,13 +6781,13 @@ def main(argv: list[str] | None = None) -> int:
         if (args.rev is not None or args.build_dir is not None or args.install_prefix is not None or
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or
                 args.stage is not None or args.protocol_scope is not None or args.owned_scope is not None):
-            parser.error("evidence self-tests accept only --candidate-root")
+            parser.error("evidence self-tests accept only --candidate-root and --planning-revision")
         candidate_root = args.candidate_root or pathlib.Path(__file__).resolve().parents[2]
         if args.self_test_evidence and args.candidate_root is None:
             parser.error("--self-test-evidence requires --candidate-root")
         if args.self_test_evidence:
-            return self_test_evidence(candidate_root)
-        return self_test_baseline_evidence(candidate_root)
+            return self_test_evidence(candidate_root, args.planning_revision)
+        return self_test_baseline_evidence(candidate_root, args.planning_revision)
     if args.check_evidence:
         if args.rev is None:
             parser.error("--check-evidence requires --rev")
@@ -6781,15 +6820,16 @@ def main(argv: list[str] | None = None) -> int:
                 args.report is not None or args.runner is not None or args.ppu_runner is not None or
                 args.candidate_root is not None or args.stage is not None or args.protocol_scope is not None or
                 args.owned_scope is not None):
-            parser.error("boundary/offline self-tests accept no additional options")
+            parser.error("boundary/offline self-tests accept only --planning-revision")
         root = pathlib.Path(__file__).resolve().parents[2]
         try:
             if args.self_test_boundaries:
-                return self_test_boundaries(root)
+                return self_test_boundaries(root, args.planning_revision)
             return self_test_offline(
                 root,
                 configure_testing=args.self_test_offline,
                 build_runner=args.self_test_offline_build,
+                planning_revision=args.planning_revision,
             )
         except (Reject, OSError, subprocess.SubprocessError) as error:
             label = "boundary" if args.self_test_boundaries else "offline"
@@ -6802,9 +6842,9 @@ def main(argv: list[str] | None = None) -> int:
         if (args.build_dir is not None or args.install_prefix is not None or args.report is not None or
                 args.runner is not None or args.ppu_runner is not None or args.candidate_root is not None or
                 args.stage is not None or args.protocol_scope is not None or args.owned_scope is not None):
-            parser.error("--check-boundaries accepts only --rev")
+            parser.error("--check-boundaries accepts only --rev and --planning-revision")
         root = pathlib.Path.cwd().resolve(strict=True)
-        return check_boundaries(root, args.rev)
+        return check_boundaries(root, args.rev, args.planning_revision)
     if args.build_dir is not None or args.install_prefix is not None:
         parser.error("--build-dir/--install-prefix apply only to packaging modes")
     if args.self_test_fetch_controls:

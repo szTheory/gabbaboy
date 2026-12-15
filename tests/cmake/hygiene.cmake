@@ -6,24 +6,12 @@
 #
 # WR-02: the tag is mutable, so the plain runs read the clauses from the literal boundary commit (--boundary SHA) and cannot
 # follow a retargeted tag, while each *_selftest run resolves the tag itself and fails if it no longer peels to that commit.
-# WR-05: plan_cap judges the ROADMAP and plan names of the configure-time HEAD commit with git (--rev), never the working tree.
+# Public hygiene checks read the immutable published planning records. The
+# local planning gate checks the current private checkout.
 
 set(GBB_PHASE8_CLOSURE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase8-closure-contract.py")
 set(GBB_PHASE8_PLAYER_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase8-player-contract.py")
 set(GBB_PHASE8_BOUNDARY_SHA "96d5eec977bee99a0629499b89c737415e24184c")
-execute_process(
-  COMMAND git rev-parse HEAD
-  WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-  RESULT_VARIABLE GBB_HYGIENE_REV_RESULT
-  OUTPUT_VARIABLE GBB_HYGIENE_SOURCE_REV
-  ERROR_QUIET
-  OUTPUT_STRIP_TRAILING_WHITESPACE)
-string(LENGTH "${GBB_HYGIENE_SOURCE_REV}" GBB_HYGIENE_SOURCE_REV_LENGTH)
-if(NOT GBB_HYGIENE_REV_RESULT EQUAL 0 OR NOT GBB_HYGIENE_SOURCE_REV_LENGTH EQUAL 40
-   OR NOT GBB_HYGIENE_SOURCE_REV MATCHES "^[0-9a-f]+$")
-  # plan_cap then fails closed on a revision that is not a full commit id.
-  set(GBB_HYGIENE_SOURCE_REV "unknown")
-endif()
 
 # gbb_add_hygiene_test(name code regex timeout script [args...]): one python3 -I invocation through expect_exit.cmake,
 # run from the source directory. GBB_HYGIENE_EXTRA_ARGS carries any -D options for the assertion script (a parsed
@@ -69,27 +57,25 @@ set(GBB_HYGIENE_EXTRA_ARGS)
 # against generated and committed fixtures, so the over-cap, missing-cap, duplicate-id and oversized-STATE controls
 # never touch the live files.
 set(GBB_PLANNING_HYGIENE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-planning-hygiene.py")
-# The active v0.5 tree must still report at least four phases. After the native
-# milestone archive the checker reports the fixed completed-v05 token instead;
-# the alternation keeps both shapes exact so neither can pass vacuously.
 set(GBB_HYGIENE_EXTRA_ARGS)
-gbb_add_hygiene_test(plan_cap 0 "(plan-cap pass phases=[4-9][0-9]* plans=[0-9]+|plan-cap pass phases=0 plans=0 completed-v05-retained-v04)" 30
+gbb_add_hygiene_test(plan_cap 0 "plan-cap pass phases=0 plans=0 completed-v05-retained-v04" 30
   "${GBB_PLANNING_HYGIENE_CHECKER}" --check plan-cap
-  --rev "${GBB_HYGIENE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+  --rev "${GBB_PUBLISHED_PLANNING_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set(GBB_HYGIENE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=ids -DGBB_EXPECT_MIN_VALUE=90)
 gbb_add_hygiene_test(lessons_unique_ids 0 "lessons-ids pass ids=[0-9]+" 30
-  "${GBB_PLANNING_HYGIENE_CHECKER}" --check lessons-ids --lessons "${PROJECT_SOURCE_DIR}/.planning/context/LESSONS.md")
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" lessons-ids)
 set(GBB_HYGIENE_EXTRA_ARGS)
 gbb_add_hygiene_test(state_size 0 "state-size pass bytes=[0-9]+ lines=[0-9]+" 30
-  "${GBB_PLANNING_HYGIENE_CHECKER}" --check state-size --state "${PROJECT_SOURCE_DIR}/.planning/STATE.md")
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" state-size)
 set(GBB_HYGIENE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=125)
 gbb_add_hygiene_test(planning_hygiene_controls 0 "planning-hygiene self-test pass controls=[0-9]+" 60
   "${GBB_PLANNING_HYGIENE_CHECKER}" --self-test
-  --rev "${GBB_HYGIENE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+  --rev "${GBB_PUBLISHED_PLANNING_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(planning_hygiene_controls PROPERTIES RUN_SERIAL TRUE)
 set(GBB_HYGIENE_EXTRA_ARGS)
 
 # D-27: the corrected Playstead statements stay corrected. It reads PRECEDENT.md, so it carries the planning label.
 set(GBB_HYGIENE_EXTRA_ARGS)
 gbb_add_hygiene_test(playstead_docs 0 "playstead-docs pass files=3" 30
-  "${GBB_PLANNING_HYGIENE_CHECKER}" --check playstead-docs --root "${PROJECT_SOURCE_DIR}")
+  "${GBB_PLANNING_HYGIENE_CHECKER}" --check playstead-docs --root "${PROJECT_SOURCE_DIR}"
+  --rev "${GBB_PUBLISHED_PLANNING_REV}")

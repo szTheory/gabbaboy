@@ -247,6 +247,12 @@ jobs. Run `bash tests/scripts/verify-phase2-hosted.sh` to require completed,
 successful CI and fixture-reproduction jobs plus all phase-required PR
 contexts at the exact open-PR head SHA.
 
+### Maintainer planning
+
+Public builds and tests use the public checkout. Maintainers with access to the private planning repository can initialize it with `git submodule update --init .planning` before running OpenGSD. Run `python3 -I tests/scripts/check-private-planning.py` to verify active planning records locally.
+
+Use `scripts/commit-planning.sh "Describe the planning change" .planning/STATE.md` with the files you changed. Push the planning commit to the private repository before updating the public repository's submodule pointer. Public checks that need historical planning evidence read the immutable release identified in `tests/data/published-planning-revision.txt`.
+
 ### Pull requests and preview packages
 
 Push a branch to this repository (or a fork) and open a pull request against

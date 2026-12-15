@@ -159,7 +159,7 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 set(GBB_PLANNING_LABELS_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-planning-labels.py")
 set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=planning -DGBB_EXPECT_MIN_VALUE=10)
 gbb_add_ci_lane_test(planning_labels 0 "planning-labels pass tests=[0-9]+ planning=[0-9]+" 60 planning
-  "${GBB_PLANNING_LABELS_CHECKER}" --build-dir .)
+  "${GBB_PLANNING_LABELS_CHECKER}" --build-dir . --source-revision "${GBB_STATE_SOURCE_REV}")
 set_tests_properties(planning_labels PROPERTIES WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
 # Five fixed controls cover the v0.4 notes output-only planning exception and its exact boundaries.
 set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=22)

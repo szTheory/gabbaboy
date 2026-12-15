@@ -214,6 +214,17 @@ def uses_build_tree(command: list[str], build: str) -> bool:
     return any(_under(token, build) for token in _tokens(command))
 
 
+def is_published_phase21_runner(name: str, command: list[str], source: str, source_revision: str) -> bool:
+    expected_script = _norm(str(Path(source) / "tests/scripts/verify-cgb-game-evidence.py"))
+    return (name == "phase21_game_evidence" and len(command) == 16 and
+            _same_file(command[0], sys.executable) and command[1] == "-I" and
+            _norm(command[2]) == expected_script and command[3:5] == ["--check", "--runner"] and
+            command[6] == "--current-build-qualification" and command[8] == "--repo-root" and
+            _norm(command[9]) == _norm(source) and command[10:13] ==
+            ["--source-revision", source_revision, "--planning-revision"] and
+            re.fullmatch(r"[0-9a-f]{40}", command[13]) is not None and command[14] == "--write-evidence")
+
+
 def is_phase22_inventory_reader(name: str, command: list[str], labels: list[str],
                                 source: str, build: str) -> bool:
     """Allow the Phase 22 contract to inspect CTest's configured inventory, not compiled artifacts."""
@@ -304,7 +315,8 @@ def judge(tests: list[dict], source: str, build: str, cmake_executable: str,
                 raise Reject(f"REJECT planning-test-needs-build: {name} is labelled planning but its command references the build directory")
         else:
             detected = is_ppu_fixture_planning_reader(name, command, source, build, source_revision)
-            if detected is True or (detected is None and is_planning_reader(command, source, build)):
+            if detected is True or (detected is None and is_planning_reader(command, source, build) and
+                                    not is_published_phase21_runner(name, command, source, source_revision)):
                 raise Reject(f"REJECT unlabelled-planning-reader: {name} reads .planning/ or AGENTS.md but lacks the planning label")
     return len(tests), planning
 
@@ -752,6 +764,7 @@ def self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", type=Path)
+    parser.add_argument("--source-revision", help="configure-time revision of the product source")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
@@ -762,7 +775,9 @@ def main() -> int:
     try:
         tests = load(build)
         cmake_executable = configured_cmake(build)
-        source_revision = configured_source_revision(tests, str(ROOT), cmake_executable)
+        source_revision = args.source_revision or configured_source_revision(tests, str(ROOT), cmake_executable)
+        if not re.fullmatch(r"[0-9a-f]{40}", source_revision):
+            raise Reject("REJECT inventory-unreadable: configure-time source revision is invalid")
         total, planning = judge(tests, str(ROOT), str(build), cmake_executable, source_revision)
     except Reject as exc:
         print(str(exc), file=sys.stderr)

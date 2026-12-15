@@ -34,10 +34,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # Cheap deterministic checks before the heavy matrix (D-069 / CI-efficiency).
-      - name: Check planning hygiene before the heavy matrix
+      - name: Check published planning evidence before the heavy matrix
         run: |
-          python3 -I tests/scripts/verify-planning-hygiene.py --check plan-cap --rev "$GITHUB_SHA" --repo .
-          python3 -I tests/scripts/verify-planning-hygiene.py --check state-size --state .planning/STATE.md
+          set -euo pipefail
+          read -r planning_revision < tests/data/published-planning-revision.txt
+          [[ "$planning_revision" =~ ^[0-9a-f]{40}$ ]]
+          python3 -I tests/scripts/verify-planning-hygiene.py --check plan-cap --rev "$planning_revision" --repo .
+          python3 -I tests/scripts/check-published-planning.py --rev "$planning_revision" state-size
       - name: Classify the change with the base commit's classifier
         id: classify
         env:

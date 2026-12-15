@@ -33,6 +33,7 @@ add_test(NAME phase21_game_evidence
           --current-build-qualification "${GBB_RUNNER_QUALIFICATION_PATH}"
           --repo-root "${PROJECT_SOURCE_DIR}"
           --source-revision "${GBB_CANDIDATE_SOURCE_REV}"
+          --planning-revision "${GBB_PUBLISHED_PLANNING_REV}"
           --write-evidence "${PROJECT_SOURCE_DIR}/build/phase21-evidence/result.json")
 set_tests_properties(phase21_game_evidence PROPERTIES
   TIMEOUT 60 LABELS integration WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
@@ -40,7 +41,8 @@ set_tests_properties(phase21_game_evidence PROPERTIES
 add_test(NAME phase21_game_evidence_controls
   COMMAND ${Python3_EXECUTABLE} -I "${GBB_GAME_EVIDENCE_CHECKER}"
           --self-test-controls --repo-root "${PROJECT_SOURCE_DIR}"
-          --source-revision "${GBB_CANDIDATE_SOURCE_REV}")
+          --source-revision "${GBB_CANDIDATE_SOURCE_REV}"
+          --planning-revision "${GBB_PUBLISHED_PLANNING_REV}")
 set_tests_properties(phase21_game_evidence_controls PROPERTIES
   TIMEOUT 60 LABELS planning WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 

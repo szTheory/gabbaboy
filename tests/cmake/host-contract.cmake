@@ -191,7 +191,8 @@ set_tests_properties(host_contract_docs_missing_control PROPERTIES TIMEOUT 60)
 # planning-only change must still run it (tests/scripts/verify-planning-labels.py). It names no build path.
 add_test(NAME doc_no_interop_claims
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-no-interop-claims.py"
-    --rev "${GBB_HOST_CONTRACT_REV}" --repo "${PROJECT_SOURCE_DIR}")
+    --rev "${GBB_HOST_CONTRACT_REV}" --repo "${PROJECT_SOURCE_DIR}"
+    --planning-rev "${GBB_PUBLISHED_PLANNING_REV}")
 # The v0.3.0 release adds its scoped support ledger to the immutable document scan.
 if(PROJECT_VERSION VERSION_LESS 0.3.0)
   set(GBB_NO_INTEROP_EXPECTED_FILES 6)

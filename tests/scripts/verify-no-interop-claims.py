@@ -94,7 +94,8 @@ def scan(label: str, text: str) -> None:
         raise Reject("interop-claim", f"{label} makes an emulator interoperability claim near: {context!r}")
 
 
-def check(repo: pathlib.Path, rev: str, *, probe_optional_ledger: bool = True) -> tuple[int, int]:
+def check(repo: pathlib.Path, rev: str, *, planning_rev: str | None = None,
+          probe_optional_ledger: bool = True) -> tuple[int, int]:
     if REVISION.fullmatch(rev) is None:
         raise Reject("revision-invalid", "--rev must be a full 40-character commit id")
     verify = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{rev}^{{commit}}"],
@@ -106,7 +107,10 @@ def check(repo: pathlib.Path, rev: str, *, probe_optional_ledger: bool = True) -
                             capture_output=True, check=False)
     if ledger.returncode == 0:
         paths.append(V03_LEDGER)
-    texts = {path: read_at(repo, rev, path) for path in paths}
+    if planning_rev is not None and REVISION.fullmatch(planning_rev) is None:
+        raise Reject("revision-invalid", "--planning-rev must be a full 40-character commit id")
+    texts = {path: read_at(repo, planning_rev if path == NOTE and planning_rev else rev, path)
+             for path in paths}
     for path in paths:
         scan(path, texts[path])
     for label, sentence in REJECTED_CONTROLS:
@@ -166,9 +170,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--rev", required=True, help="the commit to read the files from")
     parser.add_argument("--repo", type=pathlib.Path, default=ROOT, help="the repository root")
+    parser.add_argument("--planning-rev", help="read the historical planning note from this exact public commit")
     args = parser.parse_args()
     try:
-        files, controls = check(args.repo, args.rev)
+        files, controls = check(args.repo, args.rev, planning_rev=args.planning_rev)
     except Reject as error:
         print(f"REJECT {error.code}: {error.message}", file=sys.stderr)
         return 1

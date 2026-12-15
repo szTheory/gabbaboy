@@ -10,11 +10,13 @@ if(GBB_TEST_INSTALL_PREFIX)
   set(GBB_TEST_INSTALL_PREFIX "${GBB_TEST_INSTALL_PREFIX_ABSOLUTE}")
 endif()
 include(${PROJECT_SOURCE_DIR}/cmake/ExpectedTests.cmake)
-# Phase directories (Phase 16 TUNE-01, D-07). Tests read completed-milestone records only from the archive
-# directory. The live directory below is the one allowlisted spelling of the current milestone's phases;
-# tests/scripts/verify-no-phase-paths.py rejects every other spelling in tracked files outside the planning tree.
-set(GBB_LIVE_PHASES_DIR "${PROJECT_SOURCE_DIR}/.planning/phases")
-set(GBB_V02_PHASES_DIR "${PROJECT_SOURCE_DIR}/.planning/milestones/v0.2-phases")
+# Pin the public historical evidence. The local planning gate reads the submodule.
+file(STRINGS "${PROJECT_SOURCE_DIR}/tests/data/published-planning-revision.txt" GBB_PUBLISHED_PLANNING_REV)
+string(LENGTH "${GBB_PUBLISHED_PLANNING_REV}" GBB_PUBLISHED_PLANNING_REV_LENGTH)
+if(NOT GBB_PUBLISHED_PLANNING_REV_LENGTH EQUAL 40 OR NOT GBB_PUBLISHED_PLANNING_REV MATCHES "^[0-9a-f]+$")
+  message(FATAL_ERROR "Published planning evidence must name one full Git commit")
+endif()
+set(GBB_PUBLISHED_PLANNING_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/check-published-planning.py")
 # Internal core test-seam header (src/core/gabbaboy_test.h). Directory-scoped so the mutant copies of
 # gabbaboy.c, which are compiled from the build tree, resolve the same include as the real core.
 include_directories("${PROJECT_SOURCE_DIR}/src/core")
@@ -963,13 +965,13 @@ add_test(NAME ppu_protocol_packaging_controls
 set_tests_properties(ppu_protocol_packaging_controls PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
 add_test(NAME ppu_protocol_offline_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
-          --self-test-offline)
+          --self-test-offline --planning-revision "${GBB_PUBLISHED_PLANNING_REV}")
 add_test(NAME ppu_protocol_offline_build_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-offline-build)
 add_test(NAME ppu_protocol_boundary_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
-          --self-test-boundaries)
+          --self-test-boundaries --planning-revision "${GBB_PUBLISHED_PLANNING_REV}")
 set_tests_properties(ppu_protocol_offline_controls ppu_protocol_offline_build_controls
                      ppu_protocol_boundary_controls
   PROPERTIES TIMEOUT 60 LABELS "ppu;fixture-controls")
@@ -1002,10 +1004,11 @@ add_test(NAME ppu_protocol_report_controls
           --self-test-protocol --protocol-scope report)
 add_test(NAME ppu_protocol_evidence_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
-          --self-test-evidence --candidate-root "${PROJECT_SOURCE_DIR}")
+          --self-test-evidence --candidate-root "${PROJECT_SOURCE_DIR}"
+          --planning-revision "${GBB_PUBLISHED_PLANNING_REV}")
 add_test(NAME ppu_protocol_baseline_evidence_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
-          --self-test-baseline-evidence)
+          --self-test-baseline-evidence --planning-revision "${GBB_PUBLISHED_PLANNING_REV}")
 add_test(NAME ppu_owned_pixel_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-ppu-fixtures.py"
           --self-test-owned-controls --owned-scope pixel --ppu-runner "$<TARGET_FILE:test_ppu>")
@@ -1524,7 +1527,8 @@ add_test(NAME cgb_corpus_claims_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_CGB_CORPUS_CLAIMS_VERIFIER}" --self-test)
 # The wrapper compiles the unittest with its repository-relative filename so failed RED traces stay private.
 add_test(NAME cgb_corpus_red_evidence_privacy
-  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_CGB_RED_PRIVACY_TEST}")
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_CGB_RED_PRIVACY_TEST}"
+    --published-rev "${GBB_PUBLISHED_PLANNING_REV}")
 set_tests_properties(cgb_corpus_report_tracer cgb_corpus_report_tracer_controls
   cgb_corpus_report_contract cgb_corpus_artifact_privacy_controls cgb_corpus_report_controls
   cgb_corpus_report_platform_controls
@@ -1828,16 +1832,17 @@ set_tests_properties(historical_limitations_controls PROPERTIES TIMEOUT 60 LABEL
 # required check, altered shipped release) with its own diagnostic and no success line. Fixtures are not
 # hosted, hardware or historical proof.
 add_test(NAME closeout_dispositions_controls
-  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-closeout-dispositions.py" --self-test)
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PUBLISHED_PLANNING_CHECKER}"
+    --rev "${GBB_PUBLISHED_PLANNING_REV}" closeout-controls)
 set_tests_properties(closeout_dispositions_controls PROPERTIES TIMEOUT 120 LABELS "planning"
   PASS_REGULAR_EXPRESSION "closeout-dispositions self-test pass positives=3 rejected_controls=[1-9][0-9]*")
 # Phase 16 D-33 (16-06): the v0.3 carry-over record. Release-linked rows sit in pending-release until the post-release planning
 # commit closes them with tag-bound receipts; the checker reads the archived record, so it needs no build.
-set(GBB_V03_PHASES_DIR "${PROJECT_SOURCE_DIR}/.planning/milestones/v0.3-phases")
+set(GBB_V03_PHASES_DIR ".planning/milestones/v0.3-phases")
 set(GBB_V03_DISPOSITIONS "${GBB_V03_PHASES_DIR}/GB-16-tune-up-and-v0-2-debt-closure/16-DISPOSITIONS.json")
 add_test(NAME v03_dispositions
   COMMAND ${CMAKE_COMMAND}
-    "-DGBB_CMD=${Python3_EXECUTABLE};-I;${PROJECT_SOURCE_DIR}/tests/scripts/verify-v03-dispositions.py;--check;${GBB_V03_DISPOSITIONS}"
+    "-DGBB_CMD=${Python3_EXECUTABLE};-I;${PROJECT_SOURCE_DIR}/tests/scripts/verify-v03-dispositions.py;--check;${GBB_V03_DISPOSITIONS};--rev;${GBB_PUBLISHED_PLANNING_REV}"
     -DGBB_EXPECT_CODE=0
     "-DGBB_EXPECT_REGEX=v03-dispositions pass rows=[0-9]+ pending=[0-9]+ closed=[0-9]+ owner_accepted=[0-9]+"
     -DGBB_EXPECT_MIN_KEY=rows -DGBB_EXPECT_MIN_VALUE=21
@@ -1867,7 +1872,7 @@ set_tests_properties(v03_readback_controls PROPERTIES PROCESSORS 4)
 # id, which proves that expectation is scoped and is never asserted on the v0.3 record (verify-closeout-dispositions.py is unedited).
 add_test(NAME closeout_dispositions_scope_v03
   COMMAND ${CMAKE_COMMAND}
-    "-DGBB_CMD=${Python3_EXECUTABLE};-I;${PROJECT_SOURCE_DIR}/tests/scripts/verify-closeout-dispositions.py;--check;--dispositions;${GBB_V03_DISPOSITIONS}"
+    "-DGBB_CMD=${Python3_EXECUTABLE};-I;${GBB_PUBLISHED_PLANNING_CHECKER};--rev;${GBB_PUBLISHED_PLANNING_REV};v03-dispositions-scope"
     -DGBB_EXPECT_CODE=1
     "-DGBB_EXPECT_REGEX=REJECT schema-malformed: not a version 1 plan 15.1-17 disposition record"
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
@@ -3139,9 +3144,8 @@ set(GBB_SUMMARY_COVERAGE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-sum
 # phases_dir has no default (D-07): every sweep names the directory it reads. A sweep of a completed
 # milestone also carries --min-files and a parsed files= minimum, so an emptied or misrouted directory
 # fails instead of passing vacuously (D-08).
-function(gbb_add_summary_coverage_test name code regex phases_dir)
-  set(command "${Python3_EXECUTABLE}" -I "${GBB_SUMMARY_COVERAGE_CHECKER}"
-    --phases-dir "${phases_dir}" ${ARGN})
+function(gbb_add_summary_coverage_test name code regex)
+  set(command "${Python3_EXECUTABLE}" -I ${ARGN})
   list(JOIN command "$<SEMICOLON>" joined)
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND}
@@ -3153,18 +3157,18 @@ function(gbb_add_summary_coverage_test name code regex phases_dir)
   set_tests_properties(${name} PROPERTIES TIMEOUT 60 LABELS "planning")
 endfunction()
 gbb_add_summary_coverage_test(summary_coverage_selftest 0 "summary-coverage self-test pass mutants=1[2-9]"
-  "${GBB_V02_PHASES_DIR}" --self-test)
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" summary-controls)
 # 143 SUMMARY files measured in the archive after the move (Phase 16 plan 01).
 set(GBB_SUMMARY_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=files -DGBB_EXPECT_MIN_VALUE=143)
 gbb_add_summary_coverage_test(summary_coverage 0 "summary-coverage pass files=[0-9]+"
-  "${GBB_V02_PHASES_DIR}" --since 9 --min-files 143)
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" archived-summary)
 set(GBB_SUMMARY_EXTRA_ARGS)
-# The live sweep covers the current milestone and tolerates an empty directory (no minimum).
+# Public CI checks the preserved phase records. The local planning gate checks the active milestone.
 gbb_add_summary_coverage_test(summary_coverage_live 0 "summary-coverage pass files=[0-9]+"
-  "${GBB_LIVE_PHASES_DIR}" --since 16)
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" preserved-summary)
 # Control: an empty sweep must be rejected by --min-files, not pass vacuously.
 gbb_add_summary_coverage_test(summary_coverage_empty_dir_rejected 1 "below minimum"
-  "${PROJECT_SOURCE_DIR}/tests/data" --min-files 1)
+  "${GBB_SUMMARY_COVERAGE_CHECKER}" --phases-dir "${PROJECT_SOURCE_DIR}/tests/data" --min-files 1)
 
 # Phase-path lint (Phase 16 TUNE-01, D-06). The controls prove each forbidden spelling and each scope root is
 # rejected and a stale or over-max allowlist row fails; the minimum keeps the control count from shrinking.
@@ -3218,8 +3222,6 @@ set_tests_properties(test_budget PROPERTIES TIMEOUT 60 LABELS "planning" WORKING
 # UAT closure gate (DECISIONS D-069, review WR-05): the checker enforces its contract with ClosureError, never
 # assert, and refuses python -O. The controls run on a tracked closed phase; the second test proves through the
 # real CLI that an optimized interpreter is refused instead of silently passing.
-set(GBB_UAT_CLOSURE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-uat-closure.py")
-set(GBB_UAT_CLOSURE_PHASE "${GBB_V02_PHASES_DIR}/GB-15-cgb-acceptance-support-ledger-and-v0-2-0-release")
 function(gbb_add_uat_closure_test name code regex)
   set(command "${Python3_EXECUTABLE}" -I ${ARGN})
   list(JOIN command "$<SEMICOLON>" joined)
@@ -3237,7 +3239,7 @@ endfunction()
 # rejects a lower count.
 set(GBB_UAT_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=21)
 gbb_add_uat_closure_test(uat_closure_controls 0 "uat-closure self-test pass automated=[0-9]+ controls=[0-9]+"
-  "${GBB_UAT_CLOSURE_CHECKER}" "${GBB_UAT_CLOSURE_PHASE}" --self-test)
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" uat-controls)
 set(GBB_UAT_EXTRA_ARGS)
 add_test(NAME expect_exit_min_count_rejects_lower
   COMMAND ${CMAKE_COMMAND} -DGBB_CMD=${CMAKE_COMMAND}$<SEMICOLON>-E$<SEMICOLON>echo$<SEMICOLON>controls=19
@@ -3253,7 +3255,7 @@ add_test(NAME expect_exit_min_count_accepts_equal
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 set_tests_properties(expect_exit_min_count_accepts_equal PROPERTIES TIMEOUT 60)
 gbb_add_uat_closure_test(uat_closure_optimize_refused 1 "must not run with python -O"
-  -O "${GBB_UAT_CLOSURE_CHECKER}" "${GBB_UAT_CLOSURE_PHASE}")
+  "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" uat-optimize)
 
 set(GBB_INVALID_SUMMARY_FIXTURE "${PROJECT_SOURCE_DIR}/tests/data/invalid-summary-coverage.md")
 set(GBB_INVALID_SUMMARY_FIXTURE_SHA256 "1c8e301b33cd1a2312564f95416d860eb9c1fd30c2d75ec103287db9a2317d31")
@@ -3932,18 +3934,9 @@ set(GBB_PHASE22_DIAGNOSTIC_ADMISSION "${PROJECT_SOURCE_DIR}/tests/scripts/verify
 # Source archives have no Git metadata: keep configure/build usable and fail these source-bound
 # tests closed at execution unless the caller supplied an immutable revision explicitly.
 set(GBB_PHASE22_EVIDENCE_SOURCE_REV "" CACHE STRING
-  "Immutable Git commit for Phase 22 evidence tests (empty derives from Git)")
+  "Immutable Git commit for Phase 22 evidence tests (empty uses published evidence)")
 if(GBB_PHASE22_EVIDENCE_SOURCE_REV STREQUAL "")
-  execute_process(COMMAND git rev-parse --verify HEAD
-    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
-    RESULT_VARIABLE GBB_PHASE22_EVIDENCE_REV_RESULT
-    OUTPUT_VARIABLE GBB_PHASE22_EVIDENCE_SOURCE_REV
-    OUTPUT_STRIP_TRAILING_WHITESPACE)
-  string(LENGTH "${GBB_PHASE22_EVIDENCE_SOURCE_REV}" GBB_PHASE22_EVIDENCE_REV_LENGTH)
-  if(NOT GBB_PHASE22_EVIDENCE_REV_RESULT EQUAL 0 OR NOT GBB_PHASE22_EVIDENCE_REV_LENGTH EQUAL 40 OR
-     NOT GBB_PHASE22_EVIDENCE_SOURCE_REV MATCHES "^[0-9a-f]+$")
-    set(GBB_PHASE22_EVIDENCE_SOURCE_REV "unknown")
-  endif()
+  set(GBB_PHASE22_EVIDENCE_SOURCE_REV "${GBB_PUBLISHED_PLANNING_REV}")
 else()
   string(LENGTH "${GBB_PHASE22_EVIDENCE_SOURCE_REV}" GBB_PHASE22_EVIDENCE_REV_LENGTH)
   if(NOT GBB_PHASE22_EVIDENCE_REV_LENGTH EQUAL 40 OR
@@ -3969,17 +3962,16 @@ set_tests_properties(phase22_acid2_contract phase22_acid2_controls
 set_tests_properties(phase22_admission_assessment PROPERTIES TIMEOUT 30
   LABELS "integration"
   PASS_REGULAR_EXPRESSION "diagnostic closeout acid2 recorded status=runtime-failed source=fe725bfe996a2fff2c57a0e2164a3243ca6d8cb8 comparisons=3 dmg=pass/0 dmg-on-cgb=mismatch/19840 cgb=pass/0")
-set(GBB_PHASE22_EVIDENCE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-diagnostic-evidence.py")
 add_test(NAME phase22_evidence_contract
-  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PHASE22_EVIDENCE_CHECKER}" --check
-    --repo-root "${PROJECT_SOURCE_DIR}" --source-revision "${GBB_PHASE22_EVIDENCE_SOURCE_REV}"
-    --build-dir "${PROJECT_BINARY_DIR}")
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PUBLISHED_PLANNING_CHECKER}"
+    --rev "${GBB_PHASE22_EVIDENCE_SOURCE_REV}" diagnostic-contract)
 add_test(NAME phase22_evidence_controls
-  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PHASE22_EVIDENCE_CHECKER}" --self-test-controls
-    --repo-root "${PROJECT_SOURCE_DIR}" --source-revision "${GBB_PHASE22_EVIDENCE_SOURCE_REV}")
-# This planning check reads only CTest's configured JSON inventory from the build tree; it does
-# not execute built artifacts. verify-planning-labels checks the explicit inventory-only class.
-set_tests_properties(phase22_evidence_contract PROPERTIES TIMEOUT 60 LABELS "planning;ctest-inventory-only"
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PUBLISHED_PLANNING_CHECKER}"
+    --rev "${GBB_PHASE22_EVIDENCE_SOURCE_REV}" diagnostic-controls)
+# Configure the archived inventory without competing test processes. This check reads CTest's
+# JSON inventory and never executes built artifacts.
+set_tests_properties(phase22_evidence_contract PROPERTIES TIMEOUT 60 COST 60 RUN_SERIAL TRUE
+  LABELS "planning;ctest-inventory-only"
   PASS_REGULAR_EXPRESSION "diagnostic evidence pass source=[0-9a-f]+ assessment=blocked cases=513 unresolved_gates=7 admitted=0 executed=0 assessment_checker_sha256=[0-9a-f]+")
 # This self-test creates isolated Git histories and nested CMake builds; keep it out of
 # parallel Windows CTest load while preserving the existing 60-second bound.
@@ -5330,10 +5322,10 @@ set_tests_properties(player_sdl_download PROPERTIES TIMEOUT 60 LABELS "host")
 # the configure-time immutable source revision is resolved above.
 gbb_add_v02_contract(phase23_review_evidence_contract 60
   [=[review-evidence contract pass reports=3 findings=[0-9]+ implementation=[0-9a-f]+]=]
-  verify-review-evidence.py --check --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+  verify-review-evidence.py --check --rev "${GBB_PUBLISHED_PLANNING_REV}" --repo "${PROJECT_SOURCE_DIR}")
 gbb_add_v02_contract(phase23_review_evidence_controls 60
   [=[review-evidence controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
-  verify-review-evidence.py --self-test --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+  verify-review-evidence.py --self-test --rev "${GBB_PUBLISHED_PLANNING_REV}" --repo "${PROJECT_SOURCE_DIR}")
 # Phase 23 D-01/D-02: keep the reviewed release path pinned to its exact version across all
 # trusted version-window workflows (release.yml gates v0.4.0; the PR-window gates track 0.5.0),
 # with mutation controls for missing/wrong pins and tag identity.
@@ -5390,13 +5382,13 @@ set_tests_properties(adoption_claim_boundaries_controls PROPERTIES TIMEOUT 60 LA
 # source, and keep contract-only validation distinct from final measured receipts.
 gbb_add_v02_contract(ppu_qualification_contract 60
   [=[ppu-qualification contract-only pass historical=4/4-executed,0/4-passed source_paths=[1-9][0-9]* digest=[0-9a-f]+ final=not-qualified]=]
-  verify-ppu-qualification.py --check-contract --rev "${GBB_STATE_SOURCE_REV}")
+  check-published-planning.py --rev "${GBB_PUBLISHED_PLANNING_REV}" ppu-qualification-contract)
 gbb_add_v02_contract(ppu_qualification_controls 60
   [=[ppu-qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]* source_paths=[1-9][0-9]*]=]
-  verify-ppu-qualification.py --self-test)
+  check-published-planning.py --rev "${GBB_PUBLISHED_PLANNING_REV}" ppu-qualification-controls)
 add_test(NAME ppu_qualification_driver_controls
   COMMAND "${Python3_EXECUTABLE}" -I
-    "${PROJECT_SOURCE_DIR}/tests/scripts/run-ppu-qualification.py" --self-test)
+    "${GBB_PUBLISHED_PLANNING_CHECKER}" --rev "${GBB_PUBLISHED_PLANNING_REV}" ppu-driver-controls)
 set_tests_properties(ppu_qualification_driver_controls PROPERTIES TIMEOUT 60
   LABELS "ppu;qualification;controls"
   PASS_REGULAR_EXPRESSION "qualification controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*")
@@ -6086,13 +6078,10 @@ add_test(NAME release_lifecycle_post_tag_recovery_controls
 set_tests_properties(release_lifecycle_post_tag_recovery_controls PROPERTIES TIMEOUT 60 LABELS "v03;release")
 
 # D-23 (19-07 Task 4): validate the actual published receipt from PR B's immutable source revision.
-# The checker resolves this argument as a Git path, so derive it from the configurable phase root
-# instead of passing the host's absolute filesystem path (which is not a valid Git path on Windows).
-file(RELATIVE_PATH GBB_V03_READBACK_GIT_PATH "${PROJECT_SOURCE_DIR}"
-  "${GBB_V03_PHASES_DIR}/GB-19-qualified-v0-3-0-release/19-release-readback.json")
+set(GBB_V03_READBACK_GIT_PATH "${GBB_V03_PHASES_DIR}/GB-19-qualified-v0-3-0-release/19-release-readback.json")
 add_test(NAME v03_readback
   COMMAND ${CMAKE_COMMAND}
-    "-DGBB_CMD=${Python3_EXECUTABLE};-I;${PROJECT_SOURCE_DIR}/tests/scripts/verify-v03-dispositions.py;--check-readback;${GBB_V03_READBACK_GIT_PATH};--rev;${GBB_STATE_SOURCE_REV};--tag;v0.3.0"
+    "-DGBB_CMD=${Python3_EXECUTABLE};-I;${PROJECT_SOURCE_DIR}/tests/scripts/verify-v03-dispositions.py;--check-readback;${GBB_V03_READBACK_GIT_PATH};--rev;${GBB_PUBLISHED_PLANNING_REV};--tag;v0.3.0"
     -DGBB_EXPECT_CODE=0
     "-DGBB_EXPECT_REGEX=v03-readback pass tag=v0.3.0 assets=[1-9][0-9]*"
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
