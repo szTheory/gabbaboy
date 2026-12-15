@@ -2103,8 +2103,7 @@
       "case": "mooneye-mbc:mooneye-emulator-only-mbc2-bits-romb",
       "expected_observations": [
         "final-canonical-state-bytes",
-        "pcm",
-        "post-load-canonical-state-bytes-or-save-status",
+        "post-load-canonical-state-bytes",
         "run-result"
       ],
       "field": "cart.rom_bank_lo"
