@@ -51,6 +51,7 @@ RECONCILED_POLICY_SOURCE_COMMIT = "f21647dbade8c59e02eea012e20081c612a8b0cf"
 RECONCILED_POLICY_SOURCE_SHA256 = "aa71f32b931ee1ca5a0acb81fefe1ccf62230d08c378da60f0c5f632cafbae72"
 # The release-push policy is a successor to the pinned Phase 28 checker.
 V050_RELEASE_PUSH_POLICY_SHA256 = "18c4e3f66021b4f6a55c0ba6f529b0a21624fde99a2b3a9ab897d3ba3455548f"
+V050_RELEASE_FIXTURE_HELPERS_POLICY_SHA256 = "7dea182220bd7425d52ce8a28924023ed19c487ae95678d4e1ff06864a5a2f60"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
@@ -507,7 +508,8 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
     reconciled = git_text(root, RECONCILED_POLICY_SOURCE_COMMIT, POLICY_PATH)
     if hashlib.sha256(reconciled).hexdigest() != RECONCILED_POLICY_SOURCE_SHA256:
         reject("reconciled workflow-policy source commit differs from its immutable digest")
-    if candidate != reconciled and hashlib.sha256(candidate).hexdigest() != V050_RELEASE_PUSH_POLICY_SHA256:
+    reviewed_release_pins = {V050_RELEASE_PUSH_POLICY_SHA256, V050_RELEASE_FIXTURE_HELPERS_POLICY_SHA256}
+    if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_release_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
     _compare_baseline_source_identity(baseline_source(root), pinned.stdout, d321_source=pinned.stdout)
     _compare_reconciled_policy_ast(phase28, pinned.stdout, reconciled)
@@ -2721,7 +2723,7 @@ def _self_test(root: Path, revision: str) -> int:
     corrected_reuse_job["steps"][reuse_index]["run"] = corrected_reuse_run
 
     # The receipt-reuse wiring stays pinned to G with the runner-stamp repair.
-    # The only admission difference is the exact v0.5.0 publication target.
+    # The admission changes select v0.5.0 and load its fixture verifier dependency.
     for step_name, old, new in (
         ("Require trusted repository, main workflow ref, and exact tag identity", "v0.4.0", "v0.5.0"),
         ("Require an active version window at the exact source SHA", "--expect-version 0.4.0",
@@ -2731,6 +2733,15 @@ def _self_test(root: Path, revision: str) -> int:
         if step["run"].count(old) != (2 if old == "v0.4.0" else 1):
             reject("release recovery Linux version admission anchor differs from immutable G")
         step["run"] = step["run"].replace(old, new)
+
+    trusted_helpers_job = copy.deepcopy(corrected_reuse_job)
+    _, overlay = recovery_step(trusted_helpers_job,
+                               "Overlay the trusted release-candidate verifiers from the workflow commit", "Linux")
+    admission_command = 'git show "${GITHUB_SHA}:tests/scripts/verify-fixture-admission.py" > "$RUNNER_TEMP/verify-fixture-admission.py"'
+    if overlay["run"].count(admission_command) != 1:
+        reject("release recovery Linux fixture verifier overlay differs from immutable G")
+    ppu_helper_command = admission_command.replace("verify-fixture-admission.py", "verify-ppu-fixtures.py")
+    overlay["run"] = overlay["run"].replace(admission_command, admission_command + "\n" + ppu_helper_command, 1)
 
     def validate_linux_receipt_reuse_profile(tree: dict) -> None:
         for field in ("env", "defaults"):
@@ -2742,8 +2753,8 @@ def _self_test(root: Path, revision: str) -> int:
         for field in ("env", "defaults"):
             if job.get(field) != reuse_baseline_job.get(field):
                 reject(f"release recovery Linux job must not override {field}")
-        if job != corrected_reuse_job:
-            reject("release recovery Linux candidate job must match immutable G plus the local receipt runner stamp and v0.5.0 admission")
+        if job not in (corrected_reuse_job, trusted_helpers_job):
+            reject("release recovery Linux candidate job differs from the reviewed receipt, version, or fixture helper wiring")
 
     local_reuse_tree = _parse_workflow_text(candidate_release, "release.yml", candidate_namespace)
     validate_linux_receipt_reuse_profile(local_reuse_tree)
