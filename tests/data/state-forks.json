@@ -47,7 +47,7 @@
     },
     {
       "id": "bus_unsupported",
-      "sha256": "d39bd78a6bb90364ac510d01448849851401ab3dae61dacd168cb576b4ee5591",
+      "sha256": "b8122d10aa1e49a7a3508fd73fc4856f6bf93d852cb120a618967becb3c867a6",
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_bus_rom",
       "purpose": "Original ROM restarts an internal-clock serial transfer in a loop and rewrites SB while it is pending, and the run continues, so the public save boundary holds a rewritten pending transfer.",
