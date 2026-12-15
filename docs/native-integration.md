@@ -233,8 +233,9 @@ paths, save-file envelopes, and the wall-clock seconds passed to
   `not-run:rights-gate-G1`, informational only, and outside the CGB-E
   denominator. CGB mode-3 timing remains unclaimed; the CGB profile's APU is
   still the DMG APU software model, and no general game compatibility is
-  claimed. Registers whose behaviour belongs to a later phase stop with
-  `GBB_STOP_UNSUPPORTED_BUS`. DMG addresses `$FF4C`-`$FF7F` stay fail-closed.
+  claimed. A guest read of an unused address returns a documented value instead of
+  stopping the run: `$FF` for unused I/O and absent cartridge RAM, and `$FEA0`-`$FEFF`
+  reads `$00` on the DMG profile or the doubled high address nibble on the CGB profile.
   See [CGB profile](cgb-profile.md) and [model gates](model-gates.md).
 
 ### Colour frames and the compatibility palette

@@ -2907,7 +2907,7 @@ set(GBB_NATIVE_GUIDE_CGB_PHRASES
   "returns `GBB_UNSUPPORTED_EXECUTION_MODE`"
   "returns `GBB_UNSUPPORTED_PROFILE` on the CGB profile"
   "follows the selected WRAM bank"
-  "stop with `GBB_STOP_UNSUPPORTED_BUS`"
+  "returns a documented value instead of"
   "bit 15 is rejected, not masked"
   "a set never recolours a completed frame"
   "minimum pitch is 320 bytes"

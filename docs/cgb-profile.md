@@ -220,46 +220,46 @@ base value and the rule in its reason.
 | joypad_buttons | DMG | $00 | POLICY | 2 | no button held at power-on |
 | joypad_buttons | CGB | $00 | POLICY | 8 | no button held at power-on |
 | joypad_buttons | COMPAT | $00 | POLICY | 8 | no button held at power-on |
-| key1 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| key1 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | key1 | CGB | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | key1 | COMPAT | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB in compatibility mode |
 | vram_bank | DMG | $00 | POLICY | 2 | the DMG profile pins the VRAM bank at 0 |
 | vram_bank | CGB | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | vram_bank | COMPAT | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB in compatibility mode |
-| svbk | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| svbk | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | svbk | CGB | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | svbk | COMPAT | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB in compatibility mode |
 | wram_bank | DMG | $01 | POLICY | 2 | the DMG profile pins the switchable WRAM bank at 1 |
 | wram_bank | CGB | $01 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | wram_bank | COMPAT | $01 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB in compatibility mode |
-| bcps | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| bcps | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | bcps | CGB | $C0 | POLICY | 8 | no hardware oracle for CGB-mode index |
 | bcps | COMPAT | $C8 | HW_TEST | 5 | Mooneye boot_hwio-C, compat mode |
-| ocps | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| ocps | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | ocps | CGB | $C0 | POLICY | 8 | no hardware oracle for CGB-mode index |
 | ocps | COMPAT | $D0 | HW_TEST | 5 | Mooneye boot_hwio-C, compat mode |
-| ff56 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| ff56 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | ff56 | CGB | $00 | POLICY | 8 | FF56 latch starts clear; LED and receiver-enable off; read mask is separate D-07 policy |
 | ff56 | COMPAT | $00 | POLICY | 8 | compat mode does not decode FF56: reads $FF, writes ignored; internal latch remains 0 |
-| ff72 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| ff72 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | ff72 | CGB | $00 | POLICY | 8 | initial $00 per D-10; no hardware oracle for this CGB register |
 | ff72 | COMPAT | $00 | POLICY | 8 | initial $00 per D-10; no hardware oracle for this CGB register |
-| ff73 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| ff73 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | ff73 | CGB | $00 | POLICY | 8 | initial $00 per D-10; no hardware oracle for this CGB register |
 | ff73 | COMPAT | $00 | POLICY | 8 | initial $00 per D-10; no hardware oracle for this CGB register |
-| ff74 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| ff74 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | ff74 | CGB | $00 | POLICY | 8 | initial $00 per D-10; no hardware oracle for this CGB register |
 | ff74 | COMPAT | $00 | POLICY | 8 | compat mode does not decode FF74: reads $FF, writes ignored; stored value stays 0 |
-| ff75 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| ff75 | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | ff75 | CGB | $00 | POLICY | 8 | bits 4-6 stored; reads $8F with them clear |
 | ff75 | COMPAT | $00 | POLICY | 8 | bits 4-6 stored; reads $8F with them clear |
-| bg_cram_fill | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| bg_cram_fill | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | bg_cram_fill | CGB | $7FFF | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | bg_cram_fill | COMPAT | $7FFF | POLICY | 8 | the compat renderer never reads CRAM and the data ports read $FF in compat mode; deterministic fill only |
-| obj_cram_fill | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| obj_cram_fill | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | obj_cram_fill | CGB | $7FFF | POLICY | 8 | Pan Docs calls OBJ CRAM uninitialised; white by policy (D-14) |
 | obj_cram_fill | COMPAT | $7FFF | POLICY | 8 | the compat renderer never reads CRAM and the data ports read $FF in compat mode; deterministic fill only |
-| opri | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored) |
+| opri | DMG | $00 | POLICY | 2 | not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored) |
 | opri | CGB | $00 | POLICY | 8 | boot ROM leaves priority by OAM index; no hardware oracle (D-08) |
 | opri | COMPAT | $00 | POLICY | 8 | compat mode reads OPRI as $FF; stored value inert |
 | ram_fill | DMG | $00 | POLICY | 2 | D-025 deterministic fill |
@@ -370,8 +370,7 @@ receiver reports no signal, so bit 1 reads high whether reception is disabled or
 read high as a deterministic project policy because the pinned Pan Docs source leaves them
 unspecified. The post-boot table records the FF56 latch's initial value as zero in the CGB policy
 column; the read mask is applied at the bus and is not a hardware power-up measurement. Compatibility
-mode reads `$FF` and ignores writes; the DMG profile keeps its existing fail-closed read and ignored-write
-policy. There is no host signal, network, peer link or physical IR
+mode reads `$FF` and ignores writes; the DMG profile reads `$FF` and ignores writes. There is no host signal, network, peer link or physical IR
 path. CGB-mode FF76/FF77 expose read-only digital DAC inputs for channel pairs 2:1 and 4:3;
 compatibility mode reads `$FF` and ignores writes. These are software-model qualifications based on
 the pinned Pan Docs register description, not physical CGB-E measurements.
@@ -413,7 +412,7 @@ advance and HBlank request. The competing-stall controls exercise both speed dir
 wake, OAM, serial, APU and PPU progress, and the unchanged RTC remainder. `cgb_hdma_competing_stalls`
 and `cgb_hdma_oam_order` pin this deterministic software policy; collision and speed-pause timing
 remain UNKNOWN for physical CGB-E.
-The DMG profile never enters this decode: its FF4C-FF7F reads still stop and its writes are silent
+The DMG profile never enters this decode: its FF4C-FF7F reads return `$FF` and its writes are silent
 no-ops. IE bits 5-7 are stored and read back on the CGB profile only (owner veto item 6).
 
 ### Published matrix
@@ -430,229 +429,228 @@ column is the evidence class (Pan Docs, Mooneye hardware test, SameBoy, or proje
 <!-- cgb-io-visibility-begin -->
 | address | column | read | write | status | src |
 |---------|--------|------|-------|--------|-----|
-| $FF03 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF03 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF03 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF03 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF08 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF08 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF08 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF08 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF09 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF09 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF09 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF09 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF0A | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF0A | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF0A | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF0A | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF0B | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF0B | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF0B | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF0B | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF0C | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF0C | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF0C | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF0C | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF0D | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF0D | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF0D | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF0D | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF0E | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF0E | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF0E | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF0E | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF15 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF15 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF15 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF15 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF1F | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF1F | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF1F | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF1F | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF27 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF27 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF27 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF27 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF28 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF28 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF28 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF28 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF29 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF29 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF29 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF29 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF2A | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF2A | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF2A | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF2A | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF2B | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF2B | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF2B | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF2B | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF2C | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF2C | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF2C | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF2C | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF2D | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF2D | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF2D | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF2D | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF2E | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF2E | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF2E | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF2E | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF2F | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF2F | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF2F | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF2F | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF4C | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF4C | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF4C | CGB | $FF | ignored | IMPL | PANDOCS |
 | $FF4C | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF4D | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF4D | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF4D | CGB | $7E, bit 7 speed, bit 0 armed | bit 0 arms the switch | IMPL | PANDOCS |
 | $FF4D | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF4E | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF4E | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF4E | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF4E | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF4F | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF4F | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF4F | CGB | $FE or bank | bit 0 selects the bank | IMPL | PANDOCS |
 | $FF4F | COMPAT | $FE or bank | ignored, bank stays 0 | IMPL | PANDOCS |
-| $FF50 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF50 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF50 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF50 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF51 | DMG | stop | ignored | IMPL | POLICY |
+| $FF51 | DMG | $FF | ignored | IMPL | POLICY |
 | $FF51 | CGB | stored or $FF | stored and $FF | IMPL | POLICY |
 | $FF51 | COMPAT | $FF | ignored | IMPL | POLICY |
-| $FF52 | DMG | stop | ignored | IMPL | POLICY |
+| $FF52 | DMG | $FF | ignored | IMPL | POLICY |
 | $FF52 | CGB | stored or $FF | stored and $F0 | IMPL | POLICY |
 | $FF52 | COMPAT | $FF | ignored | IMPL | POLICY |
-| $FF53 | DMG | stop | ignored | IMPL | POLICY |
+| $FF53 | DMG | $FF | ignored | IMPL | POLICY |
 | $FF53 | CGB | stored or $FF | stored and $1F | IMPL | POLICY |
 | $FF53 | COMPAT | $FF | ignored | IMPL | POLICY |
-| $FF54 | DMG | stop | ignored | IMPL | POLICY |
+| $FF54 | DMG | $FF | ignored | IMPL | POLICY |
 | $FF54 | CGB | stored or $FF | stored and $F0 | IMPL | POLICY |
 | $FF54 | COMPAT | $FF | ignored | IMPL | POLICY |
-| $FF55 | DMG | stop | ignored | IMPL | POLICY |
+| $FF55 | DMG | $FF | ignored | IMPL | POLICY |
 | $FF55 | CGB | stored or $00 | stored and $FF | IMPL | POLICY |
 | $FF55 | COMPAT | $FF | ignored | IMPL | POLICY |
-| $FF56 | DMG | stop | ignored | IMPL | POLICY |
+| $FF56 | DMG | $FF | ignored | IMPL | POLICY |
 | $FF56 | CGB | stored or $3E | stored and $C1 | IMPL | POLICY |
 | $FF56 | COMPAT | $FF | ignored | IMPL | POLICY |
-| $FF57 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF57 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF57 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF57 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF58 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF58 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF58 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF58 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF59 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF59 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF59 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF59 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF5A | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF5A | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF5A | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF5A | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF5B | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF5B | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF5B | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF5B | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF5C | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF5C | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF5C | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF5C | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF5D | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF5D | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF5D | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF5D | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF5E | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF5E | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF5E | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF5E | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF5F | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF5F | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF5F | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF5F | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF60 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF60 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF60 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF60 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF61 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF61 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF61 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF61 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF62 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF62 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF62 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF62 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF63 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF63 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF63 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF63 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF64 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF64 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF64 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF64 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF65 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF65 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF65 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF65 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF66 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF66 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF66 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF66 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF67 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF67 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF67 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF67 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF68 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF68 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF68 | CGB | stored or $40 | stored and $BF | IMPL | HW_TEST |
 | $FF68 | COMPAT | stored or $40 | stored and $BF | IMPL | HW_TEST |
-| $FF69 | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF69 | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF69 | CGB | palette byte at index, $FF while mode 3 | stores at index, auto-increments even when blocked | IMPL | PANDOCS |
 | $FF69 | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF6A | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF6A | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF6A | CGB | stored or $40 | stored and $BF | IMPL | HW_TEST |
 | $FF6A | COMPAT | stored or $40 | stored and $BF | IMPL | HW_TEST |
-| $FF6B | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF6B | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF6B | CGB | palette byte at index, $FF while mode 3 | stores at index, auto-increments even when blocked | IMPL | PANDOCS |
 | $FF6B | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF6C | DMG | stop | ignored | IMPL | SAMEBOY |
+| $FF6C | DMG | $FF | ignored | IMPL | SAMEBOY |
 | $FF6C | CGB | $FE or bit 0 | bit 0 stored, no priority effect after boot | IMPL | SAMEBOY |
 | $FF6C | COMPAT | $FF | ignored | IMPL | SAMEBOY |
-| $FF6D | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF6D | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF6D | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF6D | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF6E | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF6E | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF6E | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF6E | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF6F | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF6F | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF6F | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF6F | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF70 | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF70 | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF70 | CGB | $F8 or raw bank bits | raw 3 bits stored, 0 selects bank 1 | IMPL | PANDOCS |
 | $FF70 | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF71 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF71 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF71 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF71 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF72 | DMG | stop | ignored | IMPL | SAMEBOY |
+| $FF72 | DMG | $FF | ignored | IMPL | SAMEBOY |
 | $FF72 | CGB | stored or $00 | stored and $FF | IMPL | SAMEBOY |
 | $FF72 | COMPAT | stored or $00 | stored and $FF | IMPL | SAMEBOY |
-| $FF73 | DMG | stop | ignored | IMPL | SAMEBOY |
+| $FF73 | DMG | $FF | ignored | IMPL | SAMEBOY |
 | $FF73 | CGB | stored or $00 | stored and $FF | IMPL | SAMEBOY |
 | $FF73 | COMPAT | stored or $00 | stored and $FF | IMPL | SAMEBOY |
-| $FF74 | DMG | stop | ignored | IMPL | SAMEBOY |
+| $FF74 | DMG | $FF | ignored | IMPL | SAMEBOY |
 | $FF74 | CGB | stored or $00 | stored and $FF | IMPL | SAMEBOY |
 | $FF74 | COMPAT | $FF | ignored | IMPL | SAMEBOY |
-| $FF75 | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF75 | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF75 | CGB | stored or $8F | stored and $70 | IMPL | PANDOCS |
 | $FF75 | COMPAT | stored or $8F | stored and $70 | IMPL | PANDOCS |
-| $FF76 | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF76 | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF76 | CGB | channel 2:channel 1 digital DAC values | ignored | IMPL | PANDOCS |
 | $FF76 | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF77 | DMG | stop | ignored | IMPL | PANDOCS |
+| $FF77 | DMG | $FF | ignored | IMPL | PANDOCS |
 | $FF77 | CGB | channel 4:channel 3 digital DAC values | ignored | IMPL | PANDOCS |
 | $FF77 | COMPAT | $FF | ignored | IMPL | PANDOCS |
-| $FF78 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF78 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF78 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF78 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF79 | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF79 | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF79 | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF79 | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF7A | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF7A | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF7A | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF7A | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF7B | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF7B | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF7B | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF7B | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF7C | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF7C | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF7C | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF7C | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF7D | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF7D | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF7D | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF7D | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF7E | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF7E | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF7E | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF7E | COMPAT | $FF | ignored | IMPL | HW_TEST |
-| $FF7F | DMG | stop | ignored | IMPL | HW_TEST |
+| $FF7F | DMG | $FF | ignored | IMPL | HW_TEST |
 | $FF7F | CGB | $FF | ignored | IMPL | HW_TEST |
 | $FF7F | COMPAT | $FF | ignored | IMPL | HW_TEST |
 <!-- cgb-io-visibility-end -->
 
-### Deferred accesses stop asymmetrically
+### Deferred accesses
 
-A `DEFERRED` read stops before the instruction executes: nothing changes, no time is consumed, and
-the stop reports `GBB_STOP_UNSUPPORTED_BUS`. A `DEFERRED` write cannot be refused before it happens,
-because the bus write is part of an instruction that has already started; the instruction retires,
-the written value is dropped, and the stop is reported afterwards with the register address. The
-write stop is also reported after an interrupt-entry push that hits a deferred register. A host that
-resumes with another run call continues after the dropped write.
+No register is deferred any more: every address on both profiles completes a read and a write, so a
+guest is only ever stopped by its budget, a HALT with nothing to wake it, or full output buffers. The
+`DEFERRED` cell kinds and the read pre-flight stay in the core so a later register can still fail
+closed before it changes state, but no published cell uses them. A write to an unused or
+unusable address changes nothing.
 
 ### STOP with KEY1 armed
 
@@ -800,13 +798,20 @@ On the CGB profile (both modes) IE stores and reads back all 8 bits. On the DMG 
 `& $1F` and bits 5-7 read as 1. Interrupt dispatch masks with `$1F` on both profiles, so the extra
 bits never vector.
 
-### Regions that stay fail-closed
+### Unused and unusable addresses
 
-- **FEA0-FEFF stays fail-closed on both profiles this phase.** Prohibited-area behaviour differs by
-  revision and is not modelled; an access stops visibly rather than inventing a value.
-- **DMG FF4C-FF7F stays fail-closed (D-09).** Hardware reads `$FF` there (Mooneye `unused_hwio-GS`),
-  but changing the DMG profile would move the v0.1 byte-identical baseline, so the hardware-correct
-  read is deferred to a later DMG-change decision. The `unused_hwio-GS` ROM is not admitted.
+- **FEA0-FEFF (unusable range).** While OAM is blocked (LCD on in mode 2 or 3) a read returns `$FF`
+  on both profiles. While OAM is accessible, the DMG profile reads `$00` and the CGB profile reads
+  the high nibble of the low address byte in both nibbles (`$FEA0` reads `$AA`, `$FEBC` reads `$BB`,
+  `$FEFF` reads `$FF`). Writes are ignored and OAM is never changed.
+- **DMG FF4C-FF7F and the other unused I/O addresses.** Reads return `$FF` and writes are ignored
+  (Pan Docs memory map; Mooneye `unused_hwio-GS` records the same default). The `unused_hwio-GS` ROM
+  is not admitted.
+- **Cartridge RAM that is absent or disabled.** Reads return `$FF`.
+
+These unused-address values are documented or software choices, not hardware measurements. The
+CGB-E nibble rule and the DMG `$00` are software choices for the revisions this project models; the
+`$FF` values follow Pan Docs.
 
 ## Banked memory and OAM DMA sources
 
