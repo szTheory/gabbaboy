@@ -205,9 +205,9 @@ checks only that a guest can program FF55 and read its active one-block status a
 | --- | --- | --- | --- |
 | GATE-91 | ppu_set_mode | resolved CGB_ONLY | only the visible mode-3-to-0 edge latches the HBlank request |
 | GATE-92 | hdma_request | resolved CGB_ONLY | one pending request is held until the current instruction retires |
-| GATE-93 | hdma_source_valid | resolved CGB_ONLY | whole source windows are checked before block admission |
+| GATE-93 | hdma_source_valid | resolved CGB_ONLY | whole source windows are checked before block admission (superseded by Phase 31: every block is admitted and an unreadable source reads `$FF`) |
 | GATE-94 | hdma_source_read | resolved CGB_ONLY | source map is limited to cart and WRAM helpers |
-| GATE-95 | hdma_admit_block | resolved CGB_ONLY | a full block validates before admission and samples VBK once |
+| GATE-95 | hdma_admit_block | resolved CGB_ONLY | a full block validates before admission and samples VBK once (superseded by Phase 31: every block is admitted and the destination is folded into VRAM) |
 | GATE-96 | hdma_advance_half_dot | resolved CGB_ONLY | service consumes bounded master time with the selected four-half-dot cadence |
 | GATE-97 | hdma_register_write | resolved CGB_ONLY | FF55 initializes private cursors and exposes active or completed status |
 | GATE-99 | hdma_start_headroom_available | resolved CGB_ONLY | accepted FF55 starts reserve checked master-time headroom for their finite byte work |
@@ -216,6 +216,8 @@ checks only that a guest can program FF55 and read its active one-block status a
 
 The address matrix pins the three admitted windows and rejects echo, VRAM, OAM, FEA0-FEFF, I/O and
 HRAM before a block can mutate. Valid prefixes and the rejected block's cursors/count are preserved.
+(Superseded by Phase 31: no block is rejected; every block is admitted and a source outside the three
+windows reads `$FF`. The rows below are Phase 13 history.)
 The `$9FF0` final block and widened `$A000` continuation are explicit software policy; no physical
 CGB-E bus or overflow status has been measured. These results extend the earlier tracer's gate
 resolutions and keep physical timing and arbitration UNKNOWN.
@@ -224,9 +226,9 @@ resolutions and keep physical timing and arbitration UNKNOWN.
 | --- | --- | --- | --- |
 | GATE-93 | hdma_source_valid | resolved CGB_ONLY | the narrow map is ROM, cartridge mapping and direct WRAM; echo is rejected |
 | GATE-94 | hdma_source_read | resolved CGB_ONLY | mapper reads preserve `$FF` for absent or disabled RAM; WRAM reads use selected bank |
-| GATE-95 | hdma_admit_block | resolved CGB_ONLY | all source bytes and the destination are checked before first mutation; VBK is sampled per block |
+| GATE-95 | hdma_admit_block | resolved CGB_ONLY | all source bytes and the destination are checked before first mutation; VBK is sampled per block (superseded by Phase 31: no refusal) |
 | GATE-97 | hdma_register_write | resolved CGB_ONLY | cursors continue across blocks; idle writes can repair the widened overflow continuation |
-| GATE-98 | hdma_stop_at_invalid_block | resolved CGB_ONLY | invalid source or destination stops with prefix, cursors and remaining FF55 status preserved |
+| GATE-98 | hdma_stop_at_invalid_block | resolved CGB_ONLY | invalid source or destination stops with prefix, cursors and remaining FF55 status preserved (superseded by Phase 31: the function no longer exists) |
 
 ## Phase 13 plan 13-04 dispositions
 
