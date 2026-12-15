@@ -2965,6 +2965,70 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
         raise SystemExit("planning-hygiene self-test FAIL: D-295 accepted a weakened path-preservation decision")
     controls += 1
 
+    # Active v0.6 retains the same six v0.4 directories. v0.5 is archived by then, so only the v0.6
+    # phases count; unknown directories and changed retained bytes still fail.
+    v06_roadmap = (
+        "# Roadmap: fixture\n\n## v0.6 — Steam Deck Libretro\n\n## Phase Details\n\n"
+        "### Phase 31: Play\n**Plan cap**: 12\n\n"
+        "### Phase 32: Saves\n**Plan cap**: 9\n\n"
+        "### Phase 33: States\n**Plan cap**: 8\n\n"
+        "### Phase 34: Release\n**Plan cap**: 10\n\n## Progress\n"
+    )
+    v06_pass = "plan-cap pass phases=4 plans=0"
+
+    def v06_state(status: str) -> str:
+        return f"---\nmilestone: v0.6\nstatus: {status}\n---\n"
+
+    retained_git("checkout", "-q", retained_v05_rev)
+    retained_v06_rev = retained_commit({
+        ".planning/ROADMAP.md": v06_roadmap,
+        ".planning/STATE.md": v06_state("executing"),
+    }, "execute v0.6 while retaining v0.4 paths")
+    v06_tree = read_rev(retained_repo, retained_v06_rev, retained_baseline_rev)
+    v06_rev_result = check_plan_tree(v06_tree[0], v06_tree[1], retained_v06_rev, v06_tree[2])
+    v06_worktree_result = check_plan_cap(v06_roadmap, retained_repo / PHASES_AT_REV)
+    if v06_tree[3] or v06_rev_result != (v06_pass, []) or v06_worktree_result != (v06_pass, []):
+        raise SystemExit("planning-hygiene self-test FAIL: active v0.6 retention did not pass: "
+                         f"rev={v06_rev_result} {v06_tree[3]} worktree={v06_worktree_result}")
+    controls += 2
+
+    for status in ("planning", "verifying"):
+        retained_git("checkout", "-q", retained_v06_rev)
+        status_rev = retained_commit({".planning/STATE.md": v06_state(status)}, f"v0.6 {status}")
+        if retained_judge(status_rev):
+            raise SystemExit(f"planning-hygiene self-test FAIL: v0.6 {status} retention did not pass: "
+                             f"{retained_judge(status_rev)}")
+        controls += 1
+
+    for label, files in (
+        ("non-active status", {".planning/STATE.md": v06_state("abandoned")}),
+        ("missing v0.6 heading", {".planning/ROADMAP.md": v06_roadmap.replace("## v0.6 —", "## v0.7 —", 1)}),
+    ):
+        retained_git("checkout", "-q", retained_v06_rev)
+        closed_rev = retained_commit(files, f"v0.6 {label}")
+        if "plan-cap-orphan-dir" not in codes(retained_judge(closed_rev)):
+            raise SystemExit(f"planning-hygiene self-test FAIL: v0.6 {label} hid retained paths")
+        controls += 1
+
+    retained_git("checkout", "-q", retained_v06_rev)
+    v06_orphan_rev = retained_commit({
+        f"{PHASES_AT_REV}/GB-19-unknown-orphan/19-01-PLAN.md": PRIMARY_FRONTMATTER_TEXT,
+    }, "add unknown phase orphan to v0.6")
+    _, v06_orphan_errors = check_plan_cap(v06_roadmap, retained_repo / PHASES_AT_REV)
+    for where, errors in (("rev", retained_judge(v06_orphan_rev)), ("worktree", v06_orphan_errors)):
+        if (codes(errors) != {"plan-cap-orphan-dir"}
+                or not any("GB-19-unknown-orphan" in error for error in errors)):
+            raise SystemExit(f"planning-hygiene self-test FAIL: v0.6 {where} hid an unknown phase orphan: {errors}")
+        controls += 1
+
+    retained_git("checkout", "-q", retained_v06_rev)
+    v06_mutant = retained_commit({
+        f"{PHASES_AT_REV}/{retained_dir_names['20']}/20-01-PLAN.md": "changed historical plan bytes\n",
+    }, "mutate preserved historical plan under v0.6")
+    if "plan-cap-v04-retained-bytes" not in codes(retained_judge(v06_mutant)):
+        raise SystemExit("planning-hygiene self-test FAIL: v0.6 accepted changed retained v0.4 bytes")
+    controls += 1
+
     def d205_cli(rev: str, expected: str | None, label: str, exact_expected_code: bool = False) -> None:
         nonlocal controls
         output, errors = io.StringIO(), io.StringIO()
