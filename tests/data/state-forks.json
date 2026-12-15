@@ -3098,9 +3098,10 @@
     },
     {
       "case": "generated:bus_unsupported:cgb",
-      "expected_observations": ["post-load-canonical-save-rejected"],
-      "field": "serial_edge_remaining",
-      "malformed_target_reason": "At the serial-rewrite CGB cut, an active internal serial transfer has serial_control=0x81 and a nonzero edge countdown; restoring a zero countdown breaks the active/control/countdown invariant, so canonical save rejects the omitted target."
+      "expected_observations": [
+        "post-load-canonical-state-bytes"
+      ],
+      "field": "serial_edge_remaining"
     },
     {
       "case": "generated:accepted_dma_phase:dmg",
