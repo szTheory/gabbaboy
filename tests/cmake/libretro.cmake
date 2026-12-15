@@ -17,7 +17,11 @@ gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src
 foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
-  set_tests_properties(libretro_adapter_${case} PROPERTIES PASS_REGULAR_EXPRESSION "PASS ${case}")
+  # These cases run whole frames of picture work. With stack-use-after-return detection (the default
+  # of recent sanitizer runtimes) every call of the picture code allocates a fake stack, which makes
+  # the sixty-frame cases take minutes; the rest of the address checks stay on.
+  set_tests_properties(libretro_adapter_${case} PROPERTIES PASS_REGULAR_EXPRESSION "PASS ${case}"
+    ENVIRONMENT "ASAN_OPTIONS=detect_stack_use_after_return=0")
 endforeach()
 
 # gbb_libretro_adapter_mutant(name anchor replacement case [control-suffix]): the adapter with one edit, built into its own
@@ -47,7 +51,8 @@ function(gbb_libretro_adapter_mutant name anchor replacement case)
       -DGBB_EXPECT_CODE=1 "-DGBB_EXPECT_REGEX=FAIL ${case}"
       -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
   # A failing REQUIRE returns without unloading the game, which LeakSanitizer would report over the result.
-  set_tests_properties(${control} PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+  set_tests_properties(${control} PROPERTIES
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=0")
 endfunction()
 
 # The frame loop reduced to a single gbb_run_audio call per retro_run.
