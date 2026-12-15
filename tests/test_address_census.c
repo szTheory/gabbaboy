@@ -1,0 +1,96 @@
+/* Address census: a guest can read and write every address on the DMG profile, the CGB profile in
+ * CGB mode and the CGB profile in compatibility mode, and the run only ever ends for budget, a HALT
+ * with nothing to wake it, or full output. No address stops the game.
+ *
+ * Every address gets its own ROM image, loaded into one instance per mode (gbb_load_rom resets all
+ * state), so a bank switch, an OAM DMA start or an interrupt enable written at one address cannot
+ * mask the next. ROMs are built at run time; nothing binary is committed. A failure prints
+ * "FAIL census", the mode, the address and the stop reason, and exits 1. Plans that add serial or
+ * VRAM DMA behaviour extend the write sequence below. Unknown mode names exit 2. */
+#include "gabbaboy/gabbaboy.h"
+#include "gabbaboy_test.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define RUN_BUDGET UINT64_C(20000)
+
+static void fix_checksum(uint8_t *rom) {
+    uint8_t sum = 0u;
+    for (size_t i = 0x134u; i <= 0x14Cu; ++i) sum = (uint8_t)(sum - rom[i] - 1u);
+    rom[0x14Du] = sum;
+}
+
+/* Guest: [LCD off] read A, write the value back, write $A5, read A, HALT. */
+static size_t build_guest(uint8_t *rom, uint16_t address, int lcd_off) {
+    const uint8_t lo = (uint8_t)address, hi = (uint8_t)(address >> 8);
+    size_t n = 0x150u;
+    if (lcd_off) { rom[n++] = 0xAF; rom[n++] = 0xE0; rom[n++] = 0x40; }
+    rom[n++] = 0xFA; rom[n++] = lo; rom[n++] = hi;   /* ld a,(address) */
+    rom[n++] = 0xEA; rom[n++] = lo; rom[n++] = hi;   /* ld (address),a: write back what was read */
+    rom[n++] = 0x3E; rom[n++] = 0xA5;                /* ld a,$A5 */
+    rom[n++] = 0xEA; rom[n++] = lo; rom[n++] = hi;   /* ld (address),a: a second value */
+    rom[n++] = 0xFA; rom[n++] = lo; rom[n++] = hi;   /* ld a,(address) */
+    rom[n++] = 0x76;                                 /* halt */
+    return n;
+}
+
+static int run_address(gbb_instance *m, uint8_t *rom, const char *mode, uint16_t address, int lcd_off) {
+    memset(rom + 0x150, 0, 64);
+    build_guest(rom, address, lcd_off);
+    fix_checksum(rom);
+    if (gbb_load_rom(m, rom, 32768u) != GBB_OK) {
+        printf("FAIL census: load %s $%04X\n", mode, address);
+        return 1;
+    }
+    const gbb_run_result r = gbb_run(m, RUN_BUDGET, NULL, 0);
+    if (r.reason != GBB_STOP_BUDGET && r.reason != GBB_STOP_HALTED_IDLE &&
+        r.reason != GBB_STOP_OUTPUT_FULL) {
+        printf("FAIL census: %s $%04X lcd_off=%d reason=%d last_unsupported=$%04X\n", mode, address,
+               lcd_off, (int)r.reason, (unsigned)gbb_test_last_unsupported_address(m));
+        return 1;
+    }
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2) return 2;
+    gbb_profile profile = GBB_PROFILE_DMG_CPU_B;
+    uint8_t cgb_flag = 0x00;
+    if (strcmp(argv[1], "dmg") == 0) {
+    } else if (strcmp(argv[1], "cgb") == 0) {
+        profile = GBB_PROFILE_CGB_CPU_E; cgb_flag = 0x80;
+    } else if (strcmp(argv[1], "cgb_compat") == 0) {
+        profile = GBB_PROFILE_CGB_CPU_E;
+    } else {
+        return 2;
+    }
+    uint8_t *rom = calloc(1u, 32768u);
+    gbb_instance *m = NULL;
+    if (rom == NULL || gbb_create(profile, &m) != GBB_OK) { free(rom); return 1; }
+    rom[0x100] = 0xC3; rom[0x101] = 0x50; rom[0x102] = 0x01; /* jp $0150 */
+    rom[0x143] = cgb_flag;
+
+    unsigned runs = 0;
+    /* The I/O page comes first: that is where a restored refusal is most likely, so a failure
+     * shows up quickly. Every address from $0000 to $FFFF is still visited exactly once. */
+    for (uint32_t step = 0; step <= 0xFFFFu; ++step) {
+        const uint32_t address = (step + 0xFF00u) & 0xFFFFu;
+        /* OAM and VRAM are also exercised with the LCD off, where they are always reachable. */
+        const int two = (address >= 0x8000u && address <= 0x9FFFu) ||
+                        (address >= 0xFE00u && address <= 0xFEFFu);
+        for (int lcd_off = 0; lcd_off <= two; ++lcd_off) {
+            if (run_address(m, rom, argv[1], (uint16_t)address, lcd_off) != 0) {
+                gbb_destroy(m); free(rom);
+                return 1;
+            }
+            ++runs;
+        }
+    }
+    gbb_destroy(m);
+    free(rom);
+    printf("PASS census %s runs=%u\n", argv[1], runs);
+    return 0;
+}
