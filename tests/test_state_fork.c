@@ -103,7 +103,7 @@ static void build_generated_bus_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
     static const uint8_t program[] = {
         0x3Eu, 0x81u, 0xE0u, 0x02u, /* (loop) start or restart an internal-clock serial transfer. */
         0x3Eu, 0x55u, 0xE0u, 0x01u, /* Rewrite SB while the transfer is pending. */
-        0x18u, 0xF8u                /* Rewrite again before the first edge, so it never completes. */
+        0x18u, 0xF6u                /* Rewrite again before the first edge, so it never completes. */
     };
     finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x80u, 0x00u,
                          0x00u, 0x00u, program, sizeof(program));
