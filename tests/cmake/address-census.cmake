@@ -11,9 +11,11 @@ foreach(mode dmg cgb cgb_compat)
   add_test(NAME address_census_${mode} COMMAND test_address_census ${mode})
   set_tests_properties(address_census_${mode} PROPERTIES
     TIMEOUT 60 PASS_REGULAR_EXPRESSION "PASS census ${mode} ")
-  add_test(NAME address_census_${mode}_upper COMMAND test_address_census ${mode} upper)
-  set_tests_properties(address_census_${mode}_upper PROPERTIES
-    TIMEOUT 60 PASS_REGULAR_EXPRESSION "PASS census ${mode} upper ")
+  foreach(shard RANGE 1 9)
+    add_test(NAME address_census_${mode}_shard_${shard} COMMAND test_address_census ${mode} ${shard})
+    set_tests_properties(address_census_${mode}_shard_${shard} PROPERTIES
+      TIMEOUT 60 PASS_REGULAR_EXPRESSION "PASS census ${mode} shard ${shard} ")
+  endforeach()
 endforeach()
 
 # gbb_address_census_mutant(name anchor replacement mode): the real core with one edit, built as its
