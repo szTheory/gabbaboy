@@ -27,8 +27,10 @@ static struct {
     bool import_refused;
     bool stopped;
     bool fatal;
+    bool lockup_reported;
     unsigned buttons;
     uint64_t frame_debt;
+    uint64_t silence_carry;
     uint32_t pixels[WIDTH * HEIGHT];
 } game;
 static bool joypad_enabled = true;
@@ -357,6 +359,37 @@ static void send_audio(const gbb_audio_frame *frames, size_t count)
     }
 }
 
+/* While STOP holds the oscillator the core produces no sound for the time it passes. Deliver that time as
+ * silence at 48000 frames per 8388608 master half-dots, carrying the fraction so no call runs short or long. */
+static void pad_silence(uint64_t half_dots, size_t delivered)
+{
+    static const gbb_audio_frame silence[AUDIO_CAPACITY];
+    game.silence_carry += half_dots * 48000u;
+    const uint64_t owed = game.silence_carry / 8388608u;
+    game.silence_carry %= 8388608u;
+    if (owed > delivered)
+        send_audio(silence, owed - delivered > AUDIO_CAPACITY ? AUDIO_CAPACITY : (size_t)(owed - delivered));
+}
+
+/* A pass that returns only part of a frame is normal: the core stops after each HALT, when a STOP begins,
+ * when the audio buffer fills, and a locked CPU still consumes its budget. Only a machine that is in an
+ * invalid state, or cannot advance and says nothing about it, ends the session. */
+static bool fatal_reason(const gbb_run_result *result, size_t frames)
+{
+    switch (result->reason) {
+    case GBB_STOP_BUDGET:
+    case GBB_STOP_HALTED_IDLE:
+    case GBB_STOP_OUTPUT_FULL:
+    case GBB_STOP_STOPPED:
+    case GBB_STOP_LOCKUP:
+        return false;
+    case GBB_STOP_NO_PROGRESS:
+        return result->consumed_half_dots == 0 && frames == 0;
+    default:
+        return true;
+    }
+}
+
 /* Run one video frame of guest time. The core returns early after each HALT, so a single call is only
  * part of a frame; keep calling until the frame's time is used. */
 static void run_frame(void)
@@ -372,18 +405,24 @@ static void run_frame(void)
         gbb_run_result result = gbb_run_audio(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
         used += result.consumed_half_dots;
         send_audio(frames, count);
+        if (result.reason == GBB_STOP_STOPPED)
+            pad_silence(result.consumed_half_dots, count);
         idle_passes = result.consumed_half_dots == 0 && count == 0 ? idle_passes + 1u : 0u;
         game.stopped = result.reason == GBB_STOP_STOPPED;
-        if (result.reason != GBB_STOP_BUDGET && result.reason != GBB_STOP_HALTED_IDLE &&
-            result.reason != GBB_STOP_OUTPUT_FULL && result.reason != GBB_STOP_NO_PROGRESS &&
-            !game.stopped) {
+
+        if (result.reason == GBB_STOP_LOCKUP && !game.lockup_reported) {
+            char text[MESSAGE_CAPACITY];
+            game.lockup_reported = true;
+            snprintf(text, sizeof(text), "The game's processor locked up [illegal opcode $%02X at PC $%04X]",
+                     (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+            show_message(RETRO_LOG_ERROR, text);
+        }
+        if (fatal_reason(&result, count)) {
+            char text[MESSAGE_CAPACITY];
             game.fatal = true;
-            if (result.reason == GBB_STOP_LOCKUP)
-                log_message(RETRO_LOG_ERROR, "CPU lockup at PC=$%04X opcode=$%02X",
-                            (unsigned)result.lockup_pc, (unsigned)result.lockup_opcode);
-            else
-                log_message(RETRO_LOG_ERROR, "emulation stopped: %s (%d)", stop_name(result.reason),
-                            (int)result.reason);
+            snprintf(text, sizeof(text), "GabbaBoy stopped this game because it reached a state it cannot "
+                     "continue from [%s, code %d]", stop_name(result.reason), (int)result.reason);
+            show_message(RETRO_LOG_ERROR, text);
             break;
         }
     }
@@ -427,8 +466,10 @@ void retro_reset(void)
     if (game.instance && gbb_reset(game.instance) == GBB_OK) {
         game.buttons = 0;
         game.frame_debt = 0;
+        game.silence_carry = 0;
         game.stopped = false;
         game.fatal = false;
+        game.lockup_reported = false;
         memset(game.pixels, 0, sizeof(game.pixels));
     }
 }

@@ -23,6 +23,7 @@ static const char *g_info_path;
 static struct {
     unsigned video_calls;
     uint64_t audio_frames;
+    uint64_t audio_loud;    /* audio samples that are not zero */
     uint32_t pixels[WIDTH * HEIGHT];
     unsigned messages;      /* on-screen messages, either interface */
     int message_extended;   /* the last one used the extended interface */
@@ -95,20 +96,22 @@ static void video(const void *data, unsigned width, unsigned height, size_t pitc
 
 static size_t audio_batch(const int16_t *samples, size_t frames)
 {
-    (void)samples;
+    for (size_t i = 0; i < 2u * frames; ++i)
+        seen.audio_loud += samples[i] != 0;
     seen.audio_frames += frames;
     return frames;
 }
 
 static void input_poll(void) {}
 
+static int g_pressed = -1; /* the retro joypad id held down, or -1 */
+
 static int16_t input_state(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     (void)port;
     (void)device;
     (void)index;
-    (void)id;
-    return 0;
+    return g_pressed >= 0 && (unsigned)g_pressed == id;
 }
 
 static uint8_t *make_rom(uint8_t cartridge_type, uint8_t ram_code)
@@ -389,6 +392,89 @@ static int message_fallback(void)
     return 0;
 }
 
+/* After this many frames, count the 48 kHz audio that one frame of guest time should have produced. */
+static uint64_t audio_expected(unsigned frames)
+{
+    return UINT64_C(1) * frames * 48000u * FRAME_HALF_DOTS / 8388608u;
+}
+
+/* Every call shows one video frame and delivers the frame's audio: 803.6 samples at 48000 Hz. */
+static int run_checked(unsigned frames)
+{
+    for (unsigned frame = 0; frame < frames; ++frame) {
+        const unsigned video_before = seen.video_calls;
+        const uint64_t audio_before = seen.audio_frames;
+        retro_run();
+        REQUIRE(seen.video_calls == video_before + 1u);
+        REQUIRE(seen.audio_frames - audio_before >= 802u && seen.audio_frames - audio_before <= 806u);
+    }
+    return 0;
+}
+
+/* The guest hits an illegal opcode. The session goes on: every call still shows a frame and delivers its
+ * audio, the player is told once, and a reset lets the message appear again for a new lockup. */
+static int lockup_continue(void)
+{
+    static const char expect[] = "The game's processor locked up [illegal opcode $D3 at PC $0150]";
+    uint8_t *rom = make_rom(0x00, 0x00);
+    REQUIRE(rom != NULL);
+    rom[0x150] = 0xD3;
+    REQUIRE(start(rom) == 0);
+
+    REQUIRE(run_checked(600u) == 0);
+    REQUIRE(seen.video_calls == 600u);
+    REQUIRE(seen.audio_frames + 1u >= audio_expected(600u) && seen.audio_frames <= audio_expected(600u) + 1u);
+    if (seen.messages != 1u || strcmp(seen.message, expect) != 0)
+        printf("got %u [%s]\n", seen.messages, seen.message);
+    REQUIRE(seen.messages == 1u);
+    REQUIRE(strcmp(seen.message, expect) == 0);
+    REQUIRE(seen.message_extended && seen.message_time == 10000u);
+    REQUIRE(seen.log_lines == 2u); /* the load line and the lockup line */
+
+    retro_reset();
+    REQUIRE(run_checked(60u) == 0);
+    REQUIRE(seen.messages == 2u);
+    REQUIRE(seen.video_calls == 660u);
+    retro_deinit();
+    return 0;
+}
+
+/* The guest enables cartridge RAM, selects the direction keys and runs STOP; once it wakes it writes $42 to
+ * cartridge RAM, which the frontend can see. While stopped every call still shows a frame and delivers a
+ * frame of silence. */
+static int stop_wake(void)
+{
+    static const uint8_t program[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00, /* LD A,$0A; LD ($0000),A   enable cartridge RAM */
+        0x3E, 0x20, 0xE0, 0x00,       /* LD A,$20; LDH (P1),A     select the direction keys */
+        0x10, 0x00,                   /* STOP */
+        0x3E, 0x42, 0xEA, 0x00, 0xA0, /* LD A,$42; LD ($A000),A   proof that it woke */
+        0x18, 0xFE,                   /* JR -2 */
+    };
+    uint8_t *rom = make_rom(0x03, 0x02);
+    REQUIRE(rom != NULL);
+    memcpy(rom + 0x150, program, sizeof(program));
+    g_pressed = -1;
+    REQUIRE(start(rom) == 0);
+    const uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(save != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) >= 1u);
+
+    REQUIRE(run_checked(300u) == 0);
+    REQUIRE(save[0] == 0xFFu); /* fresh cartridge RAM: the guest has not woken */
+    REQUIRE(seen.audio_loud == 0u);
+    REQUIRE(seen.messages == 0u);
+    REQUIRE(seen.audio_frames + 1u >= audio_expected(300u) && seen.audio_frames <= audio_expected(300u) + 1u);
+
+    g_pressed = RETRO_DEVICE_ID_JOYPAD_RIGHT;
+    REQUIRE(run_checked(10u) == 0);
+    REQUIRE(save[0] == 0x42u);
+    REQUIRE(seen.messages == 0u);
+    REQUIRE(seen.audio_frames + 1u >= audio_expected(310u) && seen.audio_frames <= audio_expected(310u) + 1u);
+    g_pressed = -1;
+    retro_deinit();
+    return 0;
+}
+
 /* The quoted value of `key = "value"` in the core information file. */
 static int info_value(const char *key, char *out, size_t capacity)
 {
@@ -455,6 +541,8 @@ int main(int argc, char **argv)
         {"content_info", content_info},
         {"load_refusal", load_refusal},
         {"message_fallback", message_fallback},
+        {"lockup_continue", lockup_continue},
+        {"stop_wake", stop_wake},
     };
     if (argc < 2)
         return 2;

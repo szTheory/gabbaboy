@@ -14,13 +14,13 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback)
+foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   set_tests_properties(libretro_adapter_${case} PROPERTIES PASS_REGULAR_EXPRESSION "PASS ${case}")
 endforeach()
 
-# gbb_libretro_adapter_mutant(name anchor replacement case): the adapter with one edit, built into its own
+# gbb_libretro_adapter_mutant(name anchor replacement case [control-suffix]): the adapter with one edit, built into its own
 # copy of the harness. The anchor must occur exactly once. The mutant must exit 1 with "FAIL <case>", so a
 # crash or a launch error never counts; the unedited adapter passing is libretro_adapter_<case>.
 function(gbb_libretro_adapter_mutant name anchor replacement case)
@@ -38,12 +38,16 @@ function(gbb_libretro_adapter_mutant name anchor replacement case)
   file(WRITE "${mutant}" "${text}")
   gbb_libretro_adapter_executable(test_libretro_adapter_${name}_mutant "${mutant}")
 
-  add_test(NAME libretro_adapter_${case}_control
+  set(control libretro_adapter_${case}_control)
+  if(ARGC GREATER 4)
+    set(control libretro_adapter_${case}_${ARGV4}_control) # a second control on the same case
+  endif()
+  add_test(NAME ${control}
     COMMAND ${CMAKE_COMMAND} "-DGBB_CMD=$<TARGET_FILE:test_libretro_adapter_${name}_mutant>;${case}"
       -DGBB_EXPECT_CODE=1 "-DGBB_EXPECT_REGEX=FAIL ${case}"
       -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
   # A failing REQUIRE returns without unloading the game, which LeakSanitizer would report over the result.
-  set_tests_properties(libretro_adapter_${case}_control PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+  set_tests_properties(${control} PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 endfunction()
 
 # The frame loop reduced to a single gbb_run_audio call per retro_run.
@@ -59,3 +63,23 @@ gbb_libretro_adapter_mutant(silent_refusal
   [=[        (void)text;
         gbb_destroy(instance);]=]
   load_refusal)
+
+# STOP time delivered without its silence, a lockup treated as the end of the session, and a lockup
+# message that repeats on every pass.
+gbb_libretro_adapter_mutant(no_stop_silence
+  [=[pad_silence(result.consumed_half_dots, count);]=]
+  [=[(void)count;]=]
+  stop_wake)
+gbb_libretro_adapter_mutant(lockup_fatal
+  [=[    case GBB_STOP_STOPPED:
+    case GBB_STOP_LOCKUP:
+        return false;]=]
+  [=[    case GBB_STOP_STOPPED:
+        return false;
+    case GBB_STOP_LOCKUP:
+        return true;]=]
+  lockup_continue)
+gbb_libretro_adapter_mutant(lockup_repeats
+  [=[game.lockup_reported = true;]=]
+  [=[game.lockup_reported = false;]=]
+  lockup_continue repeats)
