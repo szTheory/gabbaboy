@@ -2,8 +2,10 @@
 """Capture and validate a source-pinned CGB shared-boundary software trace."""
 
 import argparse
+import contextlib
 import difflib
 import hashlib
+import io
 import json
 import ntpath
 import os
@@ -348,15 +350,24 @@ def validate_phase28_core_successor():
     require_phase28_core_pin(successor_record)
 
 
-def candidate_source_records(revision, snapshot):
+def current_source_records(revision, snapshot):
+    """Bind the live candidate to committed bytes and the frozen harness, with no historical blob pin."""
     revision = resolve_full_commit(revision)
-    validate_phase28_core_successor()
     records = {}
     for path in CANDIDATE_SOURCE_PATHS:
         record, committed = git_blob(revision, path)
         if (ROOT / path).read_bytes() != committed:
             raise SnapshotError(f"working source differs from candidate build revision: {path}")
         records[path] = record
+    if records[HARNESS_PATH]["sha256"] != snapshot["harness_sha256"]:
+        raise SnapshotError("candidate harness differs from the frozen Task 1 harness")
+    return records
+
+
+def candidate_source_records(revision, snapshot):
+    """Immutable comparison: the candidate blobs must also equal the Phase 27 and Phase 28 pins."""
+    validate_phase28_core_successor()
+    records = current_source_records(revision, snapshot)
     for path in CANDIDATE_SOURCE_PATHS[:-1]:
         expected_revision = PHASE28_CORE_SOURCE_REVISION if path == CORE_PATH else PHASE27_SOURCE_REVISION
         expected, _ = git_blob(expected_revision, path)
@@ -364,8 +375,6 @@ def candidate_source_records(revision, snapshot):
             if path == CORE_PATH:
                 raise SnapshotError("candidate core differs from the exact tagged Phase 28 successor blob")
             raise SnapshotError(f"candidate source blob differs from final Phase 27 pin: {path}")
-    if records[HARNESS_PATH]["sha256"] != snapshot["harness_sha256"]:
-        raise SnapshotError("candidate harness differs from the frozen Task 1 harness")
     return records
 
 
@@ -507,7 +516,7 @@ def check_current(test_exe, report_path, revision_arg):
     build_rev, build = build_identity(test_exe)
     if build_rev != head:
         raise SnapshotError("live focused build revision differs from current HEAD; reconfigure and rebuild")
-    sources = candidate_source_records(build_rev, snapshot)
+    sources = current_source_records(build_rev, snapshot)
     cases = observe_candidate(snapshot, test_exe)
     report = {
         "schema": "cgb-ppu-comparison-v1",
@@ -809,6 +818,60 @@ def capture_base(revision, output_path):
           f"{sum(len(case['rows']) for case in cases)} source={resolved}")
 
 
+def current_check_controls(snapshot, expect_rejection):
+    """Drive the production --check-current path with a stand-in executable and source checkout."""
+    head = resolve_full_commit("HEAD")
+    record = {"git_blob": "0" * 40, "sha256": "0" * 64}
+    observed = {case["case"]: case for case in snapshot["cases"]}
+    real_run = run
+
+    def fake_run(command, **options):
+        if command[0] == "git":
+            return real_run(command, **options)
+        return subprocess.CompletedProcess(command, 0, command[-1], "")
+
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-cgb-current-") as temp_name:
+        temporary = pathlib.Path(temp_name)
+        checkout = temporary / "checkout"
+        for path in CANDIDATE_SOURCE_PATHS:
+            destination = checkout / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(git_blob(head, path)[1])
+        harness_digest = sha256((checkout / HARNESS_PATH).read_bytes())
+        replacements = {
+            "ROOT": checkout,
+            "run": fake_run,
+            "committed_snapshot": lambda revision, **_: (
+                dict(snapshot, harness_sha256=harness_digest), record),
+            "build_identity": lambda test_exe: (head, {"executable_sha256": "0" * 64}),
+            "parse_observation": lambda stdout, name: json.loads(json.dumps(observed[name])),
+        }
+        originals = {name: globals()[name] for name in replacements}
+        report = temporary / "report.json"
+
+        def check():
+            with contextlib.redirect_stdout(io.StringIO()):
+                check_current("boundary-stand-in", report, None)
+
+        try:
+            globals().update(replacements)
+            check()
+
+            first = CASE_MATRIX[0][0]
+            frozen = observed[first]
+            digest = frozen["frame_digest"]
+            observed[first] = dict(frozen, frame_digest=("1" if digest[0] == "0" else "0") + digest[1:])
+            expect_rejection("current-observation-drift", check, "frame_digest changed")
+            observed[first] = frozen
+
+            with (checkout / CORE_PATH).open("ab") as handle:
+                handle.write(b"\n")
+            expect_rejection("dirty-candidate-source", check,
+                             f"working source differs from candidate build revision: {CORE_PATH}")
+        finally:
+            globals().update(originals)
+
+
 def self_test():
     path = ROOT / BASELINE_PATH
     try:
@@ -989,6 +1052,7 @@ def self_test():
                      "must add only the exact standalone MODEL comment lines")
     validate_phase28_core_successor()
     command_controls()
+    current_check_controls(snapshot, expect_rejection)
     if mutants != ["mode-omission", "wrong-identity", "physical-profile", "changed-bus",
                    "mode-shift", "stat-shift", "hblank-shift", "ly-shift", "half-dot-shift",
                    "candidate-as-baseline", "code-token-change", "code-token-addition",
@@ -996,9 +1060,10 @@ def self_test():
                    "windows-source-mutation", "windows-target-mismatch",
                    "windows-foreign-compiler-input", "windows-unclosed-command",
                    "foreign-compiler-input", "foreign-build-dependency",
-                   "unconfigured-build-root", "wrong-build-source-root"]:
+                   "unconfigured-build-root", "wrong-build-source-root",
+                   "current-observation-drift", "dirty-candidate-source"]:
         raise SnapshotError(f"production comparator controls failed: {mutants}")
-    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=7")
+    print(f"cgb-ppu comparator self-test pass cases=3 controls={len(mutants)} accepted_controls=8")
 
 
 def main(argv=None):

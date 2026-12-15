@@ -144,6 +144,13 @@ PHASE25_BOUNDARY_TREE_SPECS = (
 PHASE26_CORE_EXCEPTION_COMMIT = "459c953c05a64096735bc727d8fb3609cd18fa80"
 PHASE27_CORE_EXCEPTION_COMMIT = "ee897fff88b08f91d5207ed5ce2c706113692add"
 PHASE28_CORE_EXCEPTION_COMMIT = "e6882981e2be749efd8c6bbf78fa06e06f778c04"
+# Last commit where the Phase 25 to 28 boundary held. Later work may change core and include.
+PHASE28_BOUNDARY_COMMIT = "c5755e4d96ceaaf7ed49f9e821abe40611fa8408"
+# Inputs that must still equal the Phase 25 commit in the current checkout.
+PHASE25_PROTECTED_INPUT_SPECS = (
+    "fixtures/mooneye", "fixtures/acid2", "fixtures/age",
+    "cmake/VerifyMooneye.cmake", "tests/scripts/reproduce-mooneye.sh",
+)
 PHASE26_CORE_EXCEPTION_FILES = (
     "src/core/gabbaboy.c",
     "src/core/gabbaboy_test.h",
@@ -1909,14 +1916,86 @@ def run_mooneye_contract(root: pathlib.Path, rev: str) -> None:
         raise Reject(f"existing CPU/timer Mooneye verifier failed: {detail}")
 
 
+def require_protected_input_bytes(root: pathlib.Path, checkout: pathlib.Path) -> None:
+    """Compare each protected input under `checkout` with its Phase 25 blob."""
+    records = boundary_listing(root, PHASE25_BOUNDARY_COMMIT, PHASE25_PROTECTED_INPUT_SPECS)
+    for raw_record in records.split(b"\0"):
+        if not raw_record:
+            continue
+        metadata, raw_path = raw_record.split(b"\t", 1)
+        object_id = metadata.decode("ascii", "strict").split(" ")[2]
+        path = raw_path.decode("utf-8", "strict")
+        target = checkout.joinpath(*pathlib.PurePosixPath(path).parts)
+        try:
+            if not stat.S_ISREG(target.lstat().st_mode):
+                raise Reject(f"protected input is not a regular file: {path}")
+            data = target.read_bytes()
+        except OSError as error:
+            raise Reject(f"protected input unavailable: {path}: {error.strerror}") from None
+        if hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest() == object_id:
+            continue
+        # A checkout may apply end-of-line conversion; let Git's own filters decide.
+        cleaned = subprocess.run(
+            ["git", "hash-object", "--stdin", f"--path={path}"], cwd=root, input=data,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False,
+        )
+        if cleaned.returncode != 0 or cleaned.stdout.decode("ascii", "replace").strip() != object_id:
+            raise Reject(f"protected input differs from the Phase 25 commit: {path}")
+
+
+def require_live_protected_inputs(root: pathlib.Path, head: str) -> None:
+    if (boundary_listing(root, head, PHASE25_PROTECTED_INPUT_SPECS) !=
+            boundary_listing(root, PHASE25_BOUNDARY_COMMIT, PHASE25_PROTECTED_INPUT_SPECS)):
+        raise Reject("protected inputs committed at HEAD differ from the Phase 25 commit")
+    status = subprocess.run(
+        ["git", "status", "--short", "--untracked-files=all", "--", *PHASE25_PROTECTED_INPUT_SPECS],
+        cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False,
+    )
+    if status.returncode != 0 or status.stdout:
+        raise Reject("untracked or modified protected inputs are present")
+    require_protected_input_bytes(root, root)
+    run_mooneye_contract(root, PHASE25_BOUNDARY_COMMIT)
+
+
+def self_test_protected_input_mutation(root: pathlib.Path) -> None:
+    mutated = "fixtures/mooneye/daa.gb"
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-protected-inputs-") as temp_name:
+        checkout = pathlib.Path(temp_name)
+        listing = boundary_listing(root, PHASE25_BOUNDARY_COMMIT, PHASE25_PROTECTED_INPUT_SPECS)
+        for raw_record in listing.split(b"\0"):
+            if not raw_record:
+                continue
+            path = raw_record.split(b"\t", 1)[1].decode("utf-8", "strict")
+            target = checkout.joinpath(*pathlib.PurePosixPath(path).parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(git_run(root, "cat-file", "blob", f"{PHASE25_BOUNDARY_COMMIT}:{path}").stdout)
+        require_protected_input_bytes(root, checkout)
+        target = checkout.joinpath(*pathlib.PurePosixPath(mutated).parts)
+        original = target.read_bytes()
+        target.write_bytes(bytes((original[0] ^ 1,)) + original[1:])
+        try:
+            require_protected_input_bytes(root, checkout)
+        except Reject as error:
+            if f"protected input differs from the Phase 25 commit: {mutated}" not in str(error):
+                raise Reject("protected input mutation control failed for the wrong reason") from None
+        else:
+            raise Reject("protected input mutation control was accepted")
+
+
+def check_boundary_trees(root: pathlib.Path, resolved: str, planning_revision: str | None):
+    """Compare committed trees only; no worktree state is read."""
+    baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
+    expected = committed_boundary_tree(root, baseline)
+    actual = committed_boundary_tree(root, resolved, planning_revision)
+    phase_label, phase_source = phase_core_exception_for_tree(root, expected, actual)
+    require_boundary_tree_identities(expected, actual, phase_source, phase_label)
+    return baseline, phase_label, phase_source, actual
+
+
 def check_boundaries(root: pathlib.Path, rev: str, planning_revision: str | None = None) -> int:
     try:
         resolved = revision(root, rev)
-        baseline = revision(root, PHASE25_BOUNDARY_COMMIT)
-        expected = committed_boundary_tree(root, baseline)
-        actual = committed_boundary_tree(root, resolved, planning_revision)
-        phase_label, phase_source = phase_core_exception_for_tree(root, expected, actual)
-        require_boundary_tree_identities(expected, actual, phase_source, phase_label)
+        baseline, phase_label, phase_source, _ = check_boundary_trees(root, resolved, planning_revision)
         require_boundary_worktree(root, resolved, planning_revision=planning_revision)
         run_mooneye_contract(root, resolved)
         if phase_source is None:
@@ -1940,15 +2019,16 @@ def self_test_boundaries(root: pathlib.Path, planning_revision: str | None = Non
                           stderr=subprocess.PIPE, timeout=GIT_TIMEOUT_SECONDS, check=False)
     if head.returncode != 0:
         raise Reject("cannot resolve HEAD for boundary self-test")
-    resolved = head.stdout.decode("ascii", "strict").strip()
-    revision(root, resolved)
-    if check_boundaries(root, resolved, planning_revision) != 0:
-        raise Reject("positive immutable CPU/timer boundary check failed")
+    live_head = revision(root, head.stdout.decode("ascii", "strict").strip())
+    # Historical facts are judged at their own commit; the current checkout is judged only on the
+    # protected inputs below.
+    boundary = revision(root, PHASE28_BOUNDARY_COMMIT)
+    _, phase_label, phase_source, current = check_boundary_trees(root, boundary, planning_revision)
     baseline = committed_boundary_tree(root, PHASE25_BOUNDARY_COMMIT)
-    current = committed_boundary_tree(root, resolved, planning_revision)
-    phase_label, phase_source = phase_core_exception_for_tree(root, baseline, current)
     if phase_label is None or phase_source is None:
-        raise Reject("current core does not match an exact pinned phase exception")
+        raise Reject("Phase 28 boundary core does not match an exact pinned phase exception")
+    require_live_protected_inputs(root, live_head)
+    self_test_protected_input_mutation(root)
     for expected_label, pinned_commit in (
             ("Phase 28", PHASE28_CORE_EXCEPTION_COMMIT),
             ("Phase 27", PHASE27_CORE_EXCEPTION_COMMIT),
@@ -2018,7 +2098,7 @@ def self_test_boundaries(root: pathlib.Path, planning_revision: str | None = Non
     if policy_test.returncode != 0 or b"negative_controls=1" not in policy_test.stdout:
         detail = (policy_test.stderr or policy_test.stdout).decode("utf-8", "replace")[:MAX_REASON_CHARS]
         raise Reject(f"excluded PPU payload promotion control failed: {detail}")
-    print("PASS: immutable CPU/timer boundary controls positive=1 negative_controls=4 (wrong Phase 26 blob, unlisted core path, Phase 25 policy mutation, excluded PPU payload)")
+    print("PASS: immutable CPU/timer boundary controls positive=2 negative_controls=5 (wrong Phase 26 blob, unlisted core path, Phase 25 policy mutation, excluded PPU payload, changed protected input)")
     return 0
 
 
