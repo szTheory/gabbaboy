@@ -135,12 +135,11 @@ occurs exactly once in code and once in the table.
 | GATE-90 | CGB_ONLY | double_speed | - | advance_devices_to | cpu_ticks scales instruction cost, bus offsets, interrupt and halt literals, timer reload (GATE-54), serial (GATE-55) and OAM DMA period |
 | GATE-91 | CGB_ONLY | model_is_cgb | - | ppu_set_mode | only a visible-line CGB mode-3-to-0 edge latches an ordinary HBlank request |
 | GATE-92 | CGB_ONLY | model_is_cgb | - | hdma_request | an armed waiting HBlank request is latched once at the selected safe event boundary |
-| GATE-93 | CGB_ONLY | model_is_cgb | - | hdma_source_valid | block admission accepts only ROM, cartridge-mapped A000-BFFF or direct C000-DFFF WRAM |
-| GATE-94 | CGB_ONLY | model_is_cgb | - | hdma_source_read | cart_read supplies absent/disabled cartridge bytes as FF; direct WRAM uses wram_byte |
-| GATE-95 | CGB_ONLY | model_is_cgb | - | hdma_admit_block | all 16 source addresses and destination offsets validate before mutation; VBK is sampled once |
+| GATE-93 | CGB_ONLY | model_is_cgb | - | hdma_source_valid | block source reads reach only ROM, cartridge-mapped A000-BFFF or direct C000-DFFF WRAM; every other source reads $FF |
+| GATE-94 | CGB_ONLY | model_is_cgb | - | hdma_source_read | cart_read supplies absent/disabled cartridge bytes as FF; direct WRAM uses wram_byte; an unreadable source yields $FF without a host read |
+| GATE-95 | CGB_ONLY | model_is_cgb | - | hdma_admit_block | admission never refuses a source; the destination is folded into $8000-$9FF0 (wrap past $9FFF is UNKNOWN on hardware); VBK is sampled once |
 | GATE-96 | CGB_ONLY | model_is_cgb | - | hdma_advance_half_dot | one byte commits per four master half-dots after OAM and before PPU; 64-half-dot duration is policy |
 | GATE-97 | CGB_ONLY | model_is_cgb | - | hdma_register_write | FF55 starts or clears the bounded HBlank request and updates private status |
-| GATE-98 | CGB_ONLY | model_is_cgb | - | hdma_stop_at_invalid_block | invalid block stop preserves remaining FF55 status and rejects before the next block mutates |
 | GATE-99 | CGB_ONLY | model_is_cgb | - | hdma_start_headroom_available | FF55 starts reserve finite byte-work headroom before master-time overflow |
 <!-- model-gates-end -->
 

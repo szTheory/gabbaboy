@@ -2531,7 +2531,7 @@ static void hdma_request(gbb_instance *m) {
         m->hdma.pending_hblank = 1u;
 }
 
-/* MODEL: CGB_ONLY GATE-93 GUARD=model_is_cgb -- HDMA preflight accepts only cartridge ROM/RAM and direct WRAM windows */
+/* MODEL: CGB_ONLY GATE-93 GUARD=model_is_cgb -- HDMA sources are cartridge ROM/RAM and direct WRAM; every other window reads $FF */
 static int hdma_source_valid(const gbb_instance *m, uint16_t address) {
     if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB) return 0;
     if (address < 0x8000u)
@@ -2540,49 +2540,31 @@ static int hdma_source_valid(const gbb_instance *m, uint16_t address) {
            (address >= 0xC000u && address <= 0xDFFFu);
 }
 
-/* MODEL: CGB_ONLY GATE-94 GUARD=model_is_cgb -- HDMA reads only the reviewed mapper or WRAM storage path */
-static int hdma_source_read(const gbb_instance *m, uint16_t address, uint8_t *value) {
-    if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB || value == NULL ||
-        !hdma_source_valid(m, address)) return 0;
+/* MODEL: CGB_ONLY GATE-94 GUARD=model_is_cgb -- HDMA reads only the reviewed mapper or WRAM storage path; any other source yields $FF without touching host memory */
+static uint8_t hdma_source_read(const gbb_instance *m, uint16_t address) {
+    if (!hdma_source_valid(m, address)) return 0xFFu;
     if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu))
-        *value = cart_read(m, address);
-    else
-        *value = *wram_byte(m, address);
-    return 1;
+        return cart_read(m, address);
+    return *wram_byte(m, address);
 }
 
-/* MODEL: CGB_ONLY GATE-95 GUARD=model_is_cgb -- validate an entire block before admission and sample VBK once */
+/* MODEL: CGB_ONLY GATE-95 GUARD=model_is_cgb -- admit every block; the destination is folded into $8000-$9FF0 and VBK is sampled once */
 static int hdma_admit_block(gbb_instance *m) {
     if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB) return 0;
     if (!m->hdma.pending_hblank) return 1;
-    if (m->hdma.blocks_remaining == 0u ||
-        m->hdma.source_cursor > UINT16_MAX - 15u ||
-        m->hdma.destination_cursor < 0x8000u ||
-        m->hdma.destination_cursor > 0x9FF0u) return 0;
-    for (unsigned i = 0u; i < 16u; ++i) {
-        const uint16_t address = (uint16_t)(m->hdma.source_cursor + i);
-        if (!hdma_source_valid(m, address)) return 0;
+    if (m->hdma.blocks_remaining == 0u) {
+        m->hdma.pending_hblank = 0u; /* nothing left to move */
+        return 1;
     }
+    /* The destination wraps past $9FFF back to $8000 (UNKNOWN on hardware), and a
+     * cursor that was never written starts inside VRAM too. */
+    m->hdma.destination_cursor = (uint16_t)(0x8000u | (m->hdma.destination_cursor & 0x1FF0u));
     m->hdma.pending_hblank = 0u;
     m->hdma.active = 1u;
     m->hdma.byte_index = 0u;
     m->hdma.byte_phase = 0u;
     m->hdma.block_vram_bank = m->vram_bank;
     return 1;
-}
-
-/* MODEL: CGB_ONLY GATE-98 GUARD=model_is_cgb -- invalid block stop retains FF55 remaining status */
-static void hdma_stop_at_invalid_block(gbb_instance *m, uint16_t address) {
-    if (!model_is_cgb(m) || m->exec_mode != GBB_MODE_CGB) return;
-    m->bus_unsupported = 1u;
-    m->bus_unsupported_address = address;
-    m->hdma.active = 0u;
-    m->hdma.pending_hblank = 0u;
-    m->hdma.mode = 0u;
-    m->hdma.byte_index = 0u;
-    m->hdma.byte_phase = 0u;
-    if (m->hdma.blocks_remaining != 0u)
-        m->hdma.control_readback = (uint8_t)(0x80u | ((m->hdma.blocks_remaining - 1u) & 0x7Fu));
 }
 
 /* MODEL: CGB_ONLY GATE-96 GUARD=model_is_cgb -- HDMA commits one byte every four master half-dots after OAM and before PPU */
@@ -2593,14 +2575,9 @@ static void hdma_advance_half_dot(gbb_instance *m) {
     if ((int)++m->hdma.byte_phase < byte_limit) return; /* P13-05-M08 */
     m->hdma.byte_phase = 0u;
     const uint16_t source = (uint16_t)(m->hdma.source_cursor + m->hdma.byte_index);
-    const unsigned destination = (unsigned)(m->hdma.destination_cursor - 0x8000u) +
-                                 m->hdma.byte_index;
-    uint8_t value = 0xFFu;
-    if (destination >= GBB_VRAM_BANK_SIZE ||
-        !hdma_source_read(m, source, &value)) {
-        hdma_stop_at_invalid_block(m, source);
-        return;
-    }
+    const unsigned destination = ((unsigned)(m->hdma.destination_cursor - 0x8000u) +
+                                  m->hdma.byte_index) & (GBB_VRAM_BANK_SIZE - 1u);
+    const uint8_t value = hdma_source_read(m, source);
     const unsigned write_bank = m->hdma.block_vram_bank ^ (GBB_P13_MUT(43) ? 1u : 0u); /* P13-05-M04 */
     if (!GBB_P13_MUT(41))
         m->vram[write_bank][destination] = value; /* P13-05-M02 */
@@ -5525,13 +5502,9 @@ static int state_validate_relations(const gbb_instance *instance,
          (instance->profile != GBB_PROFILE_CGB_CPU_E || instance->exec_mode != GBB_MODE_CGB)) ||
         (hdma_active != 0u && (hdma_destination < 0x8000u || hdma_destination > 0x9FF0u ||
                                hdma_source > UINT16_MAX - 15u)))
-        return 0; /* the active-block bounds are exactly what hdma_admit_block admitted */
+        return 0; /* the active-block bounds are exactly what hdma_admit_block folds into VRAM */
     if ((hdma_active != 0u || hdma_pending != 0u) &&
         (((hdma_source & 0x0Fu) != 0u) || ((hdma_destination & 0x0Fu) != 0u))) return 0;
-    if (hdma_active != 0u) {
-        for (unsigned i = 0u; i < 16u; ++i)
-            if (!hdma_source_valid(instance, (uint16_t)(hdma_source + i))) return 0;
-    }
     if (wram_bank != (svbk == 0u ? 1u : svbk)) return 0;
     if (instance->profile == GBB_PROFILE_DMG_CPU_B &&
         (double_speed != 0u || key1_armed != 0u || vram_bank != 0u || wram_bank != 1u ||
@@ -7205,12 +7178,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 result.reason = GBB_STOP_OUTPUT_FULL;
                 return result;
             }
-            if (hdma_pending_at_boundary && !hdma_admit_block(instance)) {
-                hdma_stop_at_invalid_block(instance, instance->hdma.source_cursor);
-                instance->bus_unsupported = 0;
-                result.reason = GBB_STOP_UNSUPPORTED_BUS;
-                return result;
-            }
+            if (hdma_pending_at_boundary) (void)hdma_admit_block(instance);
             if (drop_hdma_for_wake) {
                 instance->hdma.active = 0u;
                 instance->hdma.pending_hblank = 0u;
@@ -7253,12 +7221,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
                 result.reason = GBB_STOP_OUTPUT_FULL;
                 return result;
             }
-            if (instance->hdma.pending_hblank && !hdma_admit_block(instance)) {
-                hdma_stop_at_invalid_block(instance, instance->hdma.source_cursor);
-                instance->bus_unsupported = 0;
-                result.reason = GBB_STOP_UNSUPPORTED_BUS;
-                return result;
-            }
+            if (instance->hdma.pending_hblank) (void)hdma_admit_block(instance);
             gbb_diagnostic_record operation[GBB_DIAGNOSTIC_OPERATION_RESERVE];
             if (instance->diagnostic_output != NULL) {
                 instance->diagnostic_operation = operation;
