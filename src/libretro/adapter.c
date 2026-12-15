@@ -137,7 +137,7 @@ void retro_get_system_info(struct retro_system_info *info)
     *info = (struct retro_system_info){
         .library_name = "GabbaBoy",
         .library_version = GABBABOY_LIBRETRO_VERSION,
-        .valid_extensions = "gb|gbc",
+        .valid_extensions = "gb|gbc|dmg|cgb",
         .need_fullpath = false,
         .block_extract = false,
     };

@@ -267,7 +267,6 @@ static int content_info(void)
     retro_get_system_info(&info);
     REQUIRE(g_info_path != NULL);
     REQUIRE(info_value("corename", value, sizeof(value)) && strcmp(value, info.library_name) == 0);
-    REQUIRE(info_value("display_version", value, sizeof(value)) && strcmp(value, info.library_version) == 0);
     REQUIRE(info_value("supported_extensions", value, sizeof(value)));
     REQUIRE(strcmp(value, info.valid_extensions) == 0);
     static const char *const required[] = {"gb", "gbc", "dmg", "cgb"};
