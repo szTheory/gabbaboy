@@ -434,19 +434,20 @@ static int lockup_continue(void)
     retro_reset();
     REQUIRE(run_checked(60u) == 0);
     REQUIRE(seen.messages == 2u);
+    REQUIRE(strcmp(seen.message, expect) == 0); /* the second lockup names its address and opcode too */
     REQUIRE(seen.video_calls == 660u);
     retro_deinit();
     return 0;
 }
 
-/* The guest enables cartridge RAM, selects the direction keys and runs STOP; once it wakes it writes $42 to
- * cartridge RAM, which the frontend can see. While stopped every call still shows a frame and delivers a
- * frame of silence. */
-static int stop_wake(void)
+/* The guest enables cartridge RAM, selects a joypad line (P1 = `select`) and runs STOP; once it wakes it
+ * writes $42 to cartridge RAM, which the frontend can see. While stopped every call still shows a frame and
+ * delivers a frame of silence. Pressing `button` wakes it. */
+static int stop_wake_with(uint8_t select, int button)
 {
-    static const uint8_t program[] = {
+    const uint8_t program[] = {
         0x3E, 0x0A, 0xEA, 0x00, 0x00, /* LD A,$0A; LD ($0000),A   enable cartridge RAM */
-        0x3E, 0x20, 0xE0, 0x00,       /* LD A,$20; LDH (P1),A     select the direction keys */
+        0x3E, select, 0xE0, 0x00,     /* LD A,select; LDH (P1),A  select a joypad line */
         0x10, 0x00,                   /* STOP */
         0x3E, 0x42, 0xEA, 0x00, 0xA0, /* LD A,$42; LD ($A000),A   proof that it woke */
         0x18, 0xFE,                   /* JR -2 */
@@ -465,7 +466,7 @@ static int stop_wake(void)
     REQUIRE(seen.messages == 0u);
     REQUIRE(seen.audio_frames + 1u >= audio_expected(300u) && seen.audio_frames <= audio_expected(300u) + 1u);
 
-    g_pressed = RETRO_DEVICE_ID_JOYPAD_RIGHT;
+    g_pressed = button;
     REQUIRE(run_checked(10u) == 0);
     REQUIRE(save[0] == 0x42u);
     REQUIRE(seen.messages == 0u);
@@ -473,6 +474,20 @@ static int stop_wake(void)
     g_pressed = -1;
     retro_deinit();
     return 0;
+}
+
+/* The direction keys are selected and RIGHT is pressed: the core's own held-button wake and the adapter's
+ * wake event agree here, so this case cannot tell the two apart (stop_wake_unselected does). */
+static int stop_wake(void)
+{
+    return stop_wake_with(0x20, RETRO_DEVICE_ID_JOYPAD_RIGHT);
+}
+
+/* No joypad line is selected (P1 = $30), so the core sees no held selected button. Only the adapter's STOP
+ * wake event can end the stop on a press of any button; without it the picture freezes for good. */
+static int stop_wake_unselected(void)
+{
+    return stop_wake_with(0x30, RETRO_DEVICE_ID_JOYPAD_A);
 }
 
 /* The quoted value of `key = "value"` in the core information file. */
@@ -523,6 +538,9 @@ static int content_info(void)
     REQUIRE(info_value("corename", value, sizeof(value)) && strcmp(value, info.library_name) == 0);
     REQUIRE(info_value("supported_extensions", value, sizeof(value)));
     REQUIRE(strcmp(value, info.valid_extensions) == 0);
+    /* The information file is not bumped by the release tooling, so a release that forgets it fails here. */
+    char version[64];
+    REQUIRE(info_value("display_version", version, sizeof(version)) && strcmp(version, info.library_version) == 0);
     static const char *const required[] = {"gb", "gbc", "dmg", "cgb"};
     for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); ++i)
         REQUIRE(has_extension(value, required[i]));
@@ -543,6 +561,7 @@ int main(int argc, char **argv)
         {"message_fallback", message_fallback},
         {"lockup_continue", lockup_continue},
         {"stop_wake", stop_wake},
+        {"stop_wake_unselected", stop_wake_unselected},
     };
     if (argc < 2)
         return 2;

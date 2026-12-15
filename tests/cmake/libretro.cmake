@@ -14,7 +14,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake)
+foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -88,3 +88,9 @@ gbb_libretro_adapter_mutant(lockup_repeats
   [=[game.lockup_reported = true;]=]
   [=[game.lockup_reported = false;]=]
   lockup_continue repeats)
+
+# The adapter's own STOP wake event removed: a game waiting with no joypad line selected never wakes.
+gbb_libretro_adapter_mutant(no_stop_wake_event
+  [=[if (game.stopped && (pressed & ~game.buttons))]=]
+  [=[if (0 && game.stopped && (pressed & ~game.buttons))]=]
+  stop_wake_unselected)
