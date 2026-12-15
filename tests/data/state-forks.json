@@ -1451,7 +1451,7 @@
   "disposition_catalogs": [
     {
       "path": "tests/external/cgb-corpus-inventory.json",
-      "sha256": "408814db2442dd4300f5c7ec1dfe51a639336c51e2ade4609cc3ebede78d7803",
+      "sha256": "7c07f16879f5f16f468f0da99210cfce9299707960d3bd39e3d5c4429aedcae0",
       "case_count": 107,
       "expected_failure": 82,
       "pass": 16,
