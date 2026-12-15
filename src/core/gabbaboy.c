@@ -1651,7 +1651,7 @@ typedef struct {
 
 /* DMG-column cells of CGB-only registers: the profile does not decode them (D-09), so the value is
  * inert. The reason says so rather than inventing a hardware claim. */
-#define PB_NA(v) { (v), PROV_POLICY, SRC_V01_POLICY_D025, "not applicable on the DMG profile: the register is not decoded there (reads stop, writes are ignored)" }
+#define PB_NA(v) { (v), PROV_POLICY, SRC_V01_POLICY_D025, "not applicable on the DMG profile: the register is not decoded there (reads $FF, writes are ignored)" }
 #define PB_INIT0 "initial $00 per D-10; no hardware oracle for this CGB register"
 #define PB_IDX_VERIFY "no hardware oracle for CGB-mode index"
 
@@ -1933,7 +1933,7 @@ static uint8_t *wram_byte_mut(gbb_instance *m, uint16_t address) {
 typedef enum {
     IO_UNSET = 0,     /* zero-initialised hole: a row missing from the table */
     IO_EXISTING,      /* handled by the pre-CGB read8/write8 chain */
-    IO_DMG_STOP,      /* DMG only: reads stop UNSUPPORTED_BUS, writes are ignored */
+    IO_DMG_STOP,      /* DMG only: reads $FF, writes are ignored (name is historical) */
     IO_CONST_FF,      /* reads $FF, writes ignored */
     IO_KEY1,
     IO_VBK,
@@ -2762,10 +2762,22 @@ static uint8_t read8(const gbb_instance *m, uint16_t address) {
         return cpu_vram_access_allowed(m) ? m->vram[m->vram_bank][address - 0x8000] : 0xFF;
     if (address >= 0xFE00 && address <= 0xFE9F)
         return cpu_oam_access_allowed(m) ? m->oam[address - 0xFE00] : 0xFF;
+    /* MODEL: UNKNOWN GATE-40 research:14 -- FEA0-FEFF unusable range. Blocked OAM reads $FF. When
+     * OAM is accessible, DMG reads $00 (Pan Docs: the range is not usable; $00 is a software choice
+     * for the DMG, not a hardware measurement) and the CGB profile reads the high nibble of the low
+     * address byte in both nibbles (Pan Docs CGB-E behaviour, TCAGBD; revision-scoped software choice). */
+    if (address >= 0xFEA0u && address <= 0xFEFFu) {
+        if (!cpu_oam_access_allowed(m)) return 0xFFu;
+        if (!model_is_cgb(m)) return 0x00u;
+        return (uint8_t)((address & 0xF0u) | ((address >> 4) & 0x0Fu));
+    }
     if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu)) return cart_read(m, address);
     /* MODEL: BOTH GATE-23 basis=wram-echo-map -- work RAM and echo mapping; CGB WRAM banking is selected in wram_byte */
     if (address >= 0xC000 && address <= 0xFDFF) return *wram_byte(m, address);
     if (address >= 0xFF80 && address <= 0xFFFE) return m->hram[address - 0xFF80];
+    /* Unused I/O on the DMG profile (FF03, FF08-FF0E, FF15, FF1F, FF27-FF2F, FF4C-FF7F and the
+     * unwired addresses between): reads $FF and writes are ignored (Pan Docs memory map; the Mooneye
+     * unused_hwio test records the $FF default). The CGB profile decodes these through io_read_cgb. */
     return 0xFF;
 }
 
@@ -3256,22 +3268,9 @@ static int read_supported_map(const gbb_instance *m, uint16_t address) {
     /* MODEL: CGB_ONLY GATE-39 GUARD=model_is_cgb -- on the CGB profile FF00-FF7F readability comes from io_visibility[]; the DMG chain below is unchanged */
     if (m != NULL && model_is_cgb(m) && address >= 0xFF00u && address <= 0xFF7Fu)
         return io_cgb_cell(m, address)->kind != IO_DEFERRED_RW;
-    /* MODEL: UNKNOWN GATE-40 research:14 -- FEA0-FEFF stays fail-closed on both profiles this phase (A6) */
-    /* A000-BFFF is always readable; cart_read supplies the value when nothing is mapped there. */
-    return address < 0xC000 || (address >= 0xFE00 && address <= 0xFE9F) ||
-           address == 0xFF00 || address == 0xFF01 || address == 0xFF02 ||
-           (address >= 0xFF10 && address <= 0xFF14) ||
-           (address >= 0xFF16 && address <= 0xFF19) ||
-           (address >= 0xFF1A && address <= 0xFF1E) ||
-           (address >= 0xFF20 && address <= 0xFF23) ||
-           (address >= 0xFF30 && address <= 0xFF3F) ||
-           (address >= 0xFF24 && address <= 0xFF26) ||
-           (address >= 0xFF04 && address <= 0xFF07) || address == 0xFF0F || address == 0xFFFF ||
-           (address >= 0xFF40 && address <= 0xFF46) ||
-           (address >= 0xFF47 && address <= 0xFF4B) ||
-           (address >= 0xC000 && address <= 0xDFFF) ||
-           (address >= 0xE000 && address <= 0xFDFF) ||
-           (address >= 0xFF80 && address <= 0xFFFE);
+    /* Nothing is refused any more (Phase 31): every address reads a named value in read8. The map
+     * stays so a future deferred register can still fail closed before it changes state. */
+    return 1;
 }
 
 /* The pre-flight check also records the refused address for the test seam; it changes nothing the
