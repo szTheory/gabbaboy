@@ -217,7 +217,6 @@ static void fuzz_loader(gbb_instance *machine, const uint8_t *data, size_t size)
         const gbb_run_result run = gbb_run(machine, FUZZ_RUN_LIMIT, NULL, 0u);
         require_contract(run.consumed_half_dots <= FUZZ_RUN_LIMIT);
         require_contract(run.reason == GBB_STOP_BUDGET ||
-                         run.reason == GBB_STOP_UNSUPPORTED_BUS ||
                          run.reason == GBB_STOP_INVALID_STATE);
     }
 }
@@ -387,8 +386,7 @@ static void fuzz_cgb_io(gbb_instance *machine, const uint8_t *data, size_t size)
     const gbb_run_result run = gbb_run(machine, FUZZ_RUN_LIMIT, NULL, 0u);
     require_contract(run.consumed_half_dots <= FUZZ_RUN_LIMIT);
     require_contract(run.reason == GBB_STOP_BUDGET ||
-                     run.reason == GBB_STOP_HALTED_IDLE ||
-                     run.reason == GBB_STOP_UNSUPPORTED_BUS);
+                     run.reason == GBB_STOP_HALTED_IDLE);
     require_banks(machine, 1);
 }
 
@@ -426,8 +424,7 @@ static void fuzz_cgb_hdma(gbb_instance *machine, const uint8_t *data, size_t siz
         consumed_total += run.consumed_half_dots;
         remaining -= run.consumed_half_dots;
         ++run_calls;
-        if (run.reason == GBB_STOP_UNSUPPORTED_BUS ||
-            run.reason == GBB_STOP_INVALID_STATE ||
+        if (run.reason == GBB_STOP_INVALID_STATE ||
             run.reason == GBB_STOP_LOCKUP || run.consumed_half_dots == 0u)
             break;
         require_contract(run.reason == GBB_STOP_BUDGET ||

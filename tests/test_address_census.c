@@ -5,8 +5,8 @@
  * Every address gets its own ROM image, loaded into one instance per mode (gbb_load_rom resets all
  * state), so a bank switch, an OAM DMA start or an interrupt enable written at one address cannot
  * mask the next. ROMs are built at run time; nothing binary is committed. A failure prints
- * "FAIL census", the mode, the address and the stop reason, and exits 1. Plans that add serial or
- * VRAM DMA behaviour extend the write sequence below. Unknown mode names exit 2. */
+ * "FAIL census", the mode, the address and the stop reason, and exits 1. Hostile VRAM DMA setups and serial
+ * rewrites follow the address sweep. Unknown mode names exit 2. */
 #include "gabbaboy/gabbaboy.h"
 #include "gabbaboy_test.h"
 
@@ -85,6 +85,51 @@ static int run_serial_rewrites(gbb_instance *m, uint8_t *rom, const char *mode) 
     return 0;
 }
 
+/* Guest: program FF51-FF55 with a hostile setup (invalid source, high or never-written
+ * destination), start one transfer, then HALT. A VRAM DMA setup never ends a session. The
+ * variants cover both transfer modes and the LCD on and off. */
+static void build_hdma_guest(uint8_t *rom, uint16_t source, int write_destination,
+                             uint16_t destination, uint8_t start, int lcd_off) {
+    size_t n = 0x150u;
+    if (lcd_off) { rom[n++] = 0xAF; rom[n++] = 0xE0; rom[n++] = 0x40; }
+    const uint8_t writes[5][2] = {
+        {0x51, (uint8_t)(source >> 8)}, {0x52, (uint8_t)source},
+        {0x53, (uint8_t)(destination >> 8)}, {0x54, (uint8_t)destination},
+        {0x55, start}
+    };
+    for (size_t i = 0; i < 5u; ++i) {
+        if ((i == 2u || i == 3u) && !write_destination) continue;
+        rom[n++] = 0x3E; rom[n++] = writes[i][1];
+        rom[n++] = 0xE0; rom[n++] = writes[i][0];
+    }
+    rom[n++] = 0x76;
+}
+
+static int run_hdma_sequences(gbb_instance *m, uint8_t *rom, const char *mode) {
+    static const uint16_t sources[] = {0x8000u, 0x9FF0u, 0xE000u, 0xFE00u, 0xFF00u, 0xFFF0u};
+    static const uint16_t destinations[] = {0x8000u, 0x9FF0u, 0xA000u, 0xFFF0u};
+    static const uint8_t starts[] = {0x00u, 0x7Fu, 0x80u, 0x83u};
+    for (size_t s = 0; s < sizeof(sources) / sizeof(sources[0]); ++s)
+    for (size_t d = 0; d <= sizeof(destinations) / sizeof(destinations[0]); ++d)
+    for (size_t t = 0; t < sizeof(starts) / sizeof(starts[0]); ++t)
+    for (int lcd_off = 0; lcd_off <= 1; ++lcd_off) {
+        const int written = d < sizeof(destinations) / sizeof(destinations[0]);
+        memset(rom + 0x150, 0, 64);
+        build_hdma_guest(rom, sources[s], written, written ? destinations[d] : 0u, starts[t], lcd_off);
+        fix_checksum(rom);
+        if (gbb_load_rom(m, rom, 32768u) != GBB_OK) { printf("FAIL census: load hdma %s\n", mode); return 1; }
+        const gbb_run_result r = gbb_run(m, RUN_BUDGET * 4u, NULL, 0);
+        if (r.reason != GBB_STOP_BUDGET && r.reason != GBB_STOP_HALTED_IDLE &&
+            r.reason != GBB_STOP_OUTPUT_FULL) {
+            printf("FAIL census: %s hdma source=$%04X destination=%s%04X start=%02X lcd_off=%d reason=%d\n",
+                   mode, sources[s], written ? "$" : "unwritten ", written ? destinations[d] : 0u,
+                   starts[t], lcd_off, (int)r.reason);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     gbb_profile profile = GBB_PROFILE_DMG_CPU_B;
@@ -120,6 +165,7 @@ int main(int argc, char **argv) {
         }
     }
     if (run_serial_rewrites(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
+    if (run_hdma_sequences(m, rom, argv[1]) != 0) { gbb_destroy(m); free(rom); return 1; }
     gbb_destroy(m);
     free(rom);
     printf("PASS census %s runs=%u\n", argv[1], runs);

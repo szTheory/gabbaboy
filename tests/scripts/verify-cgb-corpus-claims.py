@@ -271,6 +271,11 @@ def validate_ledger(block: str, inventory: dict[str, Any]) -> None:
             row[5] = ("Six admitted AGE images remain source/reference comparisons; current pixel totals "
                       "and signatures come from the complete receipt, so the mode-3/window model "
                       "remains unresolved.")
+        if gate == "GATE-62":
+            # Phase 31: same pin as GATE-40, re-pinned by plan 31-09.
+            row[5] = ("DMG, compatibility and unarmed STOP paths sleep until a selected joypad line reads low "
+                      "or a STOP_WAKE event arrives; a held selected button prevents the stop (software choice, "
+                      "no hardware measurement).")
         require(actual.get(gate) == row, f"research14-ledger-row-mismatch:{gate}")
 
 

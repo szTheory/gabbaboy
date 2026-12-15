@@ -215,11 +215,11 @@ paths, save-file envelopes, and the wall-clock seconds passed to
   replayed; the guest waits for another visible edge.
 - Each selected 16-byte block uses 64 half-dots of data: one byte commits every
   four master half-dots, with no modeled startup or teardown. Each block's
-  source and destination window is validated before its first byte. Invalid
-  windows and destination overflow stop with `GBB_STOP_UNSUPPORTED_BUS`
-  before that block mutates VRAM; completed earlier blocks remain committed.
-  These transfer boundaries and cadence are software policy, not a hardware
-  measurement.
+  source is read through the cartridge and work-RAM paths only. An invalid
+  source reads `$FF` and a destination overflow past `$9FFF` wraps to `$8000` of the
+  same VRAM bank, so a transfer always completes and never ends the run. These
+  transfer boundaries, the wrap and the cadence are software policy, not a
+  hardware measurement.
 - CGB audio observations are guest-only digital register samples. Guest code
   can read FF76 and FF77 to observe the selected model's channel DAC inputs and
   include those values in its own test result. There is no public PCM getter,

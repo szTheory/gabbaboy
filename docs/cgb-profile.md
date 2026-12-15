@@ -344,22 +344,22 @@ optional ROM is not a failure or a pass, and no result here resolves physical CG
 
 ### HDMA source map and overflow policy
 
-Each requested 16-byte block is prevalidated before its first byte. The CGB-only source windows
-are ROM `$0000-$7FFF`, cartridge mapping `$A000-$BFFF`, and direct WRAM `$C000-$DFFF`; bytes use
-`cart_read` or the banked `wram_byte` helper without CPU-bus lockouts. Missing or disabled cartridge
-RAM is still a mapped source and returns `$FF` through `cart_read`. Echo RAM, VRAM, OAM, FEA0-FEFF,
-I/O, and HRAM are rejected before the block mutates VRAM or observes peripheral registers. A failed
-continuation preserves completed blocks, the rejected source/destination cursors and remaining
-count, clears active/pending state, and stops at the run boundary with `GBB_STOP_UNSUPPORTED_BUS`;
-FF55 reads `$80 | (remaining - 1)`. The address and overflow matrices exercise these cells as
-UNKNOWN / software POLICY, not a physical CGB-E result.
+Every requested 16-byte block is admitted; no source or destination setup stops the run. The
+CGB-only source windows are ROM `$0000-$7FFF`, cartridge mapping `$A000-$BFFF`, and direct WRAM
+`$C000-$DFFF`; bytes use `cart_read` or the banked `wram_byte` helper without CPU-bus lockouts.
+Missing or disabled cartridge RAM is still a mapped source and returns `$FF` through `cart_read`.
+A source in VRAM, echo RAM, OAM, FEA0-FEFF, I/O, HRAM or past `$FFFF` is an invalid transfer: each of
+its bytes reads `$FF` without touching host memory, the block completes, and FF55 reports the
+usual remaining count. The source cursor keeps counting and wraps at `$FFFF`. The address and overflow
+matrices exercise these cells as UNKNOWN / software POLICY, not a physical CGB-E result.
 
-Destination `$9FF0` is legal and commits its 16 bytes. The widened cursor then represents `$A000`:
-one requested block completes with FF55 `$FF`, while additional work stops before wrapping or
-writing another byte and retains the remaining-count status. Restarting at `$A000` rejects again;
-idle FF53/FF54 writes can reprogram the destination. Mapper ROM, cartridge RAM, WRAM and VBK are
-sampled for each newly admitted block, so changes between blocks affect the next source/destination
-bank. `cgb_hdma_address_matrix` and `cgb_hdma_overflow_policy` pin these software choices.
+Destination `$9FF0` is legal and commits its 16 bytes. The cursor then represents `$A000`; address
+overflow is handled at the next admitted block, which folds the destination back to `$8000` of the
+same VRAM bank. A destination that was never written (cursor 0) is folded the same way, so no write
+leaves `$8000-$9FFF` of the selected bank. The destination wrap is UNKNOWN on hardware. Mapper ROM,
+cartridge RAM, WRAM and VBK are sampled for each newly admitted block, so changes between blocks
+affect the next source/destination bank. `cgb_hdma_address_matrix` and `cgb_hdma_overflow_policy`
+pin these software choices.
 
 Each byte commits every four master half-dots, for 64 per block with no modeled startup/teardown.
 The policy test checks every half-dot around all 16 byte edges at normal and double CPU speed; shifts

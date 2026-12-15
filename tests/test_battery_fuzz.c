@@ -172,7 +172,6 @@ static int battery_api_fuzz(uint32_t seed, uint64_t *digest_out) {
         digest_u64(&digest, gbb_peek_ram(machine, 0xC001u));
         REQUIRE(run.consumed_half_dots <= FUZZ_RUN_BUDGET);
         REQUIRE(run.reason == GBB_STOP_BUDGET ||
-                run.reason == GBB_STOP_UNSUPPORTED_BUS ||
                 run.reason == GBB_STOP_INVALID_STATE);
     }
 
