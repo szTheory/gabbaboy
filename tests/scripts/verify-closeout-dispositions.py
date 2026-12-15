@@ -401,10 +401,11 @@ def git(root: pathlib.Path, *args: str) -> str:
     return done.stdout.strip()
 
 
-def build_fixture(base: pathlib.Path) -> pathlib.Path:
+def build_fixture(base: pathlib.Path, source_root: pathlib.Path) -> pathlib.Path:
     """A private repository holding a synthetic audit commit and copies of the real records."""
-    real = json.loads(DEFAULT_DISPOSITIONS.read_text(encoding="utf-8"))
-    real_scope = json.loads(archived_file(ROOT, real["scope"]["file"]).read_text(encoding="utf-8"))
+    dispositions = source_root / PHASE_REL / "15.1-DISPOSITIONS.json"
+    real = json.loads(dispositions.read_text(encoding="utf-8"))
+    real_scope = json.loads(archived_file(source_root, real["scope"]["file"]).read_text(encoding="utf-8"))
     root = base / "fixture"
     phase = root / PHASE_REL
     phase.mkdir(parents=True)
@@ -424,10 +425,10 @@ def build_fixture(base: pathlib.Path) -> pathlib.Path:
     real_scope["source_head"] = commit
     write_json(phase / "15.1-SCOPE.json", real_scope)
     for name in real["evidence_pins"]:
-        shutil.copyfile(ROOT / PHASE_REL / name, phase / name)
+        shutil.copyfile(source_root / PHASE_REL / name, phase / name)
     published = root / archived_rel(SHIPPED["published_receipt"])
     published.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(archived_file(ROOT, SHIPPED["published_receipt"]), published)
+    shutil.copyfile(archived_file(source_root, SHIPPED["published_receipt"]), published)
     for item in real["items"]:
         for rel in item["affected_source"]:
             target = root / rel
@@ -438,7 +439,7 @@ def build_fixture(base: pathlib.Path) -> pathlib.Path:
     real["scope"]["source_head"] = commit
     real["scope"]["sha256"] = digest_lf((phase / "15.1-SCOPE.json").read_bytes())
     write_json(phase / "15.1-DISPOSITIONS.json", real)
-    shutil.copyfile(DEFAULT_DISPOSITIONS.with_suffix(".md"), phase / "15.1-DISPOSITIONS.md")
+    shutil.copyfile(dispositions.with_suffix(".md"), phase / "15.1-DISPOSITIONS.md")
     head = "a" * 40
     write_json(root / "receipt.json", {
         "schema_version": 1, "stage": "phase-pr", "obtained_via": "gh_api", "required_checks": sorted(REQUIRED_CHECKS),
@@ -578,11 +579,11 @@ def controls(root: pathlib.Path):
     ]
 
 
-def self_test() -> int:
+def self_test(source_root: pathlib.Path) -> int:
     rejected = 0
     with tempfile.TemporaryDirectory(prefix="closeout-dispositions-") as tmp:
         base = pathlib.Path(tmp)
-        fixture = build_fixture(base)
+        fixture = build_fixture(base, source_root)
         ok = run_cli(fixture, "--receipt", str(fixture / "receipt.json"))
         if ok.returncode != 0 or "closeout-dispositions pass items=24" not in ok.stdout:
             raise SystemExit(f"self-test positive fixture failed: {ok.stderr.strip() or ok.stdout.strip()}")
@@ -626,7 +627,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.self_test:
-            return self_test()
+            return self_test(args.root.resolve())
         if args.check:
             print(check(args.dispositions, args.scope, args.root.resolve(), args.receipt))
             return 0

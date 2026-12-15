@@ -37,8 +37,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # (file, max hits, reason). Counts are measured on the tree with --check --report and pinned exactly.
 ALLOWLIST = (
-    ("tests/CMakeLists.txt", 1,
-     "GBB_LIVE_PHASES_DIR definition, the single allowlisted spelling of the live phases directory (D-07)"),
+    ("tests/scripts/check-published-planning.py", 1,
+     "Preserved phase summaries at the published commit, resolved from immutable Git objects"),
     ("tests/scripts/verify-phase8-closure-contract.py", 1,
      "PHASE constant: Phase 8 boundary-commit reads, a point-in-time git show path (D-06)"),
     ("tests/scripts/verify-ppu-fixtures.py", 3,
@@ -47,6 +47,8 @@ ALLOWLIST = (
      "D-295 historical decision wording and PHASES_AT_REV constant; only the latter reads plan names from one immutable commit (D-06, WR-05)"),
     ("tests/scripts/verify-diagnostic-evidence.py", 1,
      "BOUNDARY_PATHS reads one Phase 22 boundary file through the selected immutable commit snapshot"),
+    ("tests/scripts/verify-cgb-game-evidence.py", 1,
+     "The Phase 21 summary is read from a pinned public commit for CTest"),
     ("tests/scripts/verify-support-ledger.py", 4,
      "duplicated immutable Phase 21/22 evidence-path pins resolved from Git objects, not the live phases tree"),
     ("tests/scripts/verify-review-evidence.py", 10,

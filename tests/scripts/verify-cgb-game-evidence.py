@@ -33,7 +33,7 @@ CANDIDATES = (
     ("potion-panic-gbcompo25", "tests/data/cgb-candidates/potion-panic.json", "Potion Panic"),
     ("ucity-1.3", "tests/data/cgb-candidates/ucity-1.3.json", "µCity 1.3"),
 )
-PHASE21_DIR = chr(46) + "planning" + chr(47) + "phases" + chr(47) + "GB-21-cgb-game-progress-and-scene-regressions"
+PHASE21_DIR = ".planning/phases/GB-21-cgb-game-progress-and-scene-regressions"
 SOURCE_PATHS = (
     "tests/scripts/verify-cgb-game-evidence.py",
     "tests/scripts/verify-cgb-progress.py",
@@ -145,9 +145,14 @@ def validate_candidate_record_paths(paths: list[str]) -> None:
         raise Reject("candidate-record-set-invalid")
 
 
-def load_snapshot(root: Path, revision: str) -> dict[str, bytes]:
+def load_snapshot(root: Path, revision: str, planning_revision: str | None = None) -> dict[str, bytes]:
     snapshot: dict[str, bytes] = {}
+    if planning_revision is not None:
+        planning_revision = resolve_source_revision(root, planning_revision)
     for relative in SOURCE_PATHS:
+        if planning_revision is not None and relative.startswith(PHASE21_DIR + "/"):
+            snapshot[relative] = immutable_blob(root, planning_revision, relative)
+            continue
         path = root / relative
         if path.is_symlink():
             raise Reject("source-path-is-symlink", relative)
@@ -1038,7 +1043,7 @@ def run_check(args: argparse.Namespace) -> int:
     except OSError as error:
         raise Reject("repo-root-unavailable") from error
     revision = resolve_source_revision(root, args.source_revision)
-    snapshot = load_snapshot(root, revision)
+    snapshot = load_snapshot(root, revision, args.planning_revision)
     runner = check_runner_path(root, args.runner)
     receipt = collect_check_result(root, runner, revision, args.current_build_qualification,
                                    snapshot)
@@ -1069,6 +1074,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--current-build-qualification")
     parser.add_argument("--repo-root", type=Path)
     parser.add_argument("--source-revision")
+    parser.add_argument("--planning-revision", help="exact revision of the published Phase 21 summary")
     parser.add_argument("--write-evidence")
     args = parser.parse_args(argv)
     try:
@@ -1078,7 +1084,7 @@ def main(argv: list[str] | None = None) -> int:
             raise Reject("source-revision-and-repo-root-required")
         root = args.repo_root.resolve(strict=True)
         revision = resolve_source_revision(root, args.source_revision)
-        snapshot = load_snapshot(root, revision)
+        snapshot = load_snapshot(root, revision, args.planning_revision)
         if args.self_test:
             self_test(snapshot)
             return 0

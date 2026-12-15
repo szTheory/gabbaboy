@@ -473,7 +473,19 @@ def verify_current_phase_evidence(repo, base_revision, current_revision, evidenc
 
 def verify_decision_references(repo, revision, references):
     for reference in references:
-        resolve_immutable_reference(repo, revision, reference)
+        evidence_revision = revision
+        if reference in ("DECISIONS.md#D-113", "DECISIONS.md#D-120"):
+            entry = run_git(repo, "ls-tree", revision, "--", PLANNING_COMPONENT).split()
+            if entry[:2] == ["160000", "commit"]:
+                # These two adopted release-policy decisions were published
+                # before the planning submodule moved to the private repository.
+                pin_path = "tests/data/published-planning-revision.txt"
+                evidence_revision = immutable_revision(repo, source_file(repo, revision, pin_path).strip())
+                ancestry = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor",
+                                           evidence_revision, revision], capture_output=True)
+                if ancestry.returncode != 0:
+                    reject("immutable-reference", "published planning evidence must precede the release source")
+        resolve_immutable_reference(repo, evidence_revision, reference)
 
 
 def validate_compatibility(repo, base_revision, current_revision, base_golden,

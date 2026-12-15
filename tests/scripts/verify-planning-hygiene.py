@@ -4985,7 +4985,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if not args.root:
                 parser.error("playstead-docs needs --root")
-            summary, errors = check_playstead_docs(Path(args.root))
+            summary, errors = check_playstead_docs(Path(args.root), args.rev)
     except OSError as error:
         print(f"planning-hygiene FAIL: cannot read input: {error}", file=sys.stderr)
         return 1
@@ -5018,12 +5018,21 @@ PLAYSTEAD_REQUIRED = (
 )
 
 
-def check_playstead_docs(root: Path) -> tuple[str, list[str]]:
+def check_playstead_docs(root: Path, planning_rev: str | None = None) -> tuple[str, list[str]]:
     texts: dict[str, str] = {}
     errors: list[str] = []
     for name in PLAYSTEAD_FILES:
         try:
-            texts[name] = " ".join((root / name).read_text(encoding="utf-8").split())
+            if planning_rev and name.startswith(".planning/"):
+                if not re.fullmatch(r"[0-9a-f]{40}", planning_rev):
+                    raise OSError("the planning revision must be a full Git commit SHA")
+                result = git_run(root, "show", f"{planning_rev}:{name}")
+                if result.returncode:
+                    raise OSError("the exact published file is unavailable")
+                text = result.stdout.decode("utf-8")
+            else:
+                text = (root / name).read_text(encoding="utf-8")
+            texts[name] = " ".join(text.split())
         except OSError as error:
             errors.append(f"playstead-file-unreadable: {name}: {error}")
     for name, text in texts.items():
