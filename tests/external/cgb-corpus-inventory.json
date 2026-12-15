@@ -53244,7 +53244,7 @@
       "status": "limitation",
       "model_gate": "UNKNOWN/research:14",
       "evidence_kind": "limitation",
-      "evidence": "DMG, compatibility and unarmed STOP paths retain the original sleep model and have no new discriminator here.",
+      "evidence": "DMG, compatibility and unarmed STOP paths sleep until a selected joypad line reads low or a STOP_WAKE event arrives; a held selected button prevents the stop (software choice, no hardware measurement).",
       "tests": [
         "model_gates"
       ],

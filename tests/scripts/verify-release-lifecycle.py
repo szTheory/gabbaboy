@@ -65,6 +65,9 @@ RECOVERY_RELEASE_DOC = "docs/release.md"
 # Pin the reviewed v0.5 adoption checker by content so its identity survives a squash merge.
 # The recovery still exercises the original notes at RECOVERY_SOURCE_SHA.
 RECOVERY_ADOPTION_SHA256 = "c2edb5ea1eb174c7875995994af2855c2de55131cea5ff63f9c0fad342714eeb"
+# Phase 31: the claim rules moved from the tagged bytes only for the DMG $FF76/$FF77 reads, which now return
+# $FF; this digest pins the current production file the same way the adoption checker is pinned.
+RECOVERY_CLAIMS_SHA256 = "35d1d4d614bee92126c0d7538be6724d257967a91eaee64076ab7eff8152dbf8"
 PLATFORM_PRODUCT_ARCHIVES = (
     "gabbaboy-core-macos-arm64.tar.gz",
     "gabbaboy-preview-macos-arm64.tar.gz",
@@ -1076,9 +1079,9 @@ def self_test_post_tag_recovery(rev: str) -> tuple[int, int, str, str]:
     if sha256_bytes(adoption_source) != RECOVERY_ADOPTION_SHA256 \
             or (ROOT / RECOVERY_ADOPTION).read_bytes() != adoption_source:
         raise Reject("recovery-adoption-source", "the production adoption checker differs from its immutable policy pin")
-    if claims_source != git_show(RECOVERY_SOURCE_SHA, RECOVERY_CLAIMS) \
+    if sha256_bytes(claims_source) != RECOVERY_CLAIMS_SHA256 \
             or (ROOT / RECOVERY_CLAIMS).read_bytes() != claims_source:
-        raise Reject("recovery-adoption-source", "the production claim rules differ from immutable tagged S")
+        raise Reject("recovery-adoption-source", "the production claim rules differ from their immutable policy pin")
     fixture = validate_recovery_fixture(fixture_raw, sources)
     association_raw = git_show(rev, ASSOCIATION_FIXTURE)
     association_fixture = validate_association_fixture(association_raw, sources, fixture)
