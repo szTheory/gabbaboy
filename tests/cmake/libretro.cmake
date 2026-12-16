@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback state_writeback_lifecycle)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -83,8 +83,8 @@ gbb_libretro_adapter_mutant(rollback_restamp
 
 # Rearming deferred import on reset overwrites the live game's RAM and RTC.
 gbb_libretro_adapter_mutant(reset_reimports
-  [=[if (game.instance && gbb_reset(game.instance) == GBB_OK) {]=]
-  [=[if (game.instance && gbb_reset(game.instance) == GBB_OK) { game.import_pending = true;]=]
+  [=[if (gbb_reset(game.instance) == GBB_OK) {]=]
+  [=[if (gbb_reset(game.instance) == GBB_OK) { game.import_pending = true;]=]
   battery_reset)
 
 # The control appends the core clock block to raw SAVE_RAM; the layout case must reject the length first.
@@ -252,6 +252,16 @@ gbb_libretro_adapter_mutant(ignore_state_writeback
   [=[        disarm_state_writeback();
         if (game.import_pending)]=]
   state_writeback "" state_writeback_both_buffers_guest_observed)
+
+# A successful native restore with a failed publication copy must not arm stale exposed bytes.
+gbb_libretro_adapter_mutant(rearm_failed_state_publish
+  [=[    refresh_battery_regions(true);
+    return true;]=]
+  [=[    refresh_battery_regions(true);
+    game.state_writeback_ram_pending = game.save_ram_size != 0u;
+    game.state_writeback_rtc_pending = game.rtc_size != 0u;
+    return true;]=]
+  state_writeback_lifecycle "" state_writeback_lifecycle_failed_copy_disarms_window)
 
 # Keep the player-facing save limits bound to this exact committed support ledger.
 add_test(NAME libretro_save_notes

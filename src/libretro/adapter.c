@@ -871,7 +871,10 @@ void retro_run(void)
 
 void retro_reset(void)
 {
-    if (game.instance && gbb_reset(game.instance) == GBB_OK) {
+    if (!game.instance)
+        return;
+    reconcile_state_writeback();
+    if (gbb_reset(game.instance) == GBB_OK) {
         game.buttons = 0;
         game.force_input_resend = false;
         game.frame_debt = 0;

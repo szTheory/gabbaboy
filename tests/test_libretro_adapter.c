@@ -3845,6 +3845,379 @@ state_writeback_fail:
 
 #undef STATE_WRITEBACK_CHECK
 
+#define STATE_WRITEBACK_LIFECYCLE_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); \
+    goto state_writeback_lifecycle_fail; \
+} } while (0)
+
+static int state_writeback_make_image(uint8_t ram_marker, uint8_t rtc_seconds,
+                                      uint8_t **out_state, size_t *out_size,
+                                      uint8_t out_ram[TEST_LIVE_RAM_BYTES],
+                                      uint8_t out_rtc[TEST_LIVE_RTC_BYTES])
+{
+    *out_state = NULL;
+    *out_size = 0u;
+    if (!state_startup_start(ram_marker, rtc_seconds))
+        return 0;
+
+    const size_t size = retro_serialize_size();
+    uint8_t *state = malloc(size);
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const int ok = state != NULL && ram != NULL && rtc != NULL &&
+        retro_serialize(state, size);
+    if (ok) {
+        memcpy(out_ram, ram, TEST_LIVE_RAM_BYTES);
+        memcpy(out_rtc, rtc, TEST_LIVE_RTC_BYTES);
+    }
+    retro_deinit();
+    if (!ok) {
+        free(state);
+        return 0;
+    }
+    *out_state = state;
+    *out_size = size;
+    return 1;
+}
+
+static int state_writeback_native_battery(const uint8_t *state, size_t state_size,
+                                          uint8_t *battery, size_t battery_size)
+{
+    if (state == NULL || battery == NULL || state_size <= TEST_STATE_ENVELOPE_BYTES ||
+        battery_size != TEST_LIVE_RAM_BYTES + GBB_RTC_BLOCK_SIZE)
+        return 0;
+
+    uint8_t *rom = make_rom(0x10u, 0x02u);
+    gbb_instance *clone = NULL;
+    int ok = rom != NULL;
+    if (ok) {
+        memcpy(rom + 0x150u, state_startup_guest, sizeof(state_startup_guest));
+        fix_checksum(rom);
+    }
+    if (ok)
+        ok = gbb_create(GBB_PROFILE_DMG_CPU_B, &clone) == GBB_OK && clone != NULL;
+    if (ok)
+        ok = gbb_load_rom(clone, rom, ROM_BYTES) == GBB_OK &&
+            gbb_load_state(clone, state + TEST_STATE_ENVELOPE_BYTES,
+                           state_size - TEST_STATE_ENVELOPE_BYTES) == GBB_OK;
+    if (ok)
+        ok = gbb_copy_battery(clone, battery, battery_size) == GBB_OK;
+    gbb_destroy(clone);
+    free(rom);
+    return ok;
+}
+
+static int state_writeback_capture_live_battery(uint8_t *state, size_t state_size,
+                                                uint8_t *battery, size_t battery_size)
+{
+    return retro_serialize(state, state_size) &&
+        state_writeback_native_battery(state, state_size, battery, battery_size);
+}
+
+static int state_writeback_lifecycle(void)
+{
+    uint8_t *state_a = NULL;
+    uint8_t *state_b = NULL;
+    uint8_t *state_c = NULL;
+    uint8_t *live_state = NULL;
+    size_t state_size = 0u;
+    size_t size_b = 0u;
+    size_t size_c = 0u;
+    uint8_t ram_a[TEST_LIVE_RAM_BYTES];
+    uint8_t ram_b[TEST_LIVE_RAM_BYTES];
+    uint8_t ram_c[TEST_LIVE_RAM_BYTES];
+    uint8_t rtc_a[TEST_LIVE_RTC_BYTES];
+    uint8_t rtc_b[TEST_LIVE_RTC_BYTES];
+    uint8_t rtc_c[TEST_LIVE_RTC_BYTES];
+    uint8_t frozen_ram[TEST_LIVE_RAM_BYTES];
+    uint8_t frozen_rtc[TEST_LIVE_RTC_BYTES];
+    uint8_t native_battery[TEST_LIVE_RAM_BYTES + GBB_RTC_BLOCK_SIZE];
+    uint8_t *ram = NULL;
+    uint8_t *rtc = NULL;
+    unsigned imports = 0u;
+    unsigned copies = 0u;
+
+    STATE_WRITEBACK_LIFECYCLE_CHECK(
+        state_writeback_make_image(0x5Au, 17u, &state_a, &state_size, ram_a, rtc_a),
+        "state_writeback_lifecycle_state_a_is_authentic");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(
+        state_writeback_make_image(0x71u, 31u, &state_b, &size_b, ram_b, rtc_b) &&
+        size_b == state_size,
+        "state_writeback_lifecycle_state_b_is_authentic");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(
+        state_writeback_make_image(0xD6u, 52u, &state_c, &size_c, ram_c, rtc_c) &&
+        size_c == state_size,
+        "state_writeback_lifecycle_state_c_is_authentic");
+    live_state = malloc(state_size);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(live_state != NULL,
+                                    "state_writeback_lifecycle_live_state_allocates");
+
+    /* A later successful load with a failed publication copy must not arm stale frontend bytes. */
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_startup_start(0xC6u, 47u) &&
+                                    retro_unserialize(state_a, state_size),
+                                    "state_writeback_lifecycle_failed_publish_target_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram != NULL && rtc != NULL,
+                                    "state_writeback_lifecycle_failed_publish_regions_exist");
+    memcpy(frozen_ram, ram_a, sizeof(frozen_ram));
+    memcpy(frozen_rtc, rtc_a, sizeof(frozen_rtc));
+    copies = g_battery_copy_calls;
+    g_battery_copy_fail_call = copies + 1u;
+    STATE_WRITEBACK_LIFECYCLE_CHECK(retro_unserialize(state_b, state_size) &&
+                                    g_battery_copy_failures == 1u &&
+                                    memcmp(ram, frozen_ram, sizeof(frozen_ram)) == 0 &&
+                                    memcmp(rtc, frozen_rtc, sizeof(frozen_rtc)) == 0,
+                                    "state_writeback_lifecycle_failed_publish_keeps_exposed_bytes");
+    memcpy(ram, ram_c, sizeof(ram_c));
+    memcpy(rtc, rtc_c, sizeof(rtc_c));
+    imports = g_battery_import_calls;
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports,
+                                    "state_writeback_lifecycle_failed_copy_disarms_window");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram[2] == 0x71u && ram[3] == 31u && rtc[9] == 31u,
+                                    "state_writeback_lifecycle_failed_publish_state_guest_progresses");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_writeback_capture_live_battery(
+                                        live_state, state_size, native_battery,
+                                        sizeof(native_battery)) &&
+                                    native_battery[0] == 0x71u &&
+                                    native_battery[TEST_LIVE_RAM_BYTES + 9u] == 31u,
+                                    "state_writeback_lifecycle_failed_publish_keeps_new_core_state");
+    retro_deinit();
+
+    /* A refused load and invalid serialize calls must leave a valid replacement waiting. */
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_startup_start(0xC2u, 43u) &&
+                                    retro_unserialize(state_a, state_size),
+                                    "state_writeback_lifecycle_window_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram != NULL && rtc != NULL,
+                                    "state_writeback_lifecycle_live_regions_exist");
+    memcpy(ram, ram_b, sizeof(ram_b));
+    memcpy(rtc, rtc_b, sizeof(rtc_b));
+    imports = g_battery_import_calls;
+    STATE_WRITEBACK_LIFECYCLE_CHECK(!retro_unserialize(state_b, state_size - 1u) &&
+                                    g_battery_import_calls == imports &&
+                                    memcmp(ram, ram_b, sizeof(ram_b)) == 0 &&
+                                    memcmp(rtc, rtc_b, sizeof(rtc_b)) == 0,
+                                    "state_writeback_lifecycle_refused_state_preserves_window");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(!retro_serialize(NULL, state_size) &&
+                                    !retro_serialize(live_state, state_size - 1u) &&
+                                    g_battery_import_calls == imports &&
+                                    memcmp(ram, ram_b, sizeof(ram_b)) == 0 &&
+                                    memcmp(rtc, rtc_b, sizeof(rtc_b)) == 0,
+                                    "state_writeback_lifecycle_invalid_serializes_preserve_window");
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 2u &&
+                                    ram[0] == 0x71u && ram[2] == 0x71u && ram[3] == 31u &&
+                                    rtc[9] == 31u,
+                                    "state_writeback_lifecycle_later_valid_call_consumes_replacement");
+    retro_deinit();
+
+    /* RTC refusal is persistent while accepted RAM remains live across later loads and reset. */
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_startup_start(0xC3u, 44u) &&
+                                    retro_unserialize(state_a, state_size),
+                                    "state_writeback_lifecycle_rtc_refusal_target_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram != NULL && rtc != NULL,
+                                    "state_writeback_lifecycle_rtc_refusal_regions_exist");
+    uint8_t *const stable_ram = ram;
+    uint8_t *const stable_rtc = rtc;
+    memcpy(ram, ram_b, sizeof(ram_b));
+    memcpy(rtc, rtc_b, sizeof(rtc_b));
+    memcpy(frozen_rtc, rtc_b, sizeof(frozen_rtc));
+    imports = g_battery_import_calls;
+    g_battery_import_fail_call = imports + 2u;
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 2u &&
+                                    g_battery_import_failures == 1u &&
+                                    retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == stable_ram &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == stable_rtc &&
+                                    memcmp(rtc, frozen_rtc, sizeof(frozen_rtc)) == 0 &&
+                                    ram[0] == 0x71u && ram[2] == 0x71u && ram[3] == 17u,
+                                    "state_writeback_lifecycle_rtc_refusal_preserves_ram_progress");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(retro_unserialize(state_b, state_size) &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == stable_rtc &&
+                                    memcmp(rtc, frozen_rtc, sizeof(frozen_rtc)) == 0,
+                                    "state_writeback_lifecycle_rtc_refusal_survives_state_load");
+    retro_reset();
+    imports = g_battery_import_calls;
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports &&
+                                    retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == stable_ram &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == stable_rtc &&
+                                    memcmp(rtc, frozen_rtc, sizeof(frozen_rtc)) == 0,
+                                    "state_writeback_lifecycle_rtc_refusal_survives_reset");
+    retro_deinit();
+
+    /* A RAM refusal freezes that exposed region while an admitted RTC replacement reaches the core. */
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_startup_start(0xC4u, 45u) &&
+                                    retro_unserialize(state_a, state_size),
+                                    "state_writeback_lifecycle_ram_refusal_target_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram != NULL && rtc != NULL,
+                                    "state_writeback_lifecycle_ram_refusal_regions_exist");
+    uint8_t *const refused_ram = ram;
+    uint8_t *const admitted_rtc = rtc;
+    memcpy(ram, ram_b, sizeof(ram_b));
+    memcpy(rtc, rtc_b, sizeof(rtc_b));
+    memcpy(frozen_ram, ram_b, sizeof(frozen_ram));
+    imports = g_battery_import_calls;
+    g_battery_import_fail_call = imports + 1u;
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 2u &&
+                                    g_battery_import_failures == 1u &&
+                                    retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == refused_ram &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == admitted_rtc &&
+                                    memcmp(ram, frozen_ram, sizeof(frozen_ram)) == 0,
+                                    "state_writeback_lifecycle_ram_refusal_freezes_only_ram");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(retro_serialize(live_state, state_size),
+                                    "state_writeback_lifecycle_rtc_success_state_serializes");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_writeback_native_battery(
+                                        live_state, state_size, native_battery,
+                                        sizeof(native_battery)),
+                                    "state_writeback_lifecycle_rtc_success_snapshot_is_readable");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(native_battery[0] == 0x5Au &&
+                                    native_battery[2] == 0x5Au && native_battery[3] == 31u,
+                                    "state_writeback_lifecycle_guest_ram_keeps_old_ram_and_new_rtc");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(native_battery[TEST_LIVE_RAM_BYTES + 9u] == 31u,
+                                    "state_writeback_lifecycle_rtc_success_is_guest_native_data");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(retro_unserialize(state_b, state_size) &&
+                                    retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == refused_ram &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == admitted_rtc && rtc[9] == 31u,
+                                    "state_writeback_lifecycle_ram_refusal_survives_state_load");
+    memcpy(ram, ram_c, sizeof(ram_c));
+    memcpy(frozen_ram, ram_c, sizeof(frozen_ram));
+    memcpy(rtc, rtc_c, sizeof(rtc_c));
+    STATE_WRITEBACK_LIFECYCLE_CHECK(rtc[9] == 52u,
+                                    "state_writeback_lifecycle_accepted_rtc_candidate_is_changed");
+    imports = g_battery_import_calls;
+    retro_reset();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 1u,
+                                    "state_writeback_lifecycle_accepted_rtc_reconciles_before_reset");
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(
+                                    retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == refused_ram &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == admitted_rtc &&
+                                    memcmp(ram, frozen_ram, sizeof(frozen_ram)) == 0 && rtc[9] == 52u,
+                                    "state_writeback_lifecycle_refused_ram_and_admitted_rtc_survive_reset");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_writeback_capture_live_battery(
+                                        live_state, state_size, native_battery,
+                                        sizeof(native_battery)) &&
+                                    native_battery[0] == 0x71u &&
+                                    native_battery[2] == 0x71u && native_battery[3] == 52u &&
+                                    native_battery[TEST_LIVE_RAM_BYTES + 9u] == 52u,
+                                    "state_writeback_lifecycle_reset_guest_data_is_native");
+    retro_deinit();
+
+    /* If RAM import and its recovery snapshot both fail, poisoned scratch cannot reach RTC import. */
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_startup_start(0xC5u, 46u) &&
+                                    retro_unserialize(state_a, state_size),
+                                    "state_writeback_lifecycle_double_fault_target_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram != NULL && rtc != NULL,
+                                    "state_writeback_lifecycle_double_fault_regions_exist");
+    memcpy(ram, ram_b, sizeof(ram_b));
+    memcpy(rtc, rtc_b, sizeof(rtc_b));
+    memcpy(frozen_ram, ram_b, sizeof(frozen_ram));
+    memcpy(frozen_rtc, rtc_b, sizeof(frozen_rtc));
+    imports = g_battery_import_calls;
+    copies = g_battery_copy_calls;
+    g_battery_import_fail_call = imports + 1u;
+    g_battery_copy_fail_call = copies + 1u;
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 1u &&
+                                    g_battery_import_failures == 1u &&
+                                    g_battery_copy_failures == 1u &&
+                                    memcmp(ram, frozen_ram, sizeof(frozen_ram)) == 0 &&
+                                    memcmp(rtc, frozen_rtc, sizeof(frozen_rtc)) == 0,
+                                    "state_writeback_lifecycle_recovery_copy_double_fault_is_closed");
+    imports = g_battery_import_calls;
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports &&
+                                    memcmp(ram, frozen_ram, sizeof(frozen_ram)) == 0 &&
+                                    memcmp(rtc, frozen_rtc, sizeof(frozen_rtc)) == 0,
+                                    "state_writeback_lifecycle_double_fault_window_is_consumed");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_writeback_capture_live_battery(
+                                        live_state, state_size, native_battery,
+                                        sizeof(native_battery)) &&
+                                    native_battery[0] == 0x5Au &&
+                                    native_battery[TEST_LIVE_RAM_BYTES + 9u] == 17u,
+                                    "state_writeback_lifecycle_poisoned_recovery_never_imported");
+    retro_deinit();
+
+    /* Reset consumes a live pair before resetting execution, and unload saves then clears its lifetime. */
+    STATE_WRITEBACK_LIFECYCLE_CHECK(state_startup_start(0xC7u, 48u) &&
+                                    retro_unserialize(state_a, state_size),
+                                    "state_writeback_lifecycle_reset_target_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(ram != NULL && rtc != NULL,
+                                    "state_writeback_lifecycle_reset_regions_exist");
+    memcpy(ram, ram_b, sizeof(ram_b));
+    memcpy(rtc, rtc_b, sizeof(rtc_b));
+    imports = g_battery_import_calls;
+    retro_reset();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 2u,
+                                    "state_writeback_lifecycle_reset_reconciles_pair_first");
+    retro_run();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 2u &&
+                                    ram[0] == 0x71u && ram[2] == 0x71u && ram[3] == 31u &&
+                                    rtc[9] == 31u,
+                                    "state_writeback_lifecycle_reset_guest_observes_pair_once");
+    memcpy(ram, ram_c, sizeof(ram_c));
+    memcpy(rtc, rtc_c, sizeof(rtc_c));
+    frontend_save_and_unload();
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_frontend_store.ram_size == sizeof(ram_c) &&
+                                    g_frontend_store.rtc_size == sizeof(rtc_c) &&
+                                    memcmp(g_frontend_store.ram, ram_c, sizeof(ram_c)) == 0 &&
+                                    memcmp(g_frontend_store.rtc, rtc_c, sizeof(rtc_c)) == 0,
+                                    "state_writeback_lifecycle_unload_saves_current_frontend_bytes");
+    STATE_WRITEBACK_LIFECYCLE_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == NULL &&
+                                    retro_get_memory_data(RETRO_MEMORY_RTC) == NULL &&
+                                    retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == 0u &&
+                                    retro_get_memory_size(RETRO_MEMORY_RTC) == 0u &&
+                                    retro_serialize_size() == 0u,
+                                    "state_writeback_lifecycle_unload_clears_game_lifetime");
+    uint8_t *rom = make_rom(0x10u, 0x02u);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(rom != NULL,
+                                    "state_writeback_lifecycle_next_game_rom_allocates");
+    memcpy(rom + 0x150u, state_startup_guest, sizeof(state_startup_guest));
+    imports = g_battery_import_calls;
+    STATE_WRITEBACK_LIFECYCLE_CHECK(start(rom) == 0,
+                                    "state_writeback_lifecycle_next_game_starts");
+    frontend_load_store();
+    retro_run();
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_LIFECYCLE_CHECK(g_battery_import_calls == imports + 2u &&
+                                    ram != NULL && rtc != NULL &&
+                                    ram[0] == 0xD6u && ram[2] == 0xD6u && ram[3] == 52u &&
+                                    rtc[9] == 52u,
+                                    "state_writeback_lifecycle_next_game_imports_saved_regions");
+    frontend_save_and_unload();
+    g_fake_unix_time_available = false;
+    free(state_a);
+    free(state_b);
+    free(state_c);
+    free(live_state);
+    return 0;
+
+state_writeback_lifecycle_fail:
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    free(state_a);
+    free(state_b);
+    free(state_c);
+    free(live_state);
+    return 1;
+}
+
+#undef STATE_WRITEBACK_LIFECYCLE_CHECK
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -3874,6 +4247,7 @@ int main(int argc, char **argv)
         {"state_startup", state_startup},
         {"state_publish", state_publish},
         {"state_writeback", state_writeback},
+        {"state_writeback_lifecycle", state_writeback_lifecycle},
     };
     if (argc < 2)
         return 2;
