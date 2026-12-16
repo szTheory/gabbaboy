@@ -1988,14 +1988,21 @@ STATE_PIN_BASE_RUN = (
 # exact filters are complementary, and each checks exactly its slice of the expected inventory (LESSONS GB-CI-010).
 _ASAN_SHARD_BUILD = ("cmake --preset phase1-asan -DGBB_TEST_INSTALL_PREFIX=", "cmake --build --preset phase1-asan")
 _ASAN_SHARD_INVENTORY = "bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt"
+_ASAN_ACCEPTANCE_AND_DOCS = "'^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)'"
+_ASAN_NIGHTLY_ONLY = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
+_ASAN_SHARD_RESULT = "--output-on-failure --no-tests=error --output-junit ctest.xml"
+_ASAN_ACCEPTANCE_EXPECTED = (
+    f"grep -E {_ASAN_ACCEPTANCE_AND_DOCS} tests/expected-tests.txt | "
+    f"grep -vE {_ASAN_NIGHTLY_ONLY} > build-asan/expected-shard.txt"
+)
 CI_SANITIZER_SHARDS = {
     "linux-sanitizers-tests": _ASAN_SHARD_BUILD + (
-        "ctest --preset phase1-asan --parallel 4 -E '^acceptance_' --output-on-failure --no-tests=error --output-junit ctest.xml",
-        "grep -vE '^acceptance_' tests/expected-tests.txt > build-asan/expected-shard.txt",
+        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_ACCEPTANCE_AND_DOCS} {_ASAN_SHARD_RESULT}",
+        f"grep -vE {_ASAN_ACCEPTANCE_AND_DOCS} tests/expected-tests.txt > build-asan/expected-shard.txt",
         _ASAN_SHARD_INVENTORY),
     "linux-sanitizers-acceptance": _ASAN_SHARD_BUILD + (
-        "ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure --no-tests=error --output-junit ctest.xml",
-        "grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' > build-asan/expected-shard.txt",
+        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE_AND_DOCS} -E {_ASAN_NIGHTLY_ONLY} {_ASAN_SHARD_RESULT}",
+        _ASAN_ACCEPTANCE_EXPECTED,
         _ASAN_SHARD_INVENTORY),
 }
 # (command, status variable, conditional by design): the sanitizer step runs under set +e so it can always retain
@@ -5562,9 +5569,9 @@ def _mutations():
         _m("required-native stops waiting for the sanitizer acceptance shard", "ci.yml", "  required-native:\n",
            "      - linux-sanitizers-acceptance\n", "", "workflow-dependency"),
         _m("sanitizer shards stop being complementary", "ci.yml", "  linux-sanitizers-acceptance:\n",
-           "-R '^acceptance_'", "-R '^acceptance_cgb'", "required-command-not-executed"),
+           f"-R {_ASAN_ACCEPTANCE_AND_DOCS}", "-R '^acceptance_'", "required-command-not-executed"),
         _m("sanitizer acceptance shard checks the whole inventory instead of its slice", "ci.yml", "  linux-sanitizers-acceptance:\n",
-           "          grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' > build-asan/expected-shard.txt\n",
+           f"          {_ASAN_ACCEPTANCE_EXPECTED}\n",
            "          cp tests/expected-tests.txt build-asan/expected-shard.txt\n",
            "required-command-not-executed"),
         _m("sanitizer acceptance shard keeps the full stall replay", "ci.yml", "  linux-sanitizers-acceptance:\n",
