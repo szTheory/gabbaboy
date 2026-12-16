@@ -281,3 +281,10 @@ add_test(NAME libretro_state_metadata_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_NOTES_CHECKER}"
     --self-test --mode metadata --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(libretro_state_metadata libretro_state_metadata_controls PROPERTIES TIMEOUT 15)
+add_test(NAME libretro_state_notes
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_NOTES_CHECKER}"
+    --mode notes --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME libretro_state_notes_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_NOTES_CHECKER}"
+    --self-test --mode notes --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(libretro_state_notes libretro_state_notes_controls PROPERTIES TIMEOUT 15)

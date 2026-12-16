@@ -2098,3 +2098,5 @@ libretro_save_notes
 libretro_save_notes_controls
 libretro_state_metadata
 libretro_state_metadata_controls
+libretro_state_notes
+libretro_state_notes_controls

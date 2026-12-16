@@ -155,3 +155,39 @@ and [v1.22.2 `save.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/save.c
 The synthetic harness observed the modeled load, truncation, padding, and whole-region write-back
 sequence; it did not run an installed RetroArch build or a Steam Deck. This section makes no claim
 about save states, installation, release packaging, Deck behavior, or clock-file interoperability.
+
+## Libretro save states
+
+GabbaBoy refuses a state unless it was written by the exact GabbaBoy release and game ROM. Use the
+game's in-game save when moving between releases. Keep its `.srm` file across updates.
+
+A successful older state from the same release restores the cartridge RAM and RTC from that point,
+so loading it can roll back saved progress and game time. A frontend that opts into save-memory
+preservation can copy its existing `RETRO_MEMORY_SAVE_RAM` and `RETRO_MEMORY_RTC` regions before
+the state callback and write those same buffers back afterwards. The adapter reconciles changed,
+previously published regions at the next valid serialize or first run. Without that frontend
+writeback, the loaded state's RAM and RTC can replace the current save data. The synthetic C
+frontend harness reproduced the load and writeback ordering in pinned RetroArch v1.22.2
+[`runloop.c`](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/runloop.c#L4257-L4367)
+and [`task_save.c`](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/tasks/task_save.c#L981-L1107).
+
+No installed RetroArch build or Steam Deck was run. Phase 34 owns those acceptance checks and
+publication.
+
+The local optimized synthetic callback workload at source revision
+`a5d1575a78eb10634679f9709ee29dc3bfb0225e` used AppleClang 21.0.0.21000101 on macOS arm64. After
+two warm-up batches of 32 calls each, five measured batches of 32 production `retro_serialize` calls gave a
+3.63–4.00 ms per-call range with a 3.78 ms median for a 197,894-byte synthetic DMG MBC1 battery
+state, and a 2.40–2.43 ms range with a 2.41 ms median for a 189,702-byte synthetic CGB MBC3
+timer-only state. These figures characterize this synthetic `retro_serialize` workload on macOS
+arm64. The harness excludes real display and audio-device costs. These measurements do not qualify
+rewind, run-ahead, or netplay performance.
+
+### Ready-to-publish release note — Phase 34 handoff
+
+> GabbaBoy refuses save states from another release or game ROM. Use in-game saves to carry
+> progress between releases. Keep
+> the game's `.srm` file across updates. Restoring an older same-release state also restores its
+> older cartridge RAM and RTC and can roll that data back. If your frontend enables save-memory
+> preservation and writes the pre-load RAM and RTC buffers back after the state callback, it can
+> keep those existing saves.
