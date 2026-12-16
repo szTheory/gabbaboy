@@ -19,8 +19,18 @@ unavailable() {
   exit 0
 }
 
+digest=$(sha256sum "$assets/$archive_name")
+digest=${digest%% *}
+expected=$(<"$assets/$archive_name.sha256")
+[[ "$expected" == "$digest  $archive_name" ]] || { echo 'The launch package checksum differs' >&2; exit 1; }
+
 command -v flatpak >/dev/null || unavailable 'Flatpak is absent from the runner'
 command -v xvfb-run >/dev/null || unavailable 'the runner has no virtual X display'
+mkdir -p "$work/home" "$work/config" "$work/data" "$work/cache" "$work/state"
+export HOME="$work/home" FLATPAK_USER_DIR="$work/flatpak"
+export XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+export XDG_CACHE_HOME="$work/cache" XDG_STATE_HOME="$work/state"
+flatpak --version
 if ! flatpak info --user "$app" >/dev/null 2>&1; then
   [[ "${GITHUB_ACTIONS:-false}" == true ]] || unavailable 'the user-scoped Flatpak is not installed'
   if ! timeout --kill-after=5s 30s flatpak remote-add --user --if-not-exists flathub \
@@ -40,10 +50,6 @@ if ! timeout --kill-after=5s 30s flatpak run --user --command=true "$app" > "$wo
   unavailable "the runner could not start the Flatpak sandbox for $commit"
 fi
 
-digest=$(sha256sum "$assets/$archive_name")
-digest=${digest%% *}
-expected=$(<"$assets/$archive_name.sha256")
-[[ "$expected" == "$digest  $archive_name" ]] || { echo 'The launch package checksum differs' >&2; exit 1; }
 python3 -I -B "$root/.github/scripts/safe_extract_package.py" "$assets/$archive_name" "$work/extracted"
 prefix="$work/extracted/installed-prefix"
 core="$prefix/gabbaboy_libretro.so"
@@ -55,7 +61,8 @@ mkdir -p "$work/saves" "$work/states" "$work/system"
 cat > "$work/retroarch.cfg" <<EOF
 config_save_on_exit = "false"
 video_fullscreen = "false"
-video_driver = "null"
+video_driver = "gl"
+input_driver = "x"
 audio_driver = "null"
 savestate_auto_load = "false"
 savestate_auto_save = "false"
@@ -65,7 +72,7 @@ system_directory = "$work/system"
 libretro_info_path = "$prefix"
 EOF
 if ! timeout --kill-after=5s 60s xvfb-run -a flatpak run --user \
-     --unshare=network --filesystem="$work" "$app" \
+     --unshare=network --filesystem="$work" --env=HOME="$HOME" --env=LIBGL_ALWAYS_SOFTWARE=1 "$app" \
      --config "$work/retroarch.cfg" --verbose --max-frames=60 -L "$core" "$fixture" > "$work/run.log" 2>&1; then
   tail -n 25 "$work/run.log" >&2
   echo 'RetroArch failed after its Flatpak sandbox launched' >&2
