@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/szTheory/gabbaboy/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+
+### Features
+
+* **libretro:** support save states ([#182](https://github.com/szTheory/gabbaboy/issues/182)) ([f232300](https://github.com/szTheory/gabbaboy/commit/f232300abae47af24110e4c0506adddca8e2a7da))
+* package GabbaBoy for Steam Deck ([#183](https://github.com/szTheory/gabbaboy/issues/183)) ([b059716](https://github.com/szTheory/gabbaboy/commit/b059716f3f575ce0055e1477369f70eb53194a6a))
+
+
+### Bug Fixes
+
+* **ci:** skip budget ref lookup when the base keeps planning in a private submodule ([#179](https://github.com/szTheory/gabbaboy/issues/179)) ([1a1401b](https://github.com/szTheory/gabbaboy/commit/1a1401b98c958600fa8c765563522d32e8ae5418))
+
 ## [0.5.0](https://github.com/szTheory/gabbaboy/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 GabbaBoy v0.5.0 improves software emulation of DMG pixel transfer, including the fetch FIFO, window restarts, and object timing. The historical external DMG timing run executed four ROMs and recorded zero passes. CGB mode-3 timing and physical-console behavior remain outside the qualified scope.
