@@ -205,13 +205,18 @@ def check_module(path: Path) -> str:
     return symbols
 
 
-def check_runtime_metadata(info: dict[str, str], name: str, version: str, extensions: str) -> None:
+def check_runtime_metadata(info: dict[str, str], name: str, version: str, extensions: str,
+                           need_fullpath: bool, block_extract: bool) -> None:
     if name != info["corename"]:
         raise Reject("loaded core name does not match the configured .info")
     if version != info["display_version"]:
         raise Reject("loaded library_version does not match the configured .info display_version")
     if extensions != info["supported_extensions"]:
         raise Reject("loaded extensions do not match the configured .info")
+    if need_fullpath:
+        raise Reject("loaded module need_fullpath must allow the frontend to supply ROM bytes")
+    if block_extract:
+        raise Reject("loaded module block_extract must allow frontend archive extraction")
 
 
 def verify_runtime_info(module_path: Path, info: dict[str, str]) -> None:
@@ -244,7 +249,7 @@ def verify_runtime_info(module_path: Path, info: dict[str, str]) -> None:
     name = decode(actual.library_name, "library_name")
     version = decode(actual.library_version, "library_version")
     extensions = decode(actual.valid_extensions, "valid_extensions")
-    check_runtime_metadata(info, name, version, extensions)
+    check_runtime_metadata(info, name, version, extensions, actual.need_fullpath, actual.block_extract)
 
 
 def verify_paths(module_path: Path, info_path: Path, load: bool) -> None:
@@ -276,13 +281,23 @@ def self_test() -> None:
     try:
         check_runtime_metadata({"corename": "GabbaBoy", "display_version": "0.5.0",
                                 "supported_extensions": "gb|gbc|dmg|cgb"},
-                               "GabbaBoy", "0.5.1", "gb|gbc|dmg|cgb")
+                               "GabbaBoy", "0.5.1", "gb|gbc|dmg|cgb", False, False)
     except Reject as error:
         if "display_version" not in str(error):
             raise Reject("version mismatch control failed for an unrelated reason") from error
         controls += 1
     else:
         raise Reject("version mismatch refusal control was accepted")
+    metadata = {"corename": "GabbaBoy", "display_version": "0.5.0", "supported_extensions": "gb|gbc|dmg|cgb"}
+    for need_fullpath, block_extract, field in ((True, False, "need_fullpath"), (False, True, "block_extract")):
+        try:
+            check_runtime_metadata(metadata, "GabbaBoy", "0.5.0", "gb|gbc|dmg|cgb", need_fullpath, block_extract)
+        except Reject as error:
+            if field not in str(error):
+                raise Reject(f"{field} control failed for an unrelated reason") from error
+            controls += 1
+        else:
+            raise Reject(f"{field} refusal control was accepted")
     try:
         check_exports("  1: 0000000000000000 0 FUNC GLOBAL DEFAULT 1 retro_api_version\n")
     except Reject as error:

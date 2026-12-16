@@ -143,12 +143,14 @@ read -r -p 'Private backup directory: ' BACKUP_DIR
 if test -f "$BACKUP_DIR/core/gabbaboy_libretro.so"; then
   cp -p -- "$BACKUP_DIR/core/gabbaboy_libretro.so" "$CORE_DIR/gabbaboy_libretro.so"
 else
-  mv -- "$CORE_DIR/gabbaboy_libretro.so" "$BACKUP_DIR/core/no-previous-core.so"
+  rollback_core=$(mktemp -d "$BACKUP_DIR/core/rollback.XXXXXX")
+  mv -- "$CORE_DIR/gabbaboy_libretro.so" "$rollback_core/"
 fi
 if test -f "$BACKUP_DIR/info/gabbaboy_libretro.info"; then
   cp -p -- "$BACKUP_DIR/info/gabbaboy_libretro.info" "$INFO_DIR/gabbaboy_libretro.info"
 else
-  mv -- "$INFO_DIR/gabbaboy_libretro.info" "$BACKUP_DIR/info/no-previous-info.info"
+  rollback_info=$(mktemp -d "$BACKUP_DIR/info/rollback.XXXXXX")
+  mv -- "$INFO_DIR/gabbaboy_libretro.info" "$rollback_info/"
 fi
 ```
 

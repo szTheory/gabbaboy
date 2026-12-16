@@ -117,11 +117,11 @@ def pack(tree: Path, archive: Path, epoch: int) -> None:
 
 
 def build(root: Path, output: Path, revision: str, version: str) -> None:
-    if git(root, "rev-parse", "HEAD").strip() != revision:
-        raise ValueError("build checkout does not match exact source commit")
+    if root != TRUSTED_ROOT or git(root, "rev-parse", "HEAD").strip() != revision:
+        raise ValueError("build and verification tools must come from the exact source checkout")
     if git(root, "status", "--porcelain", "--untracked-files=all", "--", "CMakeLists.txt", "cmake", "src",
-           "include", "LICENSE"):
-        raise ValueError("build inputs have staged, modified or untracked source paths")
+           "include", "fixtures", "LICENSE", "THIRD_PARTY_NOTICES.md", ".github/scripts", "tests/scripts"):
+        raise ValueError("build inputs or verification tools contain staged, modified or untracked paths")
     if output.exists() or output.is_symlink():
         raise ValueError("package output directory already exists")
     epoch = int(git(root, "show", "-s", "--format=%ct", revision).strip())
