@@ -62,6 +62,7 @@ static unsigned g_battery_import_failures;
 static unsigned g_battery_copy_calls;
 static unsigned g_battery_copy_fail_call;
 static unsigned g_battery_copy_failures;
+static unsigned g_state_size_calls;
 
 enum { TEST_RTC_REGION_SIZE = 29 };
 static struct {
@@ -104,6 +105,13 @@ gbb_error gbb_libretro_test_copy_battery(const gbb_instance *instance, uint8_t *
         return GBB_INVALID_ARGUMENT;
     }
     return gbb_copy_battery(instance, bytes, capacity);
+}
+
+/* Count only candidate-admission queries so lifecycle checks can prove the callback reads the cached size. */
+gbb_error gbb_libretro_test_state_size(const gbb_instance *instance, size_t *out_size)
+{
+    ++g_state_size_calls;
+    return gbb_state_size(instance, out_size);
 }
 
 static void frontend_log(enum retro_log_level level, const char *format, ...)
@@ -1820,6 +1828,188 @@ state_replay_fail:
 
 #undef STATE_REPLAY_REQUIRE
 
+static uint32_t state_test_read_u32_le(const uint8_t bytes[4])
+{
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+/* Independent test-side CRC reference, including the documented CRC-32/ISO-HDLC check vector. */
+static uint32_t state_test_crc32(const uint8_t *bytes, size_t size)
+{
+    uint32_t crc = UINT32_C(0xFFFFFFFF);
+    for (size_t i = 0; i < size; ++i) {
+        crc ^= bytes[i];
+        for (unsigned bit = 0; bit < 8u; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1u) ? UINT32_C(0xEDB88320) : 0u);
+    }
+    return crc ^ UINT32_C(0xFFFFFFFF);
+}
+
+static int state_test_all_bytes(const uint8_t *bytes, size_t size, uint8_t value)
+{
+    for (size_t i = 0; i < size; ++i)
+        if (bytes[i] != value)
+            return 0;
+    return 1;
+}
+
+static int state_overlong_input_rejected(const void *bytes, size_t size)
+{
+    return !retro_unserialize(bytes, size);
+}
+
+#define STATE_ENVELOPE_REQUIRE(condition) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, #condition); goto state_envelope_fail; \
+} } while (0)
+
+static int state_envelope(void)
+{
+    uint8_t *state = NULL;
+    uint8_t *long_output = NULL;
+    uint8_t *overlong_input = NULL;
+    uint8_t *cgb_state = NULL;
+    uint8_t *rom = make_rom(0x03, 0x02); /* MBC1 RAM + battery gives a distinct native size and pending import. */
+    if (rom == NULL)
+        return 1;
+    g_state_size_calls = 0u;
+    g_battery_import_calls = 0u;
+    const int started = start(rom);
+    rom = NULL; /* start owns and frees the synthetic ROM on both outcomes. */
+    STATE_ENVELOPE_REQUIRE(started == 0);
+
+    const size_t dmg_size = retro_serialize_size();
+    STATE_ENVELOPE_REQUIRE(dmg_size > 20u);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 1u);
+    for (unsigned i = 0; i < 8u; ++i)
+        STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 1u);
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 0u);
+    STATE_ENVELOPE_REQUIRE(dmg_size <= SIZE_MAX - 32u);
+
+    state = malloc(dmg_size);
+    long_output = malloc(dmg_size + 11u);
+    STATE_ENVELOPE_REQUIRE(state != NULL && long_output != NULL);
+    memset(state, 0x5Au, dmg_size);
+    STATE_ENVELOPE_REQUIRE(!retro_serialize(NULL, dmg_size));
+    STATE_ENVELOPE_REQUIRE(!retro_serialize(state, dmg_size - 1u));
+    STATE_ENVELOPE_REQUIRE(state_test_all_bytes(state, dmg_size, 0x5Au));
+    STATE_ENVELOPE_REQUIRE(!retro_unserialize(NULL, dmg_size));
+    STATE_ENVELOPE_REQUIRE(!retro_unserialize(state, dmg_size - 1u));
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 0u);
+
+    memset(long_output, 0xA5u, dmg_size + 11u);
+    STATE_ENVELOPE_REQUIRE(retro_serialize(long_output, dmg_size + 11u));
+    STATE_ENVELOPE_REQUIRE(state_test_all_bytes(long_output + dmg_size, 11u, 0xA5u));
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 1u);
+    memcpy(state, long_output, dmg_size);
+    STATE_ENVELOPE_REQUIRE(state_test_crc32((const uint8_t *)"123456789", 9u) == UINT32_C(0xCBF43926));
+    STATE_ENVELOPE_REQUIRE(memcmp(state, "GBLR", 4u) == 0);
+    STATE_ENVELOPE_REQUIRE(state[4] == 1u);
+    STATE_ENVELOPE_REQUIRE(state[5] == 0u);
+    STATE_ENVELOPE_REQUIRE(state[6] == 0u);
+    STATE_ENVELOPE_REQUIRE(state[7] == 0u);
+    STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 8u) <= 48u);
+    STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 12u) < 8388608u);
+    STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 16u) == state_test_crc32(state, 16u));
+    STATE_ENVELOPE_REQUIRE(memcmp(state + 20u, "GBBS", 4u) == 0);
+    STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 20u + 56u) == dmg_size - 20u);
+
+    /* Reload the same identity to re-arm the ordinary first-run import, then reject bad shapes before it. */
+    rom = make_rom(0x03, 0x02);
+    STATE_ENVELOPE_REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    const struct retro_game_info same_game = {NULL, rom, ROM_BYTES, NULL};
+    const bool same_loaded = retro_load_game(&same_game);
+    free(rom);
+    rom = NULL;
+    STATE_ENVELOPE_REQUIRE(same_loaded);
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 2u);
+
+    const size_t overlong_size = dmg_size + 13u;
+    overlong_input = malloc(overlong_size);
+    STATE_ENVELOPE_REQUIRE(overlong_input != NULL);
+    memcpy(overlong_input, state, dmg_size);
+    memset(overlong_input + dmg_size, 0xC3u, 13u);
+    memset(long_output, 0x6Bu, dmg_size + 11u);
+    STATE_ENVELOPE_REQUIRE(!retro_serialize(NULL, dmg_size));
+    STATE_ENVELOPE_REQUIRE(!retro_serialize(long_output, dmg_size - 1u));
+    STATE_ENVELOPE_REQUIRE(state_test_all_bytes(long_output, dmg_size + 11u, 0x6Bu));
+    STATE_ENVELOPE_REQUIRE(!retro_unserialize(NULL, dmg_size));
+    STATE_ENVELOPE_REQUIRE(!retro_unserialize(state, dmg_size - 1u));
+    STATE_ENVELOPE_REQUIRE(state_overlong_input_rejected(overlong_input, overlong_size));
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 1u);
+
+    STATE_ENVELOPE_REQUIRE(retro_serialize(state, dmg_size));
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 2u);
+    STATE_ENVELOPE_REQUIRE(retro_unserialize(state, dmg_size));
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 2u);
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
+    retro_reset();
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 2u);
+    retro_run();
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
+
+    rom = make_rom(0xFC, 0x00); /* Unsupported Pocket Camera candidate leaves the admitted game untouched. */
+    STATE_ENVELOPE_REQUIRE(rom != NULL);
+    fix_checksum(rom);
+    const struct retro_game_info refused_game = {NULL, rom, ROM_BYTES, NULL};
+    const bool refused_loaded = retro_load_game(&refused_game);
+    free(rom);
+    rom = NULL;
+    STATE_ENVELOPE_REQUIRE(!refused_loaded);
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 2u);
+
+    rom = make_rom(0x00, 0x00);
+    STATE_ENVELOPE_REQUIRE(rom != NULL);
+    rom[0x143] = 0x80u;
+    fix_checksum(rom);
+    const struct retro_game_info cgb_game = {NULL, rom, ROM_BYTES, NULL};
+    const bool cgb_loaded = retro_load_game(&cgb_game);
+    free(rom);
+    rom = NULL;
+    STATE_ENVELOPE_REQUIRE(cgb_loaded);
+    const size_t cgb_size = retro_serialize_size();
+    STATE_ENVELOPE_REQUIRE(cgb_size > 20u && cgb_size != dmg_size);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 3u);
+    cgb_state = malloc(cgb_size);
+    STATE_ENVELOPE_REQUIRE(cgb_state != NULL);
+    STATE_ENVELOPE_REQUIRE(retro_serialize(cgb_state, cgb_size));
+    STATE_ENVELOPE_REQUIRE(memcmp(cgb_state, "GBLR", 4u) == 0);
+    STATE_ENVELOPE_REQUIRE(memcmp(cgb_state + 20u, "GBBS", 4u) == 0);
+    STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(cgb_state + 20u + 56u) == cgb_size - 20u);
+    retro_reset();
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == cgb_size);
+    retro_run();
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == cgb_size);
+    STATE_ENVELOPE_REQUIRE(g_state_size_calls == 3u);
+
+    retro_unload_game();
+    STATE_ENVELOPE_REQUIRE(retro_serialize_size() == 0u);
+    STATE_ENVELOPE_REQUIRE(!retro_serialize(cgb_state, cgb_size));
+    STATE_ENVELOPE_REQUIRE(!retro_unserialize(cgb_state, cgb_size));
+    retro_deinit();
+    free(state);
+    free(long_output);
+    free(overlong_input);
+    free(cgb_state);
+    return 0;
+
+state_envelope_fail:
+    free(rom);
+    free(state);
+    free(long_output);
+    free(overlong_input);
+    free(cgb_state);
+    retro_deinit();
+    return 1;
+}
+
+#undef STATE_ENVELOPE_REQUIRE
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -1842,6 +2032,7 @@ int main(int argc, char **argv)
         {"battery_layout", battery_layout},
         {"battery_copy_failure", battery_copy_failure},
         {"state_replay", state_replay},
+        {"state_envelope", state_envelope},
     };
     if (argc < 2)
         return 2;

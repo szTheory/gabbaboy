@@ -258,6 +258,17 @@ static gbb_error adapter_copy_battery(gbb_instance *instance, uint8_t *bytes, si
 #endif
 }
 
+/* The test harness counts ROM-admission queries to ensure public callbacks use the cached lifetime size. */
+static gbb_error adapter_state_size(gbb_instance *instance, size_t *out_size)
+{
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern gbb_error gbb_libretro_test_state_size(const gbb_instance *source, size_t *size);
+    return gbb_libretro_test_state_size(instance, out_size);
+#else
+    return gbb_state_size(instance, out_size);
+#endif
+}
+
 static void apply_clock_catch_up(void)
 {
     const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
@@ -511,7 +522,7 @@ bool retro_load_game(const struct retro_game_info *content)
     }
 
     size_t state_payload_size = 0u;
-    const gbb_error state_size_result = gbb_state_size(instance, &state_payload_size);
+    const gbb_error state_size_result = adapter_state_size(instance, &state_payload_size);
     if (state_size_result != GBB_OK || state_payload_size == 0u ||
         state_payload_size > SIZE_MAX - STATE_ENVELOPE_SIZE) {
         gbb_destroy(instance);

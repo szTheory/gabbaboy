@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_envelope)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -166,6 +166,12 @@ gbb_libretro_adapter_mutant(skip_native_restore
         gbb_load_state(game.instance, bytes + STATE_ENVELOPE_SIZE, game.state_payload_size);]=]
   [=[const gbb_error load_result = GBB_OK;]=]
   state_replay "" state_replay_output_matches)
+
+# The overlong caller owns a real allocation, while the adapter still passes its cached payload length to core.
+gbb_libretro_adapter_mutant(allow_long_state
+  [=[if (len != game.state_size) {]=]
+  [=[if (len < game.state_size) {]=]
+  state_envelope "" state_overlong_input_rejected)
 
 # Keep the player-facing save limits bound to this exact committed support ledger.
 add_test(NAME libretro_save_notes
