@@ -2,6 +2,16 @@
 
 ## [0.6.0](https://github.com/szTheory/gabbaboy/compare/v0.5.0...v0.6.0) (2026-12-16)
 
+GabbaBoy v0.6.0 adds a Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.0/docs/steam-deck.md).
+
+- GabbaBoy refuses save states from another release or game ROM. Use in-game saves to carry progress between releases and keep the game's `.srm` file across updates.
+- Restoring an older same-release state also restores its older cartridge RAM and RTC and can roll back progress. A frontend can preserve its existing save memory by enabling that option and writing the pre-load RAM and RTC buffers back after the state callback.
+- Save states load only in the exact GabbaBoy release that wrote them.
+- Host mode is POSIX-only; Windows refuses `--save-dir`.
+- No CGB game-level evidence exists. The macOS player archive is unsigned and not notarized.
+- [v0.6.0 support ledger](https://github.com/szTheory/gabbaboy/blob/v0.6.0/docs/support/v0.6.0.md)
+- Instruction count: +9.6% versus v0.2.0 (receipt: tests/baseline/perf-attribution-v1.json; measured at f80bdf54c6c7).
+- The Ir attribution figure was measured at f80bdf54c6c7 on main before the release commit; the release-binding Ir check is the perf-gate receipt verified at the tagged source.
 
 ### Features
 

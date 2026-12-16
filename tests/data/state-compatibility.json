@@ -189,6 +189,18 @@
       "approval_basis": "The owner adopted D-298 before Phase 26 implementation; this plan executes that decision.",
       "approved_by": "phase-owner",
       "base_revision": "cd722b8e9b8fccdef1e4e196f0ceef12b020abbd",
+      "current_phase_evidence": {
+        "current_fork_source_revision": "f7d76df20c6002eb411bae9498bc1dcaf0de855b",
+        "expectations": {
+          "reference": "phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md",
+          "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
+        },
+        "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
+        "summary": {
+          "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
+          "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
+        }
+      },
       "decision": "D-298 advances both state compatibility tokens from 1/1 to 2/2 before fetched PPU state is serialized.",
       "decision_refs": [
         "DECISIONS.md#D-298",
@@ -199,18 +211,6 @@
         "description": "Completed Plan 26-06 pins nine fetch-latch fields, public continuations and target-only omission controls at implementation revision 459c953c05a64096735bc727d8fb3609cd18fa80.",
         "revision": "2824491d470426bffee3ed2c78cdc6c9425d6711",
         "summary_path": "phase:GB-26-fetch-latched-dmg-pixels/26-06-SUMMARY.md"
-      },
-      "current_phase_evidence": {
-        "expectations": {
-          "reference": "phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md",
-          "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
-        },
-        "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
-        "current_fork_source_revision": "f7d76df20c6002eb411bae9498bc1dcaf0de855b",
-        "summary": {
-          "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
-          "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
-        }
       },
       "id": "dmg-fetch-latches-format-break",
       "kind": "format-change",
@@ -246,6 +246,18 @@
       "approval_basis": "The owner adopted D-298 before Phase 26 implementation; this plan executes that decision.",
       "approved_by": "phase-owner",
       "base_revision": "7acd3a6e8888ab9d2e03276a9564bc2d015c92b1",
+      "current_phase_evidence": {
+        "current_fork_source_revision": "f7d76df20c6002eb411bae9498bc1dcaf0de855b",
+        "expectations": {
+          "reference": "phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md",
+          "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
+        },
+        "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
+        "summary": {
+          "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
+          "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
+        }
+      },
       "decision": "D-298 advances both state compatibility tokens from 1/1 to 2/2 before fetched PPU state is serialized; this disposition records the same accepted transition against the current protected main base.",
       "decision_refs": [
         "DECISIONS.md#D-298",
@@ -256,18 +268,6 @@
         "description": "Completed Plan 26-06 pins nine fetch-latch fields, public continuations and target-only omission controls at implementation revision 459c953c05a64096735bc727d8fb3609cd18fa80.",
         "revision": "2824491d470426bffee3ed2c78cdc6c9425d6711",
         "summary_path": "phase:GB-26-fetch-latched-dmg-pixels/26-06-SUMMARY.md"
-      },
-      "current_phase_evidence": {
-        "expectations": {
-          "reference": "phase:GB-27-window-and-object-timing/27-EXPECTATIONS.md",
-          "revision": "d023fcef6639a18843433260d7cee4cccdb845d1"
-        },
-        "fork_source_revision": "f67f3acd5ca9f3f5a89ef65e63c3269aaafb3425",
-        "current_fork_source_revision": "f7d76df20c6002eb411bae9498bc1dcaf0de855b",
-        "summary": {
-          "reference": "phase:GB-27-window-and-object-timing/27-06-SUMMARY.md",
-          "revision": "b2dedf5e0f0744497408dd00a0c52ff63364cda7"
-        }
       },
       "id": "dmg-fetch-latches-format-break-main-base",
       "kind": "format-change",
@@ -379,6 +379,51 @@
       },
       "tokens_before": {
         "behavior_version": 2,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 5,
+          "patch": 0
+        }
+      }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "State-load identity remains bound to the exact GabbaBoy release.",
+        "The release header and its checksum change the canonical native state hashes.",
+        "Format version 2 and behavior version 3 stay in effect. Battery saves remain the cross-version persistence path."
+      ],
+      "approval_basis": "Delegated release orchestration under AGENTS.md applies the exact-release state policy to the owner-authorized v0.6.0 release.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "b059716f3f575ce0055e1477369f70eb53194a6a",
+      "decision": "Advance the exact native state release token from 0.5.0 to 0.6.0 and compile the three canonical fixtures with that token.",
+      "decision_refs": [
+        "DECISIONS.md#D-113",
+        "DECISIONS.md#D-120"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the state-load compatibility contract. This release retains exact-release refusal with the already-adopted format and behavior tokens.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "release-0.6.0-state-version",
+      "kind": "release-change",
+      "new_golden_sha256": "7548a354f879fd08f67e60d2a12ed6599b20d9771c846c6f8c36be110b7f123a",
+      "old_golden_sha256": "134df028aa8c6dab87dcf929d0121cd6219beafaa61ad03de254f1c72791a51f",
+      "rationale": "The exact release header changes the compiled native-state byte digests. Cross-release loads stay rejected and battery saves use their existing persistence format.",
+      "required_token": "release",
+      "tokens_after": {
+        "behavior_version": 3,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 3,
         "format_version": 2,
         "release": {
           "major": 0,
