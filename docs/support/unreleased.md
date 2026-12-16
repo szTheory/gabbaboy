@@ -167,9 +167,8 @@ preservation can copy its existing `RETRO_MEMORY_SAVE_RAM` and `RETRO_MEMORY_RTC
 the state callback and write those same buffers back afterwards. The adapter reconciles changed,
 previously published regions at the next valid serialize or first run. Without that frontend
 writeback, the loaded state's RAM and RTC can replace the current save data. The synthetic C
-frontend harness reproduced the load and writeback ordering in pinned RetroArch v1.22.2
-[`runloop.c`](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/runloop.c#L4257-L4367)
-and [`task_save.c`](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/tasks/task_save.c#L981-L1107).
+frontend harness reproduced the save-memory backup, state load, and restore order in the pinned
+[RetroArch v1.22.2 state-load callback](https://github.com/libretro/RetroArch/blob/69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576/tasks/task_save.c#L968-L1035).
 
 No installed RetroArch build or Steam Deck was run. Phase 34 owns those acceptance checks and
 publication.
