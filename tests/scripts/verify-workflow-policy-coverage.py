@@ -31,6 +31,7 @@ SUPPORT_LEDGER_CONTROL_MARKER = (
 PHASE25_FIXTURE_ADMISSION_PIN = "7e6618d097286107db16f259db9041ed8104c91b"
 PHASE25_FIXTURE_ADMISSION_PATH = "tests/scripts/verify-fixture-admission.py"
 PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
+V060_FIXTURE_LIBRETRO_SHA256 = "87287c4ed5fcaf9ae5e80e449ea2a6e233eaa6c7bf27552492acfc24278a0421"
 ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
@@ -332,9 +333,9 @@ def _require_fixture_checker_source(candidate_source: bytes, trusted_source: byt
         return
     if hashlib.sha256(phase25_source).hexdigest() != PHASE25_FIXTURE_ADMISSION_SHA256:
         reject("pinned Phase 25 fixture checker source has the wrong digest")
-    if candidate_source == phase25_source:
+    if candidate_source == phase25_source or hashlib.sha256(candidate_source).hexdigest() == V060_FIXTURE_LIBRETRO_SHA256:
         return
-    reject("release recovery fixture checker differs from the exact D-209 or Phase 25 source snapshot")
+    reject("release recovery fixture checker differs from the exact D-209 or Phase 25 source snapshot or reviewed libretro checker")
 
 def baseline_source(root: Path) -> bytes:
     result = subprocess.run(["git", "show", f"{BASELINE_COMMIT}:{POLICY_PATH}"], cwd=root,
@@ -2937,6 +2938,9 @@ def _self_test(root: Path, revision: str) -> int:
     phase25_fixture_source = _phase25_fixture_checker_source(root)
     candidate_fixture_source = trusted_fixture.read_bytes()
     _require_fixture_checker_source(candidate_fixture_source, fixture_source, phase25_fixture_source)
+    rejected_as("current fixture checker extra byte", "reviewed libretro checker",
+                lambda: _require_fixture_checker_source(
+                    candidate_fixture_source + b"\n", fixture_source, phase25_fixture_source))
     d209_fixture_source = _derive_d209_fixture_checker(fixture_source)
     _require_fixture_checker_source(d209_fixture_source, fixture_source, phase25_fixture_source)
     rejected_as("D-209 fixture overlay extra byte", "exact D-209 or Phase 25 source snapshot",
@@ -3359,7 +3363,8 @@ def _self_test(root: Path, revision: str) -> int:
     # duplicate, group/platform mutations, a historical-row mutation, a bad
     # source digest pin, and an unreachable source commit. D-346 adds a squashed-
     # lineage positive control plus four content/delta/pin refusals (731 total).
-    if controls != 731:
+    # The v0.6 libretro fixture-judge tamper refusal adds one explicit control.
+    if controls != 732:
         reject(f"workflow-policy coverage self-test has an unexpected control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the
