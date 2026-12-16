@@ -1429,12 +1429,13 @@ def _step_events(step: dict) -> list[Event]:
 
 def require_call(workflow: str, job_id: str, job: dict, command_text: str, *, conditional: bool = False,
                  errexit_off: bool = False, status_var: str = "", after_step: int = 0, allow_always: bool = False,
-                 contains: tuple[str, ...] = ()) -> tuple[int, int]:
+                 contains: tuple[str, ...] = (), step_guard: str = "") -> tuple[int, int]:
     """Prove the job runs `command_text` as a reachable, fatal statement; return its (step, statement) position."""
     words, assigns = expected_command(command_text)
     for number, step in enumerate(job.get("steps", [])):
         always = allow_always and str(step.get("if", "")).strip() in ("always()", "${{ always() }}")
-        if number < after_step or ("if" in step and not always) or not _runs_under_errexit(step) or not step.get("run"):
+        guard_matches = _normalise_if(step.get("if", "")) == step_guard if step_guard else "if" not in step or always
+        if number < after_step or not guard_matches or not _runs_under_errexit(step) or not step.get("run"):
             continue
         events = _step_events(step)
         for event in events:
@@ -1691,6 +1692,7 @@ RELEASE_ROLES = {
     "publish-qualified-release": "residual",
     "candidate-corpus": "producer",
     "candidate-performance": "producer",
+    "candidate-libretro": "producer",
     "candidate-fuzz": "trusted-reader",
     "attach-v02-evidence": "attacher",
 }
@@ -1718,6 +1720,11 @@ TOKEN_SCOPE_EXEMPT = {
 RELEASE_ARTIFACTS = {
     "candidate-corpus": ("release-evidence-corpus", ("build/cgb-corpus-receipt.json", "build/support-ledger.json")),
     "candidate-performance": ("release-evidence-performance", ("build/v02-performance-receipt.json",)),
+    "candidate-libretro": ("release-evidence-libretro", (
+        "build/libretro-assets/gabbaboy-libretro-linux-x64.tar.gz",
+        "build/libretro-assets/gabbaboy-libretro-linux-x64.tar.gz.sha256",
+        "build/libretro-assets/gabbaboy-libretro-linux-x64-build-receipt.json",
+    )),
     "candidate-fuzz": ("release-evidence-fuzz", ("build/ci-fuzz/v02-fuzz-receipt.json",
                                                    "build/ci-fuzz/perf-gate/perf-gate-receipt.json",
                                                    "build/ci-fuzz/perf-gate-run.json")),
@@ -1823,6 +1830,9 @@ _MANIFEST_ARCHIVE_DOWNLOAD = ('python3 -I trusted/.github/scripts/download-relea
 RELEASE_REQUIRED = {
     "candidate-corpus": (_RELEASE_SUBJECT, _CORPUS_BUILD) + REHEARSAL_REQUIRED["corpus"][2:],
     "candidate-performance": (_RELEASE_SUBJECT,) + REHEARSAL_REQUIRED["performance"],
+    "candidate-libretro": (
+        'python3 -I -B .github/scripts/package-libretro.py build --source-root . --source-sha "$SOURCE_SHA" --directory build/libretro-assets',
+    ),
     "candidate-fuzz": (
         '[[ "$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)" == "$SOURCE_SHA" ]]',
         'gh run download "$run_id" --repo "$GH_REPO" --name "v02-fuzz-$run_id-$attempt" --dir build/ci-fuzz',
@@ -1883,12 +1893,18 @@ RELEASE_GUARD_EXPRESSIONS = {
     ("candidate-macos",): "always() && needs.candidate.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("candidate-windows",): "always() && needs.candidate-macos.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("publish-qualified-release",): "always() && needs.candidate.result == 'success' && needs.candidate-macos.result == 'success' && needs.candidate-windows.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-platform-manifest.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
+    ("publish-qualified-release", "Publish the one qualified draft"): "env.RELEASE_TAG != 'v0.6.0'",
     ("candidate-macos", "Build and package macOS arm64 core once"): _REUSE_MACOS_GUARD,
     ("candidate-macos", "Build pinned SDL player and verify extracted package"): _REUSE_MACOS_GUARD,
     ("candidate-macos", "Attach macOS candidate bytes to the unpublished draft"): _REUSE_MACOS_GUARD,
     ("candidate-windows", "Build and package Windows x64 core once"): _REUSE_WINDOWS_GUARD,
     ("candidate-windows", "Attach Windows bytes to the unpublished draft"): _REUSE_WINDOWS_GUARD,
 }
+LEGACY_PUBLICATION_GUARD = RELEASE_GUARD_EXPRESSIONS[("publish-qualified-release", "Publish the one qualified draft")]
+LIBRETRO_BUILD_CALL = ('python3 -I -B .github/scripts/package-libretro.py build --source-root . '
+                       '--source-sha "$SOURCE_SHA" --directory build/libretro-assets')
+LIBRETRO_VERIFY_CALL = ('python3 -I trusted/.github/scripts/package-libretro.py verify --source-root trusted '
+                        '--source-sha "$SOURCE_SHA" --directory ')
 
 
 def _normalise_if(expression) -> str:
@@ -2039,14 +2055,14 @@ CI_PERF_GATE_CONDITION = (
     f"({CI_QUALIFICATION_PUSH}) || ({CI_PULL_REQUEST_FULL_CONDITION})"
 )
 CI_RELEASE_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
-CI_RELEASE_EVIDENCE_CONDITION = f"{CI_RELEASE_PUSH} && needs.changes.outputs.v050_release == 'true'"
+CI_RELEASE_EVIDENCE_CONDITION = f"{CI_RELEASE_PUSH} && needs.changes.outputs.qualified_release == 'true'"
 CI_RELEASE_PUSH_SCRIPT = """\
 set -euo pipefail
 if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then exit 0; fi
 before=$(git show "$PUSH_BEFORE:.release-please-manifest.json" | jq -er '.["."]')
 after=$(git show "$GITHUB_SHA:.release-please-manifest.json" | jq -er '.["."]')
-if [[ "$before" == 0.4.0 && "$after" == 0.5.0 ]]; then
-  echo 'v050_release=true' >> "$GITHUB_OUTPUT"
+if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.5.0:0.6.0 ]]; then
+  echo 'qualified_release=true' >> "$GITHUB_OUTPUT"
 fi
 """
 CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
@@ -2310,6 +2326,11 @@ def check_rehearsal(root: Path) -> None:
     for job_id, commands in REHEARSAL_REQUIRED.items():
         for command in commands:
             require_call(name, job_id, tree["jobs"][job_id], command)
+    require_call(name, "package", tree["jobs"]["package"], LIBRETRO_BUILD_CALL,
+                 step_guard="env.RELEASE_TAG == 'v0.6.0'")
+    require_call(name, "package", tree["jobs"]["package"],
+                 "bash .github/scripts/smoke-libretro-flatpak.sh build/libretro-assets",
+                 step_guard="env.RELEASE_TAG == 'v0.6.0'")
     for job_id in ("performance", "aggregate"):
         _check_performance_qualification(name, tree["jobs"][job_id], job_id)
 
@@ -2739,13 +2760,13 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     if changes.get("outputs", {}).get("kind") != "${{ steps.classify.outputs.kind }}":
         raise Reject("planning-lane", "ci.changes must publish kind from its classify step")
     release_steps = [step for step in changes.get("steps", []) if step.get("id") == "release_push"]
-    if (changes.get("outputs", {}).get("v050_release") != "${{ steps.release_push.outputs.v050_release }}"
+    if (changes.get("outputs", {}).get("qualified_release") != "${{ steps.release_push.outputs.qualified_release }}"
             or len(release_steps) != 1
             or _normalise_if(release_steps[0].get("if", "")) != CI_RELEASE_PUSH
             or release_steps[0].get("env") != {"PUSH_BEFORE": "${{ github.event.before }}"}
             or release_steps[0].get("shell") != "bash"
             or release_steps[0].get("run", "").strip() != CI_RELEASE_PUSH_SCRIPT.strip()):
-        raise Reject("release-push-selector", "ci.changes must identify the exact v0.5.0 version transition on a main push")
+        raise Reject("release-push-selector", "ci.changes must identify only the qualified version transitions on a main push")
     classify = [step for step in changes.get("steps", []) if step.get("id") == "classify"]
     run = str(classify[0].get("run", "")) if len(classify) == 1 else ""
     for pin in CI_CLASSIFIER_PINS:
@@ -3596,8 +3617,8 @@ def check_release(root: Path) -> None:
                 raise Reject("attacher-permissions", f"{_where(name, job_id)} must hold exactly contents: write")
             _check_checkout_credentials(name, tree, (job_id,))
             _check_trusted_checkout(name, job_id, job, TRUSTED_SHA_REF, "trusted", optional=True)
-            _require_needs(name, job_id, job, {"release", "candidate", "candidate-corpus", "candidate-fuzz", "candidate-performance"}, "attacher-dependencies")
-            for producer in ("candidate-corpus", "candidate-fuzz", "candidate-performance"):
+            _require_needs(name, job_id, job, {"release", "candidate", "candidate-corpus", "candidate-fuzz", "candidate-performance", "candidate-libretro"}, "attacher-dependencies")
+            for producer in ("candidate-corpus", "candidate-fuzz", "candidate-performance", "candidate-libretro"):
                 _download(job, name, job_id, RELEASE_ARTIFACTS[producer][0])
                 if f"needs.{producer}.result == 'success'" not in str(job.get("if", "")):
                     raise Reject("attacher-dependencies", f"{_where(name, job_id)} must run only after {producer} succeeded")
@@ -3617,6 +3638,8 @@ def check_release(root: Path) -> None:
         _check_no_subject_execution(name, job_id, job)
     for job_id, commands in RELEASE_REQUIRED.items():
         for command in commands:
+            if job_id == "publish-qualified-release" and command in (commands[2], commands[4]):
+                continue  # Final validation and publication positions are checked together below.
             require_call(name, job_id, jobs[job_id], command, conditional=command == PERFORMANCE_MEASURE and job_id == "candidate-performance")
     _check_performance_reuse(name, jobs["candidate-performance"])
     _check_release_performance_consumer(jobs["candidate-performance"])
@@ -3630,11 +3653,37 @@ def check_release(root: Path) -> None:
     if window_copy_at >= window_check_at:
         raise Reject("judge-trust", "release candidate must copy the trusted version-window checker before requiring the active record")
     _check_attach_reuse(name, jobs["attach-v02-evidence"])
+    attacher = jobs["attach-v02-evidence"]
+    libretro_attach_check = require_call(name, "attach-v02-evidence", attacher,
+                                         LIBRETRO_VERIFY_CALL + "build/libretro-assets")
+    libretro_inventory = require_call(
+        name, "attach-v02-evidence", attacher,
+        'python3 -I trusted/.github/scripts/verify-published-release-assets.py --inventory "$RUNNER_TEMP/libretro-inventory.json"',
+        conditional=True,
+    )
+    if libretro_attach_check >= libretro_inventory:
+        raise Reject("release-presence", "the attacher must qualify the libretro producer bytes before any attachment")
     _check_fuzz_source_binding(name, tree)
     _check_fuzz_wait_budget(name, tree)
     publisher = jobs["publish-qualified-release"]
-    gate_at = require_call(name, "publish-qualified-release", publisher, RELEASE_REQUIRED["publish-qualified-release"][2])
-    publish_at = require_call(name, "publish-qualified-release", publisher, RELEASE_REQUIRED["publish-qualified-release"][4])
+    gate_command = RELEASE_REQUIRED["publish-qualified-release"][2]
+    try:
+        gate_at = require_call(name, "publish-qualified-release", publisher, gate_command)
+    except Reject as missing_gate:
+        try:
+            require_call(name, "publish-qualified-release", publisher, gate_command, step_guard=LEGACY_PUBLICATION_GUARD)
+        except Reject:
+            raise missing_gate from None
+        raise Reject("publication-order", "the final downloaded-byte gate must run before the guarded publication step") from None
+    libretro_final_check = require_call(name, "publish-qualified-release", publisher,
+                                        LIBRETRO_VERIFY_CALL + "build/release-final")
+    if libretro_final_check >= gate_at:
+        raise Reject("publication-order", "release qualification must verify the downloaded libretro package before the final byte gate")
+    publish_at = require_call(name, "publish-qualified-release", publisher,
+                              RELEASE_REQUIRED["publish-qualified-release"][4], step_guard=LEGACY_PUBLICATION_GUARD)
+    for index, step in enumerate(publisher["steps"]):
+        if index != publish_at[0] and any(event.words[:3] == ["gh", "release", "edit"] for event in _step_events(step)):
+            raise Reject("publication-order", "release edit is outside the qualified and guarded publisher step")
     if gate_at >= publish_at:
         raise Reject("publication-order", f"{_where(name, 'publish-qualified-release')} must run the final downloaded-byte gate before the one publication transition")
     _download(publisher, name, "publish-qualified-release", RELEASE_ARTIFACTS["candidate-fuzz"][0])
@@ -3653,7 +3702,9 @@ def check_release(root: Path) -> None:
                      "downloaded-byte gate and before the one publication transition")
     if _permissions(publisher, tree["permissions"]).get("actions") != "read":
         raise Reject("nightly-gate-permissions", f"{_where(name, 'publish-qualified-release')} needs exactly actions: read to list the nightly runs")
-    readback_at = require_call(name, "publish-qualified-release", publisher, RELEASE_REQUIRED["publish-qualified-release"][3] + ' "$assets" build/release-final/api-assets.json')
+    readback_at = require_call(name, "publish-qualified-release", publisher,
+                               RELEASE_REQUIRED["publish-qualified-release"][3] + ' "$assets" build/release-final/api-assets.json',
+                               step_guard=LEGACY_PUBLICATION_GUARD)
     if readback_at <= publish_at:
         raise Reject("publication-order", f"{_where(name, 'publish-qualified-release')} must read published assets back after the publication transition")
     for job_id, calls in RELEASE_SMOKE_REQUIRED.items():
@@ -4194,7 +4245,7 @@ def check_version_window(root: Path) -> None:
     require_call(name, WINDOW_JOB, {"steps": [judge_steps[0]]}, WINDOW_CALL, conditional=True)
     expected_judge_run = WINDOW_JUDGE_RUN + (
         '\npython3 -I trusted/tests/scripts/verify-version-window.py --check-tracked '
-        '--rev "$PR_HEAD" --expect-version 0.5.0 --repo version-pr'
+        '--rev "$PR_HEAD" --expect-version 0.6.0 --repo version-pr'
         '\npython3 -I trusted/tests/scripts/verify-v02-adoption.py --release-notes '
         '"$RUNNER_TEMP/version-pr-body.md" --repo version-pr --rev "$PR_HEAD"'
     )
@@ -4470,7 +4521,7 @@ def check_version_pr_gate(root: Path) -> None:
     require_call(name, VERSION_PR_JOB, {"steps": [window]}, VERSION_PR_WINDOW_CALL)
     require_call(name, VERSION_PR_JOB, {"steps": [window]},
                  'python3 -I trusted/tests/scripts/verify-version-window.py --check-tracked '
-                 '--rev "$PR_HEAD" --expect-version 0.5.0 --repo version-pr')
+                 '--rev "$PR_HEAD" --expect-version 0.6.0 --repo version-pr')
     require_call(name, VERSION_PR_JOB, {"steps": [window]},
                  'python3 -I trusted/tests/scripts/verify-v02-adoption.py --release-notes '
                  '"$RUNNER_TEMP/version-pr-body.md" --repo version-pr --rev "$PR_HEAD"')
@@ -5180,11 +5231,13 @@ def _mutations():
              "          if-no-files-found: error\n"
              "          retention-days: 90\n", ""),
             ("  publish-qualified-release:\n", "      - name: Publish the one qualified draft\n"
+             "        if: ${{ env.RELEASE_TAG != 'v0.6.0' }}\n"
              "        env:\n"
              "          GH_TOKEN: ${{ github.token }}\n"
              "        shell: bash\n"
              "        run: bash trusted/.github/scripts/release-evidence-lifecycle.sh publish-draft\n",
              "      - name: Publish the one qualified draft\n"
+             "        if: ${{ env.RELEASE_TAG != 'v0.6.0' }}\n"
              "        env:\n"
              "          GH_TOKEN: ${{ github.token }}\n"
              "        shell: bash\n"
@@ -5412,8 +5465,8 @@ def _mutations():
          "    steps:\n      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2\n        with:\n          ref: ${{ env.SOURCE_SHA }}\n          persist-credentials: false\n",
          "judge-trust"),
         _m("release attacher stops waiting for the corpus producer", rel, "  attach-v02-evidence:\n",
-         "needs: [release, candidate, candidate-corpus, candidate-fuzz, candidate-performance]",
-         "needs: [release, candidate, candidate-fuzz, candidate-performance]", "attacher-dependencies"),
+         "needs: [release, candidate, candidate-corpus, candidate-fuzz, candidate-performance, candidate-libretro]",
+         "needs: [release, candidate, candidate-fuzz, candidate-performance, candidate-libretro]", "attacher-dependencies"),
         _m("release attacher gains a second permission", rel, "  attach-v02-evidence:\n", "      contents: write\n",
          "      contents: write\n      actions: write\n", "attacher-permissions"),
         _m("release manifest no longer waits for the attacher", rel, "  candidate-platform-manifest:\n",

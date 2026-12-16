@@ -97,8 +97,8 @@ jobs:
             echo "Missing or malformed release-please tag/source output." >&2
             exit 1
           }
-          [[ "$RELEASE_TAG" == "v0.5.0" ]] || {
-            echo "This qualified release path accepts only the requested v0.5.0 tag." >&2
+          [[ "$RELEASE_TAG" == "v0.6.0" ]] || {
+            echo "This qualified release path accepts only the requested v0.6.0 tag." >&2
             exit 1
           }
           if [[ "$RETRY" == true ]]; then
@@ -142,7 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           git show "${GITHUB_SHA}:tests/scripts/verify-version-window.py" > "$RUNNER_TEMP/verify-version-window.py"
-          python3 -I "$RUNNER_TEMP/verify-version-window.py" --check-tracked --rev "$SOURCE_SHA" --require-active --repo . --expect-version 0.5.0
+          python3 -I "$RUNNER_TEMP/verify-version-window.py" --check-tracked --rev "$SOURCE_SHA" --require-active --repo . --expect-version 0.6.0
       - name: Require final release notes to satisfy the v0.2 adoption contract
         env:
           RELEASE_NOTES_FILE: ${{ steps.identity.outputs.release_notes_file }}
@@ -1343,10 +1343,45 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  candidate-libretro:
+    name: linux-x64-libretro-candidate
+    needs: [release, candidate]
+    if: ${{ always() && needs.candidate.result == 'success' }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      SOURCE_SHA: ${{ inputs.retry && inputs.source_sha || needs.release.outputs.sha }}
+    steps:
+      - name: Check out the exact tagged source
+        timeout-minutes: 3
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and verify the Linux libretro package
+        timeout-minutes: 7
+        shell: bash
+        run: |
+          mkdir -p build
+          python3 -I -B .github/scripts/package-libretro.py build --source-root . --source-sha "$SOURCE_SHA" --directory build/libretro-assets
+      - name: Upload the verified libretro package and receipt
+        timeout-minutes: 3
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-evidence-libretro
+          path: |
+            build/libretro-assets/gabbaboy-libretro-linux-x64.tar.gz
+            build/libretro-assets/gabbaboy-libretro-linux-x64.tar.gz.sha256
+            build/libretro-assets/gabbaboy-libretro-linux-x64-build-receipt.json
+          if-no-files-found: error
+          retention-days: 7
+
   attach-v02-evidence:
     name: attach-qualified-v02-evidence
-    needs: [release, candidate, candidate-corpus, candidate-fuzz, candidate-performance]
-    if: ${{ always() && needs.candidate.result == 'success' && needs.candidate-corpus.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-performance.result == 'success' }}
+    needs: [release, candidate, candidate-corpus, candidate-fuzz, candidate-performance, candidate-libretro]
+    if: ${{ always() && needs.candidate.result == 'success' && needs.candidate-corpus.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-performance.result == 'success' && needs.candidate-libretro.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     permissions:
@@ -1365,6 +1400,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: trusted
+          fetch-depth: 0
           persist-credentials: false
       - name: Download the corpus producer artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -1381,6 +1417,14 @@ jobs:
         with:
           name: release-evidence-performance
           path: build/evidence-performance
+      - name: Download the verified libretro producer artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-evidence-libretro
+          path: build/libretro-assets
+      - name: Judge the libretro archive with trusted tools
+        shell: bash
+        run: python3 -I trusted/.github/scripts/package-libretro.py verify --source-root trusted --source-sha "$SOURCE_SHA" --directory build/libretro-assets
       - name: Require the exact tag and one unpublished draft, then attach evidence without replacing any asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1555,6 +1599,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: bash trusted/.github/scripts/release-evidence-lifecycle.sh validate-draft
+      - name: Verify the downloaded libretro release package
+        shell: bash
+        run: python3 -I trusted/.github/scripts/package-libretro.py verify --source-root trusted --source-sha "$SOURCE_SHA" --directory build/release-final
       - name: Recheck final API inventory and downloaded receipts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1574,6 +1621,7 @@ jobs:
         shell: bash
         run: bash trusted/.github/scripts/release-evidence-lifecycle.sh nightly-gate
       - name: Publish the one qualified draft
+        if: ${{ env.RELEASE_TAG != 'v0.6.0' }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash

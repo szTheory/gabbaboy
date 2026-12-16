@@ -21,6 +21,13 @@ mode=${1:-}
 REQUIRED_ASSETS="candidate-receipt.json candidate-platform-manifest.json gabbaboy-core-linux-x64.tar.gz gabbaboy-notices.txt source-receipt.json build-receipt.json gabbaboy-core-macos-arm64.tar.gz gabbaboy-core-macos-arm64.tar.gz.sha256 gabbaboy-build-receipt-macos-arm64.json gabbaboy-preview-macos-arm64.tar.gz gabbaboy-preview-macos-arm64-build-receipt.json gabbaboy-core-windows-x64.tar.gz gabbaboy-core-windows-x64.tar.gz.sha256 gabbaboy-build-receipt-windows-x64.json support-ledger.json cgb-corpus-receipt.json v02-performance-receipt.json v02-fuzz-receipt.json source-archive-receipt.json v02-consumer-receipt.json"
 export REQUIRED_ASSETS
 
+release_assets() {
+  printf '%s\n' "$REQUIRED_ASSETS"
+  if [[ "$1" == v0.6.0 ]]; then
+    printf '%s\n' gabbaboy-libretro-linux-x64.tar.gz gabbaboy-libretro-linux-x64.tar.gz.sha256 gabbaboy-libretro-linux-x64-build-receipt.json
+  fi
+}
+
 check_config() {
   python3 - "$ROOT" <<'PY' || return $?
 import json, pathlib, re, sys
@@ -225,7 +232,7 @@ PY
 
 check_asset_inventory() {
   local api_json=$1 downloaded_dir=$2 tag=$3 source_sha=$4 release_id=$5
-  python3 - "$api_json" "$downloaded_dir" "$tag" "$source_sha" "$release_id" <<'PY' || return $?
+  REQUIRED_ASSETS=$(release_assets "$tag") python3 - "$api_json" "$downloaded_dir" "$tag" "$source_sha" "$release_id" <<'PY' || return $?
 import hashlib, json, os, pathlib, re, sys
 api_path, directory, tag, source_sha, release_id = sys.argv[1:]
 assets = json.loads(pathlib.Path(api_path).read_text())
@@ -259,6 +266,15 @@ if sidecar.get("tag") != tag or sidecar.get("source_sha") != source_sha:
     raise SystemExit("support sidecar is not bound to the exact tag/source")
 if not re.fullmatch(r"[0-9a-f]{40}", sidecar.get("ledger", {}).get("git_blob_oid", "")):
     raise SystemExit("support sidecar is missing its tagged ledger blob identity")
+if tag == "v0.6.0":
+    archive = "gabbaboy-libretro-linux-x64.tar.gz"
+    digest = hashlib.sha256((root / archive).read_bytes()).hexdigest()
+    if (root / (archive + ".sha256")).read_bytes() != f"{digest}  {archive}\n".encode("ascii"):
+        raise SystemExit("libretro checksum does not bind the downloaded archive")
+    libretro = json.loads((root / "gabbaboy-libretro-linux-x64-build-receipt.json").read_text())
+    if (libretro.get("source_revision"), libretro.get("version"), libretro.get("archive"),
+            libretro.get("archive_sha256"), libretro.get("result")) != (source_sha, tag[1:], archive, digest, "passed"):
+        raise SystemExit("libretro receipt does not bind the exact release source and archive")
 manifest = json.loads((root / "candidate-platform-manifest.json").read_text())
 if manifest.get("source_sha") != source_sha:
     raise SystemExit("platform manifest source SHA differs from candidate")
@@ -276,6 +292,8 @@ for item in rows:
     if item["name"] in listed:
         raise SystemExit(f"platform manifest names {item['name']} more than once")
     listed[item["name"]] = item["sha256"]
+if set(listed) != required - {"candidate-platform-manifest.json"}:
+    raise SystemExit("platform manifest asset set differs from the release inventory")
 for name in required - {"candidate-platform-manifest.json"}:
     if name not in listed or listed[name] != hashlib.sha256((root / name).read_bytes()).hexdigest():
         raise SystemExit(f"platform manifest does not bind downloaded bytes: {name}")
@@ -285,7 +303,7 @@ PY
 
 check_final_receipt() {
   local assets_json=$1 directory=$2 tag=$3 source_sha=$4 release_id=$5
-  python3 - "$assets_json" "$directory" "$tag" "$source_sha" "$release_id" <<'PY' || return $?
+  REQUIRED_ASSETS=$(release_assets "$tag") python3 - "$assets_json" "$directory" "$tag" "$source_sha" "$release_id" <<'PY' || return $?
 import hashlib, json, os, pathlib, re, sys
 assets = json.loads(pathlib.Path(sys.argv[1]).read_text())
 root = pathlib.Path(sys.argv[2])
@@ -381,7 +399,7 @@ PY
 # validation of the same bytes still follows in --check-v02-evidence before any publication.
 check_attached_evidence() {
   local tag=$1 source_sha=$2 api_json=$3 root=$4
-  python3 - "$tag" "$source_sha" "$api_json" "$root" <<'PY' || return $?
+  REQUIRED_ASSETS=$(release_assets "$tag") python3 - "$tag" "$source_sha" "$api_json" "$root" <<'PY' || return $?
 import hashlib, json, os, pathlib, re, sys
 tag, source, api_path, root = sys.argv[1:]
 MAX = 8 * 1024 * 1024
@@ -567,7 +585,7 @@ attached_self_test() {
 # Build one draft (or final) inventory from REQUIRED_ASSETS. $5 omits an asset, $6 breaks one binding.
 inventory_fixture() {
   local dir=$1 tag=$2 sha=$3 release_id=$4 omit=${5:-} defect=${6:-} final=${7:-}
-  python3 - "$dir" "$tag" "$sha" "$release_id" "$omit" "$defect" "$final" <<'PY' || return $?
+  REQUIRED_ASSETS=$(release_assets "$tag") python3 - "$dir" "$tag" "$sha" "$release_id" "$omit" "$defect" "$final" <<'PY' || return $?
 import hashlib, json, os, pathlib, sys
 root, tag, sha, release_id, omit, defect, final = sys.argv[1:]
 directory = pathlib.Path(root) / "dir"
@@ -575,6 +593,15 @@ directory.mkdir(parents=True)
 names = os.environ["REQUIRED_ASSETS"].split()
 def digest(data): return hashlib.sha256(data).hexdigest()
 content = {name: f"bytes of {name}\n".encode() for name in names}
+if tag == "v0.6.0":
+    archive = "gabbaboy-libretro-linux-x64.tar.gz"
+    archive_digest = digest(content[archive])
+    checksum = archive_digest if defect != "libretro-checksum" else "0" * 64
+    content[archive + ".sha256"] = f"{checksum}  {archive}\n".encode("ascii")
+    content["gabbaboy-libretro-linux-x64-build-receipt.json"] = json.dumps({
+        "source_revision": sha if defect != "libretro-source" else "0" * 40,
+        "version": tag[1:], "archive": archive, "archive_sha256": archive_digest, "result": "passed",
+    }).encode()
 for name in ("source-receipt.json", "candidate-receipt.json"):
     content[name] = json.dumps({"tag_name": tag, "source_sha": sha, "release_id": release_id, "draft": True}).encode()
 content["support-ledger.json"] = json.dumps({"schema_version": 1 if defect == "schema1" else 2, "tag": tag, "source_sha": sha,
@@ -772,6 +799,10 @@ SHIM
 }
 
 case "$mode" in
+  --list-assets)
+    [[ $# -eq 2 && "$2" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'usage: verify-release-gates.sh --list-assets VERSION_TAG'
+    release_assets "$2"
+    ;;
   --self-test)
     [[ $# -eq 1 ]] || fail 'usage: verify-release-gates.sh --self-test'
     check_config
@@ -992,6 +1023,23 @@ PY
     inventory_fixture "$temp/inventory" v0.2.0 "$(printf 'c%.0s' {1..40})" 424242
     check_asset_inventory "$temp/inventory/api.json" "$temp/inventory/dir" v0.2.0 "$(printf 'c%.0s' {1..40})" 424242
     printf 'PASS: complete v0.2 draft inventory reaches the aggregate gate\n'
+    for defect in '' libretro-checksum libretro-source; do
+      deck_fixture="$temp/deck-${defect:-valid}"
+      deck_source=$(printf 'e%.0s' {1..40})
+      inventory_fixture "$deck_fixture" v0.6.0 "$deck_source" 424242 '' "$defect"
+      if [[ "$defect" == libretro-checksum ]]; then
+        expect_reject 'a libretro checksum for the wrong archive' 'libretro checksum does not bind' \
+          check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.6.0 "$deck_source" 424242
+      elif [[ "$defect" == libretro-source ]]; then
+        expect_reject 'a libretro receipt for the wrong source' 'libretro receipt does not bind' \
+          check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.6.0 "$deck_source" 424242
+      else
+        check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.6.0 "$deck_source" 424242
+      fi
+    done
+    inventory_fixture "$temp/deck-missing" v0.6.0 "$deck_source" 424242 gabbaboy-libretro-linux-x64.tar.gz
+    expect_reject 'an omitted libretro archive' 'draft asset inventory differs' \
+      check_asset_inventory "$temp/deck-missing/api.json" "$temp/deck-missing/dir" v0.6.0 "$deck_source" 424242
     inventory_controls=0
     for asset in $REQUIRED_ASSETS; do
       inventory_fixture "$temp/omit-$asset" v0.2.0 "$(printf 'c%.0s' {1..40})" 424242 "$asset"
