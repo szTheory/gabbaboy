@@ -3115,6 +3115,14 @@ def _receipt_edit(s: Scenario, name: str, **changes) -> None:
     s.replace_asset(name, (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
 
 
+def _manifest_digest_mismatch(s: Scenario) -> None:
+    name = "candidate-platform-manifest.json"
+    rows = json.loads(s.asset_bytes(name))["assets"]
+    row = next(item for item in rows if item["name"] == "gabbaboy-notices.txt")
+    row["sha256"] = "0" * 64
+    _receipt_edit(s, name, assets=rows)
+
+
 def _duplicate_row(s: Scenario, name: str) -> None:
     state = s.state()
     row = next(r for r in state["assets"] if r["name"] == name)
@@ -3149,7 +3157,7 @@ DRAFT_CASES = (
     ("a platform manifest of another source", "platform manifest source SHA differs from candidate",
      lambda s: _receipt_edit(s, "candidate-platform-manifest.json", source_sha="0" * 40)),
     ("a platform manifest entry that no longer matches its asset", "platform manifest does not bind downloaded bytes",
-     lambda s: _receipt_edit(s, "candidate-platform-manifest.json", assets=[{"name": "gabbaboy-notices.txt", "sha256": "0" * 64}])),
+     _manifest_digest_mismatch),
     ("a partial asset set", "draft asset inventory differs", lambda s: s.remove_asset("gabbaboy-notices.txt")),
     ("a duplicated asset name", "draft asset inventory differs", lambda s: _duplicate_row(s, "gabbaboy-notices.txt")),
     ("an unknown extra asset", "draft asset inventory differs", _extra_asset),
