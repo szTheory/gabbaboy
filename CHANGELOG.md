@@ -15,7 +15,7 @@ GabbaBoy v0.6.0 adds a Linux x86-64 libretro package for Game Boy and Game Boy C
 
 ### Features
 
-* **libretro:** support save states ([#182](https://github.com/szTheory/gabbaboy/issues/182)) ([f232300](https://github.com/szTheory/gabbaboy/commit/f232300abae47af24110e4c0506adddca8e2a7da))
+* **libretro:** serialize and restore state within the same release and game ([#182](https://github.com/szTheory/gabbaboy/issues/182)) ([f232300](https://github.com/szTheory/gabbaboy/commit/f232300abae47af24110e4c0506adddca8e2a7da))
 * package GabbaBoy for Steam Deck ([#183](https://github.com/szTheory/gabbaboy/issues/183)) ([b059716](https://github.com/szTheory/gabbaboy/commit/b059716f3f575ce0055e1477369f70eb53194a6a))
 
 
