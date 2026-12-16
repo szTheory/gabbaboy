@@ -24,9 +24,19 @@ from pathlib import Path, PurePosixPath
 
 
 BASELINE_COMMIT = "7cc6495e64f3645caa120e7458f754585b788985"
-# Independent trust anchor for the complete product policy bytes. Updating the
+# Independent trust anchor for the complete current product policy bytes. Updating the
 # JSON requires a reviewed digest change here; candidate policy cannot authorize itself.
-PRODUCT_POLICY_SHA256 = "4c54582f1c1145474f3da620c086bdfc4457bcbff1831b0398fa1ff7247a2b6f"
+PRODUCT_POLICY_SHA256 = "31beb22ebbb7a415175886aed341f606f480bf6f3c667f7617a5dd477d8bc604"
+# Exact Phase 20 policy bytes remain recognized for historical core/player byte gates only.
+# This does not authorize a libretro layout or any policy other than this one pinned snapshot.
+HISTORICAL_PRODUCT_POLICY_SHA256 = "4c54582f1c1145474f3da620c086bdfc4457bcbff1831b0398fa1ff7247a2b6f"
+HISTORICAL_PRODUCT_POLICY_COMMIT = "9d3dbb3a02e9fc17b5870b45276a4d4833d18d02"
+LIBRETRO_NOTICE_SOURCE_COMMIT = "4a6c81976502e81f1023c810c0330544774d0dc9"
+LIBRETRO_LAYOUT_FILES = {
+    "LICENSE": ("LICENSE", BASELINE_COMMIT),
+    "libretro.h.notice.md": ("src/libretro/libretro.h.notice.md", LIBRETRO_NOTICE_SOURCE_COMMIT),
+}
+LIBRETRO_GENERATED_FILES = ("gabbaboy_libretro.so", "gabbaboy_libretro.info")
 NOTICE_BASELINE_PRODUCT_CLAIM = (
     b"The installed and downloaded product packages\n"
     b"remain fixture-free: they carry only the original project-authored tracer,\n"
@@ -934,6 +944,8 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
 def _product_rules(root: Path, override: dict | None = None) -> tuple[dict, bytes]:
     policy_bytes = read_regular(root, "cmake/FixtureAdmissionPolicy.json")
     _check_product_policy_identity(policy_bytes)
+    policy_digest = sha256(policy_bytes)
+    historical_policy = policy_digest == HISTORICAL_PRODUCT_POLICY_SHA256
     policy = parse_json(policy_bytes, "FixtureAdmissionPolicy.json")
     require_keys(policy, {"schema_version", "baseline_commit", "products"}, "FixtureAdmissionPolicy.json")
     if policy["schema_version"] != 1 or policy["baseline_commit"] != BASELINE_COMMIT:
@@ -941,7 +953,10 @@ def _product_rules(root: Path, override: dict | None = None) -> tuple[dict, byte
     rules = override if override is not None else policy.get("products")
     if not isinstance(rules, dict):
         raise Reject("product-policy-invalid", "products must be an object")
-    require_keys(rules, {"files", "external_notices", "release_notice_sidecar", "generated"}, "products")
+    required_product_keys = {"files", "external_notices", "release_notice_sidecar", "generated"}
+    if not historical_policy:
+        required_product_keys.add("libretro")
+    require_keys(rules, required_product_keys, "products")
     files = rules["files"]
     if not isinstance(files, dict) or not files:
         raise Reject("product-policy-invalid", "products.files must be a non-empty object")
@@ -995,11 +1010,34 @@ def _product_rules(root: Path, override: dict | None = None) -> tuple[dict, byte
                 raise Reject("product-policy-invalid", f"generated.{layout}.one_of")
             for path in alternatives:
                 relative_path(path, f"generated.{layout}.one_of")
+    if not historical_policy:
+        libretro = rules["libretro"]
+        if not isinstance(libretro, dict):
+            raise Reject("product-policy-invalid", "libretro must be an object")
+        require_keys(libretro, {"files", "generated"}, "libretro")
+        libretro_files = libretro["files"]
+        if not isinstance(libretro_files, dict) or set(libretro_files) != set(LIBRETRO_LAYOUT_FILES):
+            raise Reject("product-policy-invalid", "libretro.files must contain exactly the two pinned notices")
+        for destination, (source_path, source_commit) in LIBRETRO_LAYOUT_FILES.items():
+            record = libretro_files[destination]
+            if not isinstance(record, dict):
+                raise Reject("product-policy-invalid", f"libretro.files.{destination}")
+            require_keys(record, {"source_path", "source_commit", "sha256"},
+                         f"libretro.files.{destination}")
+            if (record["source_path"] != source_path or record["source_commit"] != source_commit
+                    or not isinstance(record["sha256"], str) or not HEX64.fullmatch(record["sha256"])):
+                raise Reject("product-policy-invalid", f"libretro.files.{destination} source identity")
+        generated_files = libretro["generated"]
+        if (not isinstance(generated_files, list) or len(generated_files) != len(LIBRETRO_GENERATED_FILES)
+                or set(generated_files) != set(LIBRETRO_GENERATED_FILES)):
+            raise Reject("product-policy-invalid", "libretro.generated must contain exactly the shared library and info file")
+        for path in generated_files:
+            relative_path(path, "libretro.generated")
     return rules, policy_bytes
 
 
 def _check_product_policy_identity(policy_bytes: bytes) -> None:
-    if sha256(policy_bytes) != PRODUCT_POLICY_SHA256:
+    if sha256(policy_bytes) not in (PRODUCT_POLICY_SHA256, HISTORICAL_PRODUCT_POLICY_SHA256):
         raise Reject("product-policy-identity", "complete policy bytes do not match the trusted checker pin")
 
 
@@ -1062,6 +1100,23 @@ def _product_source_expectations(root: Path, rules: dict, layout: str) -> tuple[
     _check_product_notice_index(pinned_index, read_regular(root, "THIRD_PARTY_NOTICES.md"))
     expected: dict[str, dict] = {}
     allowed_fixture_sources: set[str] = set()
+    if layout == "libretro":
+        if "libretro" not in rules:
+            raise Reject("product-layout-invalid", "the trusted policy has no libretro layout")
+        for destination, record in rules["libretro"]["files"].items():
+            source_commit = check_commit(root, record["source_commit"], "product-source-unavailable")
+            pinned = blob(root, source_commit, record["source_path"])
+            digest = sha256(pinned)
+            if digest != record["sha256"]:
+                raise Reject("product-policy-invalid", f"libretro source digest differs: {destination}")
+            if read_regular(root, record["source_path"]) != pinned:
+                raise Reject("product-source-mismatch", record["source_path"])
+            expected[destination] = {"kind": "file", "size_bytes": len(pinned), "sha256": digest}
+        for path in rules["libretro"]["generated"]:
+            expected[path] = {"kind": "generated"}
+    else:
+        if layout not in ("core", "player"):
+            raise Reject("product-layout-invalid", layout)
     for source_path, record in rules["files"].items():
         pinned = blob(root, baseline, source_path)
         digest = sha256(pinned)
@@ -1079,16 +1134,17 @@ def _product_source_expectations(root: Path, rules: dict, layout: str) -> tuple[
     if layout == "player":
         sdl = rules["external_notices"]["sdl3"]
         expected[sdl["path"]] = {"kind": "file", "size_bytes": sdl["size_bytes"], "sha256": sdl["sha256"]}
-    generated = rules["generated"][layout]
-    for path in generated["required"]:
-        if path in expected:
-            raise Reject("product-policy-invalid", f"generated path overlaps protected source: {path}")
-        expected[path] = {"kind": "generated"}
     alternative_groups: list[list[str]] = []
-    for alternatives in generated["one_of"]:
-        if len(set(alternatives)) != len(alternatives) or any(path in expected for path in alternatives):
-            raise Reject("product-policy-invalid", f"duplicate generated alternative: {alternatives}")
-        alternative_groups.append(alternatives)
+    if layout != "libretro":
+        generated = rules["generated"][layout]
+        for path in generated["required"]:
+            if path in expected:
+                raise Reject("product-policy-invalid", f"generated path overlaps protected source: {path}")
+            expected[path] = {"kind": "generated"}
+        for alternatives in generated["one_of"]:
+            if len(set(alternatives)) != len(alternatives) or any(path in expected for path in alternatives):
+                raise Reject("product-policy-invalid", f"duplicate generated alternative: {alternatives}")
+            alternative_groups.append(alternatives)
     allowed = set(expected)
     for alternatives in alternative_groups:
         allowed.update(alternatives)
@@ -1171,15 +1227,20 @@ def _validate_product_entries(entries: Mapping | Iterable, layout: str, repo_roo
                               inventory: object = None, sidecar: object = None,
                               rules_override: dict | None = None,
                               source_contract: tuple[dict[str, dict], set[str], bytes] | None = None) -> dict:
-    if layout not in ("core", "player"):
+    if layout not in ("core", "player", "libretro"):
         raise Reject("product-layout-invalid", layout)
     rules, policy_bytes = _product_rules(repo_root, rules_override)
     expected, forbidden, _pinned_index = source_contract or _product_source_expectations(repo_root, rules, layout)
     actual = _normalize_product_entries(entries)
-    generated = rules["generated"][layout]
     allowed_files = set(expected)
-    alternative_groups = [set(group) for group in generated["one_of"]]
-    allowed_files.update(path for group in alternative_groups for path in group)
+    if layout == "libretro":
+        alternative_groups = []
+        generated_paths = set(rules["libretro"]["generated"])
+    else:
+        generated = rules["generated"][layout]
+        alternative_groups = [set(group) for group in generated["one_of"]]
+        allowed_files.update(path for group in alternative_groups for path in group)
+        generated_paths = set(generated["required"])
     required_paths = set(expected)
     allowed_directories: set[str] = set()
     for path in allowed_files:
@@ -1209,7 +1270,7 @@ def _validate_product_entries(entries: Mapping | Iterable, layout: str, repo_roo
                 if (record["size_bytes"] != expected_record["size_bytes"]
                         or record["sha256"] != expected_record["sha256"]):
                     raise Reject("product-identity-mismatch", path)
-            elif record["size_bytes"] == 0:
+            elif path in generated_paths and record["size_bytes"] == 0:
                 raise Reject("product-generated-file-empty", path)
     missing = sorted(required_paths - set(actual))
     if missing:
@@ -1353,10 +1414,10 @@ def check_product_documentation(root: Path, rules: dict, content: bytes | None =
     except UnicodeDecodeError:
         raise Reject("product-doc-contract", "documentation is not UTF-8") from None
     required_text = (
-        "--check-product-tree", "--layout core", "--layout player", "--write-inventory",
+        "--check-product-tree", "--layout core", "--layout player", "--layout libretro", "--write-inventory",
         "--inventory", "--notice-sidecar", "check_product_entries", "THIRD_PARTY_NOTICES.md",
         "does not decide whether a grant's author had authority",
-        "A source archive is not a core or player product",
+        "A source archive is not a core, player, or libretro product",
     )
     missing = [item for item in required_text if item not in text]
     if missing:
@@ -1370,6 +1431,9 @@ def check_product_documentation(root: Path, rules: dict, content: bytes | None =
         product_paths.update(rules["generated"][layout]["required"])
         for group in rules["generated"][layout]["one_of"]:
             product_paths.update(group)
+    if "libretro" in rules:
+        product_paths.update(rules["libretro"]["files"])
+        product_paths.update(rules["libretro"]["generated"])
     absent = sorted(path for path in product_paths if path not in text)
     if absent:
         raise Reject("product-doc-contract", f"missing policy path: {absent[0]}")
@@ -1492,7 +1556,113 @@ def _self_test_acid2_notice_admission_overlay() -> int:
     return sum(1 for _, _, _, expected in cases if not expected)
 
 
+def self_test_libretro_package() -> int:
+    repo_root = Path(__file__).resolve().parents[2]
+    rules, policy_bytes = _product_rules(repo_root)
+    source_contract = _product_source_expectations(repo_root, rules, "libretro")
+    check_product_documentation(repo_root, rules)
+    expected_paths = set(LIBRETRO_LAYOUT_FILES) | set(LIBRETRO_GENERATED_FILES)
+    controls = 0
+
+    historical_policy = blob(repo_root, HISTORICAL_PRODUCT_POLICY_COMMIT,
+                             "cmake/FixtureAdmissionPolicy.json")
+    if sha256(historical_policy) != HISTORICAL_PRODUCT_POLICY_SHA256:
+        raise Reject("self-test-product-policy-compatibility", "historical policy stamp differs")
+    _check_product_policy_identity(historical_policy)
+    _expect_product_reject("historical-policy-mutation",
+                           lambda: _check_product_policy_identity(historical_policy + b"\n"),
+                           "product-policy-identity")
+    controls += 1
+    mutated_policy = policy_bytes.replace(b"gabbaboy_libretro.so", b"gabbaboy_untrusted.so", 1)
+    _expect_product_reject("libretro-policy-byte-identity",
+                           lambda: _check_product_policy_identity(mutated_policy),
+                           "product-policy-identity")
+    controls += 1
+
+    with tempfile.TemporaryDirectory(prefix="gbb-product-libretro-positive-") as directory:
+        tree = Path(directory) / "archive-root"
+        tree.mkdir()
+        for destination, record in rules["libretro"]["files"].items():
+            target = tree / destination
+            target.write_bytes(blob(repo_root, record["source_commit"], record["source_path"]))
+        (tree / "gabbaboy_libretro.so").write_bytes(b"synthetic shared library package control\n")
+        (tree / "gabbaboy_libretro.info").write_bytes(b"synthetic libretro info package control\n")
+
+        entries = product_tree_entries(tree)
+        inventory = _validate_product_entries(entries, "libretro", repo_root,
+                                              source_contract=source_contract)
+        if set(inventory["files"]) != expected_paths:
+            raise Reject("self-test-product-libretro-positive", "accepted inventory is not the exact flat four-file map")
+        _validate_product_entries(entries, "libretro", repo_root, inventory=inventory,
+                                  source_contract=source_contract)
+        controls += 1
+
+        def reject_entries(label: str, candidate: Mapping | Iterable, code: str) -> None:
+            nonlocal controls
+            _expect_product_reject(label, lambda: _validate_product_entries(
+                candidate, "libretro", repo_root, source_contract=source_contract), code)
+            controls += 1
+
+        for path in ("LICENSE", "libretro.h.notice.md"):
+            missing = dict(entries)
+            missing.pop(path)
+            reject_entries(f"libretro-missing-{path}", missing, "product-path-missing")
+            changed = dict(entries)
+            changed[path] = {**entries[path], "sha256": "0" * 64}
+            reject_entries(f"libretro-altered-{path}", changed, "product-identity-mismatch")
+
+        extra = dict(entries)
+        extra["unexpected.bin"] = {"kind": "file", "size_bytes": 1, "sha256": sha256(b"x")}
+        reject_entries("libretro-extra-file", extra, "product-path-unknown")
+        extra_directory = dict(entries)
+        extra_directory["nested"] = {"kind": "directory"}
+        reject_entries("libretro-extra-directory", extra_directory, "product-path-unknown")
+
+        forbidden_path = next(iter(sorted(tree_files(
+            repo_root, check_commit(repo_root, BASELINE_COMMIT, "baseline-object-unavailable"), "fixtures"))))
+        forbidden_bytes = blob(repo_root, BASELINE_COMMIT, forbidden_path)
+        fixture_payload = dict(entries)
+        fixture_payload["gabbaboy_libretro.so"] = {
+            "kind": "file", "size_bytes": len(forbidden_bytes), "sha256": sha256(forbidden_bytes)
+        }
+        reject_entries("libretro-fixture-under-allowed-name", fixture_payload, "product-fixture-leak")
+
+        empty_generated = dict(entries)
+        empty_generated["gabbaboy_libretro.info"] = {
+            "kind": "file", "size_bytes": 0, "sha256": sha256(b"")
+        }
+        reject_entries("libretro-empty-generated-file", empty_generated, "product-generated-file-empty")
+        oversized = dict(entries)
+        oversized["gabbaboy_libretro.so"] = {
+            "kind": "file", "size_bytes": MAX_PRODUCT_FILE_BYTES + 1, "sha256": sha256(b"large")
+        }
+        reject_entries("libretro-file-size-bound", oversized, "product-entry-invalid")
+
+        altered_inventory = copy.deepcopy(inventory)
+        altered_inventory["policy_sha256"] = "0" * 64
+        _expect_product_reject("libretro-inventory-readback", lambda: _validate_product_entries(
+            entries, "libretro", repo_root, inventory=altered_inventory,
+            source_contract=source_contract), "product-inventory-mismatch")
+        controls += 1
+
+        with tempfile.TemporaryDirectory(prefix="gbb-product-libretro-link-") as link_directory:
+            linked = Path(link_directory) / "archive-root"
+            shutil.copytree(tree, linked)
+            (linked / "gabbaboy_libretro.so").unlink()
+            try:
+                (linked / "gabbaboy_libretro.so").symlink_to("/etc/passwd")
+            except OSError as error:
+                raise Reject("self-test-product-libretro-link", f"could not create controlled symlink: {error}") from None
+            _expect_product_reject("libretro-link", lambda: product_tree_entries(linked), "path-link")
+            controls += 1
+
+    print(f"PASS: fixture admission product layout=libretro positive=1 negative_controls={controls}")
+    return controls
+
+
 def self_test_packages(layout: str) -> int:
+    if layout == "libretro":
+        return self_test_libretro_package()
     if layout not in ("core", "player"):
         raise Reject("product-layout-invalid", layout)
     repo_root = Path(__file__).resolve().parents[2]
@@ -2563,7 +2733,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--baseline-object-root", type=Path,
                         help="optional trusted local Git object store for immutable baseline reads")
-    parser.add_argument("--layout", choices=("core", "player"))
+    parser.add_argument("--layout", choices=("core", "player", "libretro"))
     parser.add_argument("--write-inventory", type=Path)
     parser.add_argument("--inventory", type=Path)
     parser.add_argument("--notice-sidecar", type=Path)
@@ -2571,7 +2741,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.write_inventory and args.inventory:
         parser.error("--write-inventory and --inventory are mutually exclusive")
     if (args.self_test_packages or args.check_product_tree) and not args.layout:
-        parser.error("package checks require --layout core|player")
+        parser.error("package checks require --layout core|player|libretro")
     if not (args.self_test_packages or args.check_product_tree) and any(
             (args.layout, args.write_inventory, args.inventory, args.notice_sidecar)):
         parser.error("--layout, inventory, and sidecar options require a product-tree mode")
