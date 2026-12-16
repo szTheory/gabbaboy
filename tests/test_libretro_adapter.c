@@ -3706,6 +3706,145 @@ state_publish_fail:
 
 #undef STATE_PUBLISH_CHECK
 
+#define STATE_WRITEBACK_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_writeback_fail; \
+} } while (0)
+
+static int state_writeback(void)
+{
+    uint8_t *state = NULL;
+    uint8_t *backup = NULL;
+    uint8_t *candidate_state = NULL;
+    size_t state_size = 0u;
+    uint8_t candidate_ram[TEST_LIVE_RAM_BYTES];
+    uint8_t candidate_rtc[GBB_RTC_BLOCK_SIZE];
+    uint8_t anchor[8];
+    const int64_t now = INT64_C(2000000000);
+
+    /* Both images come from the same authentic timer ROM and differ only in frontend battery data. */
+    STATE_WRITEBACK_CHECK(state_startup_start(0x5Au, 17u), "state_writeback_source_game_starts");
+    state_size = retro_serialize_size();
+    state = malloc(state_size);
+    STATE_WRITEBACK_CHECK(state != NULL && retro_serialize(state, state_size),
+                          "state_writeback_source_state_serializes");
+    retro_deinit();
+
+    candidate_state = malloc(state_size);
+    STATE_WRITEBACK_CHECK(candidate_state != NULL &&
+                          state_startup_start(0x71u, 31u) &&
+                          retro_serialize(candidate_state, state_size),
+                          "state_writeback_candidate_state_serializes");
+    memcpy(candidate_ram, retro_get_memory_data(RETRO_MEMORY_SAVE_RAM), sizeof(candidate_ram));
+    memcpy(candidate_rtc, retro_get_memory_data(RETRO_MEMORY_RTC), sizeof(candidate_rtc));
+    STATE_WRITEBACK_CHECK(candidate_ram[0] == 0x71u && candidate_rtc[9] == 31u,
+                          "state_writeback_candidate_bytes_are_admitted");
+    retro_deinit();
+    free(candidate_state);
+    candidate_state = NULL;
+    backup = malloc(state_size);
+    STATE_WRITEBACK_CHECK(backup != NULL, "state_writeback_backup_allocates");
+    write_i64_le(anchor, now);
+
+    /* Before the first frame, a changed pair is imported once; its older frontend wall stamp is ignored. */
+    STATE_WRITEBACK_CHECK(state_startup_start(0xC2u, 43u), "state_writeback_preframe_target_starts");
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_CHECK(ram != NULL && rtc != NULL && retro_unserialize(state, state_size),
+                          "state_writeback_preframe_state_restores");
+    STATE_WRITEBACK_CHECK(ram[0] == 0x5Au && rtc[9] == 17u,
+                          "state_writeback_preframe_publication_is_state_data");
+    memcpy(ram, candidate_ram, sizeof(candidate_ram));
+    memcpy(rtc, candidate_rtc, sizeof(candidate_rtc));
+    write_i64_le(rtc + GBB_RTC_BLOCK_SIZE, now - INT64_C(37));
+    const unsigned pair_imports = g_battery_import_calls;
+    retro_run();
+    STATE_WRITEBACK_CHECK(ram[0] == 0x71u && ram[2] == 0x71u && ram[3] == 31u && rtc[9] == 31u,
+                          "state_writeback_both_buffers_guest_observed");
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == pair_imports + 2u,
+                          "state_writeback_changed_pair_imports_ram_then_rtc_once");
+    STATE_WRITEBACK_CHECK(memcmp(rtc + GBB_RTC_BLOCK_SIZE, anchor, sizeof(anchor)) == 0,
+                          "state_writeback_older_frontend_stamp_does_not_catch_up_clock");
+
+    /* A later pointer change is outside the consumed one-shot window and cannot reach the guest. */
+    ram[0] = 0xD7u;
+    rtc[9] = 52u;
+    rtc[14] = 52u;
+    const unsigned consumed_imports = g_battery_import_calls;
+    retro_run();
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == consumed_imports &&
+                          ram[0] == 0x71u && ram[2] == 0x71u && ram[3] == 31u && rtc[9] == 31u,
+                          "state_writeback_pair_is_consumed_once");
+    retro_deinit();
+
+    /* After ordinary startup, an RTC-only writeback is reconciled before a valid serialize. */
+    STATE_WRITEBACK_CHECK(state_startup_start(0xC8u, 44u), "state_writeback_serialize_target_starts");
+    retro_run();
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == 2u, "state_writeback_serialize_target_imports_startup");
+    STATE_WRITEBACK_CHECK(retro_unserialize(state, state_size),
+                          "state_writeback_poststartup_state_restores");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_CHECK(ram != NULL && rtc != NULL && ram[0] == 0x5Au && rtc[9] == 17u,
+                          "state_writeback_poststartup_publication_restores_snapshot");
+    memcpy(rtc, candidate_rtc, sizeof(candidate_rtc));
+    write_i64_le(rtc + GBB_RTC_BLOCK_SIZE, now + INT64_C(86400));
+    const unsigned rtc_only_imports = g_battery_import_calls;
+    STATE_WRITEBACK_CHECK(retro_serialize(backup, state_size),
+                          "state_writeback_rtc_only_serialize_succeeds");
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == rtc_only_imports + 1u && ram[0] == 0x5Au &&
+                          rtc[9] == 31u && memcmp(rtc + GBB_RTC_BLOCK_SIZE, anchor, sizeof(anchor)) == 0,
+                          "state_writeback_rtc_only_changes_before_serialize");
+
+    /* Loading that backup restores the admitted clock; untouched regions do not import again. */
+    const unsigned after_serialize_imports = g_battery_import_calls;
+    STATE_WRITEBACK_CHECK(retro_unserialize(backup, state_size),
+                          "state_writeback_serialized_backup_reloads");
+    retro_run();
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == after_serialize_imports &&
+                          ram[0] == 0x5Au && ram[2] == 0x5Au && ram[3] == 31u && rtc[9] == 31u,
+                          "state_writeback_serialized_backup_guest_observed");
+
+    /* Timestamp-only replacement is ignored and reset to the publication anchor. */
+    STATE_WRITEBACK_CHECK(retro_unserialize(backup, state_size),
+                          "state_writeback_timestamp_only_state_restores");
+    write_i64_le(rtc + GBB_RTC_BLOCK_SIZE, now + INT64_C(86400));
+    const unsigned timestamp_imports = g_battery_import_calls;
+    STATE_WRITEBACK_CHECK(retro_serialize(backup, state_size),
+                          "state_writeback_timestamp_only_serialize_succeeds");
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == timestamp_imports &&
+                          memcmp(rtc + GBB_RTC_BLOCK_SIZE, anchor, sizeof(anchor)) == 0,
+                          "state_writeback_timestamp_only_does_not_import_or_set_floor");
+    retro_deinit();
+
+    /* RAM-only replacement is admitted independently on the first run. */
+    STATE_WRITEBACK_CHECK(state_startup_start(0xD4u, 42u), "state_writeback_ram_only_target_starts");
+    STATE_WRITEBACK_CHECK(retro_unserialize(state, state_size),
+                          "state_writeback_ram_only_state_restores");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_WRITEBACK_CHECK(ram != NULL && rtc != NULL, "state_writeback_ram_only_regions_present");
+    memcpy(ram, candidate_ram, sizeof(candidate_ram));
+    const unsigned ram_only_imports = g_battery_import_calls;
+    retro_run();
+    STATE_WRITEBACK_CHECK(g_battery_import_calls == ram_only_imports + 1u &&
+                          ram[0] == 0x71u && ram[2] == 0x71u && ram[3] == 17u && rtc[9] == 17u,
+                          "state_writeback_ram_only_change_is_guest_observed");
+
+    retro_deinit();
+    free(state);
+    free(backup);
+    return 0;
+
+state_writeback_fail:
+    free(state);
+    free(backup);
+    free(candidate_state);
+    retro_deinit();
+    return 1;
+}
+
+#undef STATE_WRITEBACK_CHECK
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -3734,6 +3873,7 @@ int main(int argc, char **argv)
         {"state_live_refusal", state_live_refusal},
         {"state_startup", state_startup},
         {"state_publish", state_publish},
+        {"state_writeback", state_writeback},
     };
     if (argc < 2)
         return 2;

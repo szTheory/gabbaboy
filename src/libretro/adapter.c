@@ -324,6 +324,8 @@ static void import_battery_regions(void)
                                                         game.battery_snapshot_size);
         if (result != GBB_OK) {
             game.ram_import_refused = true;
+            /* A startup RAM refusal keeps the coupled clock and both frontend regions untouched. */
+            game.rtc_import_refused = true;
             battery_import_message(result);
             return;
         }
@@ -345,20 +347,25 @@ static void import_battery_regions(void)
 /* Publish accepted regions from one complete core snapshot. A refusal keeps its frontend bytes immutable. */
 static void refresh_battery_regions(bool restored)
 {
-    if (game.battery_snapshot_size == 0u || game.ram_import_refused)
+    if (game.battery_snapshot_size == 0u)
         return;
+    const bool publish_ram = game.save_ram_size != 0u && !game.ram_import_refused;
+    const bool publish_rtc = game.rtc_size != 0u && !game.rtc_import_refused;
+    if (!publish_ram && !publish_rtc)
+        return;
+
     const gbb_error result = adapter_copy_battery(game.instance, game.battery_snapshot,
                                                    game.battery_snapshot_size);
     if (result != GBB_OK) {
         log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
         return;
     }
-    if (game.save_ram_size != 0u) {
+    if (publish_ram) {
         memcpy(game.save_ram, game.battery_snapshot, game.save_ram_size);
         if (restored)
             game.state_writeback_ram_pending = true;
     }
-    if (game.rtc_size == 0u || game.rtc_import_refused)
+    if (!publish_rtc)
         return;
 
     memcpy(game.rtc, game.battery_snapshot + game.save_ram_size, GBB_RTC_BLOCK_SIZE);
@@ -387,6 +394,58 @@ static void disarm_state_writeback(void)
     game.state_writeback_ram_pending = false;
     game.state_writeback_rtc_pending = false;
     memset(game.state_rtc_stamp, 0, sizeof(game.state_rtc_stamp));
+}
+
+/* The private snapshot remains the exact post-load baseline until this one-shot check finishes. */
+static void reconcile_state_writeback(void)
+{
+    const bool ram_pending = game.state_writeback_ram_pending;
+    const bool rtc_pending = game.state_writeback_rtc_pending;
+    if (!ram_pending && !rtc_pending)
+        return;
+
+    /* Compare both caller-owned candidates before reusing the private snapshot as import scratch. */
+    const bool ram_changed = ram_pending &&
+        memcmp(game.save_ram, game.battery_snapshot, game.save_ram_size) != 0;
+    const bool rtc_changed = rtc_pending &&
+        memcmp(game.rtc, game.battery_snapshot + game.save_ram_size, GBB_RTC_BLOCK_SIZE) != 0;
+    bool import_rtc = rtc_changed && !game.rtc_import_refused;
+
+    if (ram_changed) {
+        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
+        if (result != GBB_OK) {
+            game.ram_import_refused = true;
+            log_message(RETRO_LOG_WARN, "Post-state RAM writeback was refused (code %d)", (int)result);
+            if (import_rtc) {
+                const gbb_error recovery = adapter_copy_battery(game.instance, game.battery_snapshot,
+                                                                game.battery_snapshot_size);
+                if (recovery != GBB_OK) {
+                    game.rtc_import_refused = true;
+                    import_rtc = false;
+                    log_message(RETRO_LOG_ERROR,
+                                "Post-state RTC writeback was skipped because its admitted snapshot "
+                                "could not be restored (code %d)", (int)recovery);
+                }
+            }
+        }
+    }
+
+    if (import_rtc) {
+        memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
+        if (result != GBB_OK) {
+            game.rtc_import_refused = true;
+            log_message(RETRO_LOG_WARN, "Post-state RTC writeback was refused (code %d)", (int)result);
+        }
+    }
+
+    /* A refused RTC buffer stays byte-exact; accepted regions regain the stamp from publication. */
+    if (rtc_pending && !game.rtc_import_refused)
+        memcpy(game.rtc + GBB_RTC_BLOCK_SIZE, game.state_rtc_stamp, sizeof(game.state_rtc_stamp));
+    disarm_state_writeback();
 }
 
 /* A header byte, or -1 when the content does not reach it. */
@@ -798,6 +857,7 @@ void retro_run(void)
     if (input_poll)
         input_poll();
     if (!game.fatal) {
+        reconcile_state_writeback();
         if (game.import_pending)
             import_battery_regions();
         read_joypad();
@@ -853,6 +913,7 @@ bool retro_serialize(void *data, size_t len)
         game.buttons > UINT8_MAX)
         return false;
 
+    reconcile_state_writeback();
     if (game.import_pending)
         import_battery_regions();
 

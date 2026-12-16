@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -95,20 +95,22 @@ gbb_libretro_adapter_mutant(append_clock
 
 # Refused RAM must not be republished from the fresh guest instance over the frontend's saved bytes.
 gbb_libretro_adapter_mutant(write_refused_ram
-  [=[if (game.battery_snapshot_size == 0u || game.ram_import_refused)]=]
-  [=[if (game.battery_snapshot_size == 0u || (game.ram_import_refused && game.save_ram_size == 0u))]=]
+  [=[const bool publish_ram = game.save_ram_size != 0u && !game.ram_import_refused;]=]
+  [=[const bool publish_ram = game.save_ram_size != 0u;]=]
   refused_import)
 
 # Importing an unvalidated RTC before RAM loses otherwise valid guest progress.
 gbb_libretro_adapter_mutant(clock_before_ram
-  [=[        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);]=]
-  [=[        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
+  [=[        /* The untouched scratch suffix is the fresh core clock for the first RAM import. */
+        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);]=]
+  [=[        /* The untouched scratch suffix is the fresh core clock for the first RAM import. */
+        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
         memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);]=]
   rtc_refused)
 
 # A refused RTC region remains frozen even while good RAM continues to publish.
 gbb_libretro_adapter_mutant(write_refused_rtc
-  [=[    if (game.rtc_size == 0u || game.rtc_import_refused)
+  [=[    if (!publish_rtc)
         return;]=]
   [=[    if (game.rtc_size == 0u)
         return;]=]
@@ -242,6 +244,14 @@ gbb_libretro_adapter_mutant(keep_old_state_stamp
         else if (!now_valid)
             memset(game.rtc + GBB_RTC_BLOCK_SIZE, 0, RTC_STAMP_SIZE);]=]
   state_publish "" state_publish_stamp_replaced_after_clock_rollback)
+
+# The one-shot window must reconcile before the guest advances; state publication itself remains active.
+gbb_libretro_adapter_mutant(ignore_state_writeback
+  [=[        reconcile_state_writeback();
+        if (game.import_pending)]=]
+  [=[        disarm_state_writeback();
+        if (game.import_pending)]=]
+  state_writeback "" state_writeback_both_buffers_guest_observed)
 
 # Keep the player-facing save limits bound to this exact committed support ledger.
 add_test(NAME libretro_save_notes
