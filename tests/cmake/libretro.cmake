@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_envelope state_live_refusal)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_envelope state_live_refusal state_startup)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -178,6 +178,20 @@ gbb_libretro_adapter_mutant(allow_invalid_wrapper_debt
   [=[state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT]=]
   [=[false]=]
   state_live_refusal "" state_live_refusal_wrapper_debt_rejected)
+
+# A refusal must leave the frontend's deferred .srm/.rtc import pending, while a success cancels it.
+gbb_libretro_adapter_mutant(import_before_state_check
+  [=[    const uint8_t *bytes = data;]=]
+  [=[    if (game.import_pending)
+        import_battery_regions();
+    const uint8_t *bytes = data;]=]
+  state_startup early state_startup_pending_import_untouched)
+gbb_libretro_adapter_mutant(keep_startup_import
+  [=[    game.import_pending = false;
+    memset(game.pixels, 0, sizeof(game.pixels));]=]
+  [=[    /* causal control: leave the normal startup import armed */
+    memset(game.pixels, 0, sizeof(game.pixels));]=]
+  state_startup late state_startup_state_ram_wins)
 
 # Keep the player-facing save limits bound to this exact committed support ledger.
 add_test(NAME libretro_save_notes

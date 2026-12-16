@@ -2378,6 +2378,402 @@ state_live_refusal_fail:
 
 #undef STATE_LIVE_REFUSAL_CHECK
 
+static const uint8_t state_startup_guest[] = {
+    0x3E, 0x0A, 0xEA, 0x00, 0x00,       /* enable MBC3 RAM and clock */
+    0xAF, 0xEA, 0x00, 0x40,             /* select cartridge RAM bank 0 */
+    0xFA, 0x00, 0xA0, 0x4F,             /* read initial save byte into C */
+    0x79, 0xEA, 0x02, 0xA0,             /* record observed RAM in byte 2 */
+    0xAF, 0xEA, 0x00, 0x60,             /* begin RTC latch */
+    0x3E, 0x01, 0xEA, 0x00, 0x60,       /* complete RTC latch */
+    0x3E, 0x08, 0xEA, 0x00, 0x40,       /* select RTC seconds */
+    0xFA, 0x00, 0xA0, 0x57,             /* read seconds into D */
+    0xAF, 0xEA, 0x00, 0x40,             /* return to RAM bank 0 */
+    0x7A, 0xEA, 0x03, 0xA0,             /* record observed seconds in byte 3 */
+    0x18, 0xFE,                          /* loop */
+};
+
+static int state_startup_start(uint8_t ram_marker, uint8_t rtc_seconds)
+{
+    static const int64_t saved_at = INT64_C(2000000000);
+    uint8_t *rom = NULL;
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    for (size_t i = 0; i < TEST_LIVE_RAM_BYTES; ++i)
+        g_frontend_store.ram[i] = (uint8_t)(i * 17u + ram_marker);
+    g_frontend_store.ram[0] = ram_marker;
+    g_frontend_store.ram[2] = (uint8_t)(ram_marker ^ 0xFFu);
+    g_frontend_store.ram[3] = (uint8_t)(rtc_seconds ^ 0xFFu);
+    g_frontend_store.ram_size = TEST_LIVE_RAM_BYTES;
+
+    memcpy(g_frontend_store.rtc, "GBRT", 4u);
+    g_frontend_store.rtc[4] = 1u;
+    g_frontend_store.rtc[9] = rtc_seconds;
+    g_frontend_store.rtc[14] = rtc_seconds;
+    g_frontend_store.rtc[19] = 0u;
+    write_i64_le(g_frontend_store.rtc + GBB_RTC_BLOCK_SIZE, saved_at);
+    g_frontend_store.rtc_size = TEST_LIVE_RTC_BYTES;
+    g_frontend_store.rtc_present = true;
+
+    g_fake_unix_time = saved_at;
+    g_fake_unix_time_available = true;
+    g_fake_unix_time_calls = 0u;
+    g_battery_import_calls = 0u;
+    g_battery_import_fail_call = 0u;
+    g_battery_import_failures = 0u;
+    g_battery_copy_calls = 0u;
+    g_battery_copy_fail_call = 0u;
+    g_battery_copy_failures = 0u;
+    g_input_poll_calls = 0u;
+    g_pressed = -1;
+
+    rom = make_rom(0x10, 0x02);
+    if (rom == NULL)
+        return 0;
+    memcpy(rom + 0x150u, state_startup_guest, sizeof(state_startup_guest));
+    if (start(rom) != 0)
+        return 0; /* start owns the ROM on both outcomes */
+    frontend_load_store();
+    return 1;
+}
+
+#define STATE_STARTUP_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_startup_fail; \
+} } while (0)
+
+static int state_startup_refusal(const uint8_t *candidate, size_t state_size,
+                                 const uint8_t *no_state, uint8_t ram_marker, uint8_t rtc_seconds,
+                                 const char *expected_message, unsigned message_version,
+                                 const char *failure_marker)
+{
+    uint8_t *after = malloc(state_size);
+    if (after == NULL)
+        return 0;
+    if (!state_startup_start(ram_marker, rtc_seconds)) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, "state_startup_fresh_refusal_game_starts");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    uint8_t ram_before[TEST_LIVE_RAM_BYTES];
+    uint8_t rtc_before[TEST_LIVE_RTC_BYTES];
+    if (ram == NULL || rtc == NULL || retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) != sizeof(ram_before) ||
+        retro_get_memory_size(RETRO_MEMORY_RTC) != sizeof(rtc_before)) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, "state_startup_frontend_regions_present");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    memcpy(ram_before, ram, sizeof(ram_before));
+    memcpy(rtc_before, rtc, sizeof(rtc_before));
+    if (ram[0] != ram_marker || rtc[9] != rtc_seconds) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, "state_startup_frontend_bytes_loaded_before_request");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+
+    g_message_version = (int)message_version;
+    const unsigned messages_before = seen.messages;
+    const unsigned log_lines_before = seen.log_lines;
+    const size_t log_offset = strlen(seen.log);
+    const unsigned video_before = seen.video_calls;
+    const uint64_t audio_before = seen.audio_frames;
+    const unsigned input_before = g_input_poll_calls;
+    const unsigned imports_before = g_battery_import_calls;
+    const unsigned copies_before = g_battery_copy_calls;
+    const unsigned clock_before = g_fake_unix_time_calls;
+
+    if (retro_unserialize(candidate, state_size)) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, "state_startup_bad_image_refused");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    if (g_battery_import_calls != imports_before) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_pending_import_untouched");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    if (g_battery_copy_calls != copies_before || g_fake_unix_time_calls != clock_before ||
+        seen.video_calls != video_before || seen.audio_frames != audio_before ||
+        g_input_poll_calls != input_before) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_refusal_has_no_publish_time_or_core_callback");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    if (seen.messages != messages_before + 1u || seen.log_lines != log_lines_before + 1u ||
+        strcmp(seen.message, expected_message) != 0 ||
+        seen.message_extended != (message_version >= 1u) ||
+        seen.message_time != (message_version >= 1u ? 10000u : 600u) ||
+        strchr(seen.message, '/') != NULL || strchr(seen.message, '\\') != NULL ||
+        strstr(seen.log + log_offset, expected_message) == NULL) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_refusal_message_is_fixed_and_focused");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    if (memcmp(ram, ram_before, sizeof(ram_before)) != 0 ||
+        memcmp(rtc, rtc_before, sizeof(rtc_before)) != 0) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_refusal_preserves_srm_and_rtc_bytes");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+
+    retro_run();
+    if (ram[0] != ram_marker || ram[2] != ram_marker || ram[3] != rtc_seconds || rtc[9] != rtc_seconds) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_deferred_import_is_guest_observed");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    if (g_battery_import_calls != imports_before + 2u || g_battery_copy_calls != copies_before + 1u ||
+        g_fake_unix_time_calls != clock_before + 2u) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_first_run_import_clock_and_publish_counts");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+    if (!retro_serialize(after, state_size) || memcmp(after, no_state, state_size) != 0) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_startup_refusal_matches_deterministic_no_state_startup");
+        free(after);
+        retro_deinit();
+        return 0;
+    }
+
+    free(after);
+    retro_deinit();
+    return 1;
+}
+
+static int state_startup(void)
+{
+    static const char release_message[] =
+        "This save state belongs to another GabbaBoy release and was not loaded "
+        "[use an in-game save across updates]";
+    static const char game_message[] =
+        "This save state belongs to another game or mode and was not loaded [cartridge mismatch]";
+    static const char malformed_message[] =
+        "This save state is malformed and was not loaded [invalid state data]";
+    uint8_t *state = NULL;
+    uint8_t *no_state = NULL;
+    uint8_t *candidate = NULL;
+    uint8_t *foreign_rom = NULL;
+    uint8_t *foreign_native = NULL;
+    uint8_t *backup = NULL;
+    size_t state_size = 0u;
+    size_t native_size = 0u;
+
+    /* This early backup has imported ordinary .srm/.rtc input, but guest execution has not begun. */
+    STATE_STARTUP_CHECK(state_startup_start(0x5Au, 17u), "state_startup_reference_game_starts");
+    state_size = retro_serialize_size();
+    STATE_STARTUP_CHECK(state_size > TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES,
+                        "state_startup_reference_state_size_available");
+    native_size = state_size - TEST_STATE_ENVELOPE_BYTES;
+    state = malloc(state_size);
+    candidate = malloc(state_size);
+    foreign_native = malloc(native_size);
+    STATE_STARTUP_CHECK(state != NULL && candidate != NULL && foreign_native != NULL,
+                        "state_startup_reference_buffers_allocate");
+    STATE_STARTUP_CHECK(retro_serialize(state, state_size), "state_startup_early_state_serializes");
+    STATE_STARTUP_CHECK(state_test_native_shape_and_crc(state + TEST_STATE_ENVELOPE_BYTES, native_size),
+                        "state_startup_early_native_state_is_valid");
+    STATE_STARTUP_CHECK(g_battery_import_calls == 2u && g_fake_unix_time_calls == 1u &&
+                        g_input_poll_calls == 0u && seen.video_calls == 0u && seen.audio_frames == 0u,
+                        "state_startup_early_serialize_settles_only_deferred_import");
+    retro_deinit();
+
+    /* A no-state run is the oracle for a rejected pre-frame request under the same host time. */
+    STATE_STARTUP_CHECK(state_startup_start(0x74u, 29u), "state_startup_no_state_game_starts");
+    retro_run();
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STARTUP_CHECK(ram != NULL && ram[0] == 0x74u && ram[2] == 0x74u && ram[3] == 29u,
+                        "state_startup_no_state_guest_reads_frontend_input");
+    no_state = malloc(state_size);
+    STATE_STARTUP_CHECK(no_state != NULL && retro_serialize(no_state, state_size),
+                        "state_startup_no_state_oracle_serializes");
+    STATE_STARTUP_CHECK(g_battery_import_calls == 2u && g_battery_copy_calls == 2u &&
+                        g_fake_unix_time_calls == 2u,
+                        "state_startup_no_state_import_clock_and_publish_counts");
+    retro_deinit();
+
+    foreign_rom = make_rom(0x10u, 0x02u);
+    STATE_STARTUP_CHECK(foreign_rom != NULL, "state_startup_foreign_rom_allocates");
+    memcpy(foreign_rom + 0x150u, state_startup_guest, sizeof(state_startup_guest));
+    foreign_rom[0x200u] = 0xA5u;
+    fix_checksum(foreign_rom);
+    STATE_STARTUP_CHECK(state_test_make_foreign_native(foreign_rom, foreign_native, native_size),
+                        "state_startup_foreign_native_state_is_valid_for_its_rom");
+
+    /* A valid foreign release has the correct native size and independently repaired native CRC. */
+    memcpy(candidate, state, state_size);
+    candidate[TEST_STATE_ENVELOPE_BYTES + 10u] ^= 1u;
+    state_test_repair_native_crc(candidate + TEST_STATE_ENVELOPE_BYTES, native_size);
+    STATE_STARTUP_CHECK(state_test_native_shape_and_crc(candidate + TEST_STATE_ENVELOPE_BYTES, native_size),
+                        "state_startup_release_negative_is_checksum_correct");
+    STATE_STARTUP_CHECK(state_startup_refusal(candidate, state_size, no_state, 0x74u, 29u,
+                                                release_message, 1u,
+                                                "state_startup_release_refusal"),
+                        "state_startup_release_refusal_preserves_startup_import");
+
+    /* Same-size native corruption and a checksum-correct wrapper field negative are independent. */
+    memcpy(candidate, state, state_size);
+    candidate[TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES] ^= 1u;
+    STATE_STARTUP_CHECK(state_startup_refusal(candidate, state_size, no_state, 0x74u, 29u,
+                                                malformed_message, 0u,
+                                                "state_startup_native_corruption_refusal"),
+                        "state_startup_native_corruption_preserves_startup_import");
+
+    memcpy(candidate, state, state_size);
+    candidate[7] = 1u;
+    state_test_repair_wrapper_crc(candidate);
+    STATE_STARTUP_CHECK(state_startup_refusal(candidate, state_size, no_state, 0x74u, 29u,
+                                                malformed_message, 1u,
+                                                "state_startup_wrapper_refusal"),
+                        "state_startup_wrapper_refusal_preserves_startup_import");
+
+    memcpy(candidate, state, TEST_STATE_ENVELOPE_BYTES);
+    memcpy(candidate + TEST_STATE_ENVELOPE_BYTES, foreign_native, native_size);
+    STATE_STARTUP_CHECK(state_startup_refusal(candidate, state_size, no_state, 0x74u, 29u,
+                                                game_message, 0u,
+                                                "state_startup_game_refusal"),
+                        "state_startup_game_refusal_preserves_startup_import");
+
+    /* Successful state before frame one cancels import and its guest RAM wins over frontend bytes. */
+    STATE_STARTUP_CHECK(state_startup_start(0xC3u, 42u), "state_startup_valid_preframe_game_starts");
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_STARTUP_CHECK(ram != NULL && rtc != NULL && ram[0] == 0xC3u && rtc[9] == 42u,
+                        "state_startup_valid_preframe_frontend_bytes_loaded");
+    const unsigned preframe_imports = g_battery_import_calls;
+    const unsigned preframe_copies = g_battery_copy_calls;
+    const unsigned preframe_clock = g_fake_unix_time_calls;
+    const unsigned preframe_video = seen.video_calls;
+    const uint64_t preframe_audio = seen.audio_frames;
+    const unsigned preframe_input = g_input_poll_calls;
+    STATE_STARTUP_CHECK(retro_unserialize(state, state_size), "state_startup_valid_preframe_state_loads");
+    STATE_STARTUP_CHECK(g_battery_import_calls == preframe_imports &&
+                        g_battery_copy_calls == preframe_copies &&
+                        g_fake_unix_time_calls == preframe_clock &&
+                        seen.video_calls == preframe_video &&
+                        seen.audio_frames == preframe_audio && g_input_poll_calls == preframe_input,
+                        "state_startup_valid_preframe_load_cancels_without_import_publish_or_output");
+    const unsigned preframe_run_video = seen.video_calls;
+    const unsigned preframe_run_input = g_input_poll_calls;
+    retro_run();
+    STATE_STARTUP_CHECK(ram[0] == 0x5Au && ram[2] == 0x5Au && ram[3] == 17u && rtc[9] == 17u,
+                        "state_startup_state_ram_wins");
+    STATE_STARTUP_CHECK(seen.video_calls == preframe_run_video + 1u &&
+                        g_input_poll_calls == preframe_run_input + 1u,
+                        "state_startup_first_video_callback_remains_in_retro_run");
+    STATE_STARTUP_CHECK(g_battery_import_calls == preframe_imports &&
+                        g_battery_copy_calls == preframe_copies + 1u &&
+                        g_fake_unix_time_calls == preframe_clock + 1u,
+                        "state_startup_valid_preframe_side_effect_counts");
+    retro_deinit();
+
+    /* A load after one ordinary iteration restores the saved startup RAM without another import. */
+    STATE_STARTUP_CHECK(state_startup_start(0xD7u, 23u), "state_startup_postiteration_game_starts");
+    retro_run();
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STARTUP_CHECK(ram != NULL && ram[2] == 0xD7u && ram[3] == 23u &&
+                        g_battery_import_calls == 2u,
+                        "state_startup_postiteration_initial_import_is_observed");
+    const unsigned postiteration_imports = g_battery_import_calls;
+    const unsigned postiteration_copies = g_battery_copy_calls;
+    const unsigned postiteration_clock = g_fake_unix_time_calls;
+    const unsigned postiteration_video = seen.video_calls;
+    const uint64_t postiteration_audio = seen.audio_frames;
+    const unsigned postiteration_input = g_input_poll_calls;
+    STATE_STARTUP_CHECK(retro_unserialize(state, state_size), "state_startup_postiteration_state_loads");
+    STATE_STARTUP_CHECK(g_battery_import_calls == postiteration_imports &&
+                        g_battery_copy_calls == postiteration_copies &&
+                        g_fake_unix_time_calls == postiteration_clock &&
+                        seen.video_calls == postiteration_video &&
+                        seen.audio_frames == postiteration_audio &&
+                        g_input_poll_calls == postiteration_input,
+                        "state_startup_postiteration_load_preserves_callback_timing");
+    retro_run();
+    STATE_STARTUP_CHECK(ram[0] == 0x5Au && ram[2] == 0x5Au && ram[3] == 17u &&
+                        g_battery_import_calls == postiteration_imports,
+                        "state_startup_postiteration_state_ram_wins_without_reimport");
+    STATE_STARTUP_CHECK(seen.video_calls == postiteration_video + 1u &&
+                        g_input_poll_calls == postiteration_input + 1u,
+                        "state_startup_postiteration_video_callback_remains_in_retro_run");
+    retro_deinit();
+
+    /* The explicit early backup must capture admitted .srm/.rtc bytes, not the fresh core defaults. */
+    STATE_STARTUP_CHECK(state_startup_start(0xB1u, 31u), "state_startup_early_backup_source_starts");
+    backup = malloc(state_size);
+    STATE_STARTUP_CHECK(backup != NULL && retro_serialize(backup, state_size),
+                        "state_startup_early_backup_serializes");
+    STATE_STARTUP_CHECK(g_battery_import_calls == 2u && g_input_poll_calls == 0u &&
+                        seen.video_calls == 0u && seen.audio_frames == 0u,
+                        "state_startup_early_backup_imports_before_first_frame");
+    retro_deinit();
+
+    STATE_STARTUP_CHECK(state_startup_start(0xC8u, 44u), "state_startup_early_backup_target_starts");
+    const unsigned backup_target_imports = g_battery_import_calls;
+    const unsigned backup_target_copies = g_battery_copy_calls;
+    const unsigned backup_target_clock = g_fake_unix_time_calls;
+    const unsigned backup_target_video = seen.video_calls;
+    const uint64_t backup_target_audio = seen.audio_frames;
+    const unsigned backup_target_input = g_input_poll_calls;
+    STATE_STARTUP_CHECK(retro_unserialize(backup, state_size), "state_startup_early_backup_restores");
+    STATE_STARTUP_CHECK(g_battery_import_calls == backup_target_imports &&
+                        g_battery_copy_calls == backup_target_copies &&
+                        g_fake_unix_time_calls == backup_target_clock &&
+                        seen.video_calls == backup_target_video &&
+                        seen.audio_frames == backup_target_audio &&
+                        g_input_poll_calls == backup_target_input,
+                        "state_startup_early_backup_load_preserves_callback_timing");
+    retro_run();
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_STARTUP_CHECK(ram != NULL && rtc != NULL && ram[0] == 0xB1u &&
+                        ram[2] == 0xB1u && ram[3] == 31u && rtc[9] == 31u,
+                        "state_startup_early_backup_contains_admitted_guest_data");
+    STATE_STARTUP_CHECK(g_battery_import_calls == backup_target_imports,
+                        "state_startup_early_backup_cancels_target_import");
+    STATE_STARTUP_CHECK(seen.video_calls == backup_target_video + 1u &&
+                        g_input_poll_calls == backup_target_input + 1u,
+                        "state_startup_early_backup_video_callback_remains_in_retro_run");
+    retro_deinit();
+
+    free(state);
+    free(no_state);
+    free(candidate);
+    free(foreign_rom);
+    free(foreign_native);
+    free(backup);
+    g_fake_unix_time_available = false;
+    return 0;
+
+state_startup_fail:
+    free(state);
+    free(no_state);
+    free(candidate);
+    free(foreign_rom);
+    free(foreign_native);
+    free(backup);
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 1;
+}
+
+#undef STATE_STARTUP_CHECK
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -2402,6 +2798,7 @@ int main(int argc, char **argv)
         {"state_replay", state_replay},
         {"state_envelope", state_envelope},
         {"state_live_refusal", state_live_refusal},
+        {"state_startup", state_startup},
     };
     if (argc < 2)
         return 2;
