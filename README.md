@@ -48,6 +48,9 @@ Playstead remains a future integration: it runs GB, GBC and GBA through mGBA
 `234bd45b21`), not through libretro or an FFI binding, so GabbaBoy is not yet
 one of its adapters.
 
+For the Linux x86-64 libretro package, see the [Steam Deck installation guide](docs/steam-deck.md)
+for RetroArch Flatpak, the existing ES-DE Game Boy entries, and save migration.
+
 ## Build and run the tracer
 
 Requirements: CMake 3.25 or newer, Ninja, and a C17 compiler. RGBDS is needed
