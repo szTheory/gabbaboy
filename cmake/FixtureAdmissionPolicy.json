@@ -115,6 +115,24 @@
         ],
         "one_of": []
       }
+    },
+    "libretro": {
+      "files": {
+        "LICENSE": {
+          "source_commit": "7cc6495e64f3645caa120e7458f754585b788985",
+          "source_path": "LICENSE",
+          "sha256": "9b8ffb09e0f0c1feea000e809bfe210f948e866d99b968bb9b7f580b1bd323f9"
+        },
+        "libretro.h.notice.md": {
+          "source_commit": "4a6c81976502e81f1023c810c0330544774d0dc9",
+          "source_path": "src/libretro/libretro.h.notice.md",
+          "sha256": "19bb2d55f9c5738b037a432decb25dd92b197c29ee18297b9952220ee04c246b"
+        }
+      },
+      "generated": [
+        "gabbaboy_libretro.so",
+        "gabbaboy_libretro.info"
+      ]
     }
   }
 }

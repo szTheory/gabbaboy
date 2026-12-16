@@ -24,7 +24,7 @@ PREFIX = re.compile(r"\bgabbaboy-v(\d+\.\d+\.\d+)\b", re.IGNORECASE)
 HISTORICAL = re.compile(
     r"\b(?:earlier|previous|historical|remains? the record|that release|unchanged|fixes-only|records both versions)\b",
     re.IGNORECASE)
-# The v0.5 qualification preserves the released v0.4 guide byte for byte.
+# Later qualifications preserve the released v0.4 guide byte for byte.
 V04_RELEASE_REV = "3de1b0e427f37a202be4469dd818266f359c8b20"
 V04_RELEASE_GUIDE_SHA256 = "6d0e4eb35c82f48f48b2bff1724d52c0b6a0216156f49460990ee111f7e16353"
 if not __debug__:
@@ -114,7 +114,7 @@ def target_path(source: str, target: str) -> str | None:
 def check_documents(files: dict[str, str], version: str, ledger: str, existing: set[str]) -> int:
     count = 0
     for source, text in files.items():
-        frozen_v04_guide = (version == "0.5.0" and source == "docs/release.md" and
+        frozen_v04_guide = (version in {"0.5.0", "0.6.0"} and source == "docs/release.md" and
                             hashlib.sha256(text.encode("utf-8")).hexdigest() == V04_RELEASE_GUIDE_SHA256)
         found = PREFIX.search(text)
         if found and found.group(1) != version:
@@ -176,12 +176,14 @@ def self_test(repo: Path) -> int:
     existing.update(published_paths)
     guide_path = "docs/release.md"
     v04_guide = read_at(repo, V04_RELEASE_REV, guide_path)
-    v05_ledger = "docs/support/v0.5.0.md"
-    if check_documents({guide_path: v04_guide}, "0.5.0", v05_ledger, existing) == 0:
-        raise Reject("control-wrong-result", "pinned v0.4 release guide had no checked links")
-    reject("modified v0.4 release guide", {guide_path: v04_guide + "\n"},
-           "doc-link-stale-ledger", "0.5.0", v05_ledger)
-    return controls + 2
+    for version in ("0.5.0", "0.6.0"):
+        ledger = f"docs/support/v{version}.md"
+        if check_documents({guide_path: v04_guide}, version, ledger, existing) == 0:
+            raise Reject("control-wrong-result", f"pinned v0.4 guide had no checked links under v{version}")
+        reject("modified v0.4 release guide", {guide_path: v04_guide + "\n"},
+               "doc-link-stale-ledger", version, ledger)
+        controls += 2
+    return controls
 
 
 def main() -> int:

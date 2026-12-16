@@ -187,6 +187,8 @@ target_compile_definitions(gabbaboy-runner PRIVATE
   GBB_BUILD_REVISION="${GABBABOY_BUILD_REVISION}"
   GBB_BUILD_QUALIFIED=${GABBABOY_BUILD_QUALIFIED})
 
+include(cmake/Libretro.cmake)
+
 if(BUILD_TESTING)
   set(GBB_RUNNER_QUALIFICATION_PATH
     "${PROJECT_SOURCE_DIR}/build/phase21-evidence/current-runner-qualification.json")

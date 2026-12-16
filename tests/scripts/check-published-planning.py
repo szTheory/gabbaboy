@@ -28,6 +28,8 @@ SUMMARY_ROOTS = {
     'summary-controls': V02_PHASES,
 }
 ARCHIVED_TESTS = {
+    'diagnostic-admission-assessment': ('verify-diagnostic-admission.py', '--check-closeout',
+                                        '--closeout-kind', 'acid2', '--require-approved', '--require-recorded-acid2'),
     'diagnostic-contract': ('verify-diagnostic-evidence.py', '--check'),
     'diagnostic-controls': ('verify-diagnostic-evidence.py', '--self-test-controls'),
     'ppu-qualification-contract': ('verify-ppu-qualification.py', '--check-contract'),
@@ -82,8 +84,8 @@ def run_archived_test(revision, check, destination):
                    check=True, timeout=30)
     subprocess.run(['git', '-c', 'core.autocrlf=false', '-C', destination, 'checkout', '--quiet', '--detach',
                     '--no-recurse-submodules', revision], check=True, timeout=30)
-    script, mode = ARCHIVED_TESTS[check]
-    command = [sys.executable, '-I', destination / 'tests' / 'scripts' / script, mode]
+    script, *arguments = ARCHIVED_TESTS[check]
+    command = [sys.executable, '-I', destination / 'tests' / 'scripts' / script, *arguments]
     if check.startswith('diagnostic-'):
         command.extend(['--repo-root', destination, '--source-revision', revision])
     if check == 'ppu-qualification-contract':

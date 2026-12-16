@@ -586,8 +586,9 @@ def _count_receipt_cases(observations: list[dict]) -> dict:
 def validate_data_v2(data: dict, expected_version: str, expected_case_count: int = V2_REQUIRED_CASES) -> None:
     if type(data) is not dict or type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         fail("unsupported ledger schema")
-    if not re.fullmatch(r"0\.[2345]\.[0-9]+", expected_version) or data.get("version") != expected_version:
-        fail("v0.2/v0.3/v0.4/v0.5 ledger version/profile identity is missing or unstable")
+    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.0)", expected_version) or
+            data.get("version") != expected_version):
+        fail("v0.2/v0.3/v0.4/v0.5/v0.6.0 ledger version/profile identity is missing or unstable")
     game = data.get("game_evidence")
     if (type(game) is not dict or game.get("status") != "absent" or
             game.get("statement") != "No CGB game-level evidence exists"):
@@ -1358,12 +1359,16 @@ def render_v05_ledger(data: dict, disclosure: dict | None = None) -> str:
     if not str(data.get("version", "")).startswith("0.5."):
         fail("v0.5 renderer requires a v0.5.x ledger")
     rendered = render_v2_ledger(data, disclosure)
-    disclosure_block = "\n".join(disclosure_paragraphs(disclosure, data["version"]))
+    return insert_scope_before_disclosure(
+        rendered, data["version"], disclosure, "\n".join(V05_SCOPE_PARAGRAPHS))
+
+
+def insert_scope_before_disclosure(rendered: str, version: str, disclosure: dict, scope: str) -> str:
+    disclosure_block = "\n".join(disclosure_paragraphs(disclosure, version))
     position = rendered.find(disclosure_block)
     if position < 0 or rendered.find(disclosure_block, position + 1) >= 0:
-        fail("v0.5 renderer could not locate the historical disclosure block exactly once")
-    block = "\n".join(V05_SCOPE_PARAGRAPHS)
-    return rendered[:position] + block + "\n" + rendered[position:]
+        fail(version + " renderer could not locate the historical disclosure block exactly once")
+    return rendered[:position] + scope + "\n" + rendered[position:]
 
 
 def validate_v05_visible_disclosures(raw: bytes) -> None:
@@ -1381,6 +1386,90 @@ def validate_v05_visible_disclosures(raw: bytes) -> None:
         normalized = re.sub(r"\s+", " ", phrase).strip()
         if normalized not in visible:
             fail("REJECT v05-disclosure-hidden: required v0.5.0 scope or limit is hidden in a comment or code block")
+
+
+# Phase 34 / v0.6.0: add only the Linux x86-64 libretro package boundary and keep Deck acceptance as a
+# release condition. The v0.5 scope block remains byte-for-byte identical and is carried forward by the
+# v0.6 renderer below.
+V06_SCOPE_PARAGRAPHS = (
+    "## v0.6.0 Linux x86-64 libretro package",
+    "",
+    "The v0.6.0 release package contains the Linux x86-64 GabbaBoy libretro core module (`gabbaboy_libretro.so`) "
+    "and matching RetroArch core info (`gabbaboy_libretro.info`), with the required license and notices. "
+    "This package does not include an SDL player. Linux x86-64 is the tested package target; no minimum Linux "
+    "version or broader Linux distribution compatibility is claimed.",
+    "",
+    "The module is intended to be selected through RetroArch by the existing Game Boy and Game Boy Color systems "
+    "in ES-DE. Package and frontend-stub checks cover package bytes and the libretro callback contract; they do "
+    "not establish general game compatibility or real-device behavior.",
+    "",
+    "Steam Deck acceptance is a release qualification condition for the exact package digest. The owner must "
+    "confirm both systems launch in Gaming Mode, gameplay passes the reported startup stop, an in-game save "
+    "resumes after exit and relaunch, and a save state round-trips in the same release and game. Release "
+    "qualification records those observations separately for that package.",
+    "",
+)
+
+
+def render_v06_ledger(data: dict, disclosure: dict | None = None) -> str:
+    """Render the inherited v0.5 scope and the v0.6 libretro package boundary."""
+    if data.get("version") != "0.6.0":
+        fail("v0.6 renderer requires the exact v0.6.0 ledger")
+    if disclosure is None:
+        disclosure = load_disclosure(ROOT)
+    rendered = render_v2_ledger(data, disclosure)
+    inherited_scope = "\n".join(V05_SCOPE_PARAGRAPHS)
+    release_scope = "\n".join(V06_SCOPE_PARAGRAPHS)
+    return insert_scope_before_disclosure(rendered, data["version"], disclosure,
+                                          inherited_scope + "\n\n" + release_scope)
+
+
+def self_test_v06_renderer() -> None:
+    """Exercise the v0.6 renderer in memory, preserving exact v0.5 output and refusing nearby claim mutations."""
+    disclosure = load_disclosure(ROOT)
+    v05_raw = bounded_file(ROOT / "docs/support/v0.5.0.md", MAX_LEDGER_BYTES, "ledger")
+    v05_data = parse_ledger(v05_raw, "0.5.0")
+    if render_v05_ledger(v05_data, disclosure).encode("utf-8") != v05_raw:
+        fail("v0.6 renderer control found changed v0.5 ledger bytes")
+    synthetic = copy.deepcopy(v05_data)
+    synthetic["version"] = "0.6.0"
+    validate_data_v2(synthetic, "0.6.0")
+    generated = render_v06_ledger(synthetic, disclosure).encode("utf-8")
+    require_generated(generated, "synthetic in-memory v0.6 ledger", "0.6.0", disclosure)
+
+    controls = 0
+
+    def reject(name: str, raw: bytes, reason: str) -> None:
+        nonlocal controls
+        try:
+            require_generated(raw, "mutated in-memory v0.6 ledger:" + name, "0.6.0", disclosure)
+        except ValueError as error:
+            if reason not in str(error):
+                fail("v0.6 renderer control was rejected for the wrong reason:" + name + ":" + str(error))
+            controls += 1
+        else:
+            fail("v0.6 renderer accepted control:" + name)
+
+    reject("omitted-package-limit",
+           generated.replace(b"This package does not include an SDL player. ", b"", 1),
+           "ledger-not-generated")
+    reject("owner-acceptance-promoted",
+           generated.replace(b"qualification records those observations separately for that package.",
+                             b"Owner acceptance passed for this package.", 1),
+           "ledger-not-generated")
+    altered_version = copy.deepcopy(synthetic)
+    altered_version["version"] = "0.6.1"
+    try:
+        validate_data_v2(altered_version, "0.6.1")
+    except ValueError as error:
+        if "version/profile identity" not in str(error):
+            fail("v0.6.1 version control was rejected for the wrong reason:" + str(error))
+        controls += 1
+    else:
+        fail("v0.6 renderer accepted an unsupported 0.6.1 ledger profile")
+    if controls != 3:
+        fail("v0.6 renderer controls did not run all three rejection cases")
+    print("support ledger v0.6 renderer self-test passed: positive=1 rejected_controls=3")
 
 
 def create_current_ledger(receipt_path: pathlib.Path, output: pathlib.Path | None = None,
@@ -1430,6 +1519,8 @@ def write_generated_ledger(data: dict, root: pathlib.Path, output: pathlib.Path 
         target.write_bytes(rendered.encode("utf-8"))
     elif data["version"].startswith("0.5."):
         target.write_bytes(render_v05_ledger(data, load_disclosure(root)).encode("utf-8"))
+    elif data["version"] == "0.6.0":
+        target.write_bytes(render_v06_ledger(data, load_disclosure(root)).encode("utf-8"))
     else:
         target.write_bytes(render_v2_ledger(data).encode("utf-8"))
     return target
@@ -2303,6 +2394,7 @@ def self_test_v2() -> None:
         controls.append("byte-length-bound")
     else:
         fail("byte-length-bound: parse_ledger accepted a ledger over the byte bound")
+    self_test_v06_renderer()
     if not controls:
         fail("self-test selected zero rejection controls")
     print("support ledger v0.2 self-test passed: positive=" + str(len(positive_checks)) +
@@ -3852,6 +3944,9 @@ def require_generated(raw: bytes, label: str, version: str, disclosure: dict,
     elif version.startswith("0.5."):
         validate_v05_visible_disclosures(raw)
         generated = render_v05_ledger(data, disclosure).encode("utf-8")
+    elif version == "0.6.0":
+        validate_v05_visible_disclosures(raw)
+        generated = render_v06_ledger(data, disclosure).encode("utf-8")
     else:
         generated = render_v2_ledger(data, disclosure).encode("utf-8")
     if generated != raw:

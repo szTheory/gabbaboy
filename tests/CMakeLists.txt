@@ -1720,8 +1720,8 @@ if(PROJECT_VERSION STREQUAL "0.3.0")
   set(gbb_release_disclosure_expected_ledgers 3)
 elseif(PROJECT_VERSION STREQUAL "0.4.0")
   set(gbb_release_disclosure_expected_ledgers 4)
-elseif(PROJECT_VERSION STREQUAL "0.5.0")
-  # v0.5.0 keeps the same tree-ledger slot: the three frozen/disclosed ledgers plus docs/support/v0.5.0.md.
+elseif(PROJECT_VERSION STREQUAL "0.5.0" OR PROJECT_VERSION STREQUAL "0.6.0")
+  # These releases check the three retained ledgers and the current tree ledger.
   set(gbb_release_disclosure_expected_ledgers 4)
 else()
   message(FATAL_ERROR "release-disclosure generator count needs an exact expectation for project version ${PROJECT_VERSION}")
@@ -3954,13 +3954,12 @@ add_test(NAME phase22_fixture_admission_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PHASE22_DIAGNOSTIC_ADMISSION}" --self-test-controls
     --runner "$<TARGET_FILE:gabbaboy-runner>")
 add_test(NAME phase22_admission_assessment
-  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PHASE22_DIAGNOSTIC_ADMISSION}"
-    --check-closeout --closeout-kind acid2 --require-approved --require-recorded-acid2
-    --repo-root "${PROJECT_SOURCE_DIR}" --source-revision "${GBB_PHASE22_EVIDENCE_SOURCE_REV}")
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PUBLISHED_PLANNING_CHECKER}"
+    --rev "${GBB_PHASE22_EVIDENCE_SOURCE_REV}" diagnostic-admission-assessment)
 set_tests_properties(phase22_acid2_contract phase22_acid2_controls
   phase22_fixture_admission_contract phase22_fixture_admission_controls PROPERTIES TIMEOUT 30)
 set_tests_properties(phase22_admission_assessment PROPERTIES TIMEOUT 30
-  LABELS "integration"
+  LABELS "integration;planning"
   PASS_REGULAR_EXPRESSION "diagnostic closeout acid2 recorded status=runtime-failed source=fe725bfe996a2fff2c57a0e2164a3243ca6d8cb8 comparisons=3 dmg=pass/0 dmg-on-cgb=mismatch/19840 cgb=pass/0")
 add_test(NAME phase22_evidence_contract
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PUBLISHED_PLANNING_CHECKER}"

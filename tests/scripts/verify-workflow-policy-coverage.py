@@ -31,6 +31,7 @@ SUPPORT_LEDGER_CONTROL_MARKER = (
 PHASE25_FIXTURE_ADMISSION_PIN = "7e6618d097286107db16f259db9041ed8104c91b"
 PHASE25_FIXTURE_ADMISSION_PATH = "tests/scripts/verify-fixture-admission.py"
 PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
+V060_FIXTURE_LIBRETRO_SHA256 = "87287c4ed5fcaf9ae5e80e449ea2a6e233eaa6c7bf27552492acfc24278a0421"
 ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
@@ -53,6 +54,8 @@ RECONCILED_POLICY_SOURCE_SHA256 = "aa71f32b931ee1ca5a0acb81fefe1ccf62230d08c378d
 V050_RELEASE_PUSH_POLICY_SHA256 = "18c4e3f66021b4f6a55c0ba6f529b0a21624fde99a2b3a9ab897d3ba3455548f"
 V050_RELEASE_FIXTURE_HELPERS_POLICY_SHA256 = "7dea182220bd7425d52ce8a28924023ed19c487ae95678d4e1ff06864a5a2f60"
 V060_SANITIZER_REBALANCE_POLICY_SHA256 = "7ae14987107112d80bfdc8063ace77aa549218a6261c73534da04dbeb0c98829"
+# Exact v0.6 release-policy source after its release and hold guards were frozen.
+V060_RELEASE_POLICY_SHA256 = "3ab9f42e86d71e451787284398d8722d93366db98db851119b207b0a398d75f5"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
@@ -330,9 +333,9 @@ def _require_fixture_checker_source(candidate_source: bytes, trusted_source: byt
         return
     if hashlib.sha256(phase25_source).hexdigest() != PHASE25_FIXTURE_ADMISSION_SHA256:
         reject("pinned Phase 25 fixture checker source has the wrong digest")
-    if candidate_source == phase25_source:
+    if candidate_source == phase25_source or hashlib.sha256(candidate_source).hexdigest() == V060_FIXTURE_LIBRETRO_SHA256:
         return
-    reject("release recovery fixture checker differs from the exact D-209 or Phase 25 source snapshot")
+    reject("release recovery fixture checker differs from the exact D-209 or Phase 25 source snapshot or reviewed libretro checker")
 
 def baseline_source(root: Path) -> bytes:
     result = subprocess.run(["git", "show", f"{BASELINE_COMMIT}:{POLICY_PATH}"], cwd=root,
@@ -513,6 +516,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         V050_RELEASE_PUSH_POLICY_SHA256,
         V050_RELEASE_FIXTURE_HELPERS_POLICY_SHA256,
         V060_SANITIZER_REBALANCE_POLICY_SHA256,
+        V060_RELEASE_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
@@ -2727,8 +2731,9 @@ def _self_test(root: Path, revision: str) -> int:
     corrected_reuse_job = copy.deepcopy(reuse_baseline_job)
     corrected_reuse_job["steps"][reuse_index]["run"] = corrected_reuse_run
 
-    # The receipt-reuse wiring stays pinned to G with the runner-stamp repair.
-    # The admission changes select v0.5.0 and load its fixture verifier dependency.
+    # Preserve the v0.4 baseline and v0.5 transformation as immutable historical
+    # profiles. The current release candidate is derived from that exact v0.5
+    # profile, changing only the qualified version to v0.6.0.
     for step_name, old, new in (
         ("Require trusted repository, main workflow ref, and exact tag identity", "v0.4.0", "v0.5.0"),
         ("Require an active version window at the exact source SHA", "--expect-version 0.4.0",
@@ -2748,6 +2753,17 @@ def _self_test(root: Path, revision: str) -> int:
     ppu_helper_command = admission_command.replace("verify-fixture-admission.py", "verify-ppu-fixtures.py")
     overlay["run"] = overlay["run"].replace(admission_command, admission_command + "\n" + ppu_helper_command, 1)
 
+    v060_reuse_job = copy.deepcopy(trusted_helpers_job)
+    for step_name, old, new, expected_matches in (
+        ("Require trusted repository, main workflow ref, and exact tag identity", "v0.5.0", "v0.6.0", 2),
+        ("Require an active version window at the exact source SHA", "--expect-version 0.5.0",
+         "--expect-version 0.6.0", 1),
+    ):
+        _, step = recovery_step(v060_reuse_job, step_name, "Linux")
+        if step["run"].count(old) != expected_matches:
+            reject("release recovery Linux v0.6 version admission anchor differs from the exact v0.5 profile")
+        step["run"] = step["run"].replace(old, new)
+
     def validate_linux_receipt_reuse_profile(tree: dict) -> None:
         for field in ("env", "defaults"):
             if tree.get(field) != reuse_baseline.get(field):
@@ -2758,8 +2774,8 @@ def _self_test(root: Path, revision: str) -> int:
         for field in ("env", "defaults"):
             if job.get(field) != reuse_baseline_job.get(field):
                 reject(f"release recovery Linux job must not override {field}")
-        if job not in (corrected_reuse_job, trusted_helpers_job):
-            reject("release recovery Linux candidate job differs from the reviewed receipt, version, or fixture helper wiring")
+        if job != v060_reuse_job:
+            reject("release recovery Linux candidate job differs from the exact v0.6 profile derived from the immutable v0.4/v0.5 profiles")
 
     local_reuse_tree = _parse_workflow_text(candidate_release, "release.yml", candidate_namespace)
     validate_linux_receipt_reuse_profile(local_reuse_tree)
@@ -2922,6 +2938,9 @@ def _self_test(root: Path, revision: str) -> int:
     phase25_fixture_source = _phase25_fixture_checker_source(root)
     candidate_fixture_source = trusted_fixture.read_bytes()
     _require_fixture_checker_source(candidate_fixture_source, fixture_source, phase25_fixture_source)
+    rejected_as("current fixture checker extra byte", "reviewed libretro checker",
+                lambda: _require_fixture_checker_source(
+                    candidate_fixture_source + b"\n", fixture_source, phase25_fixture_source))
     d209_fixture_source = _derive_d209_fixture_checker(fixture_source)
     _require_fixture_checker_source(d209_fixture_source, fixture_source, phase25_fixture_source)
     rejected_as("D-209 fixture overlay extra byte", "exact D-209 or Phase 25 source snapshot",
@@ -3344,7 +3363,8 @@ def _self_test(root: Path, revision: str) -> int:
     # duplicate, group/platform mutations, a historical-row mutation, a bad
     # source digest pin, and an unreachable source commit. D-346 adds a squashed-
     # lineage positive control plus four content/delta/pin refusals (731 total).
-    if controls != 731:
+    # The v0.6 libretro fixture-judge tamper refusal adds one explicit control.
+    if controls != 732:
         reject(f"workflow-policy coverage self-test has an unexpected control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the

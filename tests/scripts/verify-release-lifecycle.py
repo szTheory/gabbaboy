@@ -62,9 +62,9 @@ SOURCES = "tests/data/release-api/SOURCES.md"
 RECOVERY_ADOPTION = "tests/scripts/verify-v02-adoption.py"
 RECOVERY_CLAIMS = "tests/scripts/verify-cgb-corpus-claims.py"
 RECOVERY_RELEASE_DOC = "docs/release.md"
-# Pin the reviewed v0.5 adoption checker by content so its identity survives a squash merge.
+# Pin the adoption checker with the v0.6 historical-guide allowance by content across squash merges.
 # The recovery still exercises the original notes at RECOVERY_SOURCE_SHA.
-RECOVERY_ADOPTION_SHA256 = "c2edb5ea1eb174c7875995994af2855c2de55131cea5ff63f9c0fad342714eeb"
+RECOVERY_ADOPTION_SHA256 = "5ec36aebd0d16ad5a7f6bf1477cd229757fa3355af9a5081024ef126b1932868"
 # Phase 31: the claim rules moved from the tagged bytes only for the DMG $FF76/$FF77 reads, which now return
 # $FF; this digest pins the current production file the same way the adoption checker is pinned.
 RECOVERY_CLAIMS_SHA256 = "35d1d4d614bee92126c0d7538be6724d257967a91eaee64076ab7eff8152dbf8"
@@ -3115,6 +3115,14 @@ def _receipt_edit(s: Scenario, name: str, **changes) -> None:
     s.replace_asset(name, (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
 
 
+def _manifest_digest_mismatch(s: Scenario) -> None:
+    name = "candidate-platform-manifest.json"
+    rows = json.loads(s.asset_bytes(name))["assets"]
+    row = next(item for item in rows if item["name"] == "gabbaboy-notices.txt")
+    row["sha256"] = "0" * 64
+    _receipt_edit(s, name, assets=rows)
+
+
 def _duplicate_row(s: Scenario, name: str) -> None:
     state = s.state()
     row = next(r for r in state["assets"] if r["name"] == name)
@@ -3149,7 +3157,7 @@ DRAFT_CASES = (
     ("a platform manifest of another source", "platform manifest source SHA differs from candidate",
      lambda s: _receipt_edit(s, "candidate-platform-manifest.json", source_sha="0" * 40)),
     ("a platform manifest entry that no longer matches its asset", "platform manifest does not bind downloaded bytes",
-     lambda s: _receipt_edit(s, "candidate-platform-manifest.json", assets=[{"name": "gabbaboy-notices.txt", "sha256": "0" * 64}])),
+     _manifest_digest_mismatch),
     ("a partial asset set", "draft asset inventory differs", lambda s: s.remove_asset("gabbaboy-notices.txt")),
     ("a duplicated asset name", "draft asset inventory differs", lambda s: _duplicate_row(s, "gabbaboy-notices.txt")),
     ("an unknown extra asset", "draft asset inventory differs", _extra_asset),

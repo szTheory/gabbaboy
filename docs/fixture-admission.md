@@ -68,6 +68,7 @@ python3 -I tests/scripts/verify-fixture-admission.py --check-manifest fixtures/<
 python3 -I tests/scripts/verify-fixture-admission.py --check-repository --repo-root .
 python3 -I tests/scripts/verify-fixture-admission.py --self-test-packages --layout core
 python3 -I tests/scripts/verify-fixture-admission.py --self-test-packages --layout player
+python3 -I tests/scripts/verify-fixture-admission.py --self-test-packages --layout libretro
 ```
 
 `--self-test` sends a complete synthetic record through the real CLI and rejects a coordinated
@@ -152,12 +153,31 @@ share/gabbaboy/preview-metadata.json
 share/doc/GabbaBoy/preview.md
 ```
 
+The Linux libretro archive has a flat, exact four-file layout. The root MIT license is pinned to
+the immutable fixture-policy baseline. `libretro.h.notice.md` is pinned to the exact vendored
+header notice bytes and the commit that introduced that notice, because it postdates the fixture
+baseline. The shared library and frontend metadata are generated files with the common product
+size, type and non-empty restrictions:
+
+```text
+LICENSE
+libretro.h.notice.md
+gabbaboy_libretro.so
+gabbaboy_libretro.info
+```
+
+No directory, fixture, extra notice, sidecar, or other payload is permitted in this layout. The
+libretro product check uses the same exhaustive repository-fixture digest exclusion and exact
+inventory readback as core/player. It verifies bytes and names; semantic `.info` and ELF validation
+belong to the separate archive qualification.
+
 The SDL3 notice is pinned to SHA-256
 `1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd`. The separate release
 notice is `gabbaboy-notices.txt`; its bytes must equal the pinned root `LICENSE`. It is not a
 binary-product tree member. `THIRD_PARTY_NOTICES.md` belongs to source archives and is not
-required in either binary product. A source archive is not a core or player product and keeps
-its existing independent source-archive policy.
+required in binary products. A source archive is not a core, player, or libretro product and keeps
+its existing independent source-archive policy. The four-file libretro archive is a separate
+layout with its own exact inventory.
 
 The core producer permits exactly one runner name (`bin/gabbaboy-runner` or
 `bin/gabbaboy-runner.exe`) and exactly one core library name (`lib/libgabbaboy_core.a` or
@@ -177,6 +197,10 @@ python3 -I tests/scripts/verify-fixture-admission.py --check-product-tree build/
   --layout core --repo-root . --inventory build/core-product-inventory.json
 python3 -I tests/scripts/verify-fixture-admission.py --check-product-tree build/player-prefix \
   --layout player --repo-root . --notice-sidecar build/gabbaboy-notices.txt
+python3 -I tests/scripts/verify-fixture-admission.py --check-product-tree build/libretro-stage \
+  --layout libretro --repo-root . --write-inventory build/libretro-product-inventory.json
+python3 -I tests/scripts/verify-fixture-admission.py --check-product-tree build/libretro-extracted \
+  --layout libretro --repo-root . --inventory build/libretro-product-inventory.json
 ```
 
 `--notice-sidecar` checks a separate root MIT notice against the same pinned bytes. The checker
@@ -186,11 +210,13 @@ path set from an inventory. Inventory files bind the exact accepted file map, la
 digest. The package self-tests cover clean layouts, notice and fixture changes, extra and renamed
 payloads, inventory mismatch, links, duplicate entries, and the documentation-to-policy contract.
 
-The trusted checker independently pins the SHA-256 of the complete
+The trusted checker independently pins the SHA-256 of the complete current
 `cmake/FixtureAdmissionPolicy.json` bytes. A policy update requires review of every source,
 destination, generated path and notice identity, followed by an intentional update of the
 `PRODUCT_POLICY_SHA256` literal in `verify-fixture-admission.py` and the product-control tests.
-Changing policy JSON alone cannot authorize new package bytes. A core install may contain exactly
+The checker also recognizes only the exact Phase 20 policy digest for historical core/player byte
+gates; that legacy stamp cannot authorize a libretro layout or a changed policy. Changing policy
+JSON alone cannot authorize new package bytes. A core install may contain exactly
 one CMake export file for Debug, Release, RelWithDebInfo or MinSizeRel; extra configuration
 exports are rejected. The accepted installed paths are
 `lib/cmake/GabbaBoy/GabbaBoyTargets-debug.cmake`,

@@ -91,6 +91,21 @@ for pair in "build/evidence-corpus support-ledger.json $sidecar" "build/evidence
   if [[ "$missing" == *",$name,"* ]]; then attach "$dir" "$name"; state=fresh; else state=reused; fi
   readback "$dir" "$name" "$state"
 done
+if [[ "$RELEASE_TAG" == v0.6.0 ]]; then
+  libretro_dir=build/libretro-assets
+  python3 -I trusted/.github/scripts/verify-published-release-assets.py --inventory "$RUNNER_TEMP/libretro-inventory.json" \
+    "$libretro_dir/gabbaboy-libretro-linux-x64.tar.gz" "$libretro_dir/gabbaboy-libretro-linux-x64.tar.gz.sha256" \
+    "$libretro_dir/gabbaboy-libretro-linux-x64-build-receipt.json"
+  bash trusted/.github/scripts/verify-release-gates.sh --check-recovery "$release_id" "$RELEASE_TAG" "$SOURCE_SHA" \
+    "$RUNNER_TEMP/libretro-inventory.json" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" subset > "$RUNNER_TEMP/libretro-recovery.txt"
+  decision=$(cat "$RUNNER_TEMP/libretro-recovery.txt")
+  [[ "$decision" == draft-reuse || "$decision" == draft-upload-missing:* ]] || exit 1
+  missing=",${decision#draft-upload-missing:},"
+  for name in gabbaboy-libretro-linux-x64.tar.gz gabbaboy-libretro-linux-x64.tar.gz.sha256 gabbaboy-libretro-linux-x64-build-receipt.json; do
+    if [[ "$missing" == *",$name,"* ]]; then attach "$libretro_dir" "$name"; fi
+    readback "$libretro_dir" "$name" fresh
+  done
+fi
 # END attach-evidence
 }
 
@@ -124,20 +139,12 @@ release_id=$(jq --arg tag "$RELEASE_TAG" -r '.[] | select(.tag_name == $tag) | .
 if [[ -n "$RELEASE_ID" ]]; then [[ "$release_id" == "$RELEASE_ID" ]] || exit 1; fi
 [[ $(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha) == "$SOURCE_SHA" ]] || exit 1
 assets=$(gh api "repos/$GH_REPO/releases/$release_id/assets?per_page=100")
-python3 - "$assets" <<'PY'
+required_assets=$(bash trusted/.github/scripts/verify-release-gates.sh --list-assets "$RELEASE_TAG")
+python3 - "$assets" "$required_assets" <<'PY'
 import json, sys
 rows = json.loads(sys.argv[1])
 names = [row["name"] for row in rows]
-expected = {
-    "candidate-receipt.json", "gabbaboy-core-linux-x64.tar.gz", "gabbaboy-notices.txt",
-    "source-receipt.json", "build-receipt.json", "gabbaboy-core-macos-arm64.tar.gz",
-    "gabbaboy-core-macos-arm64.tar.gz.sha256", "gabbaboy-build-receipt-macos-arm64.json",
-    "gabbaboy-preview-macos-arm64.tar.gz", "gabbaboy-preview-macos-arm64-build-receipt.json",
-    "gabbaboy-core-windows-x64.tar.gz", "gabbaboy-core-windows-x64.tar.gz.sha256",
-    "gabbaboy-build-receipt-windows-x64.json", "support-ledger.json",
-    "cgb-corpus-receipt.json", "v02-performance-receipt.json", "v02-fuzz-receipt.json",
-    "source-archive-receipt.json", "v02-consumer-receipt.json",
-}
+expected = set(sys.argv[2].split()) - {"candidate-platform-manifest.json"}
 if len(names) != len(set(names)):
     raise SystemExit("release draft contains duplicate asset names")
 actual = set(names)
@@ -152,6 +159,9 @@ if expected - actual or not extra <= manifest | finals or (extra & finals and no
 PY
 mkdir -p build/downloaded
 gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern 'gabbaboy-core-*' --pattern 'gabbaboy-preview-*' --pattern 'gabbaboy-build-receipt-*' --pattern candidate-receipt.json --pattern gabbaboy-notices.txt --pattern source-receipt.json --pattern build-receipt.json --pattern support-ledger.json --pattern cgb-corpus-receipt.json --pattern v02-performance-receipt.json --pattern v02-fuzz-receipt.json --pattern source-archive-receipt.json --pattern v02-consumer-receipt.json --dir build/downloaded
+if [[ "$RELEASE_TAG" == v0.6.0 ]]; then
+  gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern 'gabbaboy-libretro-linux-x64*' --dir build/downloaded
+fi
 git show "${GITHUB_SHA}:.github/scripts/verify-release-gates.sh" > build/verify-release-gates.sh
 bash build/verify-release-gates.sh --check-digest-sidecar \
   build/downloaded/gabbaboy-core-macos-arm64.tar.gz.sha256 \
@@ -159,7 +169,7 @@ bash build/verify-release-gates.sh --check-digest-sidecar \
 bash build/verify-release-gates.sh --check-digest-sidecar \
   build/downloaded/gabbaboy-core-windows-x64.tar.gz.sha256 \
   build/downloaded/gabbaboy-core-windows-x64.tar.gz
-python3 - "$SOURCE_SHA" <<'PY'
+python3 - "$SOURCE_SHA" "$required_assets" <<'PY'
 import hashlib, json, pathlib, sys
 source_sha = sys.argv[1]
 root = pathlib.Path("build/downloaded")
@@ -167,14 +177,7 @@ assets = []
 for path in sorted(root.iterdir()):
     if not path.is_file(): raise SystemExit(f"unexpected non-file release asset: {path.name}")
     assets.append({"name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
-required = {"candidate-receipt.json", "gabbaboy-core-linux-x64.tar.gz", "gabbaboy-notices.txt",
-            "source-receipt.json", "build-receipt.json", "gabbaboy-core-macos-arm64.tar.gz",
-            "gabbaboy-core-macos-arm64.tar.gz.sha256", "gabbaboy-build-receipt-macos-arm64.json",
-            "gabbaboy-preview-macos-arm64.tar.gz", "gabbaboy-preview-macos-arm64-build-receipt.json",
-            "gabbaboy-core-windows-x64.tar.gz", "gabbaboy-core-windows-x64.tar.gz.sha256",
-            "gabbaboy-build-receipt-windows-x64.json", "support-ledger.json",
-            "cgb-corpus-receipt.json", "v02-performance-receipt.json", "v02-fuzz-receipt.json",
-            "source-archive-receipt.json", "v02-consumer-receipt.json"}
+required = set(sys.argv[2].split()) - {"candidate-platform-manifest.json"}
 if {item["name"] for item in assets} != required:
     raise SystemExit("downloaded release asset set differs from the qualified exact set")
 evidence_names = ("support-ledger.json", "cgb-corpus-receipt.json", "v02-performance-receipt.json",
