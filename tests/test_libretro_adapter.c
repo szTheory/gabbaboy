@@ -64,6 +64,7 @@ static unsigned g_battery_copy_fail_call;
 static unsigned g_battery_copy_failures;
 static unsigned g_state_size_calls;
 static unsigned g_input_poll_calls;
+static bool g_inject_invalid_state_once;
 
 enum { TEST_RTC_REGION_SIZE = 29 };
 static struct {
@@ -113,6 +114,16 @@ gbb_error gbb_libretro_test_state_size(const gbb_instance *instance, size_t *out
 {
     ++g_state_size_calls;
     return gbb_state_size(instance, out_size);
+}
+
+/* The test adapter can inject one terminal run result at the exact core-call boundary. */
+bool gbb_libretro_test_run_result(gbb_run_result *out)
+{
+    if (out == NULL || !g_inject_invalid_state_once)
+        return false;
+    g_inject_invalid_state_once = false;
+    *out = (gbb_run_result){.reason = GBB_STOP_INVALID_STATE};
+    return true;
 }
 
 static void frontend_log(enum retro_log_level level, const char *format, ...)
@@ -2340,6 +2351,397 @@ state_input_fail:
 
 #undef STATE_INPUT_CHECK
 
+static int state_stop_capture_has_silence_schedule(const struct state_output_capture *capture,
+                                                   size_t expected_frames, uint32_t carry,
+                                                   uint32_t debt)
+{
+    if (capture == NULL || capture->overflow || capture->frame_count != expected_frames)
+        return 0;
+    uint64_t frame_ticks = (uint64_t)FRAME_HALF_DOTS + debt;
+    for (size_t frame = 0; frame < expected_frames; ++frame) {
+        const uint64_t total = (uint64_t)carry + frame_ticks * 48000u;
+        const uint64_t expected_samples = total / UINT64_C(8388608);
+        carry = (uint32_t)(total % UINT64_C(8388608));
+        frame_ticks = FRAME_HALF_DOTS;
+        if (capture->video_calls[frame] != 1u || expected_samples == 0u ||
+            capture->audio_frames[frame] != expected_samples ||
+            expected_samples > STATE_REPLAY_AUDIO_LIMIT)
+            return 0;
+        for (size_t sample = 0; sample < expected_samples * 2u; ++sample)
+            if (capture->pcm[frame][sample] != 0)
+                return 0;
+    }
+    return 1;
+}
+
+static int state_stop_capture_is_quiet(const struct state_output_capture *capture,
+                                       size_t expected_frames)
+{
+    if (capture == NULL || capture->overflow || capture->frame_count != expected_frames)
+        return 0;
+    for (size_t frame = 0; frame < expected_frames; ++frame) {
+        if (capture->video_calls[frame] != 1u || capture->audio_frames[frame] == 0u ||
+            capture->audio_frames[frame] > STATE_REPLAY_AUDIO_LIMIT)
+            return 0;
+        for (size_t sample = 0; sample < capture->audio_frames[frame] * 2u; ++sample)
+            if (capture->pcm[frame][sample] != 0)
+                return 0;
+    }
+    return 1;
+}
+
+static int state_stop_capture_has_active_audio(const struct state_output_capture *capture)
+{
+    if (capture == NULL || capture->overflow || capture->frame_count != 1u ||
+        capture->video_calls[0] != 1u || capture->audio_frames[0] == 0u ||
+        capture->audio_frames[0] > STATE_REPLAY_AUDIO_LIMIT)
+        return 0;
+    for (size_t sample = 0; sample < capture->audio_frames[0] * 2u; ++sample)
+        if (capture->pcm[0][sample] != 0)
+            return 1;
+    return 0;
+}
+
+static int state_stop_pixels_are_blank(const uint32_t *pixels)
+{
+    if (pixels == NULL)
+        return 0;
+    for (size_t i = 0; i < WIDTH * HEIGHT; ++i)
+        if (pixels[i] != 0u)
+            return 0;
+    return 1;
+}
+
+static int state_stop_pixels_have_content(const uint32_t *pixels)
+{
+    if (pixels == NULL)
+        return 0;
+    for (size_t i = 0; i < WIDTH * HEIGHT; ++i)
+        if (pixels[i] != 0u)
+            return 1;
+    return 0;
+}
+
+static int state_stop_make_early_native_state(const uint8_t *rom, uint8_t *state, size_t state_size,
+                                              int *frame_not_ready)
+{
+    if (rom == NULL || state == NULL || frame_not_ready == NULL ||
+        state_size <= TEST_STATE_ENVELOPE_BYTES)
+        return 0;
+    gbb_instance *clone = NULL;
+    const size_t native_size = state_size - TEST_STATE_ENVELOPE_BYTES;
+    int ok = gbb_create(GBB_PROFILE_DMG_CPU_B, &clone) == GBB_OK && clone != NULL;
+    if (ok)
+        ok = gbb_load_rom(clone, rom, ROM_BYTES) == GBB_OK;
+    if (ok) {
+        uint8_t pixels[WIDTH * HEIGHT];
+        memset(pixels, 0xA5, sizeof(pixels));
+        gbb_frame_info info = {0};
+        const gbb_error result = gbb_copy_frame(clone, pixels, sizeof(pixels), WIDTH, &info);
+        *frame_not_ready = result == GBB_FRAME_NOT_READY && pixels[0] == 0xA5u;
+        ok = *frame_not_ready;
+    }
+    if (ok)
+        ok = gbb_save_state(clone, state + TEST_STATE_ENVELOPE_BYTES, native_size) == GBB_OK;
+    gbb_destroy(clone);
+    return ok;
+}
+
+#define STATE_STOP_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_stop_timing_fail; \
+} } while (0)
+
+static int state_stop_timing(void)
+{
+    static const uint8_t stop_guest[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,             /* Enable MBC1 RAM. */
+        0x3E, 0x80, 0xEA, 0x26, 0xFF,             /* Power on the APU. */
+        0x3E, 0x77, 0xEA, 0x24, 0xFF,             /* Full stereo volume. */
+        0x3E, 0x11, 0xEA, 0x25, 0xFF,             /* Route pulse one to both sides. */
+        0x3E, 0xF0, 0xEA, 0x12, 0xFF,             /* Enable the pulse DAC. */
+        0x3E, 0x80, 0xEA, 0x11, 0xFF,             /* Pulse duty and length. */
+        0x3E, 0xF0, 0xEA, 0x13, 0xFF,
+        0x3E, 0x87, 0xEA, 0x14, 0xFF,             /* Trigger pulse one. */
+        0x3E, 0xE4, 0xE0, 0x47,                   /* Distinct background palette. */
+        0x3E, 0x30, 0xE0, 0x00,                   /* Leave both P1 groups unselected. */
+        0x10, 0x00,                               /* STOP must wait for the adapter edge. */
+        0x3E, 0x42, 0xEA, 0x00, 0xA0,             /* Wake proof in battery RAM. */
+        0x18, 0xFE                                /* Keep the pulse running. */
+    };
+    static const int quiet_buttons[] = {-1, -1, -1};
+    static const int one_button[] = {-1};
+    const unsigned held_a = 1u << RETRO_DEVICE_ID_JOYPAD_A;
+    const unsigned held_b = 1u << RETRO_DEVICE_ID_JOYPAD_B;
+    uint8_t *rom = make_rom(0x03, 0x02);
+    uint8_t *clone_rom = NULL;
+    uint8_t *state = NULL;
+    uint8_t *candidate = NULL;
+    uint8_t *after = NULL;
+    uint8_t *lockup_rom = NULL;
+    uint8_t *lockup_clone = NULL;
+    uint8_t *lockup_state = NULL;
+    size_t state_size = 0u;
+    int started = 0;
+    if (rom == NULL)
+        return 1;
+    memcpy(rom + 0x150u, stop_guest, sizeof(stop_guest));
+    fix_checksum(rom);
+    clone_rom = malloc(ROM_BYTES);
+    if (clone_rom == NULL)
+        goto state_stop_timing_fail;
+    memcpy(clone_rom, rom, ROM_BYTES);
+    g_pressed = -1;
+    g_pressed_mask_enabled = true;
+    g_pressed_mask = held_a;
+    g_inject_invalid_state_once = false;
+    if (start(rom) != 0) {
+        rom = NULL;
+        retro_deinit();
+        goto state_stop_timing_fail;
+    }
+    rom = NULL;
+    started = 1;
+    retro_set_controller_port_device(0u, RETRO_DEVICE_JOYPAD);
+    retro_run();
+    const uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STOP_CHECK(save != NULL && save[0] == 0xFFu,
+                     "state_stop_timing_guest_stops_before_wake_marker");
+    state_size = retro_serialize_size();
+    state = malloc(state_size);
+    candidate = malloc(state_size);
+    after = malloc(state_size);
+    STATE_STOP_CHECK(state_size > TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES &&
+                     state != NULL && candidate != NULL && after != NULL,
+                     "state_stop_timing_state_buffers_available");
+    STATE_STOP_CHECK(retro_serialize(state, state_size), "state_stop_timing_stop_state_serializes");
+    const uint32_t natural_carry = state_test_read_u32_le(state + 12u);
+    const uint32_t natural_debt = state_test_read_u32_le(state + 8u);
+    STATE_STOP_CHECK((state[5] & 1u) != 0u && natural_carry != 0u &&
+                     natural_carry < UINT32_C(8388608) && natural_debt <= 48u,
+                     "state_stop_timing_stored_stop_carry_is_nonzero_and_bounded");
+
+    capture_state_sequence(&state_output_captures[0], quiet_buttons,
+                           sizeof(quiet_buttons) / sizeof(quiet_buttons[0]));
+    STATE_STOP_CHECK(state_stop_capture_has_silence_schedule(&state_output_captures[0],
+                      sizeof(quiet_buttons) / sizeof(quiet_buttons[0]), natural_carry, natural_debt),
+                     "state_stop_timing_natural_stop_schedule_is_exact_silence");
+    STATE_STOP_CHECK(retro_unserialize(state, state_size), "state_stop_timing_natural_stop_restore");
+    capture_state_sequence(&state_output_captures[1], quiet_buttons,
+                           sizeof(quiet_buttons) / sizeof(quiet_buttons[0]));
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STOP_CHECK(state_stop_capture_has_silence_schedule(&state_output_captures[1],
+                     sizeof(quiet_buttons) / sizeof(quiet_buttons[0]), natural_carry, natural_debt),
+                     "state_stop_timing_natural_stop_replay_schedule_matches");
+    STATE_STOP_CHECK(save != NULL && save[0] == 0xFFu &&
+                     state_stop_capture_is_quiet(&state_output_captures[1],
+                     sizeof(quiet_buttons) / sizeof(quiet_buttons[0])),
+                     "state_stop_timing_unchanged_held_button_stays_stopped");
+    STATE_STOP_CHECK(state_replay_output_matches(), "state_stop_timing_natural_stop_replay_matches");
+
+    /* The new edge is present on the first poll after this load; STOP history must still be armed. */
+    STATE_STOP_CHECK(retro_unserialize(state, state_size), "state_stop_timing_first_edge_restore");
+    g_pressed_mask = held_b;
+    const uint64_t first_edge_audio_before = seen.audio_frames;
+    const uint64_t first_edge_loud_before = seen.audio_loud;
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STOP_CHECK(save != NULL && save[0] == 0x42u &&
+                     seen.audio_frames > first_edge_audio_before && seen.audio_loud > first_edge_loud_before,
+                     "state_stop_timing_first_restored_edge_wakes");
+
+    /* A valid near-limit remainder forces a one-sample distinction from zero carry in one frame. */
+    g_pressed_mask = held_a;
+    memcpy(candidate, state, state_size);
+    state_test_store_u32_le(candidate + 12u, UINT32_C(8388607));
+    state_test_repair_wrapper_crc(candidate);
+    STATE_STOP_CHECK(retro_unserialize(candidate, state_size), "state_stop_timing_bounded_carry_restore");
+    capture_state_sequence(&state_output_captures[0], one_button, 1u);
+    const uint64_t expected_high_carry_samples =
+        (UINT64_C(8388607) + (uint64_t)FRAME_HALF_DOTS * 48000u) / UINT64_C(8388608);
+    STATE_STOP_CHECK(state_stop_capture_has_silence_schedule(&state_output_captures[0], 1u,
+                      UINT32_C(8388607), 0u) &&
+                      state_output_captures[0].audio_frames[0] == expected_high_carry_samples,
+                     "state_stop_timing_controlled_carry_sample_schedule");
+    STATE_STOP_CHECK(retro_unserialize(candidate, state_size), "state_stop_timing_bounded_carry_replay_restore");
+    capture_state_sequence(&state_output_captures[1], one_button, 1u);
+    STATE_STOP_CHECK(state_replay_output_matches(), "state_stop_timing_bounded_carry_replay_matches");
+
+    /* Release is not a wake edge; a later, distinct B press is. */
+    STATE_STOP_CHECK(retro_unserialize(state, state_size), "state_stop_timing_wake_baseline_restore");
+    g_pressed_mask = 0u;
+    const uint64_t quiet_loud_before = seen.audio_loud;
+    const uint64_t quiet_frames_before = seen.audio_frames;
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STOP_CHECK(save != NULL && save[0] == 0xFFu && seen.audio_loud == quiet_loud_before &&
+                     seen.audio_frames > quiet_frames_before,
+                     "state_stop_timing_release_does_not_wake");
+    g_pressed_mask = held_b;
+    const uint64_t wake_audio_before = seen.audio_frames;
+    const uint64_t wake_loud_before = seen.audio_loud;
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_STOP_CHECK(save != NULL && save[0] == 0x42u && seen.audio_frames > wake_audio_before &&
+                     seen.audio_loud > wake_loud_before,
+                     "state_stop_timing_distinct_edge_wakes_and_resumes_output");
+
+    /* Compare a valid 48-half-dot restored debt with the same native state and zero debt. */
+    STATE_STOP_CHECK(retro_serialize(state, state_size), "state_stop_timing_running_state_serializes");
+    memcpy(candidate, state, state_size);
+    state_test_store_u32_le(candidate + 8u, 48u);
+    state_test_repair_wrapper_crc(candidate);
+    gbb_input_clock before_clock = {.struct_size = sizeof(before_clock)};
+    gbb_input_clock after_clock = {.struct_size = sizeof(after_clock)};
+    STATE_STOP_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before_clock),
+                     "state_stop_timing_debt_clock_before_available");
+    STATE_STOP_CHECK(retro_unserialize(candidate, state_size), "state_stop_timing_debt_restore");
+    retro_run();
+    STATE_STOP_CHECK(retro_serialize(after, state_size) &&
+                     state_input_native_clock(clone_rom, after, state_size, &after_clock),
+                     "state_stop_timing_debt_clock_after_available");
+    const uint64_t debt_delta = after_clock.now_half_dots - before_clock.now_half_dots;
+
+    memcpy(candidate, state, state_size);
+    state_test_store_u32_le(candidate + 8u, 0u);
+    state_test_repair_wrapper_crc(candidate);
+    STATE_STOP_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before_clock),
+                     "state_stop_timing_zero_debt_clock_before_available");
+    STATE_STOP_CHECK(retro_unserialize(candidate, state_size), "state_stop_timing_zero_debt_restore");
+    retro_run();
+    STATE_STOP_CHECK(retro_serialize(after, state_size) &&
+                     state_input_native_clock(clone_rom, after, state_size, &after_clock),
+                     "state_stop_timing_zero_debt_clock_after_available");
+    const uint64_t zero_debt_delta = after_clock.now_half_dots - before_clock.now_half_dots;
+    STATE_STOP_CHECK(debt_delta > zero_debt_delta,
+                     "state_stop_timing_frame_debt_applied");
+
+    /* Capture a real active frame, inject one fatal core result, refuse a malformed restore, then
+     * prove a valid restore resumes the exact callback output. */
+    STATE_STOP_CHECK(retro_serialize(state, state_size), "state_stop_timing_active_fatal_state_serializes");
+    capture_state_sequence(&state_output_captures[0], one_button, 1u);
+    STATE_STOP_CHECK(state_stop_capture_has_active_audio(&state_output_captures[0]),
+                     "state_stop_timing_fatal_reference_has_active_output");
+    STATE_STOP_CHECK(retro_unserialize(state, state_size), "state_stop_timing_fatal_baseline_restore");
+    uint64_t fatal_audio_before = seen.audio_frames;
+    unsigned fatal_video_before = seen.video_calls;
+    g_inject_invalid_state_once = true;
+    retro_run();
+    STATE_STOP_CHECK(!g_inject_invalid_state_once && seen.audio_frames == fatal_audio_before &&
+                     seen.video_calls == fatal_video_before + 1u &&
+                     strstr(seen.message, "invalid machine state") != NULL,
+                     "state_stop_timing_invalid_run_latches_fatal");
+    memcpy(candidate, state, state_size);
+    candidate[7] = 1u;
+    STATE_STOP_CHECK(!retro_unserialize(candidate, state_size),
+                     "state_stop_timing_malformed_restore_refused_after_fatal");
+    fatal_audio_before = seen.audio_frames;
+    const unsigned refusal_messages = seen.messages;
+    retro_run();
+    STATE_STOP_CHECK(seen.audio_frames == fatal_audio_before && seen.messages == refusal_messages,
+                     "state_stop_timing_failed_restore_preserves_fatal_latch");
+    STATE_STOP_CHECK(retro_unserialize(state, state_size), "state_stop_timing_valid_restore_clears_fatal");
+    capture_state_sequence(&state_output_captures[1], one_button, 1u);
+    STATE_STOP_CHECK(state_stop_capture_has_active_audio(&state_output_captures[1]) &&
+                     state_replay_output_matches(),
+                     "state_stop_timing_valid_fatal_restore_resumes_output");
+
+    /* Loading a valid pre-frame native image must clear stale adapter pixels before video is sent. */
+    STATE_STOP_CHECK(state_stop_pixels_have_content(seen.pixels),
+                     "state_stop_timing_active_video_precedes_early_restore");
+    memcpy(candidate, state, state_size);
+    int frame_not_ready = 0;
+    STATE_STOP_CHECK(state_stop_make_early_native_state(clone_rom, candidate, state_size,
+                     &frame_not_ready) && frame_not_ready,
+                     "state_stop_timing_early_native_state_has_no_completed_frame");
+    STATE_STOP_CHECK(retro_unserialize(candidate, state_size), "state_stop_timing_early_restore_succeeds");
+    g_inject_invalid_state_once = true;
+    const unsigned early_video_before = seen.video_calls;
+    retro_run();
+    STATE_STOP_CHECK(!g_inject_invalid_state_once && seen.video_calls == early_video_before + 1u &&
+                     state_stop_pixels_are_blank(seen.pixels),
+                     "state_stop_timing_early_restore_does_not_reuse_stale_video");
+
+    free(state);
+    free(candidate);
+    free(after);
+    state = NULL;
+    candidate = NULL;
+    after = NULL;
+    retro_deinit();
+    started = 0;
+    g_pressed_mask_enabled = false;
+    g_pressed_mask = 0u;
+    g_pressed = -1;
+    free(clone_rom);
+    clone_rom = NULL;
+
+    /* A lockup message already displayed before serialization must remain marked after fresh reload. */
+    lockup_rom = make_rom(0x00, 0x00);
+    STATE_STOP_CHECK(lockup_rom != NULL, "state_stop_timing_lockup_rom_allocated");
+    lockup_rom[0x150u] = 0xD3u;
+    fix_checksum(lockup_rom);
+    lockup_clone = malloc(ROM_BYTES);
+    STATE_STOP_CHECK(lockup_clone != NULL, "state_stop_timing_lockup_rom_copy_allocated");
+    memcpy(lockup_clone, lockup_rom, ROM_BYTES);
+    if (start(lockup_rom) != 0) {
+        lockup_rom = NULL;
+        free(lockup_clone);
+        retro_deinit();
+        goto state_stop_timing_fail;
+    }
+    lockup_rom = NULL;
+    started = 1;
+    retro_run();
+    STATE_STOP_CHECK(seen.messages == 1u &&
+                     strstr(seen.message, "illegal opcode $D3 at PC $0150") != NULL,
+                     "state_stop_timing_lockup_notice_shown_once");
+    state_size = retro_serialize_size();
+    lockup_state = malloc(state_size);
+    STATE_STOP_CHECK(lockup_state != NULL && retro_serialize(lockup_state, state_size) &&
+                     (lockup_state[5] & 2u) != 0u,
+                     "state_stop_timing_lockup_history_serialized");
+    retro_deinit();
+    started = 0;
+    if (start(lockup_clone) != 0) {
+        lockup_clone = NULL;
+        retro_deinit();
+        goto state_stop_timing_fail;
+    }
+    lockup_clone = NULL;
+    started = 1;
+    STATE_STOP_CHECK(retro_unserialize(lockup_state, state_size),
+                     "state_stop_timing_lockup_history_restores");
+    retro_run();
+    STATE_STOP_CHECK(seen.messages == 0u && seen.video_calls == 1u && seen.audio_frames != 0u,
+                     "state_stop_timing_lockup_restored_once");
+
+    free(lockup_state);
+    retro_deinit();
+    g_inject_invalid_state_once = false;
+    return 0;
+
+state_stop_timing_fail:
+    if (rom != NULL)
+        free(rom);
+    if (lockup_rom != NULL)
+        free(lockup_rom);
+    free(lockup_clone);
+    free(lockup_state);
+    free(state);
+    free(candidate);
+    free(after);
+    free(clone_rom);
+    if (started)
+        retro_deinit();
+    g_pressed_mask_enabled = false;
+    g_pressed_mask = 0u;
+    g_pressed = -1;
+    g_inject_invalid_state_once = false;
+    return 1;
+}
+
+#undef STATE_STOP_CHECK
+
 #define STATE_LIVE_REFUSAL_CHECK(condition, marker) do { if (!(condition)) { \
     printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_live_refusal_fail; \
 } } while (0)
@@ -3059,6 +3461,7 @@ int main(int argc, char **argv)
         {"battery_copy_failure", battery_copy_failure},
         {"state_replay", state_replay},
         {"state_input", state_input},
+        {"state_stop_timing", state_stop_timing},
         {"state_envelope", state_envelope},
         {"state_live_refusal", state_live_refusal},
         {"state_startup", state_startup},

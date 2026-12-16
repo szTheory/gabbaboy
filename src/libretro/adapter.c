@@ -26,6 +26,10 @@ static retro_input_poll_t input_poll;
 static retro_input_state_t input_state;
 static retro_log_printf_t frontend_log;
 
+#if defined(GABBABOY_LIBRETRO_TEST)
+extern bool gbb_libretro_test_run_result(gbb_run_result *out);
+#endif
+
 static struct {
     gbb_instance *instance;
     gbb_profile profile;
@@ -728,7 +732,11 @@ static void run_frame(void)
     /* Two passes in a row that neither advance time nor return audio end the frame. */
     while (used < budget && idle_passes < 2u) {
         size_t count = 0;
-        gbb_run_result result = gbb_run_audio(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
+        gbb_run_result result;
+#if defined(GABBABOY_LIBRETRO_TEST)
+        if (!gbb_libretro_test_run_result(&result))
+#endif
+            result = gbb_run_audio(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
         used += result.consumed_half_dots;
         send_audio(frames, count);
         if (result.reason == GBB_STOP_STOPPED)

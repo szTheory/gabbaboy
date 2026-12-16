@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_envelope state_live_refusal state_startup)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -180,6 +180,30 @@ gbb_libretro_adapter_mutant(drop_input_retry
         game.force_input_resend = false;
     gbb_error result = gbb_queue_events(game.instance, events, count);]=]
   state_input retry state_input_full_queue_retried)
+
+# Restored STOP scheduling is causal at the exact sample and held-edge assertions.
+gbb_libretro_adapter_mutant(drop_state_carry
+  [=[game.silence_carry = state_read_u32_le(bytes + 12u);]=]
+  [=[game.silence_carry = 0;]=]
+  state_stop_timing "" state_stop_timing_natural_stop_replay_schedule_matches)
+gbb_libretro_adapter_mutant(drop_state_stop
+  [=[game.stopped = (bytes[5] & 1u) != 0u;]=]
+  [=[game.stopped = false;]=]
+  state_stop_timing wake state_stop_timing_first_restored_edge_wakes)
+gbb_libretro_adapter_mutant(drop_state_frame_debt
+  [=[game.frame_debt = state_read_u32_le(bytes + 8u);]=]
+  [=[game.frame_debt = 0;]=]
+  state_stop_timing debt state_stop_timing_frame_debt_applied)
+gbb_libretro_adapter_mutant(keep_state_fatal
+  [=[game.force_input_resend = true;
+    game.fatal = false;]=]
+  [=[game.force_input_resend = true;
+    game.fatal = game.fatal;]=]
+  state_stop_timing fatal state_stop_timing_valid_fatal_restore_resumes_output)
+gbb_libretro_adapter_mutant(drop_lockup_history
+  [=[game.lockup_reported = (bytes[5] & 2u) != 0u;]=]
+  [=[game.lockup_reported = false;]=]
+  state_stop_timing lockup state_stop_timing_lockup_restored_once)
 
 # The overlong caller owns a real allocation, while the adapter still passes its cached payload length to core.
 gbb_libretro_adapter_mutant(allow_long_state
