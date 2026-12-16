@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_envelope)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_envelope state_live_refusal)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -172,6 +172,12 @@ gbb_libretro_adapter_mutant(allow_long_state
   [=[if (len != game.state_size) {]=]
   [=[if (len < game.state_size) {]=]
   state_envelope "" state_overlong_input_rejected)
+
+# The CRC-valid debt boundary must be checked before native load or rendering.
+gbb_libretro_adapter_mutant(allow_invalid_wrapper_debt
+  [=[state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT]=]
+  [=[false]=]
+  state_live_refusal "" state_live_refusal_wrapper_debt_rejected)
 
 # Keep the player-facing save limits bound to this exact committed support ledger.
 add_test(NAME libretro_save_notes

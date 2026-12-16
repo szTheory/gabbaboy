@@ -63,6 +63,7 @@ static unsigned g_battery_copy_calls;
 static unsigned g_battery_copy_fail_call;
 static unsigned g_battery_copy_failures;
 static unsigned g_state_size_calls;
+static unsigned g_input_poll_calls;
 
 enum { TEST_RTC_REGION_SIZE = 29 };
 static struct {
@@ -196,7 +197,7 @@ static size_t audio_batch(const int16_t *samples, size_t frames)
     return frames;
 }
 
-static void input_poll(void) {}
+static void input_poll(void) { ++g_input_poll_calls; }
 
 static int g_pressed = -1; /* the retro joypad id held down, or -1 */
 
@@ -1834,16 +1835,20 @@ static uint32_t state_test_read_u32_le(const uint8_t bytes[4])
            ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
-/* Independent test-side CRC reference, including the documented CRC-32/ISO-HDLC check vector. */
-static uint32_t state_test_crc32(const uint8_t *bytes, size_t size)
+static uint32_t state_test_crc32_update(uint32_t crc, const uint8_t *bytes, size_t size)
 {
-    uint32_t crc = UINT32_C(0xFFFFFFFF);
     for (size_t i = 0; i < size; ++i) {
         crc ^= bytes[i];
         for (unsigned bit = 0; bit < 8u; ++bit)
             crc = (crc >> 1) ^ ((crc & 1u) ? UINT32_C(0xEDB88320) : 0u);
     }
-    return crc ^ UINT32_C(0xFFFFFFFF);
+    return crc;
+}
+
+/* Independent test-side CRC reference, including the documented CRC-32/ISO-HDLC check vector. */
+static uint32_t state_test_crc32(const uint8_t *bytes, size_t size)
+{
+    return state_test_crc32_update(UINT32_C(0xFFFFFFFF), bytes, size) ^ UINT32_C(0xFFFFFFFF);
 }
 
 static int state_test_all_bytes(const uint8_t *bytes, size_t size, uint8_t value)
@@ -2010,6 +2015,369 @@ state_envelope_fail:
 
 #undef STATE_ENVELOPE_REQUIRE
 
+enum {
+    TEST_STATE_ENVELOPE_BYTES = 20u,
+    TEST_NATIVE_HEADER_BYTES = 64u,
+    TEST_LIVE_RAM_BYTES = 8192u,
+    TEST_LIVE_RTC_BYTES = TEST_RTC_REGION_SIZE,
+    TEST_NATIVE_MBC3_RAM_ENABLED_OFFSET = TEST_NATIVE_HEADER_BYTES + TEST_LIVE_RAM_BYTES + 3u,
+};
+
+static void state_test_store_u32_le(uint8_t bytes[4], uint32_t value)
+{
+    for (unsigned i = 0; i < 4u; ++i)
+        bytes[i] = (uint8_t)(value >> (i * 8u));
+}
+
+static uint32_t state_test_native_crc32(const uint8_t *native, size_t size)
+{
+    if (native == NULL || size < TEST_NATIVE_HEADER_BYTES)
+        return 0u;
+    uint32_t crc = state_test_crc32_update(UINT32_C(0xFFFFFFFF), native, 60u);
+    crc = state_test_crc32_update(crc, native + TEST_NATIVE_HEADER_BYTES,
+                                  size - TEST_NATIVE_HEADER_BYTES);
+    return crc ^ UINT32_C(0xFFFFFFFF);
+}
+
+static int state_test_native_shape_and_crc(const uint8_t *native, size_t size)
+{
+    return native != NULL && size >= TEST_NATIVE_HEADER_BYTES &&
+           memcmp(native, "GBBS", 4u) == 0 &&
+           state_test_read_u32_le(native + 56u) == size &&
+           state_test_read_u32_le(native + 60u) == state_test_native_crc32(native, size);
+}
+
+static void state_test_repair_native_crc(uint8_t *native, size_t size)
+{
+    state_test_store_u32_le(native + 60u, state_test_native_crc32(native, size));
+}
+
+static void state_test_repair_wrapper_crc(uint8_t *state)
+{
+    state_test_store_u32_le(state + 16u, state_test_crc32(state, 16u));
+}
+
+static int state_test_make_foreign_native(const uint8_t *rom, uint8_t *native, size_t size)
+{
+    gbb_instance *source = NULL;
+    gbb_instance *matching_target = NULL;
+    size_t measured = 0u;
+    int ok = gbb_create(GBB_PROFILE_DMG_CPU_B, &source) == GBB_OK &&
+             gbb_create(GBB_PROFILE_DMG_CPU_B, &matching_target) == GBB_OK;
+    if (ok)
+        ok = gbb_load_rom(source, rom, ROM_BYTES) == GBB_OK &&
+             gbb_load_rom(matching_target, rom, ROM_BYTES) == GBB_OK;
+    if (ok)
+        ok = gbb_state_size(source, &measured) == GBB_OK && measured == size &&
+             gbb_save_state(source, native, size) == GBB_OK;
+    if (ok)
+        ok = state_test_native_shape_and_crc(native, size) &&
+             gbb_load_state(matching_target, native, size) == GBB_OK;
+    gbb_destroy(matching_target);
+    gbb_destroy(source);
+    return ok;
+}
+
+#define STATE_LIVE_REFUSAL_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_live_refusal_fail; \
+} } while (0)
+
+static int state_live_refusal_one(const uint8_t *baseline, size_t state_size,
+                                  const uint8_t *candidate, const char *expected_message,
+                                  unsigned message_version, const char *failure_marker)
+{
+    uint8_t *after = malloc(state_size);
+    if (after == NULL)
+        return 0;
+    if (!retro_unserialize(baseline, state_size)) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, "state_live_refusal_baseline_restores");
+        free(after);
+        return 0;
+    }
+
+    const uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    uint8_t exposed_before[TEST_LIVE_RAM_BYTES + TEST_LIVE_RTC_BYTES];
+    if (ram == NULL || rtc == NULL || ram_size != TEST_LIVE_RAM_BYTES ||
+        rtc_size != TEST_LIVE_RTC_BYTES) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, "state_live_refusal_exposed_regions_present");
+        free(after);
+        return 0;
+    }
+    memcpy(exposed_before, ram, ram_size);
+    memcpy(exposed_before + ram_size, rtc, rtc_size);
+
+    g_message_version = (int)message_version;
+    const unsigned messages_before = seen.messages;
+    const unsigned log_lines_before = seen.log_lines;
+    const size_t log_offset = strlen(seen.log);
+    const unsigned video_before = seen.video_calls;
+    const uint64_t audio_before = seen.audio_frames;
+    const unsigned input_poll_before = g_input_poll_calls;
+    const unsigned imports_before = g_battery_import_calls;
+    const unsigned copies_before = g_battery_copy_calls;
+    const unsigned clock_before = g_fake_unix_time_calls;
+
+    if (retro_unserialize(candidate, state_size)) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, failure_marker);
+        free(after);
+        return 0;
+    }
+    if (seen.messages != messages_before + 1u || seen.log_lines != log_lines_before + 1u ||
+        seen.video_calls != video_before || seen.audio_frames != audio_before ||
+        g_input_poll_calls != input_poll_before || g_battery_import_calls != imports_before ||
+        g_battery_copy_calls != copies_before || g_fake_unix_time_calls != clock_before) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_live_refusal_no_import_publish_clock_or_core_callback");
+        free(after);
+        return 0;
+    }
+    if (strcmp(seen.message, expected_message) != 0 ||
+        seen.message_extended != (message_version >= 1u) ||
+        seen.message_time != (message_version >= 1u ? 10000u : 600u) ||
+        strchr(seen.message, '/') != NULL || strchr(seen.message, '\\') != NULL ||
+        strstr(seen.log + log_offset, expected_message) == NULL) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_live_refusal_fixed_reason_on_both_message_interfaces");
+        free(after);
+        return 0;
+    }
+
+    if (memcmp(ram, exposed_before, ram_size) != 0 ||
+        memcmp(rtc, exposed_before + ram_size, rtc_size) != 0 ||
+        !retro_serialize(after, state_size) || memcmp(after, baseline, state_size) != 0) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_live_refusal_canonical_and_exposed_bytes_unchanged");
+        free(after);
+        return 0;
+    }
+
+    static const int inputs[STATE_REPLAY_FRAMES] = {
+        RETRO_DEVICE_ID_JOYPAD_RIGHT, -1, RETRO_DEVICE_ID_JOYPAD_A,
+        -1, RETRO_DEVICE_ID_JOYPAD_START, -1,
+    };
+    capture_state_sequence(&state_output_captures[1], inputs, STATE_REPLAY_FRAMES);
+    if (!state_capture_has_active_output(&state_output_captures[1]) || !state_replay_output_matches()) {
+        printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__,
+               "state_live_refusal_continued_guest_output_matches_untreated_trajectory");
+        free(after);
+        return 0;
+    }
+
+    free(after);
+    return 1;
+}
+
+static int state_live_refusal(void)
+{
+    static const uint8_t guest[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,       /* enable MBC3 RAM and clock */
+        0xAF, 0xEA, 0x00, 0x40,             /* select cartridge RAM bank 0 */
+        0x3E, 0xA6, 0xEA, 0x00, 0xA0,       /* persist a distinctive guest marker */
+        0x3E, 0x08, 0xEA, 0x00, 0x40,       /* select RTC seconds */
+        0x3E, 0x11, 0xEA, 0x00, 0xA0,       /* persist a valid timer value */
+        0xAF, 0xEA, 0x00, 0x40,             /* return to RAM bank 0 */
+        0x3E, 0x80, 0xEA, 0x26, 0xFF,       /* NR52: power on */
+        0x3E, 0x77, 0xEA, 0x24, 0xFF,       /* NR50: full left/right level */
+        0x3E, 0x11, 0xEA, 0x25, 0xFF,       /* NR51: route pulse one to both */
+        0x3E, 0xF0, 0xEA, 0x12, 0xFF,       /* NR12: pulse DAC/envelope */
+        0x3E, 0x80, 0xEA, 0x11, 0xFF,       /* NR11: duty and length */
+        0x3E, 0xF0, 0xEA, 0x13, 0xFF,
+        0x3E, 0x87, 0xEA, 0x14, 0xFF,       /* NR14: trigger and frequency */
+        0xAF, 0xE0, 0x47,                   /* initial BGP */
+        0x01, 0x00, 0x20,                   /* countdown crosses a visible frame boundary */
+        0x0B, 0x78, 0xB1, 0x20, 0xFB,       /* DEC BC; LD A,B; OR C; JR NZ,-5 */
+        0x21, 0x00, 0xA0, 0x7E, 0xE0, 0x47, /* battery RAM changes the display palette */
+        0x18, 0xFE,
+    };
+    static const char release_message[] =
+        "This save state belongs to another GabbaBoy release and was not loaded "
+        "[use an in-game save across updates]";
+    static const char game_message[] =
+        "This save state belongs to another game or mode and was not loaded [cartridge mismatch]";
+    static const char malformed_message[] =
+        "This save state is malformed and was not loaded [invalid state data]";
+    static const int baseline_inputs[STATE_REPLAY_FRAMES] = {
+        RETRO_DEVICE_ID_JOYPAD_RIGHT, -1, RETRO_DEVICE_ID_JOYPAD_A,
+        -1, RETRO_DEVICE_ID_JOYPAD_START, -1,
+    };
+    uint8_t *rom = NULL;
+    uint8_t *foreign_rom = NULL;
+    uint8_t *baseline = NULL;
+    uint8_t *candidate = NULL;
+    uint8_t *foreign_native = NULL;
+
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    g_fake_unix_time = INT64_C(2000000000);
+    g_fake_unix_time_available = true;
+    g_fake_unix_time_calls = 0u;
+    g_battery_import_calls = 0u;
+    g_battery_copy_calls = 0u;
+    g_input_poll_calls = 0u;
+
+    rom = make_rom(0x10, 0x02); /* timer + battery RAM guest */
+    STATE_LIVE_REFUSAL_CHECK(rom != NULL, "state_live_refusal_timer_guest_allocates");
+    memcpy(rom + 0x150u, guest, sizeof(guest));
+    const int started = start(rom);
+    rom = NULL;
+    STATE_LIVE_REFUSAL_CHECK(started == 0, "state_live_refusal_timer_guest_starts");
+    for (unsigned frame = 0; frame < 2u; ++frame)
+        retro_run();
+
+    const size_t state_size = retro_serialize_size();
+    STATE_LIVE_REFUSAL_CHECK(state_size > TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES,
+                             "state_live_refusal_snapshot_size_available");
+    const size_t native_size = state_size - TEST_STATE_ENVELOPE_BYTES;
+    baseline = malloc(state_size);
+    candidate = malloc(state_size);
+    foreign_native = malloc(native_size);
+    STATE_LIVE_REFUSAL_CHECK(baseline != NULL && candidate != NULL && foreign_native != NULL,
+                             "state_live_refusal_snapshot_buffers_allocate");
+    STATE_LIVE_REFUSAL_CHECK(retro_serialize(baseline, state_size),
+                             "state_live_refusal_canonical_snapshot_saves");
+    STATE_LIVE_REFUSAL_CHECK(state_test_native_shape_and_crc(baseline + TEST_STATE_ENVELOPE_BYTES,
+                                                              native_size),
+                             "state_live_refusal_source_native_image_is_valid");
+
+    const uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    const uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_LIVE_REFUSAL_CHECK(ram != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == TEST_LIVE_RAM_BYTES &&
+                             rtc != NULL && retro_get_memory_size(RETRO_MEMORY_RTC) == TEST_LIVE_RTC_BYTES,
+                             "state_live_refusal_timer_regions_are_exposed");
+    STATE_LIVE_REFUSAL_CHECK(ram[0] == 0xA6u && memcmp(rtc, "GBRT", 4u) == 0,
+                             "state_live_refusal_guest_changed_ram_and_clock");
+    capture_state_sequence(&state_output_captures[0], baseline_inputs, STATE_REPLAY_FRAMES);
+    STATE_LIVE_REFUSAL_CHECK(state_capture_has_active_output(&state_output_captures[0]),
+                             "state_live_refusal_untreated_trajectory_is_observable");
+
+    foreign_rom = make_rom(0x10, 0x02);
+    STATE_LIVE_REFUSAL_CHECK(foreign_rom != NULL, "state_live_refusal_foreign_rom_allocates");
+    foreign_rom[0x200u] = 0xA5u; /* same mapper and size, different complete-ROM digest */
+    fix_checksum(foreign_rom);
+    STATE_LIVE_REFUSAL_CHECK(state_test_make_foreign_native(foreign_rom, foreign_native, native_size),
+                             "state_live_refusal_foreign_native_image_is_valid_for_its_rom");
+    STATE_LIVE_REFUSAL_CHECK(memcmp((baseline + TEST_STATE_ENVELOPE_BYTES) + 20u,
+                                   foreign_native + 20u, 32u) != 0,
+                             "state_live_refusal_foreign_complete_rom_identity_differs");
+
+    /* Native release triplet changes stay checksum-correct and structurally well formed. */
+    memcpy(candidate, baseline, state_size);
+    uint8_t *native = candidate + TEST_STATE_ENVELOPE_BYTES;
+    native[10u] ^= 1u; /* change the native release minor component */
+    state_test_repair_native_crc(native, native_size);
+    STATE_LIVE_REFUSAL_CHECK(state_test_native_shape_and_crc(native, native_size),
+                             "state_live_refusal_release_mismatch_checksum_repaired");
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, release_message, 1u,
+                                                    "state_live_refusal_release_reason"),
+                             "state_live_refusal_release_refused_transactionally");
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, release_message, 0u,
+                                                    "state_live_refusal_release_reason"),
+                             "state_live_refusal_release_fallback_message");
+
+    /* A native save with a different complete ROM hash is accepted by that image and refused here. */
+    memcpy(candidate, baseline, TEST_STATE_ENVELOPE_BYTES);
+    memcpy(candidate + TEST_STATE_ENVELOPE_BYTES, foreign_native, native_size);
+    STATE_LIVE_REFUSAL_CHECK(state_test_native_shape_and_crc(candidate + TEST_STATE_ENVELOPE_BYTES, native_size),
+                             "state_live_refusal_foreign_payload_remains_valid");
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, game_message, 1u,
+                                                    "state_live_refusal_game_reason"),
+                             "state_live_refusal_foreign_game_refused_transactionally");
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, game_message, 0u,
+                                                    "state_live_refusal_game_reason"),
+                             "state_live_refusal_game_fallback_message");
+
+    /* Native body corruption keeps the wrapper valid but leaves the independent native checksum stale. */
+    memcpy(candidate, baseline, state_size);
+    candidate[TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES] ^= 1u;
+    STATE_LIVE_REFUSAL_CHECK(!state_test_native_shape_and_crc(candidate + TEST_STATE_ENVELOPE_BYTES, native_size),
+                             "state_live_refusal_native_corruption_has_bad_native_crc");
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 1u,
+                                                    "state_live_refusal_native_corruption_reason"),
+                             "state_live_refusal_native_corruption_refused");
+
+    /* cart.ram_enabled is the fourth one-byte MBC3 register after its 8 KiB RAM body. */
+    memcpy(candidate, baseline, state_size);
+    native = candidate + TEST_STATE_ENVELOPE_BYTES;
+    native[TEST_NATIVE_MBC3_RAM_ENABLED_OFFSET] = 2u;
+    state_test_repair_native_crc(native, native_size);
+    STATE_LIVE_REFUSAL_CHECK(state_test_native_shape_and_crc(native, native_size),
+                             "state_live_refusal_semantic_native_crc_repaired");
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 0u,
+                                                    "state_live_refusal_semantic_native_reason"),
+                             "state_live_refusal_semantic_native_refused");
+
+    /* Every wrapper semantic negative repairs its independent CRC; the checksum case alone corrupts it. */
+    memcpy(candidate, baseline, state_size);
+    candidate[0] ^= 1u;
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 1u,
+                                                    "state_live_refusal_wrapper_magic_reason"),
+                             "state_live_refusal_wrapper_magic_refused");
+
+    memcpy(candidate, baseline, state_size);
+    candidate[4] = 2u;
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 0u,
+                                                    "state_live_refusal_wrapper_version_reason"),
+                             "state_live_refusal_wrapper_version_refused");
+
+    memcpy(candidate, baseline, state_size);
+    candidate[5] |= 0x80u;
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 1u,
+                                                    "state_live_refusal_wrapper_flags_reason"),
+                             "state_live_refusal_wrapper_flags_refused");
+
+    memcpy(candidate, baseline, state_size);
+    candidate[7] = 1u;
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 0u,
+                                                    "state_live_refusal_wrapper_reserved_reason"),
+                             "state_live_refusal_wrapper_reserved_refused");
+
+    memcpy(candidate, baseline, state_size);
+    state_test_store_u32_le(candidate + 8u, 49u);
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 1u,
+                                                    "state_live_refusal_wrapper_debt_rejected"),
+                             "state_live_refusal_wrapper_debt_refused");
+
+    memcpy(candidate, baseline, state_size);
+    state_test_store_u32_le(candidate + 12u, 8388608u);
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 0u,
+                                                    "state_live_refusal_wrapper_carry_reason"),
+                             "state_live_refusal_wrapper_carry_refused");
+
+    memcpy(candidate, baseline, state_size);
+    candidate[16] ^= 0x80u;
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 1u,
+                                                    "state_live_refusal_wrapper_checksum_reason"),
+                             "state_live_refusal_wrapper_checksum_refused");
+
+    free(foreign_rom);
+    free(foreign_native);
+    free(candidate);
+    free(baseline);
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 0;
+
+state_live_refusal_fail:
+    free(rom);
+    free(foreign_rom);
+    free(foreign_native);
+    free(candidate);
+    free(baseline);
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 1;
+}
+
+#undef STATE_LIVE_REFUSAL_CHECK
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -2033,6 +2401,7 @@ int main(int argc, char **argv)
         {"battery_copy_failure", battery_copy_failure},
         {"state_replay", state_replay},
         {"state_envelope", state_envelope},
+        {"state_live_refusal", state_live_refusal},
     };
     if (argc < 2)
         return 2;
