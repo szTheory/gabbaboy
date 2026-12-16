@@ -1,0 +1,708 @@
+#!/usr/bin/env python3
+"""Verify the owner-qualified v0.6.0 draft; publication is available only with explicit --publish."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+
+REPOSITORY = "szTheory/gabbaboy"
+TAG = "v0.6.0"
+WORKFLOW = ".github/workflows/release-please.yml"
+ARCHIVE = "gabbaboy-libretro-linux-x64.tar.gz"
+INVENTORY_PREFIX = "release-pre-publish-inventory"
+FINAL_JOB = "final-downloaded-byte-gate-and-publish"
+REQUIRED_SUCCESS_STEPS = (
+    "Verify the downloaded libretro release package",
+    "Recheck final API inventory and downloaded receipts",
+    "Persist the exact pre-publish asset inventory",
+    "Require the successful exact-tree nightly ASan replay",
+)
+PUBLISH_STEP = "Publish the one qualified draft"
+HARDWARE_FIELDS = (
+    "gaming_mode",
+    "gb_launch",
+    "gbc_launch",
+    "played_past_title_screen",
+    "in_game_save",
+    "save_survived_restart",
+    "save_state_round_trip",
+    "global_settings_preserved",
+)
+RECEIPT_FIELDS = {
+    "schema_version", "kind", "tag", "source_sha", "release_id", "archive",
+    "archive_sha256", *HARDWARE_FIELDS,
+}
+FULL_SHA = re.compile(r"[0-9a-f]{40}\Z")
+HEX64 = re.compile(r"[0-9a-f]{64}\Z")
+DECIMAL_ID = re.compile(r"[1-9][0-9]*\Z")
+MAX_API_BYTES = 4 * 1024 * 1024
+MAX_INVENTORY_BYTES = 256 * 1024
+MAX_DECK_RECEIPT_BYTES = 32 * 1024
+API_TIMEOUT = 25
+DOWNLOAD_TIMEOUT = 60
+VERIFY_TIMEOUT = 60
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSET_VERIFIER = ROOT / ".github/scripts/verify-published-release-assets.py"
+
+
+class Refusal(Exception):
+    """A live release or its evidence does not satisfy the promotion contract."""
+
+
+def strict_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def parse_json(raw: str | bytes, label: str) -> Any:
+    try:
+        return json.loads(raw, object_pairs_hook=strict_object)
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError, ValueError) as error:
+        raise Refusal(f"{label} is not valid unambiguous JSON") from error
+
+
+def bounded_command(argv: list[str], *, timeout: int = API_TIMEOUT,
+                    allow_failure: bool = False) -> subprocess.CompletedProcess[bytes]:
+    environment = os.environ.copy()
+    environment.update({"GH_PROMPT_DISABLED": "1", "GH_PAGER": "cat", "NO_COLOR": "1"})
+    try:
+        result = subprocess.run(argv, capture_output=True, check=False, timeout=timeout, env=environment)
+    except subprocess.TimeoutExpired as error:
+        raise Refusal(f"command timed out after {timeout} seconds: {Path(argv[0]).name}") from error
+    except OSError as error:
+        raise Refusal(f"required command could not start: {Path(argv[0]).name}") from error
+    if len(result.stdout) > MAX_API_BYTES or len(result.stderr) > 64 * 1024:
+        raise Refusal(f"command output exceeded its bound: {Path(argv[0]).name}")
+    if not allow_failure and result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()[:400]
+        raise Refusal(f"{Path(argv[0]).name} command failed: {detail or 'no diagnostic output'}")
+    return result
+
+
+def gh_json(endpoint: str) -> Any:
+    result = bounded_command(["gh", "api", endpoint])
+    return parse_json(result.stdout, "GitHub API response")
+
+
+def require(condition: bool, reason: str) -> None:
+    if not condition:
+        raise Refusal(reason)
+
+
+def positive_int(value: Any, label: str) -> int:
+    if type(value) is not int or value < 1:
+        raise Refusal(f"{label} must be a positive integer")
+    return value
+
+
+def object_rows(document: Any, key: str, label: str, *, maximum: int = 100) -> list[dict[str, Any]]:
+    if not isinstance(document, dict):
+        raise Refusal(f"{label} response is malformed")
+    rows = document.get(key)
+    total = document.get("total_count")
+    if (not isinstance(rows, list) or type(total) is not int or total != len(rows)
+            or len(rows) >= maximum or any(not isinstance(row, dict) for row in rows)):
+        raise Refusal(f"{label} response is malformed, truncated, or exceeds the {maximum - 1}-row bound")
+    return rows
+
+
+def check_run_identity(run: Any, source_sha: str, run_id: int, attempt: int) -> None:
+    require(isinstance(run, dict), "selected workflow run is malformed")
+    require(run.get("id") == run_id, "GitHub returned a different workflow run ID")
+    require(run.get("run_attempt") == attempt, "requested attempt is not the current workflow run attempt")
+    path = run.get("path")
+    require(isinstance(path, str) and path.split("@", 1)[0] == WORKFLOW,
+            "run is not from the trusted release-please.yml workflow")
+    require("@" not in path or path.endswith("@refs/heads/main"),
+            "release-please workflow was not loaded from main")
+    # The manual retry reuses an existing draft and does not prove the same release-created tag effect.
+    # Keep promotion push-only unless that workflow gains an independently verifiable exact-source contract.
+    require(run.get("event") == "push", "only a release-please push run can qualify v0.6.0")
+    require(run.get("head_branch") == "main", "release-please run did not execute on main")
+    require(run.get("head_sha") == source_sha, "workflow run head differs from the exact tagged source")
+    require(run.get("status") == "completed" and run.get("conclusion") == "success",
+            "release-please workflow run did not complete successfully")
+    repo = run.get("repository")
+    head_repo = run.get("head_repository")
+    require(isinstance(repo, dict) and repo.get("full_name") == REPOSITORY,
+            "workflow run repository is not the trusted repository")
+    require(isinstance(head_repo, dict) and head_repo.get("full_name") == REPOSITORY,
+            "workflow run head is from a fork or unknown repository")
+
+
+def check_run_list(document: Any, source_sha: str, run_id: int, attempt: int) -> None:
+    rows = object_rows(document, "workflow_runs", "release-please run list")
+    for row in rows:
+        require(type(row.get("id")) is int and row["id"] > 0
+                and isinstance(row.get("head_sha"), str)
+                and isinstance(row.get("status"), str)
+                and isinstance(row.get("event"), str),
+                "release-please run list contains a malformed run")
+    matches = [row for row in rows if row.get("id") == run_id]
+    require(len(matches) == 1, "selected run is absent or duplicated in the live release-please run list")
+    listed = matches[0]
+    require(listed.get("run_attempt") == attempt and listed.get("head_sha") == source_sha
+            and listed.get("event") == "push" and listed.get("head_branch") == "main",
+            "live run list does not bind this attempt to the exact main push")
+
+    same_source = [row for row in rows if row.get("head_sha") == source_sha]
+    require(bool(same_source), "no live release-please run is recorded for the tagged source")
+    newest = max(same_source, key=lambda row: row.get("id", 0) if type(row.get("id")) is int else 0)
+    require(newest.get("id") == run_id,
+            "a newer release-please run exists for this source; the supplied success is stale")
+
+
+def check_active_runs() -> None:
+    endpoint = f"repos/{REPOSITORY}/actions/workflows/release-please.yml/runs"
+    for status in ("in_progress", "queued", "waiting", "requested", "pending"):
+        document = gh_json(f"{endpoint}?branch=main&status={status}&per_page=100")
+        rows = object_rows(document, "workflow_runs", f"active release-please {status} run list")
+        if rows:
+            raise Refusal("another release-please run is active and could change the qualified draft")
+
+
+def check_final_job(document: Any, source_sha: str, run_id: int, attempt: int) -> None:
+    jobs = object_rows(document, "jobs", "attempt jobs")
+    matches = [job for job in jobs if isinstance(job.get("name"), str)
+               and job["name"].split(" / ")[-1] == FINAL_JOB]
+    require(len(matches) == 1, "exact final qualification job is absent or duplicated")
+    job = matches[0]
+    require(job.get("run_id") == run_id and job.get("run_attempt") == attempt,
+            "final qualification job belongs to a different run or attempt")
+    require(job.get("head_sha") == source_sha and job.get("head_branch") == "main",
+            "final qualification job is not bound to a main source head")
+    require(job.get("status") == "completed" and job.get("conclusion") == "success",
+            "final downloaded-byte qualification job did not succeed")
+    steps = job.get("steps")
+    require(isinstance(steps, list), "final qualification job has no step evidence")
+    for name in REQUIRED_SUCCESS_STEPS:
+        found = [step for step in steps if isinstance(step, dict) and step.get("name") == name]
+        require(len(found) == 1, f"required final-gate step is absent or duplicated: {name}")
+        require(found[0].get("status") == "completed" and found[0].get("conclusion") == "success",
+                f"required final-gate step did not succeed: {name}")
+    publish = [step for step in steps if isinstance(step, dict) and step.get("name") == PUBLISH_STEP]
+    require(len(publish) == 1, "the one publication step is absent or duplicated")
+    require(publish[0].get("status") == "completed" and publish[0].get("conclusion") == "skipped",
+            "the v0.6.0 publication step was not skipped")
+
+
+def check_inventory_artifact(document: Any, source_sha: str, run_id: int, attempt: int) -> str:
+    artifacts = object_rows(document, "artifacts", "run artifact list")
+    name = f"{INVENTORY_PREFIX}-{run_id}-{attempt}"
+    matches = [artifact for artifact in artifacts if artifact.get("name") == name]
+    require(len(matches) == 1, "the exact attempt inventory artifact is absent or duplicated")
+    artifact = matches[0]
+    positive_int(artifact.get("id"), "inventory artifact ID")
+    size = artifact.get("size_in_bytes")
+    require(type(size) is int and 0 < size <= MAX_INVENTORY_BYTES,
+            "inventory artifact is empty or exceeds its size bound")
+    require(artifact.get("expired") is False, "the exact attempt inventory artifact has expired")
+    origin = artifact.get("workflow_run")
+    require(isinstance(origin, dict) and origin.get("id") == run_id
+            and origin.get("head_sha") == source_sha and origin.get("head_branch") == "main",
+            "inventory artifact was not produced by this exact source run")
+    origin_attempt = origin.get("run_attempt")
+    require(origin_attempt is None or origin_attempt == attempt,
+            "inventory artifact provenance names another run attempt")
+    repository_id = origin.get("repository_id")
+    head_repository_id = origin.get("head_repository_id")
+    require(type(repository_id) is int and repository_id > 0 and repository_id == head_repository_id,
+            "inventory artifact came from a fork or unknown repository")
+    return name
+
+
+def read_deck_receipt(path: Path, source_sha: str, release_id: int) -> tuple[dict[str, Any], str]:
+    try:
+        if path.is_symlink():
+            raise Refusal("Deck acceptance receipt must be a regular file, not a symlink")
+        resolved = path.resolve(strict=True)
+        if resolved == ROOT or ROOT in resolved.parents:
+            raise Refusal("Deck acceptance receipt must remain outside the repository")
+        metadata = resolved.stat()
+        if not stat.S_ISREG(metadata.st_mode) or not 0 < metadata.st_size <= MAX_DECK_RECEIPT_BYTES:
+            raise Refusal("Deck acceptance receipt is empty, oversized, or not a regular file")
+        if os.name == "posix" and stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise Refusal("Deck acceptance receipt must be owner-readable only (mode 0600)")
+        raw = resolved.read_bytes()
+    except OSError as error:
+        raise Refusal("Deck acceptance receipt is unavailable") from error
+    receipt = parse_json(raw, "Deck acceptance receipt")
+    require(isinstance(receipt, dict) and set(receipt) == RECEIPT_FIELDS,
+            "Deck receipt schema is unexpected; extra private data is not accepted")
+    require(type(receipt.get("schema_version")) is int and receipt["schema_version"] == 1
+            and receipt.get("kind") == "steam-deck-owner-acceptance",
+            "Deck receipt schema version or kind is not supported")
+    require(receipt.get("tag") == TAG and receipt.get("source_sha") == source_sha,
+            "Deck receipt is not bound to the exact v0.6.0 source")
+    require(type(receipt.get("release_id")) is int and receipt["release_id"] == release_id,
+            "Deck receipt is not bound to the exact release ID")
+    require(receipt.get("archive") == ARCHIVE and isinstance(receipt.get("archive_sha256"), str)
+            and HEX64.fullmatch(receipt["archive_sha256"]) is not None,
+            "Deck receipt does not identify the Linux libretro archive digest")
+    for field in HARDWARE_FIELDS:
+        require(type(receipt.get(field)) is bool and receipt[field] is True,
+                f"owner acceptance is incomplete: {field} is not confirmed")
+    return receipt, hashlib.sha256(raw).hexdigest()
+
+
+def read_release(release_id: int) -> tuple[dict[str, Any], list[dict[str, Any]], str]:
+    by_id = gh_json(f"repos/{REPOSITORY}/releases/{release_id}")
+    release_list = gh_json(f"repos/{REPOSITORY}/releases?per_page=100")
+    require(isinstance(by_id, dict), "GitHub release-by-ID response is malformed")
+    require(isinstance(release_list, list) and len(release_list) < 100
+            and all(isinstance(row, dict) and isinstance(row.get("tag_name"), str)
+                    and type(row.get("id")) is int and type(row.get("draft")) is bool
+                    for row in release_list),
+            "bounded GitHub release list is malformed or may be truncated")
+    tag_matches = [row for row in release_list if row["tag_name"] == TAG]
+    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.6.0 release")
+    listed = tag_matches[0]
+    require(by_id.get("id") == release_id and by_id.get("tag_name") == TAG
+            and listed.get("id") == release_id and listed.get("tag_name") == TAG,
+            "release-by-ID and unique bounded tag entry disagree about release identity")
+    require(type(by_id.get("draft")) is bool and listed.get("draft") is by_id.get("draft"),
+            "release-by-ID and unique bounded tag entry disagree about draft status")
+    tag_sha_doc = gh_json(f"repos/{REPOSITORY}/commits/{TAG}")
+    require(isinstance(tag_sha_doc, dict), "Git tag commit response is malformed")
+    tag_sha = tag_sha_doc.get("sha")
+    assets = gh_json(f"repos/{REPOSITORY}/releases/{release_id}/assets?per_page=100")
+    require(isinstance(assets, list) and len(assets) < 100,
+            "live release asset inventory is malformed or exceeds the closed-inventory bound")
+    return by_id, assets, tag_sha
+
+
+def run_asset_verifier(arguments: list[str]) -> None:
+    try:
+        result = subprocess.run([sys.executable, "-I", "-B", str(ASSET_VERIFIER), *arguments],
+                                capture_output=True, check=False, timeout=VERIFY_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Refusal("existing published-asset verifier could not complete within its bound") from error
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()[:500]
+        raise Refusal(f"existing published-asset verifier refused the inventory: {detail}")
+
+
+def inventory_rows(inventory: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = inventory.get("assets")
+    require(isinstance(rows, list) and bool(rows), "frozen pre-publish inventory has no assets")
+    return [{"id": row["id"], "name": row["name"], "digest": row["digest"]} for row in rows]
+
+
+def verify_pre_publish_assets(assets: list[dict[str, Any]], inventory_path: Path, source_sha: str,
+                             release_id: int, run_id: int, attempt: int) -> dict[str, Any]:
+    inventory = parse_json(inventory_path.read_bytes(), "pre-publish inventory artifact")
+    args = [
+        "--verify-pre-publish", json.dumps(assets, separators=(",", ":")), str(inventory_path),
+        TAG, source_sha, str(release_id), str(run_id), str(attempt),
+    ]
+    run_asset_verifier(args)
+    return inventory
+
+
+def download_inventory(run_id: int, attempt: int, source_sha: str, scratch: Path) -> Path:
+    artifact_list = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/artifacts?per_page=100")
+    name = check_inventory_artifact(artifact_list, source_sha, run_id, attempt)
+    target = scratch / "attempt-inventory"
+    target.mkdir()
+    bounded_command(["gh", "run", "download", str(run_id), "--repo", REPOSITORY,
+                     "--name", name, "--dir", str(target)], timeout=DOWNLOAD_TIMEOUT)
+    files = list(target.rglob("*"))
+    require(len(files) == 1 and files[0].name == "pre-publish-inventory.json"
+            and files[0].is_file() and not files[0].is_symlink(),
+            "attempt download did not contain exactly the pre-publish inventory")
+    require(files[0].stat().st_size <= MAX_INVENTORY_BYTES,
+            "downloaded pre-publish inventory exceeds its size bound")
+    return files[0]
+
+
+def read_workflow_evidence(source_sha: str, run_id: int, attempt: int) -> None:
+    run = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}")
+    check_run_identity(run, source_sha, run_id, attempt)
+    run_list = gh_json(
+        f"repos/{REPOSITORY}/actions/workflows/release-please.yml/runs?branch=main&head_sha={source_sha}&per_page=100")
+    check_run_list(run_list, source_sha, run_id, attempt)
+    check_active_runs()
+    jobs = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
+    check_final_job(jobs, source_sha, run_id, attempt)
+
+
+def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt_path: Path) -> tuple[dict[str, Any], str]:
+    read_workflow_evidence(source_sha, run_id, attempt)
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-promote-draft.") as temporary:
+        inventory_path = download_inventory(run_id, attempt, source_sha, Path(temporary))
+        release, assets, tag_sha = read_release(release_id)
+        require(release.get("draft") is True, "the exact release is already public or no longer a draft")
+        require(tag_sha == source_sha, "the current v0.6.0 tag moved from the exact tagged source")
+        inventory = verify_pre_publish_assets(assets, inventory_path, source_sha, release_id, run_id, attempt)
+        deck, receipt_hash = read_deck_receipt(receipt_path, source_sha, release_id)
+        package_assets = [asset for asset in inventory_rows(inventory) if asset["name"] == ARCHIVE]
+        require(len(package_assets) == 1, "qualified inventory omits or duplicates the Deck package archive")
+        require(package_assets[0]["digest"] == f"sha256:{deck['archive_sha256']}",
+                "owner Deck receipt archive digest differs from the qualified release asset")
+        return inventory, receipt_hash
+
+
+def verify_published_readback(source_sha: str, release_id: int, run_id: int, attempt: int,
+                              inventory: dict[str, Any], receipt_path: Path, expected_receipt_hash: str) -> None:
+    deck, receipt_hash = read_deck_receipt(receipt_path, source_sha, release_id)
+    require(receipt_hash == expected_receipt_hash,
+            "private Deck acceptance receipt changed during the publication operation")
+    release, assets, tag_sha = read_release(release_id)
+    require(release.get("draft") is False, "release API readback does not show a published release")
+    require(tag_sha == source_sha, "published tag no longer resolves to the accepted source")
+    # Reuse the exact pre-publish verifier over the public readback without persisting the private owner receipt.
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-published-readback.") as temporary:
+        scratch = Path(temporary)
+        inventory_file = scratch / "pre-publish-inventory.json"
+        inventory_file.write_text(json.dumps(inventory, sort_keys=True), encoding="utf-8")
+        run_asset_verifier([
+            "--verify-pre-publish", json.dumps(assets, separators=(",", ":")), str(inventory_file),
+            TAG, source_sha, str(release_id), str(run_id), str(attempt),
+        ])
+        baseline = scratch / "asset-baseline.json"
+        baseline.write_text(json.dumps(inventory_rows(inventory), separators=(",", ":")), encoding="utf-8")
+        after_json = json.dumps(assets, separators=(",", ":"))
+        run_asset_verifier([after_json, str(baseline)])
+    package_assets = [asset for asset in inventory_rows(inventory) if asset["name"] == ARCHIVE]
+    require(len(package_assets) == 1 and package_assets[0]["digest"] == f"sha256:{deck['archive_sha256']}",
+            "published archive digest differs from the owner-accepted package")
+
+
+def publish_once(source_sha: str, release_id: int, run_id: int, attempt: int,
+                 receipt_path: Path, initial_inventory: dict[str, Any], initial_receipt_hash: str) -> str:
+    # Re-read every live qualification input immediately before the one permitted release edit.
+    current_inventory, current_receipt_hash = qualify(source_sha, release_id, run_id, attempt, receipt_path)
+    require(current_inventory == initial_inventory,
+            "release inventory changed during the explicit publication preflight")
+    require(current_receipt_hash == initial_receipt_hash,
+            "private Deck receipt changed during the explicit publication preflight")
+
+    edit_result: subprocess.CompletedProcess[bytes] | None = None
+    edit_issue = ""
+    try:
+        edit_result = bounded_command([
+            "gh", "api", "--method", "PATCH", f"repos/{REPOSITORY}/releases/{release_id}",
+            "-F", "draft=false",
+        ], timeout=API_TIMEOUT, allow_failure=True)
+        if edit_result.returncode != 0:
+            edit_issue = edit_result.stderr.decode("utf-8", errors="replace").strip()[:300]
+    except Refusal as error:
+        # A timeout may occur after GitHub applied the transition. Read back once; never issue a second edit.
+        edit_issue = str(error)
+
+    try:
+        verify_published_readback(source_sha, release_id, run_id, attempt,
+                                  initial_inventory, receipt_path, initial_receipt_hash)
+    except Refusal as error:
+        raise Refusal(f"publication readback failed after the one edit; do not retry: {error}") from error
+    if edit_issue:
+        return "published and byte-verified by readback after an uncertain gh response; do not retry"
+    return "published and byte-verified by live readback"
+
+
+def run_cli(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-sha", help="full tagged source commit (v0.6.0 only)")
+    parser.add_argument("--release-id", help="existing v0.6.0 GitHub draft release ID")
+    parser.add_argument("--run-id", help="successful release-please.yml push/main run ID")
+    parser.add_argument("--attempt", help="exact successful workflow run attempt")
+    parser.add_argument("--deck-receipt", type=Path,
+                        help="owner acceptance JSON outside the repository with owner-only file permissions")
+    parser.add_argument("--publish", action="store_true", help="explicitly publish after full fresh verification")
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    values = (args.source_sha, args.release_id, args.run_id, args.attempt, args.deck_receipt)
+    if any(value is None for value in values):
+        parser.error("--source-sha, --release-id, --run-id, --attempt and --deck-receipt are required")
+    try:
+        require(FULL_SHA.fullmatch(args.source_sha) is not None, "source SHA must be a full lowercase commit ID")
+        for value, label in ((args.release_id, "release ID"), (args.run_id, "run ID"), (args.attempt, "attempt")):
+            require(DECIMAL_ID.fullmatch(value) is not None and len(value) <= 20,
+                    f"{label} must be positive decimal digits within the 64-bit identifier bound")
+        release_id, run_id, attempt = int(args.release_id), int(args.run_id), int(args.attempt)
+        inventory, receipt_hash = qualify(args.source_sha, release_id, run_id, attempt, args.deck_receipt)
+        if not args.publish:
+            print(f"PASS: {TAG} draft, source, owner acceptance, final gate, nightly step, and assets match; read-only")
+            return 0
+        result = publish_once(args.source_sha, release_id, run_id, attempt, args.deck_receipt,
+                              inventory, receipt_hash)
+    except Refusal as error:
+        print(f"REJECT: release promotion: {error}", file=sys.stderr)
+        return 1
+    print(f"PASS: {TAG} {result}")
+    return 0
+
+
+STUB_GH = r'''#!/usr/bin/env python3
+import json
+import os
+from pathlib import Path
+import sys
+
+state_path = Path(os.environ["GBB_PROMOTE_STUB_STATE"])
+state = json.loads(state_path.read_text())
+args = sys.argv[1:]
+
+def emit(value):
+    print(json.dumps(value, separators=(",", ":")))
+
+if args[:1] == ["api"] and len(args) == 2:
+    endpoint = args[1]
+    if endpoint == state["run_endpoint"]:
+        emit(state["run"])
+    elif endpoint == state["runs_endpoint"]:
+        emit(state["runs"])
+    elif endpoint in state["active_endpoints"].values():
+        status = next(status for status, url in state["active_endpoints"].items() if url == endpoint)
+        emit(state["active"][status])
+    elif endpoint == state["jobs_endpoint"]:
+        emit(state["jobs"])
+    elif endpoint == state["artifacts_endpoint"]:
+        emit(state["artifacts"])
+    elif endpoint == state["release_id_endpoint"]:
+        emit(state["release"])
+    elif endpoint == state["release_list_endpoint"]:
+        emit(state["releases"])
+    elif endpoint == state["tag_endpoint"]:
+        emit({"sha": state["tag_sha"]})
+    elif endpoint == state["assets_endpoint"]:
+        emit(state["assets"])
+    else:
+        print("unexpected API endpoint", file=sys.stderr)
+        sys.exit(2)
+elif args[:2] == ["run", "download"]:
+    expected = ["run", "download", str(state["run_id"]), "--repo", state["repository"],
+                "--name", state["artifact_name"], "--dir", args[-1]]
+    if args != expected:
+        print("unexpected artifact download", file=sys.stderr)
+        sys.exit(2)
+    destination = Path(args[-1]) / "pre-publish-inventory.json"
+    destination.write_bytes(Path(state["inventory_file"]).read_bytes())
+elif args[:3] == ["api", "--method", "PATCH"] and len(args) == 6:
+    expected = ["api", "--method", "PATCH", state["release_id_endpoint"], "-F", "draft=false"]
+    if args != expected:
+        print("unexpected release mutation", file=sys.stderr)
+        sys.exit(2)
+    state["mutations"].append(args)
+    state["release"]["draft"] = False
+    for release in state["releases"]:
+        if release.get("tag_name") == state["tag"]:
+            release["draft"] = False
+    state_path.write_text(json.dumps(state))
+else:
+    print("unexpected gh command", file=sys.stderr)
+    sys.exit(2)
+'''
+
+
+def self_test() -> int:
+    def asset(name: str, asset_id: int, digest: str) -> dict[str, Any]:
+        return {"name": name, "id": asset_id, "digest": f"sha256:{digest}"}
+
+    source_sha = "a" * 40
+    archive_digest = "b" * 64
+    run_id, attempt, release_id = 41001, 2, 52001
+    repo = REPOSITORY
+    tag = TAG
+    rows = [
+        asset(ARCHIVE, 71, archive_digest),
+        asset(ARCHIVE + ".sha256", 72, "c" * 64),
+        asset("release-receipt.json", 73, "d" * 64),
+        asset("SHA256SUMS", 74, "e" * 64),
+    ]
+    inventory = {
+        "schema_version": 1, "kind": "pre-publish-inventory", "tag": tag,
+        "source_sha": source_sha, "release_id": release_id, "run_id": run_id,
+        "run_attempt": attempt, "assets": rows,
+    }
+    run = {
+        "id": run_id, "run_attempt": attempt, "path": WORKFLOW + "@refs/heads/main",
+        "event": "push", "head_branch": "main", "head_sha": source_sha,
+        "status": "completed", "conclusion": "success",
+        "repository": {"full_name": repo}, "head_repository": {"full_name": repo},
+    }
+    step_rows = [{"name": name, "status": "completed", "conclusion": "success"}
+                 for name in REQUIRED_SUCCESS_STEPS]
+    step_rows.append({"name": PUBLISH_STEP, "status": "completed", "conclusion": "skipped"})
+    jobs = {"total_count": 1, "jobs": [{"id": 60001, "run_id": run_id, "run_attempt": attempt,
+            "head_sha": source_sha, "head_branch": "main", "name": FINAL_JOB,
+            "status": "completed", "conclusion": "success", "steps": step_rows}]}
+    artifact_name = f"{INVENTORY_PREFIX}-{run_id}-{attempt}"
+    artifacts = {"total_count": 1, "artifacts": [{
+        "id": 70001, "name": artifact_name, "size_in_bytes": 2048, "expired": False,
+        "workflow_run": {"id": run_id, "run_attempt": attempt, "head_sha": source_sha,
+                         "head_branch": "main", "repository_id": 9001, "head_repository_id": 9001},
+    }]}
+    release = {"id": release_id, "tag_name": tag, "draft": True}
+    receipt = {
+        "schema_version": 1, "kind": "steam-deck-owner-acceptance", "tag": tag,
+        "source_sha": source_sha, "release_id": release_id, "archive": ARCHIVE,
+        "archive_sha256": archive_digest,
+        **{field: True for field in HARDWARE_FIELDS},
+    }
+
+    def fixture(directory: Path, *, source: str = source_sha, run_attempt: int = attempt,
+                deck_digest: str = archive_digest, hardware: dict[str, Any] | None = None,
+                stale_asset: bool = False, stale_run: bool = False,
+                job_source: str = source_sha, moved_tag: bool = False,
+                already_published: bool = False, duplicate_release_tag: bool = False,
+                listed_draft_mismatch: bool = False) -> tuple[dict[str, Any], Path, dict[str, str]]:
+        directory.mkdir(parents=True, exist_ok=True)
+        live_rows = json.loads(json.dumps(rows))
+        if stale_asset:
+            live_rows[0]["digest"] = "sha256:" + "f" * 64
+        run_doc = json.loads(json.dumps(run))
+        run_doc["run_attempt"] = run_attempt
+        run_list_rows = [json.loads(json.dumps(run_doc))]
+        if stale_run:
+            run_list_rows.append({**run_doc, "id": run_id + 1, "run_attempt": 1})
+        receipt_doc = json.loads(json.dumps(receipt))
+        run_doc["head_sha"] = source
+        run_list_rows[0]["head_sha"] = source
+        receipt_doc["source_sha"] = source
+        receipt_doc["archive_sha256"] = deck_digest
+        if hardware:
+            receipt_doc.update(hardware)
+        receipt_file = directory / "private-owner-receipt.json"
+        receipt_file.write_text(json.dumps(receipt_doc))
+        receipt_file.chmod(0o600)
+        inventory_file = directory / "pre-publish-inventory.json"
+        inventory_file.write_text(json.dumps(inventory))
+        jobs_doc = json.loads(json.dumps(jobs))
+        jobs_doc["jobs"][0]["head_sha"] = job_source
+        release_doc = json.loads(json.dumps(release))
+        release_doc["draft"] = not already_published
+        listed_release = json.loads(json.dumps(release_doc))
+        if listed_draft_mismatch:
+            listed_release["draft"] = not listed_release["draft"]
+        release_rows = [listed_release]
+        if duplicate_release_tag:
+            release_rows.append({**listed_release, "id": release_id + 1})
+        state = {
+            "repository": repo, "tag": tag, "source_sha": source_sha, "run_id": run_id,
+            "attempt": attempt, "release_id": release_id, "artifact_name": artifact_name,
+            "inventory_file": str(inventory_file), "mutations": [],
+            "run_endpoint": f"repos/{repo}/actions/runs/{run_id}",
+            "runs_endpoint": f"repos/{repo}/actions/workflows/release-please.yml/runs?branch=main&head_sha={source_sha}&per_page=100",
+            "active_endpoints": {status: f"repos/{repo}/actions/workflows/release-please.yml/runs?branch=main&status={status}&per_page=100"
+                                 for status in ("in_progress", "queued", "waiting", "requested", "pending")},
+            "jobs_endpoint": f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
+            "artifacts_endpoint": f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100",
+            "release_id_endpoint": f"repos/{repo}/releases/{release_id}",
+            "release_list_endpoint": f"repos/{repo}/releases?per_page=100",
+            "tag_endpoint": f"repos/{repo}/commits/{tag}",
+            "tag_sha": "f" * 40 if moved_tag else source_sha,
+            "assets_endpoint": f"repos/{repo}/releases/{release_id}/assets?per_page=100",
+            "run": run_doc,
+            "runs": {"total_count": len(run_list_rows), "workflow_runs": run_list_rows},
+            "active": {status: {"total_count": 0, "workflow_runs": []}
+                       for status in ("in_progress", "queued", "waiting", "requested", "pending")},
+            "jobs": jobs_doc,
+            "artifacts": json.loads(json.dumps(artifacts)),
+            "release": release_doc, "releases": release_rows, "assets": live_rows,
+        }
+        state_file = directory / "stub-state.json"
+        state_file.write_text(json.dumps(state))
+        stub_dir = directory / "bin"
+        stub_dir.mkdir()
+        gh = stub_dir / "gh"
+        gh.write_text(STUB_GH)
+        gh.chmod(0o700)
+        environment = os.environ.copy()
+        environment["PATH"] = str(stub_dir) + os.pathsep + environment.get("PATH", "")
+        environment["GBB_PROMOTE_STUB_STATE"] = str(state_file)
+        return state, receipt_file, environment
+
+    def invoke(directory: Path, *flags: str, **fixture_kwargs: Any) -> tuple[int, str, dict[str, Any]]:
+        state, receipt_file, environment = fixture(directory, **fixture_kwargs)
+        command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+                   "--source-sha", source_sha, "--release-id", str(release_id),
+                   "--run-id", str(run_id), "--attempt", str(attempt),
+                   "--deck-receipt", str(receipt_file), *flags]
+        result = subprocess.run(command, capture_output=True, check=False, timeout=30, env=environment)
+        live_state = parse_json((directory / "stub-state.json").read_bytes(), "self-test stub state")
+        output = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        return result.returncode, output, live_state
+
+    checks = 0
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-promote-self-test.") as temporary:
+        root = Path(temporary)
+        status, output, state = invoke(root / "positive")
+        require(status == 0 and "read-only" in output and state["mutations"] == [],
+                "self-test positive read-only draft check failed")
+        checks += 1
+
+        controls = (
+            ("wrong source", {"source": "c" * 40}, "exact tagged source"),
+            ("wrong run attempt", {"run_attempt": attempt + 1}, "current workflow run attempt"),
+            ("wrong Deck archive digest", {"deck_digest": "f" * 64}, "owner Deck receipt archive digest"),
+            ("missing hardware observation", {"hardware": {"gbc_launch": False}}, "gbc_launch"),
+            ("changed global settings", {"hardware": {"global_settings_preserved": False}},
+             "global_settings_preserved"),
+            ("stale asset", {"stale_asset": True}, "live assets differ"),
+            ("stale workflow success", {"stale_run": True}, "newer release-please run"),
+            ("wrong final job source", {"job_source": "c" * 40}, "final qualification job is not bound"),
+            ("moved tag", {"moved_tag": True}, "tag moved"),
+            ("duplicate release tag", {"duplicate_release_tag": True},
+             "exactly one v0.6.0 release"),
+            ("release list draft mismatch", {"listed_draft_mismatch": True},
+             "disagree about draft status"),
+            ("already published draft", {"already_published": True}, "already public"),
+        )
+        for index, (label, options, expected) in enumerate(controls):
+            status, output, state = invoke(root / f"negative-{index}", **options)
+            require(status == 1 and expected in output and state["mutations"] == [],
+                    f"self-test did not safely reject {label}: {output.strip()}")
+            checks += 1
+
+        status, output, state = invoke(root / "publish", "--publish")
+        expected_edit = ["api", "--method", "PATCH", f"repos/{repo}/releases/{release_id}",
+                         "-F", "draft=false"]
+        require(status == 0 and "published and byte-verified" in output
+                and state["mutations"] == [expected_edit] and state["release"]["draft"] is False,
+                "self-test explicit publication did not perform one stub-only edit and read it back")
+        checks += 1
+        state, receipt_file, environment = fixture(root / "repeat-state")
+        state["release"]["draft"] = False
+        for release_row in state["releases"]:
+            release_row["draft"] = False
+        (root / "repeat-state" / "stub-state.json").write_text(json.dumps(state))
+        command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+                   "--source-sha", source_sha, "--release-id", str(release_id),
+                   "--run-id", str(run_id), "--attempt", str(attempt),
+                   "--deck-receipt", str(receipt_file), "--publish"]
+        repeated = subprocess.run(command, capture_output=True, check=False, timeout=30, env=environment)
+        repeated_state = parse_json((root / "repeat-state" / "stub-state.json").read_bytes(), "self-test repeated state")
+        repeated_output = (repeated.stdout + repeated.stderr).decode("utf-8", errors="replace")
+        require(repeated.returncode == 1 and "already public" in repeated_output
+                and repeated_state["mutations"] == [], "self-test did not refuse a repeated publish")
+        checks += 1
+
+    print(f"PASS: promotion stub controls checks={checks} rejected_controls={len(controls) + 1}")
+    return 0
+
+
+def main() -> int:
+    return run_cli()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
