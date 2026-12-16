@@ -62,6 +62,7 @@ static unsigned g_battery_import_failures;
 static unsigned g_battery_copy_calls;
 static unsigned g_battery_copy_fail_call;
 static unsigned g_battery_copy_failures;
+static bool g_battery_copy_fail_no_write;
 static unsigned g_state_size_calls;
 static unsigned g_input_poll_calls;
 static bool g_inject_invalid_state_once;
@@ -102,7 +103,7 @@ gbb_error gbb_libretro_test_copy_battery(const gbb_instance *instance, uint8_t *
     ++g_battery_copy_calls;
     if (g_battery_copy_fail_call != 0u && g_battery_copy_calls == g_battery_copy_fail_call) {
         ++g_battery_copy_failures;
-        if (bytes != NULL && capacity <= 65536u)
+        if (!g_battery_copy_fail_no_write && bytes != NULL && capacity <= 65536u)
             memset(bytes, 0xC7, capacity);
         return GBB_INVALID_ARGUMENT;
     }
@@ -3086,6 +3087,7 @@ static int state_startup_start(uint8_t ram_marker, uint8_t rtc_seconds)
     g_battery_copy_calls = 0u;
     g_battery_copy_fail_call = 0u;
     g_battery_copy_failures = 0u;
+    g_battery_copy_fail_no_write = false;
     g_input_poll_calls = 0u;
     g_pressed = -1;
 
@@ -3326,13 +3328,23 @@ static int state_startup(void)
     const unsigned preframe_video = seen.video_calls;
     const uint64_t preframe_audio = seen.audio_frames;
     const unsigned preframe_input = g_input_poll_calls;
+    uint8_t preframe_ram[TEST_LIVE_RAM_BYTES];
+    uint8_t preframe_rtc[TEST_LIVE_RTC_BYTES];
+    memcpy(preframe_ram, ram, sizeof(preframe_ram));
+    memcpy(preframe_rtc, rtc, sizeof(preframe_rtc));
+    g_battery_copy_fail_call = preframe_copies + 1u;
+    g_battery_copy_fail_no_write = true;
     STATE_STARTUP_CHECK(retro_unserialize(state, state_size), "state_startup_valid_preframe_state_loads");
+    g_battery_copy_fail_no_write = false;
     STATE_STARTUP_CHECK(g_battery_import_calls == preframe_imports &&
-                        g_battery_copy_calls == preframe_copies &&
+                        g_battery_copy_calls == preframe_copies + 1u &&
+                        g_battery_copy_failures == 1u &&
                         g_fake_unix_time_calls == preframe_clock &&
                         seen.video_calls == preframe_video &&
-                        seen.audio_frames == preframe_audio && g_input_poll_calls == preframe_input,
-                        "state_startup_valid_preframe_load_cancels_without_import_publish_or_output");
+                        seen.audio_frames == preframe_audio && g_input_poll_calls == preframe_input &&
+                        memcmp(ram, preframe_ram, sizeof(preframe_ram)) == 0 &&
+                        memcmp(rtc, preframe_rtc, sizeof(preframe_rtc)) == 0,
+                        "state_startup_valid_preframe_failed_publish_keeps_buffers_and_cancels_import");
     const unsigned preframe_run_video = seen.video_calls;
     const unsigned preframe_run_input = g_input_poll_calls;
     retro_run();
@@ -3342,7 +3354,7 @@ static int state_startup(void)
                         g_input_poll_calls == preframe_run_input + 1u,
                         "state_startup_first_video_callback_remains_in_retro_run");
     STATE_STARTUP_CHECK(g_battery_import_calls == preframe_imports &&
-                        g_battery_copy_calls == preframe_copies + 1u &&
+                        g_battery_copy_calls == preframe_copies + 2u &&
                         g_fake_unix_time_calls == preframe_clock + 1u,
                         "state_startup_valid_preframe_side_effect_counts");
     retro_deinit();
@@ -3362,8 +3374,8 @@ static int state_startup(void)
     const unsigned postiteration_input = g_input_poll_calls;
     STATE_STARTUP_CHECK(retro_unserialize(state, state_size), "state_startup_postiteration_state_loads");
     STATE_STARTUP_CHECK(g_battery_import_calls == postiteration_imports &&
-                        g_battery_copy_calls == postiteration_copies &&
-                        g_fake_unix_time_calls == postiteration_clock &&
+                        g_battery_copy_calls == postiteration_copies + 1u &&
+                        g_fake_unix_time_calls == postiteration_clock + 1u &&
                         seen.video_calls == postiteration_video &&
                         seen.audio_frames == postiteration_audio &&
                         g_input_poll_calls == postiteration_input,
@@ -3396,8 +3408,8 @@ static int state_startup(void)
     const unsigned backup_target_input = g_input_poll_calls;
     STATE_STARTUP_CHECK(retro_unserialize(backup, state_size), "state_startup_early_backup_restores");
     STATE_STARTUP_CHECK(g_battery_import_calls == backup_target_imports &&
-                        g_battery_copy_calls == backup_target_copies &&
-                        g_fake_unix_time_calls == backup_target_clock &&
+                        g_battery_copy_calls == backup_target_copies + 1u &&
+                        g_fake_unix_time_calls == backup_target_clock + 1u &&
                         seen.video_calls == backup_target_video &&
                         seen.audio_frames == backup_target_audio &&
                         g_input_poll_calls == backup_target_input,
@@ -3438,6 +3450,262 @@ state_startup_fail:
 
 #undef STATE_STARTUP_CHECK
 
+#define STATE_PUBLISH_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_publish_fail; \
+} } while (0)
+
+static int state_publish_shape(uint8_t cartridge_type, uint8_t ram_code,
+                               bool expect_ram, bool expect_rtc)
+{
+    uint8_t *rom = NULL;
+    uint8_t *state = NULL;
+    size_t state_size = 0u;
+    uint8_t expected_ram[TEST_LIVE_RAM_BYTES];
+    uint8_t expected_rtc[GBB_RTC_BLOCK_SIZE];
+    uint8_t expected_stamp[8];
+    const uint8_t marker = 0x69u;
+    const uint8_t seconds = 23u;
+    const int64_t now = INT64_C(2000000042);
+    int ok = 0;
+
+    memset(&g_frontend_store, 0, sizeof(g_frontend_store));
+    if (expect_ram) {
+        memset(g_frontend_store.ram, marker, sizeof(g_frontend_store.ram));
+        g_frontend_store.ram_size = sizeof(g_frontend_store.ram);
+    }
+    if (expect_rtc) {
+        memcpy(g_frontend_store.rtc, "GBRT", 4u);
+        g_frontend_store.rtc[4] = 1u;
+        g_frontend_store.rtc[9] = seconds;
+        g_frontend_store.rtc[14] = seconds;
+        write_i64_le(g_frontend_store.rtc + GBB_RTC_BLOCK_SIZE, now);
+        g_frontend_store.rtc_size = TEST_LIVE_RTC_BYTES;
+        g_frontend_store.rtc_present = true;
+    }
+    g_fake_unix_time = now;
+    g_fake_unix_time_available = true;
+    g_fake_unix_time_calls = 0u;
+    g_battery_import_calls = 0u;
+    g_battery_import_fail_call = 0u;
+    g_battery_import_failures = 0u;
+    g_battery_copy_calls = 0u;
+    g_battery_copy_fail_call = 0u;
+    g_battery_copy_failures = 0u;
+    g_battery_copy_fail_no_write = false;
+
+    rom = make_rom(cartridge_type, ram_code);
+    STATE_PUBLISH_CHECK(rom != NULL, "state_publish_shape_rom_allocates");
+    STATE_PUBLISH_CHECK(start(rom) == 0, "state_publish_shape_game_starts");
+    rom = NULL;
+    frontend_load_store();
+
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    const size_t ram_size = retro_get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    const size_t rtc_size = retro_get_memory_size(RETRO_MEMORY_RTC);
+    STATE_PUBLISH_CHECK((expect_ram && ram != NULL && ram_size == sizeof(expected_ram)) ||
+                        (!expect_ram && ram == NULL && ram_size == 0u),
+                        "state_publish_shape_ram_region_matches_mapper");
+    STATE_PUBLISH_CHECK((expect_rtc && rtc != NULL && rtc_size == TEST_LIVE_RTC_BYTES) ||
+                        (!expect_rtc && rtc == NULL && rtc_size == 0u),
+                        "state_publish_shape_rtc_region_matches_mapper");
+    state_size = retro_serialize_size();
+    state = malloc(state_size);
+    STATE_PUBLISH_CHECK(state_size > 0u && state != NULL && retro_serialize(state, state_size),
+                        "state_publish_shape_state_serializes");
+    if (expect_ram)
+        memcpy(expected_ram, ram, sizeof(expected_ram));
+    if (expect_rtc)
+        memcpy(expected_rtc, rtc, sizeof(expected_rtc));
+
+    if (expect_ram)
+        memset(ram, 0xB4, ram_size);
+    if (expect_rtc)
+        memset(rtc, 0xB4, rtc_size);
+    write_i64_le(expected_stamp, now);
+    const unsigned copies_before = g_battery_copy_calls;
+    const unsigned imports_before = g_battery_import_calls;
+    const unsigned clock_before = g_fake_unix_time_calls;
+    STATE_PUBLISH_CHECK(retro_unserialize(state, state_size), "state_publish_shape_state_restores");
+    STATE_PUBLISH_CHECK(g_battery_copy_calls == copies_before + 1u &&
+                        g_battery_import_calls == imports_before,
+                        "state_publish_shape_uses_one_snapshot_without_import");
+    STATE_PUBLISH_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == ram &&
+                        retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == ram_size &&
+                        retro_get_memory_data(RETRO_MEMORY_RTC) == rtc &&
+                        retro_get_memory_size(RETRO_MEMORY_RTC) == rtc_size,
+                        "state_publish_shape_memory_addresses_and_sizes_stay_stable");
+    if (expect_ram)
+        STATE_PUBLISH_CHECK(memcmp(ram, expected_ram, sizeof(expected_ram)) == 0,
+                            "state_publish_shape_ram_is_published");
+    if (expect_rtc) {
+        STATE_PUBLISH_CHECK(memcmp(rtc, expected_rtc, sizeof(expected_rtc)) == 0 &&
+                            memcmp(rtc + GBB_RTC_BLOCK_SIZE, expected_stamp, sizeof(expected_stamp)) == 0,
+                            "state_publish_shape_rtc_and_stamp_are_published");
+        STATE_PUBLISH_CHECK(g_fake_unix_time_calls == clock_before + 1u,
+                            "state_publish_shape_reads_time_only_for_rtc");
+    } else {
+        STATE_PUBLISH_CHECK(g_fake_unix_time_calls == clock_before,
+                            "state_publish_shape_reads_time_only_for_rtc");
+    }
+    ok = 1;
+
+state_publish_fail:
+    if (rom != NULL)
+        free(rom);
+    free(state);
+    retro_deinit();
+    return ok ? 0 : 1;
+}
+
+static int state_publish(void)
+{
+    uint8_t *state = NULL;
+    size_t state_size = 0u;
+    uint8_t expected_ram[TEST_LIVE_RAM_BYTES];
+    uint8_t expected_rtc[GBB_RTC_BLOCK_SIZE];
+    uint8_t ram_before[TEST_LIVE_RAM_BYTES];
+    uint8_t rtc_before[TEST_LIVE_RTC_BYTES];
+    uint8_t stamp[8];
+    const int64_t now = INT64_C(2000000010);
+    uint8_t *rom = NULL;
+
+    /* Save a timer game's admitted state before any guest frame advances its clock. */
+    STATE_PUBLISH_CHECK(state_startup_start(0x4Bu, 13u), "state_publish_source_game_starts");
+    state_size = retro_serialize_size();
+    state = malloc(state_size);
+    STATE_PUBLISH_CHECK(state != NULL && retro_serialize(state, state_size),
+                        "state_publish_source_state_serializes");
+    memcpy(expected_ram, retro_get_memory_data(RETRO_MEMORY_SAVE_RAM), sizeof(expected_ram));
+    memcpy(expected_rtc, retro_get_memory_data(RETRO_MEMORY_RTC), sizeof(expected_rtc));
+    retro_deinit();
+
+    /* The target's future frontend stamp is deliberately later than the current valid host sample. */
+    STATE_PUBLISH_CHECK(state_startup_start(0xA6u, 52u), "state_publish_target_game_starts");
+    uint8_t *ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    uint8_t *rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_PUBLISH_CHECK(ram != NULL && rtc != NULL &&
+                        retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sizeof(ram_before) &&
+                        retro_get_memory_size(RETRO_MEMORY_RTC) == sizeof(rtc_before),
+                        "state_publish_timer_regions_are_exposed");
+    const uint8_t *ram_address = ram;
+    const uint8_t *rtc_address = rtc;
+    memcpy(ram_before, ram, sizeof(ram_before));
+    memcpy(rtc_before, rtc, sizeof(rtc_before));
+    write_i64_le(rtc + GBB_RTC_BLOCK_SIZE, INT64_C(2100000000));
+    g_fake_unix_time = now;
+    const unsigned copies_before = g_battery_copy_calls;
+    const unsigned imports_before = g_battery_import_calls;
+    const unsigned clock_before = g_fake_unix_time_calls;
+    const unsigned video_before = seen.video_calls;
+    const uint64_t audio_before = seen.audio_frames;
+    const unsigned input_before = g_input_poll_calls;
+    STATE_PUBLISH_CHECK(retro_unserialize(state, state_size), "state_publish_timer_state_restores");
+    STATE_PUBLISH_CHECK(g_battery_copy_calls == copies_before + 1u &&
+                        g_battery_import_calls == imports_before &&
+                        g_fake_unix_time_calls == clock_before + 1u,
+                        "state_publish_uses_one_snapshot_and_no_import");
+    STATE_PUBLISH_CHECK(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM) == ram_address &&
+                        retro_get_memory_data(RETRO_MEMORY_RTC) == rtc_address &&
+                        retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) == sizeof(ram_before) &&
+                        retro_get_memory_size(RETRO_MEMORY_RTC) == sizeof(rtc_before),
+                        "state_publish_preserves_memory_addresses_and_sizes");
+    STATE_PUBLISH_CHECK(memcmp(ram, expected_ram, sizeof(expected_ram)) == 0 &&
+                        memcmp(rtc, expected_rtc, sizeof(expected_rtc)) == 0,
+                        "state_publish_restores_exact_native_ram_and_clock_without_catch_up");
+    write_i64_le(stamp, now);
+    STATE_PUBLISH_CHECK(memcmp(rtc + GBB_RTC_BLOCK_SIZE, stamp, sizeof(stamp)) == 0,
+                        "state_publish_stamp_replaced_after_clock_rollback");
+    STATE_PUBLISH_CHECK(seen.video_calls == video_before && seen.audio_frames == audio_before &&
+                        g_input_poll_calls == input_before,
+                        "state_publish_keeps_callback_timing");
+
+    /* A failed complete snapshot leaves both exposed regions untouched and the restore accepted. */
+    memcpy(ram_before, ram, sizeof(ram_before));
+    memcpy(rtc_before, rtc, sizeof(rtc_before));
+    const unsigned failure_copies = g_battery_copy_calls;
+    const unsigned failure_count = g_battery_copy_failures;
+    const unsigned failure_clock = g_fake_unix_time_calls;
+    g_battery_copy_fail_call = failure_copies + 1u;
+    STATE_PUBLISH_CHECK(retro_unserialize(state, state_size), "state_publish_failed_snapshot_keeps_state_loaded");
+    g_battery_copy_fail_call = 0u;
+    STATE_PUBLISH_CHECK(g_battery_copy_calls == failure_copies + 1u &&
+                        g_battery_copy_failures == failure_count + 1u &&
+                        g_fake_unix_time_calls == failure_clock &&
+                        memcmp(ram, ram_before, sizeof(ram_before)) == 0 &&
+                        memcmp(rtc, rtc_before, sizeof(rtc_before)) == 0,
+                        "state_publish_failed_snapshot_preserves_exposed_bytes");
+
+    /* An unavailable or pre-2000 clock must erase every byte of the old stamp. */
+    memset(rtc + GBB_RTC_BLOCK_SIZE, 0xA7, sizeof(stamp));
+    g_fake_unix_time_available = false;
+    const unsigned unavailable_copies = g_battery_copy_calls;
+    STATE_PUBLISH_CHECK(retro_unserialize(state, state_size), "state_publish_unavailable_time_state_restores");
+    memset(stamp, 0, sizeof(stamp));
+    STATE_PUBLISH_CHECK(g_battery_copy_calls == unavailable_copies + 1u &&
+                        memcmp(rtc + GBB_RTC_BLOCK_SIZE, stamp, sizeof(stamp)) == 0,
+                        "state_publish_unavailable_time_clears_full_stamp");
+
+    memset(rtc + GBB_RTC_BLOCK_SIZE, 0x5C, sizeof(stamp));
+    g_fake_unix_time_available = true;
+    g_fake_unix_time = INT64_C(946684799);
+    const unsigned invalid_copies = g_battery_copy_calls;
+    STATE_PUBLISH_CHECK(retro_unserialize(state, state_size), "state_publish_invalid_time_state_restores");
+    STATE_PUBLISH_CHECK(g_battery_copy_calls == invalid_copies + 1u &&
+                        memcmp(rtc + GBB_RTC_BLOCK_SIZE, stamp, sizeof(stamp)) == 0,
+                        "state_publish_invalid_time_clears_full_stamp");
+
+    /* Persist that unstamped buffer and reload later: the game clock must not catch up from zero. */
+    memcpy(g_frontend_store.ram, ram, sizeof(expected_ram));
+    g_frontend_store.ram_size = sizeof(expected_ram);
+    memcpy(g_frontend_store.rtc, rtc, sizeof(rtc_before));
+    g_frontend_store.rtc_size = sizeof(rtc_before);
+    g_frontend_store.rtc_present = true;
+    retro_deinit();
+    g_fake_unix_time = now + INT64_C(86400);
+    g_fake_unix_time_available = true;
+    g_battery_import_calls = 0u;
+    g_battery_import_fail_call = 0u;
+    g_battery_import_failures = 0u;
+    g_battery_copy_calls = 0u;
+    g_battery_copy_fail_call = 0u;
+    g_battery_copy_failures = 0u;
+    g_battery_copy_fail_no_write = false;
+    rom = make_rom(0x10u, 0x02u);
+    STATE_PUBLISH_CHECK(rom != NULL, "state_publish_cold_start_rom_allocates");
+    memcpy(rom + 0x150u, state_startup_guest, sizeof(state_startup_guest));
+    STATE_PUBLISH_CHECK(start(rom) == 0, "state_publish_cold_start_game_starts");
+    rom = NULL;
+    frontend_load_store();
+    ram = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    rtc = retro_get_memory_data(RETRO_MEMORY_RTC);
+    STATE_PUBLISH_CHECK(ram != NULL && rtc != NULL &&
+                        memcmp(rtc + GBB_RTC_BLOCK_SIZE, stamp, sizeof(stamp)) == 0,
+                        "state_publish_cold_start_loads_unstamped_rtc");
+    retro_run();
+    STATE_PUBLISH_CHECK(ram[0] == 0x4Bu && ram[2] == 0x4Bu && ram[3] == 13u && rtc[9] == 13u,
+                        "state_publish_cold_start_does_not_catch_up_unstamped_clock");
+
+    retro_deinit();
+    free(state);
+    g_fake_unix_time_available = false;
+    STATE_PUBLISH_CHECK(state_publish_shape(0x0Fu, 0x00u, false, true) == 0,
+                        "state_publish_rtc_only_mapper_shape");
+    STATE_PUBLISH_CHECK(state_publish_shape(0x03u, 0x02u, true, false) == 0,
+                        "state_publish_ram_only_mapper_shape");
+    return 0;
+
+state_publish_fail:
+    if (rom != NULL)
+        free(rom);
+    free(state);
+    retro_deinit();
+    g_fake_unix_time_available = false;
+    return 1;
+}
+
+#undef STATE_PUBLISH_CHECK
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -3465,6 +3733,7 @@ int main(int argc, char **argv)
         {"state_envelope", state_envelope},
         {"state_live_refusal", state_live_refusal},
         {"state_startup", state_startup},
+        {"state_publish", state_publish},
     };
     if (argc < 2)
         return 2;

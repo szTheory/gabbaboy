@@ -44,6 +44,9 @@ static struct {
     bool import_pending;
     bool ram_import_refused;
     bool rtc_import_refused;
+    bool state_writeback_ram_pending;
+    bool state_writeback_rtc_pending;
+    uint8_t state_rtc_stamp[RTC_STAMP_SIZE];
     bool stopped;
     bool fatal;
     bool lockup_reported;
@@ -340,7 +343,7 @@ static void import_battery_regions(void)
 }
 
 /* Publish accepted regions from one complete core snapshot. A refusal keeps its frontend bytes immutable. */
-static void refresh_battery_regions(void)
+static void refresh_battery_regions(bool restored)
 {
     if (game.battery_snapshot_size == 0u || game.ram_import_refused)
         return;
@@ -350,18 +353,40 @@ static void refresh_battery_regions(void)
         log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
         return;
     }
-    if (game.save_ram_size != 0u)
+    if (game.save_ram_size != 0u) {
         memcpy(game.save_ram, game.battery_snapshot, game.save_ram_size);
+        if (restored)
+            game.state_writeback_ram_pending = true;
+    }
     if (game.rtc_size == 0u || game.rtc_import_refused)
         return;
 
     memcpy(game.rtc, game.battery_snapshot + game.save_ram_size, GBB_RTC_BLOCK_SIZE);
     int64_t now = 0;
     const bool now_valid = adapter_unix_time(&now) && now >= EARLIEST_RTC_STAMP;
+    if (restored) {
+        if (now_valid)
+            write_unix_time_le(game.rtc + GBB_RTC_BLOCK_SIZE, now);
+        else
+            memset(game.rtc + GBB_RTC_BLOCK_SIZE, 0, RTC_STAMP_SIZE);
+        memcpy(game.state_rtc_stamp, game.rtc + GBB_RTC_BLOCK_SIZE, RTC_STAMP_SIZE);
+        game.state_writeback_rtc_pending = true;
+        return;
+    }
+
     const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
     const bool saved_valid = saved_at_unix_seconds >= EARLIEST_RTC_STAMP;
     if (now_valid && (!saved_valid || now >= saved_at_unix_seconds))
         write_unix_time_le(game.rtc + GBB_RTC_BLOCK_SIZE, now);
+}
+
+/* A successful state load publishes one complete native snapshot. The scratch remains the compare
+ * baseline until the frontend's next valid run or serialize reconciles its optional writeback. */
+static void disarm_state_writeback(void)
+{
+    game.state_writeback_ram_pending = false;
+    game.state_writeback_rtc_pending = false;
+    memset(game.state_rtc_stamp, 0, sizeof(game.state_rtc_stamp));
 }
 
 /* A header byte, or -1 when the content does not reach it. */
@@ -777,7 +802,7 @@ void retro_run(void)
             import_battery_regions();
         read_joypad();
         run_frame();
-        refresh_battery_regions();
+        refresh_battery_regions(false);
         render();
     }
     if (video)
@@ -879,9 +904,11 @@ bool retro_unserialize(const void *data, size_t len)
     game.silence_carry = state_read_u32_le(bytes + 12u);
     game.force_input_resend = true;
     game.fatal = false;
+    disarm_state_writeback();
     game.import_pending = false;
     memset(game.pixels, 0, sizeof(game.pixels));
     render();
+    refresh_battery_regions(true);
     return true;
 }
 void retro_cheat_reset(void) {}
