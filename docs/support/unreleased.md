@@ -106,3 +106,52 @@ Not covered:
 - The Linux shared-library build and the Steam Deck install belong to the release phase and have not
   run. No Deck check has been performed.
 - Real saves must not be used with a development core until the save phase.
+
+## Libretro battery saves and cartridge clock
+
+This note explains the libretro save files and the limits of moving a Preview 1 save. It describes
+the adapter contract, not a release or device qualification.
+
+### Save files and migration
+
+`RETRO_MEMORY_SAVE_RAM` is raw cartridge RAM: the header RAM size, or 512 bytes for MBC2, with no
+clock tail. Timer-only `$0F` cartridges have no RAM, and cartridges without a battery expose no
+battery region; both have size zero and no pointer, so RetroArch writes no `.srm` for them.
+
+`RETRO_MEMORY_RTC` is present only for timer cartridges and is fixed at 29 bytes: the core's
+21-byte `GBRT` version 1 clock block followed by an 8-byte little-endian signed Unix-seconds
+timestamp recording when the save was made (zero means no timestamp). Other cartridges expose no
+RTC region.
+
+To move a Preview 1 timer save, copy only the `.srm` file into the new save directory and leave
+the original in place. Preview 1 stored RAM followed by a 21-byte clock tail in that file.
+RetroArch truncates the old clock tail at load because the new `.srm` region is only raw RAM. The
+RAM prefix is kept, but the old clock resets once; the tail is absent from the rewritten `.srm` and
+cannot be recovered by the adapter. Keep any foreign `.rtc` as a separate original because
+RetroArch can rewrite its copy; this adapter does not guarantee its preservation.
+
+### Closed-time and refusal limits
+
+Closed-time catch-up runs once per game load from a valid host-time sample and the saved timestamp.
+The host sample must be on or after 2000-01-01; a saved timestamp must be nonzero, on or after
+that date, and no later than the host time. Equal time, unreadable host time, host rollback, a
+missing timestamp, or an unusable timestamp do not advance the clock. A future saved timestamp
+suppresses catch-up until host time reaches it.
+The adapter cannot distinguish a pending clock recovery from a corrupt but plausible timestamp.
+A halted cartridge clock ignores elapsed time, and fast-forward makes comparison to wall time
+approximate.
+
+RetroArch copies file bytes only up to each exposed region's size and does not tell the core the
+original file length. An oversized `.srm` or `.rtc` therefore loses its truncated tail before
+import. For a short file, the untouched suffix remains from the region's prefilled bytes: a short
+`.srm` keeps the fresh `$FF` RAM suffix, and a short `.rtc` keeps the adapter's fresh clock block
+and zero saved-at stamp. The core cannot recover the original file length or bytes discarded by
+truncation. The adapter keeps a refused region's loaded bytes for the session and can continue
+using admitted RAM when the RTC is refused. At unload, RetroArch writes each entire exposed region
+back, which the adapter cannot prevent; a refused region is not guaranteed to survive on disk.
+
+These limits are grounded in the pinned [RetroArch v1.21.0 `save.c`](https://github.com/libretro/RetroArch/blob/v1.21.0/save.c)
+and [v1.22.2 `save.c`](https://github.com/libretro/RetroArch/blob/v1.22.2/save.c) source behavior.
+The synthetic harness observed the modeled load, truncation, padding, and whole-region write-back
+sequence; it did not run an installed RetroArch build or a Steam Deck. This section makes no claim
+about save states, installation, release packaging, Deck behavior, or clock-file interoperability.

@@ -4,17 +4,20 @@
 # the test executable; the loadable module is a separate, Linux-only packaging concern.
 
 function(gbb_libretro_adapter_executable target adapter_source)
-  add_executable(${target} "${PROJECT_SOURCE_DIR}/tests/test_libretro_adapter.c" "${adapter_source}")
-  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src/libretro")
+  add_executable(${target} "${PROJECT_SOURCE_DIR}/tests/test_libretro_adapter.c" "${adapter_source}"
+    "${PROJECT_SOURCE_DIR}/src/player/catch_up_policy.c")
+  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src/libretro"
+    "${PROJECT_SOURCE_DIR}/src/player")
   target_link_libraries(${target} PRIVATE GabbaBoy::core)
   target_compile_features(${target} PRIVATE c_std_17)
-  target_compile_definitions(${target} PRIVATE GABBABOY_LIBRETRO_VERSION="${PROJECT_VERSION}")
+  target_compile_definitions(${target} PRIVATE GABBABOY_LIBRETRO_VERSION="${PROJECT_VERSION}"
+    GABBABOY_LIBRETRO_TEST=1)
   set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
 endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -61,6 +64,63 @@ gbb_libretro_adapter_mutant(frame_loop
   [=[for (unsigned once = 0; once < 1u; ++once) {]=]
   halt_frames)
 
+# The control skips the adapter's positive elapsed-time application; the guest must observe the wrong day.
+gbb_libretro_adapter_mutant(skip_catch_up
+  [=[const gbb_error result = gbb_rtc_catch_up(game.instance, rtc_elapsed);]=]
+  [=[const gbb_error result = gbb_rtc_catch_up(game.instance, 0);]=]
+  battery_relaunch)
+
+# Re-stamping after host rollback replays elapsed time when the host clock recovers.
+gbb_libretro_adapter_mutant(rollback_restamp
+  [=[if (now_valid && (!saved_valid || now >= saved_at_unix_seconds))]=]
+  [=[if (now_valid)]=]
+  rtc_elapsed)
+
+# Rearming deferred import on reset overwrites the live game's RAM and RTC.
+gbb_libretro_adapter_mutant(reset_reimports
+  [=[if (game.instance && gbb_reset(game.instance) == GBB_OK) {]=]
+  [=[if (game.instance && gbb_reset(game.instance) == GBB_OK) { game.import_pending = true;]=]
+  battery_reset)
+
+# The control appends the core clock block to raw SAVE_RAM; the layout case must reject the length first.
+gbb_libretro_adapter_mutant(append_clock
+  [=[return game.save_ram_size;]=]
+  [=[return game.save_ram_size + (game.save_ram_size != 0u && game.rtc_size != 0u ? GBB_RTC_BLOCK_SIZE : 0u);]=]
+  battery_layout)
+
+# Refused RAM must not be republished from the fresh guest instance over the frontend's saved bytes.
+gbb_libretro_adapter_mutant(write_refused_ram
+  [=[if (game.battery_snapshot_size == 0u || game.ram_import_refused)]=]
+  [=[if (game.battery_snapshot_size == 0u || (game.ram_import_refused && game.save_ram_size == 0u))]=]
+  refused_import)
+
+# Importing an unvalidated RTC before RAM loses otherwise valid guest progress.
+gbb_libretro_adapter_mutant(clock_before_ram
+  [=[        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);]=]
+  [=[        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
+        memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);]=]
+  rtc_refused)
+
+# A refused RTC region remains frozen even while good RAM continues to publish.
+gbb_libretro_adapter_mutant(write_refused_rtc
+  [=[    if (game.rtc_size == 0u || game.rtc_import_refused)
+        return;]=]
+  [=[    if (game.rtc_size == 0u)
+        return;]=]
+  rtc_refused write)
+
+# Publishing poisoned private scratch after a failed snapshot must be detected by the byte-preservation case.
+gbb_libretro_adapter_mutant(publish_failed_copy
+  [=[    if (result != GBB_OK) {
+        log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
+        return;
+    }]=]
+  [=[    if (result == GBB_BUFFER_TOO_SMALL) {
+        log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
+        return;
+    }]=]
+  battery_copy_failure)
+
 # A load refusal that keeps the formatted text but never shows it.
 gbb_libretro_adapter_mutant(silent_refusal
   [=[        show_message(RETRO_LOG_ERROR, text);
@@ -94,3 +154,12 @@ gbb_libretro_adapter_mutant(no_stop_wake_event
   [=[if (game.stopped && (pressed & ~game.buttons))]=]
   [=[if (0 && game.stopped && (pressed & ~game.buttons))]=]
   stop_wake_unselected)
+
+# Keep the player-facing save limits bound to this exact committed support ledger.
+add_test(NAME libretro_save_notes
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-libretro-save-notes.py"
+    --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME libretro_save_notes_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-libretro-save-notes.py"
+    --self-test --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(libretro_save_notes libretro_save_notes_controls PROPERTIES TIMEOUT 15)

@@ -3,12 +3,18 @@
 #include "gabbaboy/gabbaboy.h"
 
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+#include "catch_up_policy.h"
 
 /* LONGEST_STEP_TICKS: CALL, the longest SM83 instruction, takes six machine cycles of 8 half-dots. */
 enum { WIDTH = 160, HEIGHT = 144, FRAME_TICKS = 140448, LONGEST_STEP_TICKS = 48, AUDIO_CAPACITY = 1024 };
+enum { RTC_STAMP_SIZE = 8, RTC_REGION_SIZE = GBB_RTC_BLOCK_SIZE + RTC_STAMP_SIZE };
+static const int64_t EARLIEST_RTC_STAMP = INT64_C(946684800);
 
 static retro_environment_t environment;
 static retro_video_refresh_t video;
@@ -21,10 +27,15 @@ static retro_log_printf_t frontend_log;
 static struct {
     gbb_instance *instance;
     gbb_profile profile;
-    uint8_t *battery;
-    size_t battery_size;
+    uint8_t *save_ram;
+    size_t save_ram_size;
+    uint8_t *rtc;
+    size_t rtc_size;
+    uint8_t *battery_snapshot;
+    size_t battery_snapshot_size;
     bool import_pending;
-    bool import_refused;
+    bool ram_import_refused;
+    bool rtc_import_refused;
     bool stopped;
     bool fatal;
     bool lockup_reported;
@@ -96,6 +107,185 @@ static void show_message(enum retro_log_level level, const char *text)
     }
     const struct retro_message basic = {text, MESSAGE_FRAMES};
     (void)environment(RETRO_ENVIRONMENT_SET_MESSAGE, (void *)&basic);
+}
+
+/* The only wall-clock boundary in the adapter. Test harnesses replace it without adding a public symbol. */
+static bool adapter_unix_time(int64_t *out)
+{
+    if (out == NULL)
+        return false;
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern bool gbb_libretro_test_time(int64_t *value);
+    return gbb_libretro_test_time(out);
+#else
+    const time_t value = time(NULL);
+    if (value == (time_t)-1)
+        return false;
+    if ((time_t)-1 > (time_t)0) {
+        if (sizeof(time_t) >= sizeof(int64_t) && value > (time_t)INT64_MAX)
+            return false;
+    } else if (sizeof(time_t) > sizeof(int64_t) &&
+               (value < (time_t)INT64_MIN || value > (time_t)INT64_MAX)) {
+        return false;
+    }
+    *out = (int64_t)value;
+    return true;
+#endif
+}
+
+/* Decode a signed little-endian timestamp without unaligned reads or converting an out-of-range unsigned
+ * value to a signed integer. */
+static int64_t read_i64_le(const uint8_t bytes[RTC_STAMP_SIZE])
+{
+    uint64_t encoded = 0;
+    for (unsigned i = 0; i < RTC_STAMP_SIZE; ++i)
+        encoded |= (uint64_t)bytes[i] << (i * 8u);
+    if ((encoded & (UINT64_C(1) << 63)) == 0)
+        return (int64_t)encoded;
+    const uint64_t magnitude = (~encoded) + 1u;
+    if (magnitude == (UINT64_C(1) << 63))
+        return INT64_MIN;
+    return -(int64_t)magnitude;
+}
+
+/* Only an admitted nonnegative Unix timestamp is written to the eight-byte little-endian field. */
+static void write_unix_time_le(uint8_t bytes[RTC_STAMP_SIZE], int64_t unix_seconds)
+{
+    if (unix_seconds < 0)
+        return;
+    const uint64_t encoded = (uint64_t)unix_seconds;
+    for (unsigned i = 0; i < RTC_STAMP_SIZE; ++i)
+        bytes[i] = (uint8_t)(encoded >> (i * 8u));
+}
+
+static void battery_import_message(gbb_error error)
+{
+    char text[MESSAGE_CAPACITY];
+    snprintf(text, sizeof(text), "The saved game was not loaded; your save is left untouched and "
+             "this session starts fresh [battery import refused, code %d]", (int)error);
+    show_message(RETRO_LOG_WARN, text);
+}
+
+static void clock_import_message(gbb_error error)
+{
+    char text[MESSAGE_CAPACITY];
+    snprintf(text, sizeof(text), "The game clock was not loaded; your saved game is fine and the clock "
+             "starts over this session [clock file refused, code %d]", (int)error);
+    show_message(RETRO_LOG_WARN, text);
+}
+
+/* Keep import fault injection in the adapter harness; shipped builds call the core API directly. */
+static gbb_error adapter_import_battery(const uint8_t *bytes, size_t size)
+{
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern gbb_error gbb_libretro_test_import_battery(gbb_instance *instance, const uint8_t *data,
+                                                       size_t data_size);
+    return gbb_libretro_test_import_battery(game.instance, bytes, size);
+#else
+    return gbb_import_battery(game.instance, bytes, size);
+#endif
+}
+
+/* Keep copy fault injection in the adapter harness; shipped builds call the core API directly. */
+static gbb_error adapter_copy_battery(gbb_instance *instance, uint8_t *bytes, size_t capacity)
+{
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern gbb_error gbb_libretro_test_copy_battery(const gbb_instance *source, uint8_t *output,
+                                                     size_t output_capacity);
+    return gbb_libretro_test_copy_battery(instance, bytes, capacity);
+#else
+    return gbb_copy_battery(instance, bytes, capacity);
+#endif
+}
+
+static void apply_clock_catch_up(void)
+{
+    const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
+    int64_t now = 0;
+    const bool now_read = adapter_unix_time(&now);
+    const bool now_valid = now_read && now >= EARLIEST_RTC_STAMP;
+    const bool saved_valid = saved_at_unix_seconds >= EARLIEST_RTC_STAMP;
+    const struct player_catch_up_decision decision =
+        player_catch_up_policy(saved_at_unix_seconds, saved_valid, now, now_valid);
+    const int64_t rtc_elapsed = decision.action == PLAYER_CATCH_UP_APPLY ? decision.delta : 0;
+    const bool halted = (game.battery_snapshot[game.save_ram_size + 13u] & 0x40u) != 0;
+    const gbb_error result = gbb_rtc_catch_up(game.instance, rtc_elapsed);
+    if (result != GBB_OK) {
+        log_message(RETRO_LOG_WARN, "Game clock catch-up was refused (code %d)", (int)result);
+        return;
+    }
+    if (rtc_elapsed > 0 && !halted) {
+        log_message(RETRO_LOG_INFO, "Game clock advanced by %lld seconds", (long long)rtc_elapsed);
+        return;
+    }
+
+    if (!saved_valid && saved_at_unix_seconds != 0) {
+        log_message(RETRO_LOG_INFO, "Game clock not advanced: the saved time stamp is invalid.");
+        return;
+    }
+
+    char status[160];
+    player_catch_up_format_status(decision.status, rtc_elapsed, false, halted, status, sizeof(status));
+    if (status[0] == '\0')
+        snprintf(status, sizeof(status), "Game clock not advanced: no closed time elapsed.");
+    log_message(RETRO_LOG_INFO, "%s", status);
+}
+
+/* Import is deferred until the first retro_run, after RetroArch has filled its two regions. */
+static void import_battery_regions(void)
+{
+    game.import_pending = false;
+    if (game.battery_snapshot_size == 0u)
+        return;
+
+    if (game.save_ram_size != 0u) {
+        /* The untouched scratch suffix is the fresh core clock for the first RAM import. */
+        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
+        if (result != GBB_OK) {
+            game.ram_import_refused = true;
+            battery_import_message(result);
+            return;
+        }
+    }
+
+    if (game.rtc_size != 0u) {
+        memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
+        if (result != GBB_OK) {
+            game.rtc_import_refused = true;
+            clock_import_message(result);
+            return;
+        }
+        apply_clock_catch_up();
+    }
+}
+
+/* Publish accepted regions from one complete core snapshot. A refusal keeps its frontend bytes immutable. */
+static void refresh_battery_regions(void)
+{
+    if (game.battery_snapshot_size == 0u || game.ram_import_refused)
+        return;
+    const gbb_error result = adapter_copy_battery(game.instance, game.battery_snapshot,
+                                                   game.battery_snapshot_size);
+    if (result != GBB_OK) {
+        log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
+        return;
+    }
+    if (game.save_ram_size != 0u)
+        memcpy(game.save_ram, game.battery_snapshot, game.save_ram_size);
+    if (game.rtc_size == 0u || game.rtc_import_refused)
+        return;
+
+    memcpy(game.rtc, game.battery_snapshot + game.save_ram_size, GBB_RTC_BLOCK_SIZE);
+    int64_t now = 0;
+    const bool now_valid = adapter_unix_time(&now) && now >= EARLIEST_RTC_STAMP;
+    const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
+    const bool saved_valid = saved_at_unix_seconds >= EARLIEST_RTC_STAMP;
+    if (now_valid && (!saved_valid || now >= saved_at_unix_seconds))
+        write_unix_time_le(game.rtc + GBB_RTC_BLOCK_SIZE, now);
 }
 
 /* A header byte, or -1 when the content does not reach it. */
@@ -192,7 +382,9 @@ void retro_init(void)
 void retro_unload_game(void)
 {
     gbb_destroy(game.instance);
-    free(game.battery);
+    free(game.save_ram);
+    free(game.rtc);
+    free(game.battery_snapshot);
     memset(&game, 0, sizeof(game));
 }
 
@@ -258,29 +450,74 @@ bool retro_load_game(const struct retro_game_info *content)
         return false;
     }
 
-    size_t size = 0;
-    uint8_t *battery = NULL;
-    if (gbb_battery_size(instance, &size) == GBB_OK) {
-        battery = malloc(size);
-        if (!battery || gbb_copy_battery(instance, battery, size) != GBB_OK) {
-            free(battery);
-            gbb_destroy(instance);
-            show_message(RETRO_LOG_ERROR, "GabbaBoy ran out of memory while preparing the save area "
-                         "[battery buffer]");
-            return false;
-        }
+    const bool has_battery = (info.flags & GBB_INFO_HAS_BATTERY) != 0u;
+    const bool has_rtc = (info.flags & GBB_INFO_HAS_RTC) != 0u;
+    const size_t save_ram_size = has_battery ? (size_t)info.ram_size_bytes : 0u;
+    const size_t core_rtc_size = has_rtc ? (size_t)GBB_RTC_BLOCK_SIZE : 0u;
+    if (save_ram_size > SIZE_MAX - core_rtc_size || (has_rtc && !has_battery)) {
+        gbb_destroy(instance);
+        show_message(RETRO_LOG_ERROR, "GabbaBoy could not prepare the save area "
+                     "[inconsistent cartridge metadata]");
+        return false;
+    }
+    const size_t expected_battery_size = save_ram_size + core_rtc_size;
+    size_t battery_snapshot_size = 0u;
+    const gbb_error battery_size_result = gbb_battery_size(instance, &battery_snapshot_size);
+    if ((battery_size_result != GBB_OK && battery_size_result != GBB_NO_BATTERY) ||
+        (battery_size_result == GBB_NO_BATTERY && (has_battery || expected_battery_size != 0u)) ||
+        (battery_size_result == GBB_OK && battery_snapshot_size != expected_battery_size)) {
+        gbb_destroy(instance);
+        show_message(RETRO_LOG_ERROR, "GabbaBoy could not prepare the save area "
+                     "[inconsistent cartridge metadata]");
+        return false;
+    }
+    if (battery_size_result == GBB_NO_BATTERY)
+        battery_snapshot_size = 0u;
+
+    uint8_t *candidate_save_ram = save_ram_size ? malloc(save_ram_size) : NULL;
+    uint8_t *candidate_rtc = has_rtc ? malloc(RTC_REGION_SIZE) : NULL;
+    uint8_t *candidate_snapshot = battery_snapshot_size ? malloc(battery_snapshot_size) : NULL;
+    if ((save_ram_size && !candidate_save_ram) || (has_rtc && !candidate_rtc) ||
+        (battery_snapshot_size && !candidate_snapshot)) {
+        free(candidate_save_ram);
+        free(candidate_rtc);
+        free(candidate_snapshot);
+        gbb_destroy(instance);
+        show_message(RETRO_LOG_ERROR, "GabbaBoy ran out of memory while preparing the save area "
+                     "[battery buffers]");
+        return false;
+    }
+    if (battery_snapshot_size != 0u &&
+        adapter_copy_battery(instance, candidate_snapshot, battery_snapshot_size) != GBB_OK) {
+        free(candidate_save_ram);
+        free(candidate_rtc);
+        free(candidate_snapshot);
+        gbb_destroy(instance);
+        show_message(RETRO_LOG_ERROR, "GabbaBoy could not prepare the save area "
+                     "[initial battery snapshot failed]");
+        return false;
+    }
+    if (save_ram_size != 0u)
+        memcpy(candidate_save_ram, candidate_snapshot, save_ram_size);
+    if (has_rtc) {
+        memcpy(candidate_rtc, candidate_snapshot + save_ram_size, GBB_RTC_BLOCK_SIZE);
+        memset(candidate_rtc + GBB_RTC_BLOCK_SIZE, 0, RTC_STAMP_SIZE);
     }
 
     retro_unload_game();
     game.instance = instance;
     game.profile = profile;
-    game.battery = battery;
-    game.battery_size = size;
-    game.import_pending = battery != NULL;
+    game.save_ram = candidate_save_ram;
+    game.save_ram_size = save_ram_size;
+    game.rtc = candidate_rtc;
+    game.rtc_size = has_rtc ? RTC_REGION_SIZE : 0u;
+    game.battery_snapshot = candidate_snapshot;
+    game.battery_snapshot_size = battery_snapshot_size;
+    game.import_pending = battery_snapshot_size != 0u;
     environment(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, (void *)descriptors);
-    log_message(RETRO_LOG_INFO, "loaded %s; mapper header $%02X, %zu ROM bytes, %zu save bytes",
+    log_message(RETRO_LOG_INFO, "loaded %s; mapper header $%02X, %zu ROM bytes, %zu save bytes, %zu clock bytes",
                 profile == GBB_PROFILE_DMG_CPU_B ? "DMG-CPU-B" : "CGB-CPU-E",
-                (unsigned)info.cartridge_type, content->size, size);
+                (unsigned)info.cartridge_type, content->size, save_ram_size, game.rtc_size);
     return true;
 }
 
@@ -439,22 +676,11 @@ void retro_run(void)
     if (input_poll)
         input_poll();
     if (!game.fatal) {
-        if (game.import_pending) {
-            gbb_error result = gbb_import_battery(game.instance, game.battery, game.battery_size);
-            if (result != GBB_OK) {
-                game.import_refused = true;
-                char text[MESSAGE_CAPACITY];
-                snprintf(text, sizeof(text), "The saved game was not loaded; your save is left untouched and "
-                         "this session starts fresh [battery import refused, code %d]", (int)result);
-                show_message(RETRO_LOG_WARN, text);
-            }
-            game.import_pending = false;
-        }
+        if (game.import_pending)
+            import_battery_regions();
         read_joypad();
         run_frame();
-        /* A refused save still belongs to the player, so nothing is written over it. */
-        if (game.battery && !game.import_refused)
-            (void)gbb_copy_battery(game.instance, game.battery, game.battery_size);
+        refresh_battery_regions();
         render();
     }
     if (video)
@@ -476,12 +702,20 @@ void retro_reset(void)
 
 void *retro_get_memory_data(unsigned id)
 {
-    return id == RETRO_MEMORY_SAVE_RAM ? game.battery : NULL;
+    if (id == RETRO_MEMORY_SAVE_RAM)
+        return game.save_ram;
+    if (id == RETRO_MEMORY_RTC)
+        return game.rtc;
+    return NULL;
 }
 
 size_t retro_get_memory_size(unsigned id)
 {
-    return id == RETRO_MEMORY_SAVE_RAM ? game.battery_size : 0;
+    if (id == RETRO_MEMORY_SAVE_RAM)
+        return game.save_ram_size;
+    if (id == RETRO_MEMORY_RTC)
+        return game.rtc_size;
+    return 0;
 }
 
 /* State rewind, cheats and special content are outside this preview. */
