@@ -2096,3 +2096,5 @@ address_census_serial_admitted_control
 address_census_hdma_admitted_control
 libretro_save_notes
 libretro_save_notes_controls
+libretro_state_metadata
+libretro_state_metadata_controls

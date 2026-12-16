@@ -271,3 +271,13 @@ add_test(NAME libretro_save_notes_controls
   COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/verify-libretro-save-notes.py"
     --self-test --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
 set_tests_properties(libretro_save_notes libretro_save_notes_controls PROPERTIES TIMEOUT 15)
+
+# Bind the advertised capability to the exact committed info file, including duplicate/missing-value controls.
+set(GBB_STATE_NOTES_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-libretro-state-notes.py")
+add_test(NAME libretro_state_metadata
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_NOTES_CHECKER}"
+    --mode metadata --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+add_test(NAME libretro_state_metadata_controls
+  COMMAND "${Python3_EXECUTABLE}" -I "${GBB_STATE_NOTES_CHECKER}"
+    --self-test --mode metadata --rev "${GBB_STATE_SOURCE_REV}" --repo "${PROJECT_SOURCE_DIR}")
+set_tests_properties(libretro_state_metadata libretro_state_metadata_controls PROPERTIES TIMEOUT 15)
