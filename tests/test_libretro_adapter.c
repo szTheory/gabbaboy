@@ -13,6 +13,7 @@
 #include <string.h>
 
 enum { WIDTH = 160, HEIGHT = 144, ROM_BYTES = 32768, FRAME_HALF_DOTS = 140448 };
+enum { STATE_REPLAY_FRAMES = 6, STATE_REPLAY_AUDIO_LIMIT = 1024 };
 
 static const char *g_case = "?";
 static const char *g_info_path;
@@ -33,6 +34,20 @@ static struct {
     unsigned log_lines;
     char log[4096];         /* every log line, concatenated */
 } seen;
+
+/* State replay opts into a small, bounded copy of the actual callback output. Ordinary adapter cases
+ * retain the inexpensive counters above. */
+struct state_output_capture {
+    unsigned frame_count;
+    unsigned video_calls[STATE_REPLAY_FRAMES];
+    size_t audio_frames[STATE_REPLAY_FRAMES];
+    uint32_t pixels[STATE_REPLAY_FRAMES][WIDTH * HEIGHT];
+    int16_t pcm[STATE_REPLAY_FRAMES][STATE_REPLAY_AUDIO_LIMIT * 2u];
+    bool overflow;
+};
+
+static struct state_output_capture state_output_captures[2];
+static struct state_output_capture *active_state_capture;
 
 /* What the fake frontend offers: a message interface version (-1: no answer at all) and whether it accepts
  * the pixel format. */
@@ -143,12 +158,30 @@ static void video(const void *data, unsigned width, unsigned height, size_t pitc
     ++seen.video_calls;
     if (data == NULL || width != WIDTH || height != HEIGHT)
         return;
+    if (active_state_capture != NULL && active_state_capture->frame_count < STATE_REPLAY_FRAMES) {
+        const unsigned frame = active_state_capture->frame_count;
+        ++active_state_capture->video_calls[frame];
+        for (size_t y = 0; y < HEIGHT; ++y)
+            memcpy(active_state_capture->pixels[frame] + y * WIDTH,
+                   (const uint8_t *)data + y * pitch, WIDTH * sizeof(uint32_t));
+    }
     for (size_t y = 0; y < HEIGHT; ++y)
         memcpy(seen.pixels + y * WIDTH, (const uint8_t *)data + y * pitch, WIDTH * sizeof(seen.pixels[0]));
 }
 
 static size_t audio_batch(const int16_t *samples, size_t frames)
 {
+    if (active_state_capture != NULL && active_state_capture->frame_count < STATE_REPLAY_FRAMES) {
+        const unsigned frame = active_state_capture->frame_count;
+        const size_t stored = active_state_capture->audio_frames[frame];
+        if (frames > STATE_REPLAY_AUDIO_LIMIT - stored) {
+            active_state_capture->overflow = true;
+        } else {
+            memcpy(active_state_capture->pcm[frame] + stored * 2u, samples,
+                   frames * 2u * sizeof(samples[0]));
+            active_state_capture->audio_frames[frame] += frames;
+        }
+    }
     for (size_t i = 0; i < 2u * frames; ++i)
         seen.audio_loud += samples[i] != 0;
     seen.audio_frames += frames;
@@ -1670,6 +1703,123 @@ static int content_info(void)
     return 0;
 }
 
+static void capture_state_sequence(struct state_output_capture *capture, const int *buttons, size_t count)
+{
+    memset(capture, 0, sizeof(*capture));
+    active_state_capture = capture;
+    for (size_t i = 0; i < count && capture->frame_count < STATE_REPLAY_FRAMES; ++i) {
+        g_pressed = buttons[i];
+        retro_run();
+        ++capture->frame_count;
+    }
+    active_state_capture = NULL;
+}
+
+static int state_capture_has_active_output(const struct state_output_capture *capture)
+{
+    if (capture->overflow || capture->frame_count != STATE_REPLAY_FRAMES)
+        return 0;
+    int varied_pixels = 0;
+    int changed_frame = 0;
+    int nonzero_audio = 0;
+    const uint32_t first_pixel = capture->pixels[0][0];
+    for (unsigned frame = 0; frame < STATE_REPLAY_FRAMES; ++frame) {
+        if (capture->video_calls[frame] != 1u || capture->audio_frames[frame] == 0u)
+            return 0;
+        for (size_t pixel = 0; pixel < WIDTH * HEIGHT; ++pixel)
+            varied_pixels |= capture->pixels[frame][pixel] != first_pixel;
+        for (size_t sample = 0; sample < capture->audio_frames[frame] * 2u; ++sample)
+            nonzero_audio |= capture->pcm[frame][sample] != 0;
+        if (frame != 0u && memcmp(capture->pixels[0], capture->pixels[frame],
+                                  sizeof(capture->pixels[0])) != 0)
+            changed_frame = 1;
+    }
+    return varied_pixels && changed_frame && nonzero_audio;
+}
+
+static int state_replay_output_matches(void)
+{
+    const struct state_output_capture *ahead = &state_output_captures[0];
+    const struct state_output_capture *replay = &state_output_captures[1];
+    if (ahead->overflow || replay->overflow || ahead->frame_count != replay->frame_count)
+        return 0;
+    for (unsigned frame = 0; frame < ahead->frame_count; ++frame) {
+        if (ahead->video_calls[frame] != replay->video_calls[frame] ||
+            ahead->audio_frames[frame] != replay->audio_frames[frame] ||
+            memcmp(ahead->pixels[frame], replay->pixels[frame], sizeof(ahead->pixels[frame])) != 0 ||
+            memcmp(ahead->pcm[frame], replay->pcm[frame], ahead->audio_frames[frame] * 2u * sizeof(int16_t)) != 0)
+            return 0;
+    }
+    return 1;
+}
+
+static int state_image_available(void)
+{
+    return retro_serialize_size() > 20u;
+}
+
+#define STATE_REPLAY_REQUIRE(condition) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, #condition); goto state_replay_fail; \
+} } while (0)
+
+static int state_replay(void)
+{
+    static const uint8_t guest[] = {
+        0x3E, 0x80, 0xEA, 0x26, 0xFF,       /* NR52: power on */
+        0x3E, 0x77, 0xEA, 0x24, 0xFF,       /* NR50: full left/right level */
+        0x3E, 0x11, 0xEA, 0x25, 0xFF,       /* NR51: route pulse one to both */
+        0x3E, 0xF0, 0xEA, 0x12, 0xFF,       /* NR12: pulse DAC/envelope */
+        0x3E, 0x80, 0xEA, 0x11, 0xFF,       /* NR11: duty and length */
+        0x3E, 0xF0, 0xEA, 0x13, 0xFF,
+        0x3E, 0x87, 0xEA, 0x14, 0xFF,       /* NR14: trigger and frequency */
+        0xAF, 0xE0, 0x47,                   /* white BGP */
+        0x01, 0x00, 0x20,                   /* countdown crosses a visible frame boundary */
+        0x0B, 0x78, 0xB1, 0x20, 0xFB,       /* DEC BC; LD A,B; OR C; JR NZ,-5 */
+        0x21, 0x00, 0xA0, 0x7E, 0xE0, 0x47, /* unmapped read changes BGP to black */
+        0x18, 0xFE,
+    };
+    static const int inputs[STATE_REPLAY_FRAMES] = {
+        RETRO_DEVICE_ID_JOYPAD_RIGHT, -1, RETRO_DEVICE_ID_JOYPAD_A,
+        -1, RETRO_DEVICE_ID_JOYPAD_START, -1,
+    };
+    uint8_t *state = NULL;
+    uint8_t *rom = make_rom(0x00, 0x00);
+    if (rom == NULL)
+        return 1;
+    memcpy(rom + 0x150, guest, sizeof(guest));
+    if (start(rom) != 0)
+        return 1;
+    if (run_checked(2u) != 0)
+        goto state_replay_fail;
+
+    STATE_REPLAY_REQUIRE(state_image_available());
+    const size_t state_size = retro_serialize_size();
+    state = malloc(state_size);
+    STATE_REPLAY_REQUIRE(state != NULL);
+    STATE_REPLAY_REQUIRE(retro_serialize(state, state_size));
+
+    capture_state_sequence(&state_output_captures[0], inputs, STATE_REPLAY_FRAMES);
+    STATE_REPLAY_REQUIRE(state_capture_has_active_output(&state_output_captures[0]));
+    STATE_REPLAY_REQUIRE(retro_unserialize(state, state_size));
+    capture_state_sequence(&state_output_captures[1], inputs, STATE_REPLAY_FRAMES);
+    g_pressed = -1;
+    STATE_REPLAY_REQUIRE(state_replay_output_matches());
+
+    free(state);
+    state = NULL;
+    retro_deinit();
+    return 0;
+
+state_replay_fail:
+    active_state_capture = NULL;
+    g_pressed = -1;
+    free(state);
+    retro_deinit();
+    return 1;
+}
+
+#undef STATE_REPLAY_REQUIRE
+
 int main(int argc, char **argv)
 {
     static const struct {
@@ -1691,6 +1841,7 @@ int main(int argc, char **argv)
         {"battery_reset", battery_reset},
         {"battery_layout", battery_layout},
         {"battery_copy_failure", battery_copy_failure},
+        {"state_replay", state_replay},
     };
     if (argc < 2)
         return 2;

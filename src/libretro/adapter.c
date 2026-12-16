@@ -14,6 +14,8 @@
 /* LONGEST_STEP_TICKS: CALL, the longest SM83 instruction, takes six machine cycles of 8 half-dots. */
 enum { WIDTH = 160, HEIGHT = 144, FRAME_TICKS = 140448, LONGEST_STEP_TICKS = 48, AUDIO_CAPACITY = 1024 };
 enum { RTC_STAMP_SIZE = 8, RTC_REGION_SIZE = GBB_RTC_BLOCK_SIZE + RTC_STAMP_SIZE };
+enum { STATE_ENVELOPE_SIZE = 20, STATE_ENVELOPE_VERSION = 1, STATE_DEBT_LIMIT = LONGEST_STEP_TICKS };
+static const uint64_t STATE_SILENCE_CARRY_LIMIT = UINT64_C(8388608);
 static const int64_t EARLIEST_RTC_STAMP = INT64_C(946684800);
 
 static retro_environment_t environment;
@@ -27,6 +29,8 @@ static retro_log_printf_t frontend_log;
 static struct {
     gbb_instance *instance;
     gbb_profile profile;
+    size_t state_size;
+    size_t state_payload_size;
     uint8_t *save_ram;
     size_t save_ram_size;
     uint8_t *rtc;
@@ -156,6 +160,62 @@ static void write_unix_time_le(uint8_t bytes[RTC_STAMP_SIZE], int64_t unix_secon
     const uint64_t encoded = (uint64_t)unix_seconds;
     for (unsigned i = 0; i < RTC_STAMP_SIZE; ++i)
         bytes[i] = (uint8_t)(encoded >> (i * 8u));
+}
+
+/* The adapter wrapper uses the native state's CRC-32/ISO-HDLC parameters but covers only its own
+ * fixed header. Keep the byte encoding explicit so this envelope has no host alignment or endian rules. */
+static uint32_t state_crc32_iso_hdlc_header(const uint8_t bytes[16])
+{
+    uint32_t crc = UINT32_MAX;
+    for (size_t i = 0; i < 16u; ++i) {
+        crc ^= bytes[i];
+        for (unsigned bit = 0; bit < 8u; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1u) ? UINT32_C(0xEDB88320) : 0u);
+    }
+    return crc ^ UINT32_MAX;
+}
+
+static uint32_t state_read_u32_le(const uint8_t bytes[4])
+{
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+static void state_write_u32_le(uint8_t bytes[4], uint32_t value)
+{
+    for (unsigned i = 0; i < 4u; ++i)
+        bytes[i] = (uint8_t)(value >> (i * 8u));
+}
+
+static bool state_lifetime_ready(void)
+{
+    return game.instance != NULL && game.state_payload_size != 0u &&
+           game.state_payload_size <= SIZE_MAX - STATE_ENVELOPE_SIZE &&
+           game.state_size == STATE_ENVELOPE_SIZE + game.state_payload_size;
+}
+
+static bool state_header_valid(const uint8_t bytes[STATE_ENVELOPE_SIZE])
+{
+    static const uint8_t magic[4] = {'G', 'B', 'L', 'R'};
+    if (memcmp(bytes, magic, sizeof(magic)) != 0 || bytes[4] != STATE_ENVELOPE_VERSION ||
+        (bytes[5] & 0xFCu) != 0u || bytes[7] != 0u ||
+        state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT ||
+        state_read_u32_le(bytes + 12u) >= STATE_SILENCE_CARRY_LIMIT)
+        return false;
+    return state_read_u32_le(bytes + 16u) == state_crc32_iso_hdlc_header(bytes);
+}
+
+static void state_refusal_message(gbb_error error)
+{
+    if (error == GBB_STATE_UNSUPPORTED_VERSION) {
+        show_message(RETRO_LOG_WARN, "This save state belongs to another GabbaBoy release and was not loaded "
+                     "[use an in-game save across updates]");
+    } else if (error == GBB_STATE_IDENTITY_MISMATCH) {
+        show_message(RETRO_LOG_WARN, "This save state belongs to another game or mode and was not loaded "
+                     "[cartridge mismatch]");
+    } else {
+        show_message(RETRO_LOG_WARN, "This save state is malformed and was not loaded [invalid state data]");
+    }
 }
 
 static void battery_import_message(gbb_error error)
@@ -450,6 +510,17 @@ bool retro_load_game(const struct retro_game_info *content)
         return false;
     }
 
+    size_t state_payload_size = 0u;
+    const gbb_error state_size_result = gbb_state_size(instance, &state_payload_size);
+    if (state_size_result != GBB_OK || state_payload_size == 0u ||
+        state_payload_size > SIZE_MAX - STATE_ENVELOPE_SIZE) {
+        gbb_destroy(instance);
+        show_message(RETRO_LOG_ERROR, "GabbaBoy could not prepare save states for this game "
+                     "[state size unavailable]");
+        return false;
+    }
+    const size_t state_size = STATE_ENVELOPE_SIZE + state_payload_size;
+
     const bool has_battery = (info.flags & GBB_INFO_HAS_BATTERY) != 0u;
     const bool has_rtc = (info.flags & GBB_INFO_HAS_RTC) != 0u;
     const size_t save_ram_size = has_battery ? (size_t)info.ram_size_bytes : 0u;
@@ -507,6 +578,8 @@ bool retro_load_game(const struct retro_game_info *content)
     retro_unload_game();
     game.instance = instance;
     game.profile = profile;
+    game.state_size = state_size;
+    game.state_payload_size = state_payload_size;
     game.save_ram = candidate_save_ram;
     game.save_ram_size = save_ram_size;
     game.rtc = candidate_rtc;
@@ -718,10 +791,73 @@ size_t retro_get_memory_size(unsigned id)
     return 0;
 }
 
-/* State rewind, cheats and special content are outside this preview. */
-size_t retro_serialize_size(void) { return 0; }
-bool retro_serialize(void *data, size_t len) { (void)data; (void)len; return false; }
-bool retro_unserialize(const void *data, size_t len) { (void)data; (void)len; return false; }
+size_t retro_serialize_size(void)
+{
+    return state_lifetime_ready() ? game.state_size : 0u;
+}
+
+bool retro_serialize(void *data, size_t len)
+{
+    if (!state_lifetime_ready() || data == NULL || len < game.state_size ||
+        game.frame_debt > STATE_DEBT_LIMIT || game.silence_carry >= STATE_SILENCE_CARRY_LIMIT ||
+        game.buttons > UINT8_MAX)
+        return false;
+
+    if (game.import_pending)
+        import_battery_regions();
+
+    uint8_t *output = data;
+    if (gbb_save_state(game.instance, output + STATE_ENVELOPE_SIZE, game.state_payload_size) != GBB_OK)
+        return false;
+
+    uint8_t header[STATE_ENVELOPE_SIZE] = {0};
+    header[0] = 'G';
+    header[1] = 'B';
+    header[2] = 'L';
+    header[3] = 'R';
+    header[4] = STATE_ENVELOPE_VERSION;
+    header[5] = (uint8_t)((game.stopped ? 1u : 0u) | (game.lockup_reported ? 2u : 0u));
+    header[6] = (uint8_t)game.buttons;
+    state_write_u32_le(header + 8u, (uint32_t)game.frame_debt);
+    state_write_u32_le(header + 12u, (uint32_t)game.silence_carry);
+    state_write_u32_le(header + 16u, state_crc32_iso_hdlc_header(header));
+    memcpy(output, header, sizeof(header));
+    return true;
+}
+
+bool retro_unserialize(const void *data, size_t len)
+{
+    if (!state_lifetime_ready() || data == NULL)
+        return false;
+    if (len != game.state_size) {
+        state_refusal_message(GBB_STATE_SIZE_MISMATCH);
+        return false;
+    }
+
+    const uint8_t *bytes = data;
+    if (!state_header_valid(bytes)) {
+        state_refusal_message(GBB_STATE_BAD_FORMAT);
+        return false;
+    }
+
+    const gbb_error load_result =
+        gbb_load_state(game.instance, bytes + STATE_ENVELOPE_SIZE, game.state_payload_size);
+    if (load_result != GBB_OK) {
+        state_refusal_message(load_result);
+        return false;
+    }
+
+    game.stopped = (bytes[5] & 1u) != 0u;
+    game.lockup_reported = (bytes[5] & 2u) != 0u;
+    game.buttons = bytes[6];
+    game.frame_debt = state_read_u32_le(bytes + 8u);
+    game.silence_carry = state_read_u32_le(bytes + 12u);
+    game.fatal = false;
+    game.import_pending = false;
+    memset(game.pixels, 0, sizeof(game.pixels));
+    render();
+    return true;
+}
 void retro_cheat_reset(void) {}
 void retro_cheat_set(unsigned index, bool enabled, const char *code)
 {

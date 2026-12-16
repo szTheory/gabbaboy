@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -27,9 +27,10 @@ foreach(case unmapped_read halt_frames refused_import rtc_refused content_info l
     ENVIRONMENT "ASAN_OPTIONS=detect_stack_use_after_return=0")
 endforeach()
 
-# gbb_libretro_adapter_mutant(name anchor replacement case [control-suffix]): the adapter with one edit, built into its own
-# copy of the harness. The anchor must occur exactly once. The mutant must exit 1 with "FAIL <case>", so a
-# crash or a launch error never counts; the unedited adapter passing is libretro_adapter_<case>.
+# gbb_libretro_adapter_mutant(name anchor replacement case [control-suffix] [assertion-marker]): the adapter
+# with one edit, built into its own copy of the harness. The anchor must occur exactly once. The mutant must
+# exit 1 with "FAIL <case>" and, when supplied, the named assertion marker, so a crash or launch error never
+# counts; the unedited adapter passing is libretro_adapter_<case>.
 function(gbb_libretro_adapter_mutant name anchor replacement case)
   set(source "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
@@ -46,12 +47,16 @@ function(gbb_libretro_adapter_mutant name anchor replacement case)
   gbb_libretro_adapter_executable(test_libretro_adapter_${name}_mutant "${mutant}")
 
   set(control libretro_adapter_${case}_control)
-  if(ARGC GREATER 4)
+  if(ARGC GREATER 4 AND NOT "${ARGV4}" STREQUAL "")
     set(control libretro_adapter_${case}_${ARGV4}_control) # a second control on the same case
+  endif()
+  set(expect_regex "FAIL ${case}")
+  if(ARGC GREATER 5 AND NOT "${ARGV5}" STREQUAL "")
+    set(expect_regex "FAIL ${case}.*${ARGV5}")
   endif()
   add_test(NAME ${control}
     COMMAND ${CMAKE_COMMAND} "-DGBB_CMD=$<TARGET_FILE:test_libretro_adapter_${name}_mutant>;${case}"
-      -DGBB_EXPECT_CODE=1 "-DGBB_EXPECT_REGEX=FAIL ${case}"
+      -DGBB_EXPECT_CODE=1 "-DGBB_EXPECT_REGEX=${expect_regex}"
       -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
   # A failing REQUIRE returns without unloading the game, which LeakSanitizer would report over the result.
   set_tests_properties(${control} PROPERTIES
@@ -154,6 +159,13 @@ gbb_libretro_adapter_mutant(no_stop_wake_event
   [=[if (game.stopped && (pressed & ~game.buttons))]=]
   [=[if (0 && game.stopped && (pressed & ~game.buttons))]=]
   stop_wake_unselected)
+
+# The replay case checks callback bytes so a successful-looking wrapper cannot hide a skipped native restore.
+gbb_libretro_adapter_mutant(skip_native_restore
+  [=[const gbb_error load_result =
+        gbb_load_state(game.instance, bytes + STATE_ENVELOPE_SIZE, game.state_payload_size);]=]
+  [=[const gbb_error load_result = GBB_OK;]=]
+  state_replay "" state_replay_output_matches)
 
 # Keep the player-facing save limits bound to this exact committed support ledger.
 add_test(NAME libretro_save_notes
