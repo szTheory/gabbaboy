@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_envelope state_live_refusal state_startup)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_envelope state_live_refusal state_startup)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${PROJECT_SOURCE_DIR}/src/libretro/gabbaboy_libretro.info")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -166,6 +166,20 @@ gbb_libretro_adapter_mutant(skip_native_restore
         gbb_load_state(game.instance, bytes + STATE_ENVELOPE_SIZE, game.state_payload_size);]=]
   [=[const gbb_error load_result = GBB_OK;]=]
   state_replay "" state_replay_output_matches)
+
+# The equal-mask restore still has to push all eight levels after loading the native queue.
+gbb_libretro_adapter_mutant(drop_force_resend
+  [=[if (force_resend || ((pressed ^ game.buttons) & mask))]=]
+  [=[if (((pressed ^ game.buttons) & mask))]=]
+  state_input "" state_input_equal_mask_all_levels)
+
+# A full queue must leave the restore snapshot armed for the next physical poll.
+gbb_libretro_adapter_mutant(drop_input_retry
+  [=[    gbb_error result = gbb_queue_events(game.instance, events, count);]=]
+  [=[    if (force_resend)
+        game.force_input_resend = false;
+    gbb_error result = gbb_queue_events(game.instance, events, count);]=]
+  state_input retry state_input_full_queue_retried)
 
 # The overlong caller owns a real allocation, while the adapter still passes its cached payload length to core.
 gbb_libretro_adapter_mutant(allow_long_state

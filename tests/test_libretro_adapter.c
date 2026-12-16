@@ -200,12 +200,16 @@ static size_t audio_batch(const int16_t *samples, size_t frames)
 static void input_poll(void) { ++g_input_poll_calls; }
 
 static int g_pressed = -1; /* the retro joypad id held down, or -1 */
+static bool g_pressed_mask_enabled;
+static unsigned g_pressed_mask;
 
 static int16_t input_state(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     (void)port;
     (void)device;
     (void)index;
+    if (g_pressed_mask_enabled)
+        return id < sizeof(g_pressed_mask) * 8u && (g_pressed_mask & (1u << id)) != 0u;
     return g_pressed >= 0 && (unsigned)g_pressed == id;
 }
 
@@ -2078,6 +2082,264 @@ static int state_test_make_foreign_native(const uint8_t *rom, uint8_t *native, s
     return ok;
 }
 
+static int state_input_edit_native_queue(const uint8_t *rom, uint8_t *state, size_t state_size,
+                                        const gbb_input_event *events, size_t event_count,
+                                        gbb_input_clock *before, gbb_input_clock *after)
+{
+    if (rom == NULL || state == NULL || state_size <= TEST_STATE_ENVELOPE_BYTES ||
+        (event_count != 0u && events == NULL))
+        return 0;
+    gbb_instance *clone = NULL;
+    const size_t native_size = state_size - TEST_STATE_ENVELOPE_BYTES;
+    int ok = gbb_create(GBB_PROFILE_DMG_CPU_B, &clone) == GBB_OK && clone != NULL;
+    if (ok)
+        ok = gbb_load_rom(clone, rom, ROM_BYTES) == GBB_OK &&
+             gbb_load_state(clone, state + TEST_STATE_ENVELOPE_BYTES, native_size) == GBB_OK;
+    if (ok) {
+        gbb_input_clock clock = {.struct_size = sizeof(clock)};
+        ok = gbb_get_input_clock(clone, &clock) == GBB_OK;
+        if (ok && before != NULL)
+            *before = clock;
+    }
+    if (ok)
+        ok = gbb_queue_events(clone, events, event_count) == GBB_OK;
+    if (ok) {
+        gbb_input_clock clock = {.struct_size = sizeof(clock)};
+        ok = gbb_get_input_clock(clone, &clock) == GBB_OK;
+        if (ok && after != NULL)
+            *after = clock;
+    }
+    if (ok)
+        ok = gbb_save_state(clone, state + TEST_STATE_ENVELOPE_BYTES, native_size) == GBB_OK;
+    gbb_destroy(clone);
+    return ok;
+}
+
+static int state_input_native_clock(const uint8_t *rom, const uint8_t *state, size_t state_size,
+                                    gbb_input_clock *out)
+{
+    if (rom == NULL || state == NULL || out == NULL || state_size <= TEST_STATE_ENVELOPE_BYTES)
+        return 0;
+    gbb_instance *clone = NULL;
+    const size_t native_size = state_size - TEST_STATE_ENVELOPE_BYTES;
+    int ok = gbb_create(GBB_PROFILE_DMG_CPU_B, &clone) == GBB_OK && clone != NULL;
+    if (ok)
+        ok = gbb_load_rom(clone, rom, ROM_BYTES) == GBB_OK &&
+             gbb_load_state(clone, state + TEST_STATE_ENVELOPE_BYTES, native_size) == GBB_OK;
+    if (ok) {
+        out->struct_size = sizeof(*out);
+        ok = gbb_get_input_clock(clone, out) == GBB_OK;
+    }
+    gbb_destroy(clone);
+    return ok;
+}
+
+#define STATE_INPUT_CHECK(condition, marker) do { if (!(condition)) { \
+    printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_input_fail; \
+} } while (0)
+
+static int state_input(void)
+{
+    static const uint8_t guest[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,             /* Enable MBC1 RAM. */
+        0x3E, 0x20, 0xE0, 0x00, 0xF0, 0x00,       /* Select directions and read P1. */
+        0xEA, 0x00, 0xA0,                         /* Current direction row -> RAM[0]. */
+        0xE6, 0x03, 0xFE, 0x03, 0x28, 0x05,       /* No direction pressed? */
+        0x3E, 0xA5, 0xEA, 0x02, 0xA0,             /* Sticky direction observation. */
+        0x3E, 0x10, 0xE0, 0x00, 0xF0, 0x00,       /* Select buttons and read P1. */
+        0xEA, 0x01, 0xA0,                         /* Current button row -> RAM[1]. */
+        0xE6, 0x0F, 0xFE, 0x0F, 0x28, 0x05,       /* No button pressed? */
+        0x3E, 0xA5, 0xEA, 0x03, 0xA0,             /* Sticky button observation. */
+        0x18, 0xD6                                /* Poll again from the first row. */
+    };
+    const unsigned right_b = (1u << RETRO_DEVICE_ID_JOYPAD_RIGHT) |
+                             (1u << RETRO_DEVICE_ID_JOYPAD_B);
+    const unsigned left_a = (1u << RETRO_DEVICE_ID_JOYPAD_LEFT) |
+                            (1u << RETRO_DEVICE_ID_JOYPAD_A);
+    uint8_t *rom = make_rom(0x03, 0x02);
+    uint8_t *clone_rom = NULL;
+    uint8_t *state = NULL;
+    uint8_t *candidate = NULL;
+    uint8_t *after = NULL;
+    size_t state_size = 0u;
+    int started = 0;
+    if (rom == NULL)
+        return 1;
+    memcpy(rom + 0x150u, guest, sizeof(guest));
+    fix_checksum(rom);
+    clone_rom = malloc(ROM_BYTES);
+    if (clone_rom == NULL)
+        goto state_input_fail;
+    memcpy(clone_rom, rom, ROM_BYTES);
+    g_pressed = -1;
+    g_pressed_mask_enabled = true;
+    g_pressed_mask = right_b;
+    if (start(rom) != 0) {
+        rom = NULL; /* start always transfers and frees its ROM argument. */
+        retro_deinit();
+        goto state_input_fail;
+    }
+    rom = NULL;
+    started = 1;
+    retro_set_controller_port_device(0u, RETRO_DEVICE_JOYPAD);
+    retro_run();
+    retro_run();
+    const uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_INPUT_CHECK(save != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) >= 4u,
+                      "state_input_guest_battery_ram_available");
+    STATE_INPUT_CHECK(save[0] == 0xEEu && save[1] == 0xDDu,
+                      "state_input_simultaneous_direction_and_button_rows_observed");
+
+    state_size = retro_serialize_size();
+    state = malloc(state_size);
+    candidate = malloc(state_size);
+    after = malloc(state_size);
+    STATE_INPUT_CHECK(state_size > TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES &&
+                      state != NULL && candidate != NULL && after != NULL,
+                      "state_input_state_buffers_available");
+    STATE_INPUT_CHECK(retro_serialize(state, state_size), "state_input_baseline_serializes");
+
+    /* The saved adapter mask is already RIGHT+B. Native queued LEFT+A disagree until the later
+     * adapter admission time, even though the live and saved adapter masks are equal. */
+    gbb_input_clock before = {.struct_size = sizeof(before)};
+    gbb_input_clock queued = {.struct_size = sizeof(queued)};
+    memcpy(candidate, state, state_size);
+    STATE_INPUT_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before),
+                      "state_input_native_clock_available");
+    const uint64_t press_at = before.now_half_dots + 64u;
+    const uint64_t reconcile_at = before.now_half_dots + 50000u;
+    const gbb_input_event saved_events[] = {
+        {press_at, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_LEFT},
+        {press_at, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_A},
+        {reconcile_at, GBB_INPUT_STOP_WAKE, 1u}
+    };
+    STATE_INPUT_CHECK(state_input_edit_native_queue(clone_rom, candidate, state_size, saved_events,
+                                                     sizeof(saved_events) / sizeof(saved_events[0]),
+                                                     &before, &queued),
+                      "state_input_saved_events_queue");
+    STATE_INPUT_CHECK(before.queued_count == 0u && before.now_half_dots < press_at &&
+                      press_at < reconcile_at && queued.queued_count == 3u &&
+                      queued.last_queued_half_dots == reconcile_at,
+                      "state_input_saved_event_window_is_bounded");
+    STATE_INPUT_CHECK(retro_unserialize(candidate, state_size), "state_input_equal_mask_restore");
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_INPUT_CHECK(save != NULL && save[0] == 0xEEu && save[1] == 0xDDu &&
+                      save[2] == 0xA5u && save[3] == 0xA5u,
+                      "state_input_equal_mask_all_levels");
+    STATE_INPUT_CHECK(retro_serialize(after, state_size), "state_input_equal_mask_reserializes");
+    gbb_input_clock crossed = {.struct_size = sizeof(crossed)};
+    STATE_INPUT_CHECK(state_input_native_clock(clone_rom, after, state_size, &crossed) &&
+                      crossed.now_half_dots > reconcile_at && crossed.queued_count == 0u,
+                      "state_input_saved_events_crossed_before_physical_snapshot");
+
+    /* Fill all 64 saved slots with the press plus late, harmless STOP_WAKE events. The first
+     * restored run drains them; the next poll must retry the same complete physical snapshot. */
+    memcpy(candidate, after, state_size);
+    STATE_INPUT_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before),
+                      "state_input_retry_native_clock_available");
+    const uint64_t retry_press_at = before.now_half_dots + 64u;
+    const uint64_t retry_at = before.now_half_dots + 50000u;
+    gbb_input_event full_queue[64];
+    full_queue[0] = (gbb_input_event){retry_press_at, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_A};
+    for (size_t i = 1u; i < sizeof(full_queue) / sizeof(full_queue[0]); ++i)
+        full_queue[i] = (gbb_input_event){retry_at, GBB_INPUT_STOP_WAKE, 1u};
+    STATE_INPUT_CHECK(state_input_edit_native_queue(clone_rom, candidate, state_size, full_queue,
+                                                     sizeof(full_queue) / sizeof(full_queue[0]),
+                                                     &before, &queued),
+                      "state_input_full_queue_seeded");
+    STATE_INPUT_CHECK(before.now_half_dots < retry_press_at && retry_press_at < retry_at &&
+                      queued.queued_count == 64u && queued.last_queued_half_dots == retry_at,
+                      "state_input_full_queue_window_is_bounded");
+    STATE_INPUT_CHECK(retro_unserialize(candidate, state_size), "state_input_full_queue_restore");
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_INPUT_CHECK(save != NULL && save[1] == 0xDCu,
+                      "state_input_full_queue_waits_until_saved_work_drains");
+    STATE_INPUT_CHECK(retro_serialize(after, state_size), "state_input_full_queue_drained_serializes");
+    crossed.struct_size = sizeof(crossed);
+    STATE_INPUT_CHECK(state_input_native_clock(clone_rom, after, state_size, &crossed) &&
+                      crossed.now_half_dots > retry_at && crossed.queued_count == 0u,
+                      "state_input_full_queue_drained_before_retry_poll");
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_INPUT_CHECK(save != NULL && save[1] == 0xDDu,
+                      "state_input_full_queue_retried");
+
+    /* An enabled opposite mask replaces both selected groups after earlier saved levels. */
+    STATE_INPUT_CHECK(retro_serialize(after, state_size), "state_input_opposite_mask_baseline");
+    memcpy(candidate, after, state_size);
+    STATE_INPUT_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before),
+                      "state_input_opposite_native_clock_available");
+    const uint64_t opposite_at = before.now_half_dots + 64u;
+    const uint64_t opposite_reconcile_at = before.now_half_dots + 50000u;
+    const gbb_input_event opposite_events[] = {
+        {opposite_at, GBB_INPUT_BUTTON_RELEASE, GBB_BUTTON_RIGHT},
+        {opposite_at, GBB_INPUT_BUTTON_RELEASE, GBB_BUTTON_B},
+        {opposite_reconcile_at, GBB_INPUT_STOP_WAKE, 1u}
+    };
+    STATE_INPUT_CHECK(state_input_edit_native_queue(clone_rom, candidate, state_size, opposite_events,
+                                                     sizeof(opposite_events) / sizeof(opposite_events[0]),
+                                                     &before, &queued),
+                      "state_input_opposite_events_queue");
+    STATE_INPUT_CHECK(retro_unserialize(candidate, state_size), "state_input_opposite_mask_restore");
+    g_pressed_mask = left_a;
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_INPUT_CHECK(save != NULL && save[0] == 0xEDu && save[1] == 0xDEu,
+                      "state_input_opposite_mask_levels_observed");
+
+    /* A disabled frontend joypad is the all-released physical snapshot. The saved queue presses
+     * RIGHT+B first; the forced levels at the later admission time must release those too. */
+    STATE_INPUT_CHECK(retro_serialize(after, state_size), "state_input_disabled_baseline");
+    memcpy(candidate, after, state_size);
+    STATE_INPUT_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before),
+                      "state_input_disabled_native_clock_available");
+    const uint64_t disabled_press_at = before.now_half_dots + 64u;
+    const uint64_t disabled_reconcile_at = before.now_half_dots + 50000u;
+    const gbb_input_event disabled_events[] = {
+        {disabled_press_at, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_RIGHT},
+        {disabled_press_at, GBB_INPUT_BUTTON_PRESS, GBB_BUTTON_B},
+        {disabled_reconcile_at, GBB_INPUT_STOP_WAKE, 1u}
+    };
+    STATE_INPUT_CHECK(state_input_edit_native_queue(clone_rom, candidate, state_size, disabled_events,
+                                                     sizeof(disabled_events) / sizeof(disabled_events[0]),
+                                                     &before, &queued),
+                      "state_input_disabled_events_queue");
+    STATE_INPUT_CHECK(retro_unserialize(candidate, state_size), "state_input_disabled_restore");
+    retro_set_controller_port_device(0u, RETRO_DEVICE_NONE);
+    retro_run();
+    save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    STATE_INPUT_CHECK(save != NULL && save[0] == 0xEFu && save[1] == 0xDFu,
+                      "state_input_disabled_joypad_means_all_released");
+
+    retro_set_controller_port_device(0u, RETRO_DEVICE_JOYPAD);
+    free(after);
+    free(candidate);
+    free(state);
+    free(clone_rom);
+    retro_deinit();
+    g_pressed_mask_enabled = false;
+    g_pressed_mask = 0u;
+    return 0;
+
+state_input_fail:
+    if (rom != NULL)
+        free(rom);
+    free(after);
+    free(candidate);
+    free(state);
+    free(clone_rom);
+    if (started)
+        retro_deinit();
+    g_pressed_mask_enabled = false;
+    g_pressed_mask = 0u;
+    g_pressed = -1;
+    return 1;
+}
+
+#undef STATE_INPUT_CHECK
+
 #define STATE_LIVE_REFUSAL_CHECK(condition, marker) do { if (!(condition)) { \
     printf("FAIL %s: %s:%d %s\n", g_case, __FILE__, __LINE__, marker); goto state_live_refusal_fail; \
 } } while (0)
@@ -2796,6 +3058,7 @@ int main(int argc, char **argv)
         {"battery_layout", battery_layout},
         {"battery_copy_failure", battery_copy_failure},
         {"state_replay", state_replay},
+        {"state_input", state_input},
         {"state_envelope", state_envelope},
         {"state_live_refusal", state_live_refusal},
         {"state_startup", state_startup},

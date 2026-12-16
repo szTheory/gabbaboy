@@ -43,6 +43,7 @@ static struct {
     bool stopped;
     bool fatal;
     bool lockup_reported;
+    bool force_input_resend;
     unsigned buttons;
     uint64_t frame_debt;
     uint64_t silence_carry;
@@ -615,7 +616,9 @@ static void read_joypad(void)
                 pressed |= 1u << button_map[i].button;
         }
     }
-    if (pressed == game.buttons)
+    /* The restored native queue can disagree even when the admitted mask matches the frontend. */
+    const bool force_resend = game.force_input_resend;
+    if (pressed == game.buttons && !force_resend)
         return;
 
     gbb_input_clock clock = {.struct_size = sizeof(clock)};
@@ -629,16 +632,18 @@ static void read_joypad(void)
     for (size_t i = 0; i < button_count; ++i) {
         gbb_button button = button_map[i].button;
         const unsigned mask = 1u << button;
-        if ((pressed ^ game.buttons) & mask) {
+        if (force_resend || ((pressed ^ game.buttons) & mask)) {
             gbb_input_event_kind kind = pressed & mask ? GBB_INPUT_BUTTON_PRESS : GBB_INPUT_BUTTON_RELEASE;
             events[count++] = (gbb_input_event){clock.last_queued_half_dots, kind, (uint8_t)button};
         }
     }
     gbb_error result = gbb_queue_events(game.instance, events, count);
-    if (result == GBB_OK)
+    if (result == GBB_OK) {
         game.buttons = pressed;
-    else
+        game.force_input_resend = false;
+    } else {
         log_message(RETRO_LOG_WARN, "controller input was not admitted (%d)", (int)result);
+    }
 }
 
 static void render(void)
@@ -775,6 +780,7 @@ void retro_reset(void)
 {
     if (game.instance && gbb_reset(game.instance) == GBB_OK) {
         game.buttons = 0;
+        game.force_input_resend = false;
         game.frame_debt = 0;
         game.silence_carry = 0;
         game.stopped = false;
@@ -863,6 +869,7 @@ bool retro_unserialize(const void *data, size_t len)
     game.buttons = bytes[6];
     game.frame_debt = state_read_u32_le(bytes + 8u);
     game.silence_carry = state_read_u32_le(bytes + 12u);
+    game.force_input_resend = true;
     game.fatal = false;
     game.import_pending = false;
     memset(game.pixels, 0, sizeof(game.pixels));
