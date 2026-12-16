@@ -3959,7 +3959,7 @@ add_test(NAME phase22_admission_assessment
 set_tests_properties(phase22_acid2_contract phase22_acid2_controls
   phase22_fixture_admission_contract phase22_fixture_admission_controls PROPERTIES TIMEOUT 30)
 set_tests_properties(phase22_admission_assessment PROPERTIES TIMEOUT 30
-  LABELS "integration"
+  LABELS "integration;planning"
   PASS_REGULAR_EXPRESSION "diagnostic closeout acid2 recorded status=runtime-failed source=fe725bfe996a2fff2c57a0e2164a3243ca6d8cb8 comparisons=3 dmg=pass/0 dmg-on-cgb=mismatch/19840 cgb=pass/0")
 add_test(NAME phase22_evidence_contract
   COMMAND "${Python3_EXECUTABLE}" -I "${GBB_PUBLISHED_PLANNING_CHECKER}"
