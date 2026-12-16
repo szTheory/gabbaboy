@@ -714,8 +714,13 @@ def check_ci_contract(root: Path, *, ci_text: str | None = None,
     sanitizer_end = ci.find("\n  cmake-floor-", sanitizer_start)
     sanitizer = ci[sanitizer_start:sanitizer_end if sanitizer_end >= 0 else None]
     # Two complementary ASan shards each check exactly their slice of the expected inventory (LESSONS GB-CI-010).
+    acceptance_and_docs = "'^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)'"
+    nightly_only = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
+    ctest_command = "ctest --preset phase1-asan --parallel 4"
+    ctest_result = "--output-on-failure --no-tests=error --output-junit ctest.xml"
     need(sanitizer_start >= 0 and
-         "ctest --preset phase1-asan --parallel 4 -E '^acceptance_' --output-on-failure --no-tests=error --output-junit ctest.xml" in sanitizer and "ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure --no-tests=error --output-junit ctest.xml" in sanitizer and
+         f"{ctest_command} -E {acceptance_and_docs} {ctest_result}" in sanitizer and
+         f"{ctest_command} -R {acceptance_and_docs} -E {nightly_only} {ctest_result}" in sanitizer and
          sanitizer.count("verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt") == 2,
          "ci-contract-sanitizer-inventory")
     need("tests/scripts/reproduce-age.sh --compare" in repro and

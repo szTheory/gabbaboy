@@ -14,6 +14,8 @@
 /* LONGEST_STEP_TICKS: CALL, the longest SM83 instruction, takes six machine cycles of 8 half-dots. */
 enum { WIDTH = 160, HEIGHT = 144, FRAME_TICKS = 140448, LONGEST_STEP_TICKS = 48, AUDIO_CAPACITY = 1024 };
 enum { RTC_STAMP_SIZE = 8, RTC_REGION_SIZE = GBB_RTC_BLOCK_SIZE + RTC_STAMP_SIZE };
+enum { STATE_ENVELOPE_SIZE = 20, STATE_ENVELOPE_VERSION = 1, STATE_DEBT_LIMIT = LONGEST_STEP_TICKS };
+static const uint64_t STATE_SILENCE_CARRY_LIMIT = UINT64_C(8388608);
 static const int64_t EARLIEST_RTC_STAMP = INT64_C(946684800);
 
 static retro_environment_t environment;
@@ -24,9 +26,15 @@ static retro_input_poll_t input_poll;
 static retro_input_state_t input_state;
 static retro_log_printf_t frontend_log;
 
+#if defined(GABBABOY_LIBRETRO_TEST)
+extern bool gbb_libretro_test_run_result(gbb_run_result *out);
+#endif
+
 static struct {
     gbb_instance *instance;
     gbb_profile profile;
+    size_t state_size;
+    size_t state_payload_size;
     uint8_t *save_ram;
     size_t save_ram_size;
     uint8_t *rtc;
@@ -36,9 +44,13 @@ static struct {
     bool import_pending;
     bool ram_import_refused;
     bool rtc_import_refused;
+    bool state_writeback_ram_pending;
+    bool state_writeback_rtc_pending;
+    uint8_t state_rtc_stamp[RTC_STAMP_SIZE];
     bool stopped;
     bool fatal;
     bool lockup_reported;
+    bool force_input_resend;
     unsigned buttons;
     uint64_t frame_debt;
     uint64_t silence_carry;
@@ -158,6 +170,62 @@ static void write_unix_time_le(uint8_t bytes[RTC_STAMP_SIZE], int64_t unix_secon
         bytes[i] = (uint8_t)(encoded >> (i * 8u));
 }
 
+/* The adapter wrapper uses the native state's CRC-32/ISO-HDLC parameters but covers only its own
+ * fixed header. Keep the byte encoding explicit so this envelope has no host alignment or endian rules. */
+static uint32_t state_crc32_iso_hdlc_header(const uint8_t bytes[16])
+{
+    uint32_t crc = UINT32_MAX;
+    for (size_t i = 0; i < 16u; ++i) {
+        crc ^= bytes[i];
+        for (unsigned bit = 0; bit < 8u; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1u) ? UINT32_C(0xEDB88320) : 0u);
+    }
+    return crc ^ UINT32_MAX;
+}
+
+static uint32_t state_read_u32_le(const uint8_t bytes[4])
+{
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+static void state_write_u32_le(uint8_t bytes[4], uint32_t value)
+{
+    for (unsigned i = 0; i < 4u; ++i)
+        bytes[i] = (uint8_t)(value >> (i * 8u));
+}
+
+static bool state_lifetime_ready(void)
+{
+    return game.instance != NULL && game.state_payload_size != 0u &&
+           game.state_payload_size <= SIZE_MAX - STATE_ENVELOPE_SIZE &&
+           game.state_size == STATE_ENVELOPE_SIZE + game.state_payload_size;
+}
+
+static bool state_header_valid(const uint8_t bytes[STATE_ENVELOPE_SIZE])
+{
+    static const uint8_t magic[4] = {'G', 'B', 'L', 'R'};
+    if (memcmp(bytes, magic, sizeof(magic)) != 0 || bytes[4] != STATE_ENVELOPE_VERSION ||
+        (bytes[5] & 0xFCu) != 0u || bytes[7] != 0u ||
+        state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT ||
+        state_read_u32_le(bytes + 12u) >= STATE_SILENCE_CARRY_LIMIT)
+        return false;
+    return state_read_u32_le(bytes + 16u) == state_crc32_iso_hdlc_header(bytes);
+}
+
+static void state_refusal_message(gbb_error error)
+{
+    if (error == GBB_STATE_UNSUPPORTED_VERSION) {
+        show_message(RETRO_LOG_WARN, "This save state belongs to another GabbaBoy release and was not loaded "
+                     "[use an in-game save across updates]");
+    } else if (error == GBB_STATE_IDENTITY_MISMATCH) {
+        show_message(RETRO_LOG_WARN, "This save state belongs to another game or mode and was not loaded "
+                     "[cartridge mismatch]");
+    } else {
+        show_message(RETRO_LOG_WARN, "This save state is malformed and was not loaded [invalid state data]");
+    }
+}
+
 static void battery_import_message(gbb_error error)
 {
     char text[MESSAGE_CAPACITY];
@@ -195,6 +263,17 @@ static gbb_error adapter_copy_battery(gbb_instance *instance, uint8_t *bytes, si
     return gbb_libretro_test_copy_battery(instance, bytes, capacity);
 #else
     return gbb_copy_battery(instance, bytes, capacity);
+#endif
+}
+
+/* The test harness counts ROM-admission queries to ensure public callbacks use the cached lifetime size. */
+static gbb_error adapter_state_size(gbb_instance *instance, size_t *out_size)
+{
+#ifdef GABBABOY_LIBRETRO_TEST
+    extern gbb_error gbb_libretro_test_state_size(const gbb_instance *source, size_t *size);
+    return gbb_libretro_test_state_size(instance, out_size);
+#else
+    return gbb_state_size(instance, out_size);
 #endif
 }
 
@@ -245,6 +324,8 @@ static void import_battery_regions(void)
                                                         game.battery_snapshot_size);
         if (result != GBB_OK) {
             game.ram_import_refused = true;
+            /* A startup RAM refusal keeps the coupled clock and both frontend regions untouched. */
+            game.rtc_import_refused = true;
             battery_import_message(result);
             return;
         }
@@ -264,28 +345,107 @@ static void import_battery_regions(void)
 }
 
 /* Publish accepted regions from one complete core snapshot. A refusal keeps its frontend bytes immutable. */
-static void refresh_battery_regions(void)
+static void refresh_battery_regions(bool restored)
 {
-    if (game.battery_snapshot_size == 0u || game.ram_import_refused)
+    if (game.battery_snapshot_size == 0u)
         return;
+    const bool publish_ram = game.save_ram_size != 0u && !game.ram_import_refused;
+    const bool publish_rtc = game.rtc_size != 0u && !game.rtc_import_refused;
+    if (!publish_ram && !publish_rtc)
+        return;
+
     const gbb_error result = adapter_copy_battery(game.instance, game.battery_snapshot,
                                                    game.battery_snapshot_size);
     if (result != GBB_OK) {
         log_message(RETRO_LOG_ERROR, "Battery snapshot failed (code %d)", (int)result);
         return;
     }
-    if (game.save_ram_size != 0u)
+    if (publish_ram) {
         memcpy(game.save_ram, game.battery_snapshot, game.save_ram_size);
-    if (game.rtc_size == 0u || game.rtc_import_refused)
+        if (restored)
+            game.state_writeback_ram_pending = true;
+    }
+    if (!publish_rtc)
         return;
 
     memcpy(game.rtc, game.battery_snapshot + game.save_ram_size, GBB_RTC_BLOCK_SIZE);
     int64_t now = 0;
     const bool now_valid = adapter_unix_time(&now) && now >= EARLIEST_RTC_STAMP;
+    if (restored) {
+        if (now_valid)
+            write_unix_time_le(game.rtc + GBB_RTC_BLOCK_SIZE, now);
+        else
+            memset(game.rtc + GBB_RTC_BLOCK_SIZE, 0, RTC_STAMP_SIZE);
+        memcpy(game.state_rtc_stamp, game.rtc + GBB_RTC_BLOCK_SIZE, RTC_STAMP_SIZE);
+        game.state_writeback_rtc_pending = true;
+        return;
+    }
+
     const int64_t saved_at_unix_seconds = read_i64_le(game.rtc + GBB_RTC_BLOCK_SIZE);
     const bool saved_valid = saved_at_unix_seconds >= EARLIEST_RTC_STAMP;
     if (now_valid && (!saved_valid || now >= saved_at_unix_seconds))
         write_unix_time_le(game.rtc + GBB_RTC_BLOCK_SIZE, now);
+}
+
+/* A successful state load publishes one complete native snapshot. The scratch remains the compare
+ * baseline until the frontend's next valid run or serialize reconciles its optional writeback. */
+static void disarm_state_writeback(void)
+{
+    game.state_writeback_ram_pending = false;
+    game.state_writeback_rtc_pending = false;
+    memset(game.state_rtc_stamp, 0, sizeof(game.state_rtc_stamp));
+}
+
+/* The private snapshot remains the exact post-load baseline until this one-shot check finishes. */
+static void reconcile_state_writeback(void)
+{
+    const bool ram_pending = game.state_writeback_ram_pending;
+    const bool rtc_pending = game.state_writeback_rtc_pending;
+    if (!ram_pending && !rtc_pending)
+        return;
+
+    /* Compare both caller-owned candidates before reusing the private snapshot as import scratch. */
+    const bool ram_changed = ram_pending &&
+        memcmp(game.save_ram, game.battery_snapshot, game.save_ram_size) != 0;
+    const bool rtc_changed = rtc_pending &&
+        memcmp(game.rtc, game.battery_snapshot + game.save_ram_size, GBB_RTC_BLOCK_SIZE) != 0;
+    bool import_rtc = rtc_changed && !game.rtc_import_refused;
+
+    if (ram_changed) {
+        memcpy(game.battery_snapshot, game.save_ram, game.save_ram_size);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
+        if (result != GBB_OK) {
+            game.ram_import_refused = true;
+            log_message(RETRO_LOG_WARN, "Post-state RAM writeback was refused (code %d)", (int)result);
+            if (import_rtc) {
+                const gbb_error recovery = adapter_copy_battery(game.instance, game.battery_snapshot,
+                                                                game.battery_snapshot_size);
+                if (recovery != GBB_OK) {
+                    game.rtc_import_refused = true;
+                    import_rtc = false;
+                    log_message(RETRO_LOG_ERROR,
+                                "Post-state RTC writeback was skipped because its admitted snapshot "
+                                "could not be restored (code %d)", (int)recovery);
+                }
+            }
+        }
+    }
+
+    if (import_rtc) {
+        memcpy(game.battery_snapshot + game.save_ram_size, game.rtc, GBB_RTC_BLOCK_SIZE);
+        const gbb_error result = adapter_import_battery(game.battery_snapshot,
+                                                        game.battery_snapshot_size);
+        if (result != GBB_OK) {
+            game.rtc_import_refused = true;
+            log_message(RETRO_LOG_WARN, "Post-state RTC writeback was refused (code %d)", (int)result);
+        }
+    }
+
+    /* A refused RTC buffer stays byte-exact; accepted regions regain the stamp from publication. */
+    if (rtc_pending && !game.rtc_import_refused)
+        memcpy(game.rtc + GBB_RTC_BLOCK_SIZE, game.state_rtc_stamp, sizeof(game.state_rtc_stamp));
+    disarm_state_writeback();
 }
 
 /* A header byte, or -1 when the content does not reach it. */
@@ -450,6 +610,17 @@ bool retro_load_game(const struct retro_game_info *content)
         return false;
     }
 
+    size_t state_payload_size = 0u;
+    const gbb_error state_size_result = adapter_state_size(instance, &state_payload_size);
+    if (state_size_result != GBB_OK || state_payload_size == 0u ||
+        state_payload_size > SIZE_MAX - STATE_ENVELOPE_SIZE) {
+        gbb_destroy(instance);
+        show_message(RETRO_LOG_ERROR, "GabbaBoy could not prepare save states for this game "
+                     "[state size unavailable]");
+        return false;
+    }
+    const size_t state_size = STATE_ENVELOPE_SIZE + state_payload_size;
+
     const bool has_battery = (info.flags & GBB_INFO_HAS_BATTERY) != 0u;
     const bool has_rtc = (info.flags & GBB_INFO_HAS_RTC) != 0u;
     const size_t save_ram_size = has_battery ? (size_t)info.ram_size_bytes : 0u;
@@ -507,6 +678,8 @@ bool retro_load_game(const struct retro_game_info *content)
     retro_unload_game();
     game.instance = instance;
     game.profile = profile;
+    game.state_size = state_size;
+    game.state_payload_size = state_payload_size;
     game.save_ram = candidate_save_ram;
     game.save_ram_size = save_ram_size;
     game.rtc = candidate_rtc;
@@ -531,7 +704,9 @@ static void read_joypad(void)
                 pressed |= 1u << button_map[i].button;
         }
     }
-    if (pressed == game.buttons)
+    /* The restored native queue can disagree even when the admitted mask matches the frontend. */
+    const bool force_resend = game.force_input_resend;
+    if (pressed == game.buttons && !force_resend)
         return;
 
     gbb_input_clock clock = {.struct_size = sizeof(clock)};
@@ -545,16 +720,18 @@ static void read_joypad(void)
     for (size_t i = 0; i < button_count; ++i) {
         gbb_button button = button_map[i].button;
         const unsigned mask = 1u << button;
-        if ((pressed ^ game.buttons) & mask) {
+        if (force_resend || ((pressed ^ game.buttons) & mask)) {
             gbb_input_event_kind kind = pressed & mask ? GBB_INPUT_BUTTON_PRESS : GBB_INPUT_BUTTON_RELEASE;
             events[count++] = (gbb_input_event){clock.last_queued_half_dots, kind, (uint8_t)button};
         }
     }
     gbb_error result = gbb_queue_events(game.instance, events, count);
-    if (result == GBB_OK)
+    if (result == GBB_OK) {
         game.buttons = pressed;
-    else
+        game.force_input_resend = false;
+    } else {
         log_message(RETRO_LOG_WARN, "controller input was not admitted (%d)", (int)result);
+    }
 }
 
 static void render(void)
@@ -639,7 +816,11 @@ static void run_frame(void)
     /* Two passes in a row that neither advance time nor return audio end the frame. */
     while (used < budget && idle_passes < 2u) {
         size_t count = 0;
-        gbb_run_result result = gbb_run_audio(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
+        gbb_run_result result;
+#if defined(GABBABOY_LIBRETRO_TEST)
+        if (!gbb_libretro_test_run_result(&result))
+#endif
+            result = gbb_run_audio(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
         used += result.consumed_half_dots;
         send_audio(frames, count);
         if (result.reason == GBB_STOP_STOPPED)
@@ -676,11 +857,12 @@ void retro_run(void)
     if (input_poll)
         input_poll();
     if (!game.fatal) {
+        reconcile_state_writeback();
         if (game.import_pending)
             import_battery_regions();
         read_joypad();
         run_frame();
-        refresh_battery_regions();
+        refresh_battery_regions(false);
         render();
     }
     if (video)
@@ -689,8 +871,12 @@ void retro_run(void)
 
 void retro_reset(void)
 {
-    if (game.instance && gbb_reset(game.instance) == GBB_OK) {
+    if (!game.instance)
+        return;
+    reconcile_state_writeback();
+    if (gbb_reset(game.instance) == GBB_OK) {
         game.buttons = 0;
+        game.force_input_resend = false;
         game.frame_debt = 0;
         game.silence_carry = 0;
         game.stopped = false;
@@ -718,10 +904,77 @@ size_t retro_get_memory_size(unsigned id)
     return 0;
 }
 
-/* State rewind, cheats and special content are outside this preview. */
-size_t retro_serialize_size(void) { return 0; }
-bool retro_serialize(void *data, size_t len) { (void)data; (void)len; return false; }
-bool retro_unserialize(const void *data, size_t len) { (void)data; (void)len; return false; }
+size_t retro_serialize_size(void)
+{
+    return state_lifetime_ready() ? game.state_size : 0u;
+}
+
+bool retro_serialize(void *data, size_t len)
+{
+    if (!state_lifetime_ready() || data == NULL || len < game.state_size ||
+        game.frame_debt > STATE_DEBT_LIMIT || game.silence_carry >= STATE_SILENCE_CARRY_LIMIT ||
+        game.buttons > UINT8_MAX)
+        return false;
+
+    reconcile_state_writeback();
+    if (game.import_pending)
+        import_battery_regions();
+
+    uint8_t *output = data;
+    if (gbb_save_state(game.instance, output + STATE_ENVELOPE_SIZE, game.state_payload_size) != GBB_OK)
+        return false;
+
+    uint8_t header[STATE_ENVELOPE_SIZE] = {0};
+    header[0] = 'G';
+    header[1] = 'B';
+    header[2] = 'L';
+    header[3] = 'R';
+    header[4] = STATE_ENVELOPE_VERSION;
+    header[5] = (uint8_t)((game.stopped ? 1u : 0u) | (game.lockup_reported ? 2u : 0u));
+    header[6] = (uint8_t)game.buttons;
+    state_write_u32_le(header + 8u, (uint32_t)game.frame_debt);
+    state_write_u32_le(header + 12u, (uint32_t)game.silence_carry);
+    state_write_u32_le(header + 16u, state_crc32_iso_hdlc_header(header));
+    memcpy(output, header, sizeof(header));
+    return true;
+}
+
+bool retro_unserialize(const void *data, size_t len)
+{
+    if (!state_lifetime_ready() || data == NULL)
+        return false;
+    if (len != game.state_size) {
+        state_refusal_message(GBB_STATE_SIZE_MISMATCH);
+        return false;
+    }
+
+    const uint8_t *bytes = data;
+    if (!state_header_valid(bytes)) {
+        state_refusal_message(GBB_STATE_BAD_FORMAT);
+        return false;
+    }
+
+    const gbb_error load_result =
+        gbb_load_state(game.instance, bytes + STATE_ENVELOPE_SIZE, game.state_payload_size);
+    if (load_result != GBB_OK) {
+        state_refusal_message(load_result);
+        return false;
+    }
+
+    game.stopped = (bytes[5] & 1u) != 0u;
+    game.lockup_reported = (bytes[5] & 2u) != 0u;
+    game.buttons = bytes[6];
+    game.frame_debt = state_read_u32_le(bytes + 8u);
+    game.silence_carry = state_read_u32_le(bytes + 12u);
+    game.force_input_resend = true;
+    game.fatal = false;
+    disarm_state_writeback();
+    game.import_pending = false;
+    memset(game.pixels, 0, sizeof(game.pixels));
+    render();
+    refresh_battery_regions(true);
+    return true;
+}
 void retro_cheat_reset(void) {}
 void retro_cheat_set(unsigned index, bool enabled, const char *code)
 {
