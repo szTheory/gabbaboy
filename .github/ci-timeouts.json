@@ -23,7 +23,7 @@
   "cited_sha": "93db752829c3ba218f5df8ee2f3c323d29b9b926",
   "p50_minutes": "14.41",
   "samples": 1,
-  "provisional": false,
+  "provisional": true,
   "disclosure": "New job with no run yet. p50 is an estimate: 3457 s of these shards in the cited native-linux log, over two halves at two concurrent shards. Re-cite from its own run."
  },
  "ci.yml:linux-sanitizers": {

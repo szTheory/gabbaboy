@@ -46,10 +46,13 @@ _LINK_MODES = {"120000", "160000"}
 DOCS_INPUT_PREFIXES = (".github/", "docs/", "fixtures/", "tests/baseline/")
 DOCS_INPUT_FILES = (
     ".release-please-manifest.json", "CMakeLists.txt", "CMakePresets.json", "README.md", "THIRD_PARTY_NOTICES.md",
-    "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy.c", "tests/CMakeLists.txt", "tests/expect_exit.cmake",
+    "include/gabbaboy/gabbaboy.h", "tests/CMakeLists.txt", "tests/expect_exit.cmake",
     "tests/expected-tests.txt", "tests/scripts/measure-audio-playback.sh", "tests/scripts/verify-cgb-corpus-claims.py",
     "tests/scripts/verify-support-ledger.py", "tests/scripts/verify-v02-adoption.py",
 )
+# Read, but not a trigger: the self-tests only need the internal symbol names to exist, and `--check docs` asserts that
+# on the real tree in every lane. No control mutates this file.
+CHECKED_ELSEWHERE = ("src/core/gabbaboy.c",)
 DOCS_CHECKER = "tests/scripts/verify-v02-adoption.py"
 
 
@@ -213,7 +216,7 @@ def _trace(root: str, out: str, command: list[str]) -> None:
 def uncovered_inputs(reads: set[str]) -> list[str]:
     # Bytecode caches are build output; a listed directory is covered when its own prefix is.
     return sorted(path for path in reads
-                  if "__pycache__" not in path and not (is_docs_input(path) or (path.endswith("/") and
+                  if "__pycache__" not in path and path not in CHECKED_ELSEWHERE and not (is_docs_input(path) or (path.endswith("/") and
                   any(prefix.startswith(path) or path.startswith(prefix) for prefix in DOCS_INPUT_PREFIXES))))
 
 
