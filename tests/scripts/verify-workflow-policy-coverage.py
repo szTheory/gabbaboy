@@ -2229,10 +2229,12 @@ def _self_test(root: Path, revision: str) -> int:
              lambda: verify_d321_policy_identity(root, candidate_source + b"\n", candidate))
     phase28_bytes = git_text(root, PHASE28_POLICY_SOURCE_COMMIT, POLICY_PATH)
     d321_bytes = d321_policy_source(root)
-    undeclared_delta = candidate_source.replace(
+    # The reconciled delta is a property of the reconciled blob; later reviewed pins may add functions of their own.
+    reconciled_bytes = git_text(root, RECONCILED_POLICY_SOURCE_COMMIT, POLICY_PATH)
+    undeclared_delta = reconciled_bytes.replace(
         b"def _policy_control_id(kind: str, *parts: str) -> str:",
         b"def _policy_control_id(kind: str, *parts: str, _extra=None) -> str:", 1)
-    if undeclared_delta == candidate_source:
+    if undeclared_delta == reconciled_bytes:
         reject("undeclared AST delta control did not modify an unchanged function")
     ast.parse(undeclared_delta, filename=POLICY_PATH)
     rejected_as("undeclared AST function delta", "function delta is unexpected",
