@@ -121,7 +121,7 @@ invariant, not as a guessed general-purpose numeric range:
 
 | Bound | Derived limit |
 |---|---:|
-| Audio mix level | `-32768..28672` |
+| Audio mix level | `-31232..30208` |
 | Maximum mix delta | `61440` |
 | Maximum coefficient delta | `32767` |
 | Maximum edge contribution | `2013204480` |

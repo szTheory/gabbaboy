@@ -56,15 +56,16 @@ static uint64_t ceil_div_u64(uint64_t numerator, uint64_t denominator) {
 }
 
 static int state_audio_bound(const char *case_name) {
-    const int32_t dac_min = -16384;
-    const int32_t dac_max = 14336;
+    /* Pulse and noise swing by volume * 1024; the wave channel keeps its own asymmetric mapping. */
+    const int32_t swing_max = 15 * 1024;
+    const int32_t wave_min = -16384;
+    const int32_t wave_max = 14336;
     const int32_t volume_max = 8;
-    const int32_t one_channel_min =
-        (dac_min * volume_max) / GBB_AUDIO_MIX_HEADROOM_DIV;
-    const int32_t one_channel_max =
-        (dac_max * volume_max) / GBB_AUDIO_MIX_HEADROOM_DIV;
-    const int32_t mix_min = one_channel_min * 4;
-    const int32_t mix_max = one_channel_max * 4;
+    const int32_t swing_level = (swing_max * volume_max) / GBB_AUDIO_MIX_HEADROOM_DIV;
+    const int32_t mix_min =
+        (wave_min * volume_max) / GBB_AUDIO_MIX_HEADROOM_DIV - 3 * swing_level;
+    const int32_t mix_max =
+        (wave_max * volume_max) / GBB_AUDIO_MIX_HEADROOM_DIV + 3 * swing_level;
     REQUIRE(mix_min == GBB_STATE_AUDIO_MIX_MIN);
     REQUIRE(mix_max == GBB_STATE_AUDIO_MIX_MAX);
     REQUIRE(state_audio_mix_level_valid(mix_min));

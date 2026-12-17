@@ -465,6 +465,47 @@ static int audio_volume(const char *case_name) {
     PASS();
 }
 
+/* Every channel at full scale reaches the mixer's extremes; each such machine must still save. */
+static int audio_full_mix_state(const char *case_name) {
+    /* Wave RAM is half $FF and half $00, so the wave channel visits both of its rails. */
+    static const uint8_t program[] = {
+        0x21u, 0x30u, 0xFFu, 0x06u, 0x08u, 0x3Eu, 0xFFu, 0x22u, 0x05u, 0x20u, 0xFCu,
+        0x06u, 0x08u, 0xAFu, 0x22u, 0x05u, 0x20u, 0xFCu,
+        0x3Eu, 0x77u, 0xE0u, 0x24u, 0x3Eu, 0xFFu, 0xE0u, 0x25u,
+        0x3Eu, 0x80u, 0xE0u, 0x11u, 0xE0u, 0x16u, 0xE0u, 0x1Au,
+        0x3Eu, 0xF0u, 0xE0u, 0x12u, 0xE0u, 0x17u, 0xE0u, 0x21u,
+        0x3Eu, 0x20u, 0xE0u, 0x1Cu,
+        0x3Eu, 0x34u, 0xE0u, 0x22u,
+        0x3Eu, 0x00u, 0xE0u, 0x13u, 0x3Eu, 0x55u, 0xE0u, 0x18u, 0x3Eu, 0x21u, 0xE0u, 0x1Du,
+        0x3Eu, 0x86u, 0xE0u, 0x14u, 0xE0u, 0x19u, 0xE0u, 0x1Eu,
+        0x3Eu, 0x80u, 0xE0u, 0x23u,
+        0x18u, 0xFEu
+    };
+    static gbb_audio_frame frames[64];
+    /* The program is too long for the entry point, so jump past the cartridge header. */
+    static uint8_t rom[32768];
+    memcpy(rom + 0x100u, "\xC3\x50\x01", 3u);
+    memcpy(rom + 0x150u, program, sizeof(program));
+    fix_checksum(rom);
+    gbb_instance *machine = NULL;
+    size_t size = 0u;
+    REQUIRE(gbb_create(GBB_PROFILE_DMG_CPU_B, &machine) == GBB_OK);
+    REQUIRE(gbb_load_rom(machine, rom, sizeof(rom)) == GBB_OK);
+    REQUIRE(gbb_state_size(machine, &size) == GBB_OK);
+    uint8_t *state = malloc(size);
+    REQUIRE(state != NULL);
+    for (unsigned step = 0u; step < 2000u; ++step) {
+        size_t count = 0u;
+        /* An odd half-dot budget moves the save point across the channel phases. */
+        (void)gbb_run_audio(machine, UINT64_C(1009), frames, 64u, &count);
+        REQUIRE(gbb_save_state(machine, state, size) == GBB_OK);
+        REQUIRE(gbb_load_state(machine, state, size) == GBB_OK);
+    }
+    free(state);
+    gbb_destroy(machine);
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -479,5 +520,6 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_saturation") == 0) return audio_saturation(case_name);
     if (strcmp(case_name, "audio_api_edges") == 0) return audio_api_edges(case_name);
     if (strcmp(case_name, "audio_volume") == 0) return audio_volume(case_name);
+    if (strcmp(case_name, "audio_full_mix_state") == 0) return audio_full_mix_state(case_name);
     return 2;
 }

@@ -684,7 +684,7 @@ target_link_libraries(test_audio PRIVATE GabbaBoy::core)
 target_compile_features(test_audio PRIVATE c_std_17)
 set_target_properties(test_audio PROPERTIES C_EXTENSIONS OFF)
 foreach(case tracer capacity signal fractional_edges partition filter
-             rounding saturation api_edges volume)
+             rounding saturation api_edges volume full_mix_state)
   add_test(NAME audio_${case} COMMAND test_audio audio_${case})
 endforeach()
 
