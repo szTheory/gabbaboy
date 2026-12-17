@@ -27,9 +27,10 @@ GATES="$ROOT/tests/scripts/verify-release-gates.py"
 V020_EXPECTED=ab301aa69b1f085050fd66bf7b1378863a0821f2
 LIMITS_BASE_REV=947d6a9d177af6c04a5f9ea6abcc2c470ab9be57
 ROMS=(tracer libbet visible-demo)
-# Lines added to the seeded patch: about 12 Ir per half-dot. The iteration count per half-dot is sized from the
-# first hosted gate run's ratio margin; override with GBB_SEED_ITERS_PER_HALF_DOT when resizing.
-SEED_ITERS_PER_HALF_DOT=${GBB_SEED_ITERS_PER_HALF_DOT:-2}
+# Lines added to the seeded patch: about 6 Ir per half-dot and iteration. The count is sized so the seeded tree
+# clears ir_ratio_limit with margin (1.140 against 1.10 on Linux x86_64, gcc 13.3, when head measured 1.009);
+# override with GBB_SEED_ITERS_PER_HALF_DOT when resizing.
+SEED_ITERS_PER_HALF_DOT=${GBB_SEED_ITERS_PER_HALF_DOT:-5}
 SEED_ANCHOR='static void advance_devices_to(gbb_instance *m, uint64_t target) {'
 BUILD_COMMAND='cmake -S $REV -B $BUILD -DCMAKE_BUILD_TYPE=Release; validate CMAKE_PROJECT_VERSION with cmake/StateVersion.cmake; cc -std=c17 -O3 -DNDEBUG -DGBB_STATE_RELEASE_MAJOR=$MAJOR -DGBB_STATE_RELEASE_MINOR=$MINOR -DGBB_STATE_RELEASE_PATCH=$PATCH -I$REV/include $HARNESS $REV/src/core/*.c'
 
