@@ -338,9 +338,11 @@ timer_tac_write
 timer_tima_collision
 timer_tma_collision
 audio_tracer
+audio_boundary_edges
 audio_capacity
 audio_no_alloc
 audio_signal
+audio_step_table
 audio_fractional_edges
 audio_partition
 audio_filter

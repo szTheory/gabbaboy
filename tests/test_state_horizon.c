@@ -700,7 +700,7 @@ static int horizon_closure(size_t shard, size_t shard_count) {
                 const uint64_t completed = GBB_AUDIO_EVENT_TAPS - 1u - offset;
                 const uint64_t past =
                     (completed * GBB_AUDIO_CLOCK_HALF_DOTS + phase) /
-                    GBB_AUDIO_SAMPLE_RATE;
+                    GBB_AUDIO_SAMPLE_RATE + 1u;
                 REQUIRE_CASE(past <= UINT64_MAX /
                              GBB_STATE_AUDIO_MAX_EDGE_CONTRIBUTION,
                              "fixture: ring boundary multiplication overflow");

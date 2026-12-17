@@ -1081,7 +1081,7 @@ def source_digest(root: Path, rev: str) -> tuple[str, str, str]:
     treatment_end = core.find("};", treatment_start) + 2 if treatment_start >= 0 else -1
     fields_start = core.find("static const state_field_descriptor STATE_FIELDS[]")
     fields_end = core.find("};", fields_start) + 2 if fields_start >= 0 else -1
-    audio_start = core.find("static const int16_t audio_step_q15")
+    audio_start = core.find("static const int32_t audio_step_q15")
     audio_end = core.find("};", audio_start) + 2 if audio_start >= 0 else -1
     if min(treatment_start, treatment_end, fields_start, fields_end, audio_start, audio_end) < 0:
         raise ContractError("field descriptor/range source markers are missing")

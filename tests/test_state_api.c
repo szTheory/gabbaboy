@@ -78,7 +78,7 @@ static int state_audio_bound(const char *case_name) {
     uint64_t max_coefficient_delta = 0u;
     for (unsigned phase = 0u; phase < GBB_AUDIO_EVENT_PHASES; ++phase) {
         for (unsigned tap = 0u; tap < GBB_AUDIO_EVENT_TAPS; ++tap) {
-            const int32_t difference = (int32_t)audio_step_q15[phase][tap] - 32767;
+            const int32_t difference = audio_step_q15[phase][tap] - 32767;
             const uint64_t magnitude = difference < 0
                 ? (uint64_t)(-(int64_t)difference) : (uint64_t)difference;
             if (magnitude > max_coefficient_delta) max_coefficient_delta = magnitude;
@@ -113,7 +113,7 @@ static int state_audio_bound(const char *case_name) {
 
     REQUIRE(max_edge_contribution <= UINT64_MAX / expected_lifetime_ticks);
     const uint64_t max_ring_lifetime = max_edge_contribution * expected_lifetime_ticks;
-    REQUIRE(max_ring_lifetime == UINT64_C(5278988881920));
+    REQUIRE(max_ring_lifetime == UINT64_C(6065535713280));
     REQUIRE(max_ring_lifetime < (uint64_t)INT64_MAX);
     const uint64_t mix_scaled = UINT64_C(32768) * UINT64_C(32768);
     REQUIRE(max_ring_lifetime <= (uint64_t)INT64_MAX - mix_scaled - UINT64_C(16384));
@@ -138,11 +138,13 @@ static int state_audio_bound(const char *case_name) {
             for (size_t p = 0u; p < sizeof(phase_probes) / sizeof(phase_probes[0]); ++p) {
                 const uint64_t phase = phase_probes[p];
                 if (phase >= GBB_AUDIO_CLOCK_HALF_DOTS) continue;
+                /* The half-dot completing a sample adds its edge after the consume, so it counts
+                 * toward the past of the next interval and not toward the future of this one. */
                 const uint64_t past_ticks =
-                    (completed * GBB_AUDIO_CLOCK_HALF_DOTS + phase) / GBB_AUDIO_SAMPLE_RATE;
+                    (completed * GBB_AUDIO_CLOCK_HALF_DOTS + phase) / GBB_AUDIO_SAMPLE_RATE + 1u;
                 const uint64_t future_ticks = ceil_div_u64(
                     ((uint64_t)offset + 1u) * GBB_AUDIO_CLOCK_HALF_DOTS - phase,
-                    GBB_AUDIO_SAMPLE_RATE);
+                    GBB_AUDIO_SAMPLE_RATE) - 1u;
                 REQUIRE(past_ticks + future_ticks <= expected_lifetime_ticks);
                 REQUIRE(past_ticks <= UINT64_MAX / max_edge_contribution);
                 const uint64_t accepted_limit = past_ticks * max_edge_contribution;
