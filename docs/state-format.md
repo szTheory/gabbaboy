@@ -506,3 +506,7 @@ write, so the serialized machine can now sit in states the earlier core could
 not reach. Format 2/behavior 2 states written before Phase 31 are rejected as
 unsupported before their body is parsed or applied. Battery saves remain the
 cross-version persistence path.
+
+Release 0.6.0 advances the release token and retains format version 2 and
+behavior version 3. Native states load in the exact release and game that
+wrote them. Battery saves keep their existing persistence format.

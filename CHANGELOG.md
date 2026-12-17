@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.0](https://github.com/szTheory/gabbaboy/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+GabbaBoy v0.6.0 adds a Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.0/docs/steam-deck.md).
+
+- GabbaBoy refuses save states from another release or game ROM. Use in-game saves to carry progress between releases and keep the game's `.srm` file across updates.
+- Restoring an older same-release state also restores its older cartridge RAM and RTC and can roll back progress. A frontend can preserve its existing save memory by enabling that option and writing the pre-load RAM and RTC buffers back after the state callback.
+- Save states load only in the exact GabbaBoy release that wrote them.
+- Host mode is POSIX-only; Windows refuses `--save-dir`.
+- No CGB game-level evidence exists. The macOS player archive is unsigned and not notarized.
+- [v0.6.0 support ledger](https://github.com/szTheory/gabbaboy/blob/v0.6.0/docs/support/v0.6.0.md)
+- Instruction count: +9.6% versus v0.2.0 (receipt: tests/baseline/perf-attribution-v1.json; measured at f80bdf54c6c7).
+- The Ir attribution figure was measured at f80bdf54c6c7 on main before the release commit; the release-binding Ir check is the perf-gate receipt verified at the tagged source.
+
+### Features
+
+* **libretro:** serialize and restore state within the same release and game ([#182](https://github.com/szTheory/gabbaboy/issues/182)) ([f232300](https://github.com/szTheory/gabbaboy/commit/f232300abae47af24110e4c0506adddca8e2a7da))
+* package GabbaBoy for Steam Deck ([#183](https://github.com/szTheory/gabbaboy/issues/183)) ([b059716](https://github.com/szTheory/gabbaboy/commit/b059716f3f575ce0055e1477369f70eb53194a6a))
+
+
+### Bug Fixes
+
+* **ci:** skip budget ref lookup when the base keeps planning in a private submodule ([#179](https://github.com/szTheory/gabbaboy/issues/179)) ([1a1401b](https://github.com/szTheory/gabbaboy/commit/1a1401b98c958600fa8c765563522d32e8ae5418))
+
 ## [0.5.0](https://github.com/szTheory/gabbaboy/compare/v0.4.0...v0.5.0) (2026-12-14)
 
 GabbaBoy v0.5.0 improves software emulation of DMG pixel transfer, including the fetch FIFO, window restarts, and object timing. The historical external DMG timing run executed four ROMs and recorded zero passes. CGB mode-3 timing and physical-console behavior remain outside the qualified scope.

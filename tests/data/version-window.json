@@ -1,11 +1,43 @@
 {
   "schema_version": 1,
   "kind": "release-version-window",
-  "state": "inactive",
-  "release_version": null,
-  "intended": null,
-  "managed_inputs": null,
-  "generated": null,
-  "review": null,
-  "rehearsal": null
+  "state": "active",
+  "release_version": "0.6.0",
+  "intended": {
+    "head": "984c54eefb603783f00a24aa4c799058e575daba",
+    "base": "b059716f3f575ce0055e1477369f70eb53194a6a"
+  },
+  "managed_inputs": {
+    "release-please-config.json": "3c8306dbb75da6bf41f801e3e2c01495d3de069f2cedb079da3a6d7453c073d0",
+    "tests/baseline/state-goldens-v1.json": "4fe3214743e0bcee51a7b633e8ec614a996b8ba97bff9c302fc31c27bbf3ca44",
+    "tests/data/cgb-candidates/potion-panic.json": "ed7c39b8c17f92c53595b7f8ec038d9ae60bf8b2fd740950febca6ce32e295a4",
+    "tests/data/cgb-candidates/ucity-1.3.json": "8ee1aac535f56b36208d41d63a7c0107afdcd1c833225d62ad59210eae51a11c",
+    "tests/data/release-disclosure.json": "a0e89969b1254de467477190da16adf5b8dc725433df0d4ebbd75c5d6a954285",
+    "tests/data/state-compatibility.json": "2416ef854c707378e88b1aabbff441d4b208406a99ea8bc5f9d3f9ec05a35095",
+    "tests/data/support-claims-v0.3.json": "0815d8c04eea8dcac522311bd84d3202c2c91bad9dfe146905cc6df7d2051d0c",
+    "tests/data/support-claims-v0.4.json": "f0c7fb9c70547899880d54209b194fb4d3e0b332111d5bb1c3424db21cf50bc7",
+    "tests/external/diagnostic-assessment.json": "0775c95aeb6b39a6da50cfb5787c9caa4ad43fd7dfa2c274be1284ebe307d1be",
+    "tests/external/gbmicrotest-inventory.json": "7050d516d09e3e543a83e6c2c7ab8f66f69b470de4adc9fd3defd94d4e4d81da",
+    "tests/scripts/verify-support-ledger.py": "e29f620310f4a8043658ad8e060850bd04b083c66740a94ca242e1c4bb188b89",
+    "tests/scripts/verify-v02-adoption.py": "2384e956aa97d6cb53f7dbdfcc30b176c0a102a47b7015a7fea6c64353df03dc"
+  },
+  "generated": {
+    "files": {
+      ".release-please-manifest.json": "c7f86321c9c7ce4670670338475c442c0e95b9cca8dcc57846a8cccfb096b11a",
+      "CHANGELOG.md": "a4347d9a16b02d70e0c09c9d77ab9ad2ab4e51ed72ead94f19c168c129fb934d",
+      "CMakeLists.txt": "c6e847c7ab2d8ee2c54bba0483e3dd9df099ec6c717e849b48a33094bef254c8",
+      "docs/support/v0.6.0.md": "2b4a7faa0863d305c2c1fa08e9d4afc85008794785604f0380a9669ca055ff88"
+    },
+    "pr_body_sha256": "5feea64e82e93e42ca7b67620b8d91792be674c96732e7bb5f6b8e313ef70b72"
+  },
+  "review": {
+    "head": "984c54eefb603783f00a24aa4c799058e575daba",
+    "pull_request": 180,
+    "ci_run_id": 49902825711
+  },
+  "rehearsal": {
+    "head": "984c54eefb603783f00a24aa4c799058e575daba",
+    "ref": "rehearsal/v0.6.0",
+    "run_id": 49902814693
+  }
 }

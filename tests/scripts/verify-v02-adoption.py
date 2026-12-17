@@ -185,6 +185,7 @@ DEFAULT_IGNORABLE_CODEPOINT_RANGES_UCD_18_0 = (
 DEFAULT_IGNORABLE_CODEPOINT_STARTS_UCD_18_0 = tuple(
     start for start, _ in DEFAULT_IGNORABLE_CODEPOINT_RANGES_UCD_18_0
 )
+NON_ASCII_CHARACTER = re.compile(r"[^\x00-\x7f]")
 DEFAULT_IGNORABLE_CLAIM_SEPARATORS = (
     ("combining-grapheme-joiner", "\u034f"),
     ("hangul-filler", "\u3164"),
@@ -204,6 +205,7 @@ COMMONMARK_CHARACTER_REFERENCE = re.compile(
 )
 # Match odd runs of backslashes immediately before a CommonMark line ending.
 COMMONMARK_HARD_LINE_BREAK = re.compile(r"(?<!\\)(?:\\\\)*\\(?=\r\n|\r|\n)")
+COMMONMARK_EMPHASIS_MARKER = re.compile(r"[*_]")
 COMMONMARK_HARD_BREAK_GAME_CLAIMS = (
     ("backslash-lf", "CGB\\\ngame passes all acceptance checks."),
     ("backslash-cr", "CGB\\\rgame passes all acceptance checks."),
@@ -276,9 +278,10 @@ def normalize_commonmark_emphasis(text: str) -> str:
         return backslashes % 2 == 1
 
     cursor = 0
-    while cursor < len(text):
-        marker = text[cursor]
-        if marker not in "*_" or escaped(cursor):
+    while match := COMMONMARK_EMPHASIS_MARKER.search(text, cursor):
+        cursor = match.start()
+        marker = match[0]
+        if escaped(cursor):
             cursor += 1
             continue
         end = cursor + 1
@@ -365,9 +368,9 @@ def unsupported_game_claim_match(text: str) -> re.Match[str] | None:
     text = COMMONMARK_HARD_LINE_BREAK.sub(" ", text)
     text = decode_commonmark_character_references(text)
     text = normalize_commonmark_emphasis(text)
-    claim_text = "".join(
-        char for char in text
-        if not is_invisible_claim_separator(char)
+    # ASCII contains neither format characters nor default-ignorable code points.
+    claim_text = NON_ASCII_CHARACTER.sub(
+        lambda match: "" if is_invisible_claim_separator(match[0]) else match[0], text
     )
     return UNSUPPORTED_GAME_CLAIM.search(claim_text)
 
