@@ -4789,9 +4789,9 @@
   },
   "schema": "ppu-cost-workload-v1",
   "source_blobs": {
-    "src/core/gabbaboy.c": "1c17f865e15e1fa8820b175b8cd81db50a3008ea",
-    "tests/CMakeLists.txt": "6258854253802b8f18cba9dbf94cf60da8c4ccf4",
-    "tests/expected-tests.txt": "d2ecb8b6e00c0ba1d8e9593368552e4671079285",
+    "src/core/gabbaboy.c": "892ab63d373ff2dd38528b43b7b5ddc1e3bfe8e3",
+    "tests/CMakeLists.txt": "8dd00b9d1c5f52ffe469d3e08c85c0b02a881b3c",
+    "tests/expected-tests.txt": "2d69b8c8e134726c109dcd718bf5228a92d65e90",
     "tests/measure_ppu.c": "59fbc00c9ec1c41fc1449eec56765f0cfebdd371",
     "tests/scripts/verify-ppu-cost.py": "9ccc437f77b3cb0b9460f6b455ffd30c9a68f166"
   },
