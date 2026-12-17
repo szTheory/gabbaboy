@@ -258,7 +258,7 @@ contexts at the exact open-PR head SHA.
 
 Public builds and tests use the public checkout. Maintainers with access to the private planning repository can initialize it with `git submodule update --init .planning` before running OpenGSD. Run `python3 -I tests/scripts/check-private-planning.py` to verify active planning records locally.
 
-Use `scripts/commit-planning.sh "Describe the planning change" .planning/STATE.md` with the files you changed. Push the planning commit to the private repository before updating the public repository's submodule pointer. Public checks that need historical planning evidence read the immutable release identified in `tests/data/published-planning-revision.txt`.
+Use `scripts/commit-planning.sh "Describe the planning change" .planning/STATE.md` with the files you changed. It also pushes the planning commit, after confirming that the remote is private, and exits with an error if it could not. Update the public repository's submodule pointer only after that push succeeds. Public checks that need historical planning evidence read the immutable release identified in `tests/data/published-planning-revision.txt`.
 
 ### Pull requests and preview packages
 

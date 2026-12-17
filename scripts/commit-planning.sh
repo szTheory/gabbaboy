@@ -42,3 +42,18 @@ if [[ "$(git -C "$planning" rev-parse HEAD)" == "$before" ]]; then
   echo 'No planning commit was created.' >&2
   exit 1
 fi
+
+# Push only to a remote that GitHub confirms is private; planning records must never reach a public repository.
+# Every failure here leaves the commit in place locally and exits non-zero.
+unpushed() {
+  echo "Planning commit was created but NOT pushed: $1" >&2
+  exit 1
+}
+branch=$(git -C "$planning" symbolic-ref --quiet --short HEAD) || unpushed 'the planning submodule is on a detached HEAD.'
+url=$(git -C "$planning" remote get-url --push origin) || unpushed 'the planning submodule has no origin remote.'
+[[ "$url" =~ ^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] ||
+  unpushed 'origin is not a github.com repository, so its visibility cannot be checked.'
+slug=${BASH_REMATCH[2]%.git}
+private=$(gh repo view "$slug" --json isPrivate --jq .isPrivate) || unpushed 'could not read the remote visibility with gh.'
+[[ "$private" == true ]] || unpushed "origin ($slug) is not private."
+git -C "$planning" push origin "HEAD:refs/heads/$branch" || unpushed 'git push failed.'
