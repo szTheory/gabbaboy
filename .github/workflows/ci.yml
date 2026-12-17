@@ -822,19 +822,19 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: phase3-player-candidate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/player-candidate
+          path: ${{ runner.temp }}/player-candidate
       - name: Verify downloaded package bytes and create consumer receipt
         env:
           GBB_EXPECTED_SOURCE_REVISION: ${{ inputs.source_sha }}
           GBB_EXPECTED_BUILD_RUN_ID: ${{ github.run_id }}
           GBB_EXPECTED_BUILD_RUN_ATTEMPT: ${{ github.run_attempt }}
-          GBB_VERIFIED_OUTPUT_DIR: ${{ github.workspace }}/build/verified-player-artifact
-        run: bash tests/scripts/verify-phase3-player.sh --verify-package build/player-candidate
+          GBB_VERIFIED_OUTPUT_DIR: ${{ runner.temp }}/verified-player-artifact
+        run: bash tests/scripts/verify-phase3-player.sh --verify-package "$RUNNER_TEMP/player-candidate"
       - name: Upload qualified macOS player preview and receipt
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: preview-player-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build/verified-player-artifact/*
+          path: ${{ runner.temp }}/verified-player-artifact/*
           retention-days: 14
           if-no-files-found: error
 

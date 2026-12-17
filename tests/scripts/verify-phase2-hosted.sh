@@ -49,11 +49,10 @@ required_names=$(jq -r '.[].name' <<<"$required_json" | sort -u | paste -sd, -)
 
 # Pin the phase's required contexts explicitly. PR #2 is stacked on a phase
 # branch without GitHub branch protection, so `gh pr checks --required` is empty.
+# Pull requests run Linux only. A pass here says nothing about macOS or Windows.
 required_contexts=(
   required-native
   native-linux-x64
-  native-macos-arm64
-  native-windows-x64
   linux-asan-ubsan
   cmake-floor-3.25.3
   fixture-repro
@@ -102,11 +101,11 @@ assert_run() {
 
 ci_run_id=$(find_successful_run ci)
 [ -n "$ci_run_id" ] || fail "No completed successful pull-request CI run exists for $pr_sha."
-assert_run "$ci_run_id" ci '["native-linux-x64","native-macos-arm64","native-windows-x64","linux-asan-ubsan","cmake-floor-3.25.3","required-native"]' "CI"
+assert_run "$ci_run_id" ci '["native-linux-x64","linux-asan-ubsan","cmake-floor-3.25.3","required-native"]' "CI"
 
 fixture_run_id=$(find_successful_run fixture-repro)
 [ -n "$fixture_run_id" ] || fail "No completed successful pull-request fixture-repro run exists for $pr_sha."
 assert_run "$fixture_run_id" fixture-repro '["fixture-repro","mooneye-original-repro","mooneye-candidate-repro"]' "Fixture reproduction"
 
-printf 'PASS repository=%s pr=%s source_sha=%s required_contexts=%s ci_run=%s fixture_run=%s pr_url=%s\n' \
+printf 'PASS platforms=linux-only repository=%s pr=%s source_sha=%s required_contexts=%s ci_run=%s fixture_run=%s pr_url=%s\n' \
   "$repository" "$pr_number" "$pr_sha" "$required_names" "$ci_run_id" "$fixture_run_id" "$pr_url"
