@@ -15,8 +15,8 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/gabbaboy-flatpak.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 unavailable() {
-  printf 'libretro-flatpak unavailable: %s\n' "$1"
-  exit 0
+  printf 'libretro-flatpak unavailable: %s\n' "$1" >&2
+  exit 1
 }
 
 digest=$(sha256sum "$assets/$archive_name")
