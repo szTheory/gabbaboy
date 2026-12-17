@@ -63,7 +63,10 @@ guest work.
 
 The core uses an original per-instance fixed-point edge resampler. It detects
 mixed-level changes at emulated half-dot resolution, selects one of eight
-fractional phases, and accumulates a bounded 16-frame Q15 step response. Each
+fractional phases, and accumulates a bounded 16-frame Q15 step response. The
+responses are linear ramps of at most eight samples, not a windowed-sinc kernel;
+each later phase starts 1/16 of the step lower. An earlier table lacked the
+eighth row, so edges in that phase arrived 16 samples late. Each
 completed output frame consumes one event-ring slot. The static response table
 uses signed 64-bit accumulation, saturating s16 conversion, and no runtime
 table generation, allocation, or external DSP package.
@@ -98,8 +101,9 @@ fractional-edge vectors have explicit peak, settling, and phase expectations.
 They cover those listed inputs only; they do not claim general passband ripple,
 alias rejection at every frequency, or perceived quality. The signal-vector
 digest is FNV-1a 64 `202a3e9f96f3cead`; the authored guest partition digest is
-`35d72117f0cb6f4d` (it was `c89a0db6f083c345` before pulse and noise were centred
-on zero, and `b5bb127cdda6a035` before the mixer headroom divide).
+`17e8ef82066fc2d5` (it was `35d72117f0cb6f4d` before the eighth phase row,
+`c89a0db6f083c345` before pulse and noise were centred on zero, and
+`b5bb127cdda6a035` before the mixer headroom divide).
 
 ## SDL player behavior
 
