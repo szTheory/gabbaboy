@@ -154,6 +154,12 @@ and the measured reproduction elapsed times are recorded in the plan summary.
 
 ## Latest local complete receipt
 
+The counts below belong to the named source revision. Later APU corrections are
+recorded in `tests/data/samesuite-apu-current.json`, which the receipt applies
+over the frozen APU dispositions; with it, one more SameSuite case passes (26
+guest passes and 81 matched xfails). Current totals come from the current
+receipt.
+
 The fresh nonce-bound producer run from source revision
 `a49a90ad897fe9130278747c6cad61288c1e4411` completed CTest `108/108`: 107
 required model cases plus the aggregate SameSuite APU stream. Across the
