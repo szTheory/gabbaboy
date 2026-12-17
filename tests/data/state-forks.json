@@ -1836,7 +1836,7 @@
       "field": "apu_pulse[].sweep_timer"
     },
     {
-      "case": "generated:accepted_flags:cgb",
+      "case": "generated:apu_fields:cgb",
       "expected_observations": [
         "final-canonical-state-bytes",
         "post-load-canonical-state-bytes-or-save-status"

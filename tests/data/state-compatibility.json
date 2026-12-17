@@ -523,6 +523,52 @@
         "format_version": 2,
         "behavior_version": 4
       }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "Pulse and wave channel periods follow the hardware formulas, so serialized channel timers and phases and the mixed PCM change.",
+        "DMG post-boot NR50 and NR51, the CGB high-pass constant, trigger duty phase and sweep behaviour change serialized mixer and channel state.",
+        "Format 2/behavior 5 states are refused by behavior version. Battery saves remain the cross-version persistence path."
+      ],
+      "approval_basis": "Delegated orchestration under AGENTS.md applies the recorded pin-change policy to the owner-authorized APU fix; the release token cannot change in this fix.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "8246af26793e133f5d5de69ab4a7edf0aa08387b",
+      "decision": "Advance the native-state behavior token from 5 to 6 with the APU channel fixes, and keep format version 2 and release 0.6.0.",
+      "decision_refs": [
+        "DECISIONS.md#D-113",
+        "DECISIONS.md#D-120",
+        "AGENTS.md#Workflow-contract"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the state-load compatibility contract. The APU fix adds no serialized field and keeps format version 2.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "behavior-6-apu-channel-periods",
+      "kind": "behavior-change",
+      "new_golden_sha256": "b80dd517c1da2821fc3df241ca240a1689ded8ebd30fb5e3e9cd722176629f8c",
+      "old_golden_sha256": "9960e3fa42b1f4475e282b33548ade2087c1907de5aab8cecdc4073d240c62da",
+      "rationale": "A state written with the earlier channel periods holds timers above the new bound and mixer history the corrected core would not produce. The recorded policy requires a release, format or behavior token change for changed pins, and only the behavior token applies here.",
+      "required_token": "behavior_version",
+      "tokens_after": {
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        },
+        "format_version": 2,
+        "behavior_version": 6
+      },
+      "tokens_before": {
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        },
+        "format_version": 2,
+        "behavior_version": 5
+      }
     }
   ],
   "schema": "state-compatibility-v1"
