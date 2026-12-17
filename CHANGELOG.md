@@ -2,6 +2,19 @@
 
 ## [0.6.1](https://github.com/szTheory/gabbaboy/compare/v0.6.0...v0.6.1) (2026-12-17)
 
+GabbaBoy v0.6.1 corrects the sound and is the first published release with the Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.1/docs/steam-deck.md).
+
+- Releases before v0.6.1 play square-channel notes three octaves low and the wave channel one octave high.
+- v0.6.0 was never published: save states from its draft are refused, while battery saves carry over.
+- Pulse and noise loudness now follows the channel volume, sound edges are placed evenly, and the sweep, trigger phase, CGB high-pass and DMG power-up mixer are corrected. These are software-model results with no physical hardware audio evidence.
+- GabbaBoy refuses save states from another release or game ROM. Use in-game saves to carry progress between releases and keep the game's `.srm` file across updates.
+- Restoring an older same-release state also restores its older cartridge RAM and RTC and can roll back progress. A frontend can preserve its existing save memory by enabling that option and writing the pre-load RAM and RTC buffers back after the state callback.
+- Save states load only in the exact GabbaBoy release that wrote them.
+- Host mode is POSIX-only; Windows refuses `--save-dir`.
+- No CGB game-level evidence exists. The macOS player archive is unsigned and not notarized.
+- [v0.6.1 support ledger](https://github.com/szTheory/gabbaboy/blob/v0.6.1/docs/support/v0.6.1.md)
+- Instruction count: +9.6% versus v0.2.0 (receipt: tests/baseline/perf-attribution-v1.json; measured at f80bdf54c6c7).
+- The Ir attribution figure was measured at f80bdf54c6c7 on main before the release commit; the release-binding Ir check is the perf-gate receipt verified at the tagged source.
 
 ### Bug Fixes
 
