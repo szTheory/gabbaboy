@@ -20,6 +20,7 @@ extern void gbb_test_audio_kernel(gbb_instance *, const int32_t *, const int32_t
                                   size_t, gbb_audio_frame *);
 extern void gbb_test_audio_edge(gbb_instance *, int32_t, int32_t, unsigned,
                                 gbb_audio_frame *);
+extern int gbb_test_audio_clock(gbb_instance *, uint64_t, uint8_t, gbb_audio_frame *);
 
 static void fix_checksum(uint8_t *rom) {
     uint8_t sum = 0u;
@@ -223,9 +224,10 @@ static int audio_signal(const char *case_name) {
     REQUIRE(gbb_reset(machine) == GBB_OK);
     gbb_test_audio_kernel(machine, alternating, alternating, 4096u, output);
     digest = hash_frames(digest, output, 4096u);
+    /* The band limit attenuates a full-rate alternation to under a fifth instead of passing it. */
     for (size_t i = 4080u; i < 4096u; ++i) {
-        REQUIRE(output[i].left >= -32 && output[i].left <= 32);
-        REQUIRE(output[i].right >= -32 && output[i].right <= 32);
+        REQUIRE(output[i].left >= -16384 / 5 && output[i].left <= 16384 / 5);
+        REQUIRE(output[i].right >= -16384 / 5 && output[i].right <= 16384 / 5);
     }
     printf("# PCM reference digest (FNV-1a 64): %016llx\n",
            (unsigned long long)digest);
@@ -233,32 +235,75 @@ static int audio_signal(const char *case_name) {
     PASS();
 }
 
-/* Every event phase must place a step: a later phase shows less of it in the first sample, no phase
- * loses it, and all of them reach the full step inside the 16-sample queue. */
+/* Recovers the pre-filter level from the output by undoing the high-pass (Q15 32648, nearest). */
+static int32_t unfiltered(int32_t level, int32_t previous_output, int32_t output) {
+    const int64_t decay = (int64_t)previous_output * 32648;
+    return level + output - (int32_t)(decay >= 0 ? (decay + 16384) / 32768
+                                                 : -((-decay + 16384) / 32768));
+}
+
+/* A band-limited step rings, so its placement is its mean delay: each later phase must move it by
+ * exactly one eighth of a sample, and every phase must settle exactly inside the 16-sample queue. */
 static int audio_fractional_edges(const char *case_name) {
     const int32_t delta = 12000;
-    int32_t previous_first = delta;
+    double first_delay = 0.0;
     for (unsigned phase = 0u; phase < 8u; ++phase) {
         gbb_instance *machine = load_nops();
         REQUIRE(machine != NULL);
         int32_t output = 0, level = 0;
-        for (unsigned n = 0u; n < 18u; ++n) {
+        double delay = 0.0;
+        for (unsigned n = 0u; n < 24u; ++n) {
             gbb_audio_frame frame = {0, 0};
             gbb_test_audio_edge(machine, n == 0u ? delta : 0, n == 0u ? delta : 0, phase, &frame);
             REQUIRE(frame.left == frame.right);
-            /* Undo the output high-pass (Q15 factor 32648, rounded to nearest) to get the level. */
-            const int64_t decay = (int64_t)output * 32648;
-            const int32_t next = level + frame.left - (int32_t)(decay >= 0 ?
-                (decay + 16384) / 32768 : -((-decay + 16384) / 32768));
-            REQUIRE(next >= level && next <= delta);
-            if (n == 0u) {
-                REQUIRE(next >= delta / 32 && next < previous_first);
-                previous_first = next;
-            }
+            const int32_t next = unfiltered(level, output, frame.left);
+            REQUIRE(next >= -delta / 10 && next <= delta + delta / 10);
             if (n >= 15u) REQUIRE(next == delta);
+            delay += (double)n * (next - level) / delta;
             level = next;
             output = frame.left;
         }
+        if (phase == 0u) first_delay = delay;
+        const double error = delay - first_delay - phase / 8.0;
+        printf("# phase %u mean delay %.4f samples\n", phase, delay);
+        REQUIRE(first_delay > 6.0 && first_delay < 8.0);
+        REQUIRE(error > -0.01 && error < 0.01);
+        gbb_destroy(machine);
+    }
+    PASS();
+}
+
+/* Edges one half-dot apart must never move backwards in output time, including across the half-dot
+ * that completes a sample, and each must sit a constant delay after its own time. */
+static int audio_boundary_edges(const char *case_name) {
+    const uint64_t clock = 8388608u, rate = 48000u;
+    double previous = 0.0, offset = 0.0;
+    for (unsigned i = 0u; i < 400u; ++i) {
+        gbb_instance *machine = load_nops();
+        REQUIRE(machine != NULL);
+        const uint64_t start = clock - 100u * rate + i * rate;
+        uint64_t phase = start % clock;
+        int32_t output = 0, level = 0;
+        double delay = 0.0;
+        /* Samples are numbered by the interval they complete, with interval 0 ending at clock. */
+        unsigned samples = (unsigned)(start / clock);
+        for (unsigned half_dot = 0u; half_dot < 5000u; ++half_dot) {
+            gbb_audio_frame frame = {0, 0};
+            const int emitted = gbb_test_audio_clock(machine, phase, 15u, &frame);
+            phase = (phase + rate) % clock;
+            if (!emitted) continue;
+            const int32_t next = unfiltered(level, output, frame.left);
+            delay += (double)samples * (next - level) / 7680.0;
+            level = next;
+            output = frame.left;
+            ++samples;
+        }
+        REQUIRE(level == 7680);
+        const double after_edge = delay - (double)(start + rate) / (double)clock;
+        if (i == 0u) offset = after_edge;
+        REQUIRE(delay >= previous - 0.01);
+        REQUIRE(after_edge - offset > -0.14 && after_edge - offset < 0.14);
+        previous = delay;
         gbb_destroy(machine);
     }
     PASS();
@@ -311,15 +356,14 @@ static int audio_filter(const char *case_name) {
     gbb_audio_frame output[256] = {{0}};
     for (size_t i = 0; i < 256u; ++i) step[i] = 16384;
     gbb_test_audio_kernel(machine, step, step, 256u, output);
-    REQUIRE(output[0].left > 0);
+    REQUIRE(output[8].left > 0);
     REQUIRE(output[255].left >= 6000 && output[255].left <= 7000);
     REQUIRE(output[255].left == output[255].right);
     REQUIRE(gbb_reset(machine) == GBB_OK);
     memset(output, 0, sizeof(output));
     gbb_test_audio_kernel(machine, step, step, 1u, output);
-    REQUIRE(output[0].left > 0);
     gbb_test_audio_kernel(machine, zero, zero, 32u, output + 1u);
-    REQUIRE(output[32].left < output[0].left);
+    REQUIRE(output[7].left > 0 && output[32].left < output[7].left);
     gbb_destroy(machine);
     PASS();
 }
@@ -328,21 +372,20 @@ static int audio_rounding(const char *case_name) {
     gbb_instance *positive = load_nops();
     gbb_instance *negative = load_nops();
     REQUIRE(positive != NULL && negative != NULL);
-    const int32_t positive_step[2] = {4096, 4096};
-    const int32_t negative_step[2] = {-4096, -4096};
-    gbb_audio_frame positive_output[2] = {{0}}, negative_output[2] = {{0}};
-    gbb_test_audio_kernel(positive, positive_step, positive_step, 2u,
+    const int32_t positive_step[8] = {4096, 4096, 4096, 4096, 4096, 4096, 4096, 4096};
+    const int32_t negative_step[8] = {-4096, -4096, -4096, -4096,
+                                      -4096, -4096, -4096, -4096};
+    gbb_audio_frame positive_output[8] = {{0}}, negative_output[8] = {{0}};
+    gbb_test_audio_kernel(positive, positive_step, positive_step, 8u,
                           positive_output);
-    gbb_test_audio_kernel(negative, negative_step, negative_step, 2u,
+    gbb_test_audio_kernel(negative, negative_step, negative_step, 8u,
                           negative_output);
-    REQUIRE(positive_output[0].left == 2048 &&
-            positive_output[1].left == 4089);
-    REQUIRE(negative_output[0].left == -2048 &&
-            negative_output[1].left == -4089);
-    REQUIRE(positive_output[0].left == positive_output[0].right &&
-            positive_output[1].left == positive_output[1].right &&
-            negative_output[0].left == negative_output[0].right &&
-            negative_output[1].left == negative_output[1].right);
+    REQUIRE(positive_output[6].left == 482 && positive_output[7].left == 3614);
+    REQUIRE(negative_output[6].left == -482 && negative_output[7].left == -3614);
+    for (unsigned i = 0u; i < 8u; ++i)
+        REQUIRE(positive_output[i].left == positive_output[i].right &&
+                negative_output[i].left == negative_output[i].right &&
+                positive_output[i].left == -negative_output[i].left);
     gbb_destroy(positive);
     gbb_destroy(negative);
     PASS();
@@ -352,17 +395,17 @@ static int audio_saturation(const char *case_name) {
     gbb_instance *positive = load_nops();
     gbb_instance *negative = load_nops();
     REQUIRE(positive != NULL && negative != NULL);
-    const int32_t positive_peak[1] = {INT32_MAX};
-    const int32_t negative_peak[1] = {INT32_MIN};
-    gbb_audio_frame positive_output[1] = {{0}}, negative_output[1] = {{0}};
-    gbb_test_audio_kernel(positive, positive_peak, positive_peak, 1u,
+    const int32_t positive_peak[2] = {INT32_MAX, INT32_MAX};
+    const int32_t negative_peak[2] = {INT32_MIN, INT32_MIN};
+    gbb_audio_frame positive_output[2] = {{0}}, negative_output[2] = {{0}};
+    gbb_test_audio_kernel(positive, positive_peak, positive_peak, 2u,
                           positive_output);
-    gbb_test_audio_kernel(negative, negative_peak, negative_peak, 1u,
+    gbb_test_audio_kernel(negative, negative_peak, negative_peak, 2u,
                           negative_output);
-    REQUIRE(positive_output[0].left == INT16_MAX &&
-            positive_output[0].right == INT16_MAX);
-    REQUIRE(negative_output[0].left == INT16_MIN &&
-            negative_output[0].right == INT16_MIN);
+    REQUIRE(positive_output[1].left == INT16_MAX &&
+            positive_output[1].right == INT16_MAX);
+    REQUIRE(negative_output[1].left == INT16_MIN &&
+            negative_output[1].right == INT16_MIN);
     gbb_destroy(positive);
     gbb_destroy(negative);
 
@@ -531,6 +574,7 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_capacity") == 0) return audio_capacity(case_name);
     if (strcmp(case_name, "audio_signal") == 0) return audio_signal(case_name);
     if (strcmp(case_name, "audio_fractional_edges") == 0) return audio_fractional_edges(case_name);
+    if (strcmp(case_name, "audio_boundary_edges") == 0) return audio_boundary_edges(case_name);
     if (strcmp(case_name, "audio_partition") == 0) return audio_partition(case_name);
     if (strcmp(case_name, "audio_filter") == 0) return audio_filter(case_name);
     if (strcmp(case_name, "audio_rounding") == 0) return audio_rounding(case_name);

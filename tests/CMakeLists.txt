@@ -683,10 +683,14 @@ add_executable(test_audio test_audio.c)
 target_link_libraries(test_audio PRIVATE GabbaBoy::core)
 target_compile_features(test_audio PRIVATE c_std_17)
 set_target_properties(test_audio PROPERTIES C_EXTENSIONS OFF)
-foreach(case tracer capacity signal fractional_edges partition filter
+foreach(case tracer capacity signal fractional_edges boundary_edges partition filter
              rounding saturation api_edges volume full_mix_state)
   add_test(NAME audio_${case} COMMAND test_audio audio_${case})
 endforeach()
+
+add_test(NAME audio_step_table COMMAND "${Python3_EXECUTABLE}" -I
+  "${PROJECT_SOURCE_DIR}/tests/scripts/generate-audio-step.py" --check "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
+set_tests_properties(audio_step_table PROPERTIES TIMEOUT 30)
 
 add_library(gabbaboy_core_alloc_probe OBJECT "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
 target_include_directories(gabbaboy_core_alloc_probe PRIVATE "${PROJECT_SOURCE_DIR}/include")

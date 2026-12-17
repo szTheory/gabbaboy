@@ -123,8 +123,8 @@ invariant, not as a guessed general-purpose numeric range:
 |---|---:|
 | Audio mix level | `-31232..30208` |
 | Maximum mix delta | `61440` |
-| Maximum coefficient delta | `30719` |
-| Maximum edge contribution | `1887375360` |
+| Maximum coefficient delta | `35296` |
+| Maximum edge contribution | `2168586240` |
 | Maximum single edge half-dot lifetime | `2797` |
 | Maximum ring lifetime envelope | `5630932930560` |
 | High-pass input/output history | `INT16_MIN..INT16_MAX` |
