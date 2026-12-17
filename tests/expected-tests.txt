@@ -348,6 +348,7 @@ audio_rounding
 audio_saturation
 audio_api_edges
 audio_volume
+audio_full_mix_state
 apu_pulse
 apu_mixer
 apu_sequencer
