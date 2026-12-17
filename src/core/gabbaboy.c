@@ -1250,9 +1250,12 @@ static void audio_current_mix(const gbb_instance *m, int32_t *left, int32_t *rig
         const apu_pulse_channel *pulse = &m->apu_pulse[i];
         const uint8_t duty = (uint8_t)(pulse->duty_length >> 6);
         int32_t sample = 0;
-        if (pulse->enabled && pulse->volume != 0u &&
-            ((duty_pattern[duty] >> pulse->phase) & 1u) != 0u)
-            sample = (int32_t)pulse->volume * 2048 - 16384;
+        /* An enabled channel's DAC is driven on both halves of the wave: digital 0 is the bottom
+         * of its range, not the midpoint, so loudness follows the volume. */
+        if (pulse->enabled) {
+            const int high = (duty_pattern[duty] >> pulse->phase) & 1u;
+            sample = (high ? (int32_t)pulse->volume : 0) * 2048 - 16384;
+        }
         if ((m->apu_nr51 & (1u << i)) != 0u)
             *right += sample * (int32_t)((m->apu_nr50 & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
         if ((m->apu_nr51 & (1u << (i + 4u))) != 0u)
@@ -1269,9 +1272,8 @@ static void audio_current_mix(const gbb_instance *m, int32_t *left, int32_t *rig
     if ((m->apu_nr51 & 0x40u) != 0u)
         *left += wave_sample * (int32_t)(((m->apu_nr50 >> 4) & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
     int32_t noise_sample = 0;
-    if (m->apu_noise.enabled && m->apu_noise.volume != 0u &&
-        (m->apu_noise.lfsr & 1u) == 0u)
-        noise_sample = (int32_t)m->apu_noise.volume * 2048 - 16384;
+    if (m->apu_noise.enabled)
+        noise_sample = ((m->apu_noise.lfsr & 1u) == 0u ? (int32_t)m->apu_noise.volume : 0) * 2048 - 16384;
     if ((m->apu_nr51 & 0x08u) != 0u)
         *right += noise_sample * (int32_t)((m->apu_nr50 & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
     if ((m->apu_nr51 & 0x80u) != 0u)
