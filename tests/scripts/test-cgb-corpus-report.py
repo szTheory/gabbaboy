@@ -138,6 +138,51 @@ class CorpusReportCorpusTests(unittest.TestCase):
         self.assertEqual(len(context["cases"]), 107)
         self.assertEqual(context["assertion_rows"], 4959)
         self.assertEqual(set(context["case_by_test"]), set(context["test_names"]))
+        self.check_apu_current_mismatch_count(context)
+
+    def check_apu_current_mismatch_count(self, context):
+        report = REPORTER_IMPL
+        items = {item["source"]["source_path"].removesuffix(".asm"): item
+                 for item in context["cases"].values()
+                 if item["source"]["source_path"].startswith("apu/")}
+        blocks = {item["case"]["test_binding"]["ctest_name"]:
+                  {"output": "TAP version 13\n1..1\nok APU membership identity present"}
+                  for item in items.values()}
+
+        def stream(drift_alias=None):
+            lines, passes, total = [], 0, 0
+            for alias, item in items.items():
+                rows = item["case"]["assertion_contract"]["rows"]
+                wrong = item.get("mismatched_bytes", int(report.case_expected_xfail(item)))
+                wrong -= alias == drift_alias
+                status = "xfail" if wrong else "pass"
+                passes += not wrong
+                total += len(rows)
+                for index, row in enumerate(rows):
+                    expected = row["author_expected"]
+                    observed = f"{int(expected, 16) ^ 1:02x}" if index < wrong else expected
+                    lines.append(f"samesuite-apu assertion case={alias} id={row['id']} "
+                                 f"author_expected={expected} observed={observed} "
+                                 f"status={'mismatch' if index < wrong else 'match'}")
+                lines.append(
+                    f"samesuite-apu guest-result case={alias} author_expectation=P "
+                    f"observed={'F' if wrong else 'P'} evaluator_status={status} "
+                    f"evaluator_disposition={'expected-failure' if wrong else 'pass'} terminal=1 "
+                    f"elapsed_half_dots=1 run_calls=1 assertions={len(rows)} "
+                    f"assertion_set={'mismatch' if wrong else 'match'} "
+                    f"signature_sha256={report.expected_signature(item)} test_sample_corruption=disabled")
+            lines.append(f"samesuite-apu suite pass cases=70 pass={passes} xfail={70 - passes} "
+                         f"assertions={total} model=CGB-CPU-E mode=native speed=normal boot=bootless")
+            return "\n".join(lines) + "\n"
+
+        try:
+            self.assertEqual(len(report._normalize_apu_suite(context, stream(), blocks)), 70)
+        except report.ReportError as exc:
+            self.fail("clean stream rejected: " + exc.code)
+        alias = next(name for name, item in items.items() if item.get("mismatched_bytes", 0) > 1)
+        with self.assertRaises(report.ReportError) as raised:
+            report._normalize_apu_suite(context, stream(alias), blocks)
+        self.assertEqual(raised.exception.code, "expected-failure-mismatch-count-changed")
 
 
 class CorpusReportNativeExecutableTests(unittest.TestCase):

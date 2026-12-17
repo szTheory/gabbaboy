@@ -28,6 +28,7 @@ CTEST_COMMAND = os.environ.get("GBB_CTEST_COMMAND", "ctest")
 SCHEMA = "gabbaboy-cgb-corpus-receipt-v1"
 MAX_CASES = 4096
 MAX_ASSERTIONS = 65536
+APU_CURRENT_PATH = "tests/data/samesuite-apu-current.json"
 MAX_EVENT_BYTES = 4096
 MAX_STREAM_BYTES = 16 * 1024 * 1024
 MAX_RECEIPT_BYTES = 32 * 1024 * 1024
@@ -183,6 +184,7 @@ def covered_dirty_digest(extra_paths: tuple[str, ...] = ()) -> str:
         "tests/test_samesuite_apu.c",
         "tests/test_samesuite_hdma.c",
         "tests/external/cgb-corpus-inventory.json",
+        APU_CURRENT_PATH,
         "fixtures/mooneye-cgb/manifest.json",
         "fixtures/age/manifest.json",
         "fixtures/samesuite/manifest.json",
@@ -309,6 +311,25 @@ def build_identity(build_dir: Path, contract: dict) -> dict:
     }
 
 
+def apply_apu_current(cases: dict) -> None:
+    """Replace frozen APU dispositions with the current-core observations the C harness uses."""
+    current = bounded_json(ROOT / APU_CURRENT_PATH).get("cases")
+    if type(current) is not dict or not current:
+        raise ReportError("apu-current-shape")
+    for alias, row in current.items():
+        item = cases.get("samesuite:" + alias + ".asm")
+        if (item is None or type(row) is not dict or row.get("status") not in ("pass", "xfail") or
+                not re.fullmatch(r"[0-9a-f]{64}", str(row.get("signature_sha256", ""))) or
+                type(row.get("mismatched_bytes")) is not int or
+                (row["mismatched_bytes"] == 0) != (row["status"] == "pass")):
+            raise ReportError("apu-current-shape")
+        value = "pass" if row["status"] == "pass" else "expected-failure"
+        item["case"] = dict(item["case"], evaluator_disposition=dict(
+            item["case"]["evaluator_disposition"], state=value, value=value,
+            signature_sha256=row["signature_sha256"]))
+        item["mismatched_bytes"] = row["mismatched_bytes"]
+
+
 def load_corpus_context() -> dict:
     inventory_path = ROOT / "tests/external/cgb-corpus-inventory.json"
     inventory = bounded_json(inventory_path, 8 * 1024 * 1024)
@@ -376,6 +397,7 @@ def load_corpus_context() -> dict:
         output_names.add(rel_output)
         case_by_id[cid] = {"case": case, "output": output, "source": source}
         case_by_test[name] = cid
+    apply_apu_current(case_by_id)
     expected_data = bounded_read(ROOT / "tests/expected-tests.txt", 1024 * 1024)
     expected_names = expected_data.decode("utf-8", "strict").splitlines()
     expected_names = [name.strip() for name in expected_names if name.strip() and not name.lstrip().startswith("#")]
@@ -426,6 +448,7 @@ def full_build_identity(build_dir: Path, context: dict) -> dict:
     paths.update({
         "tests/external/cgb-corpus-inventory.json",
         "tests/external/cgb-apu-dispositions.json",
+        APU_CURRENT_PATH,
         "tests/external/cgb-ppu-dispositions.json",
         "tests/external/cgb-speed-dispositions.json",
         "fixtures/age/manifest.json",
@@ -1169,6 +1192,8 @@ def _normalize_apu_suite(context: dict, suite_output: str, blocks_by_name: dict)
                 "observed_result": observed_result,
                 "evaluator_status": "xfail" if observed_result == "fail" and case_expected_xfail(item) else "pass",
             })
+        if "mismatched_bytes" in item and len(contracts) - matches != item["mismatched_bytes"]:
+            raise ReportError("expected-failure-mismatch-count-changed")
         observed = "pass" if matches == len(contracts) else "fail"
         status = "pass" if observed == "pass" else "xfail"
         if (fields.get("author_expectation") != "P" or fields.get("observed") != ("P" if observed == "pass" else "F") or
