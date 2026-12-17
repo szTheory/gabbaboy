@@ -1798,6 +1798,15 @@
       ]
     },
     {
+      "group": "rehearsal",
+      "id": "mutation-251633947d4237c36a0a",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
       "group": "release_jobs",
       "id": "mutation-2629b6378605bf57db71",
       "kind": "mutation",

@@ -1895,7 +1895,7 @@ RELEASE_GUARD_EXPRESSIONS = {
     ("candidate-macos",): "always() && needs.candidate.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("candidate-windows",): "always() && needs.candidate-macos.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("publish-qualified-release",): "always() && needs.candidate.result == 'success' && needs.candidate-macos.result == 'success' && needs.platform-tests.result == 'success' && needs.platform-tests.outputs.platform_verdict == 'pass' && needs.platform-preview.result == 'success' && needs.platform-preview.outputs.platform_verdict == 'pass' && needs.candidate-windows.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-platform-manifest.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
-    ("publish-qualified-release", "Publish the one qualified draft"): "env.RELEASE_TAG != 'v0.6.0'",
+    ("publish-qualified-release", "Publish the one qualified draft"): "env.RELEASE_TAG != 'v0.6.1'",
     ("candidate-macos", "Build and package macOS arm64 core once"): _REUSE_MACOS_GUARD,
     ("candidate-macos", "Build pinned SDL player and verify extracted package"): _REUSE_MACOS_GUARD,
     ("candidate-macos", "Attach macOS candidate bytes to the unpublished draft"): _REUSE_MACOS_GUARD,
@@ -2087,7 +2087,7 @@ set -euo pipefail
 if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then exit 0; fi
 before=$(git show "$PUSH_BEFORE:.release-please-manifest.json" | jq -er '.["."]')
 after=$(git show "$GITHUB_SHA:.release-please-manifest.json" | jq -er '.["."]')
-if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.5.0:0.6.0 ]]; then
+if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.6.0:0.6.1 ]]; then
   echo 'qualified_release=true' >> "$GITHUB_OUTPUT"
 fi
 """
@@ -2296,6 +2296,18 @@ def _check_host_smoke_wiring(workflow: str, job_id: str, job: dict, platform_id:
         raise Reject("consumer-host-smoke", f"{_where(workflow, job_id)} must run installed-host smoke before writing its consumer receipt")
 
 
+LIBRETRO_SMOKE_STEP = "Smoke the verified libretro package in a disposable Flatpak"
+LIBRETRO_SMOKE_SCRIPT = """\
+if ! command -v flatpak >/dev/null || ! command -v xvfb-run >/dev/null; then
+  if ! timeout 120s sudo apt-get -qq update || ! timeout 120s sudo apt-get -y -qq install flatpak xvfb; then
+    echo 'libretro-flatpak unavailable: the runner could not provision the Flatpak client or virtual display' >&2
+    exit 1
+  fi
+fi
+bash .github/scripts/smoke-libretro-flatpak.sh build/libretro-assets
+"""
+
+
 def check_rehearsal(root: Path) -> None:
     name = "release-rehearsal"
     tree = read_workflow(root / ".github/workflows/release-rehearsal.yml")
@@ -2360,10 +2372,15 @@ def check_rehearsal(root: Path) -> None:
         for command in commands:
             require_call(name, job_id, tree["jobs"][job_id], command)
     require_call(name, "package", tree["jobs"]["package"], LIBRETRO_BUILD_CALL,
-                 step_guard="env.RELEASE_TAG == 'v0.6.0'")
+                 step_guard="env.RELEASE_TAG == 'v0.6.1'")
     require_call(name, "package", tree["jobs"]["package"],
                  "bash .github/scripts/smoke-libretro-flatpak.sh build/libretro-assets",
-                 step_guard="env.RELEASE_TAG == 'v0.6.0'")
+                 step_guard="env.RELEASE_TAG == 'v0.6.1'")
+    smoke = [step for step in tree["jobs"]["package"].get("steps", [])
+             if step.get("name") == LIBRETRO_SMOKE_STEP]
+    if len(smoke) != 1 or smoke[0].get("run", "").strip() != LIBRETRO_SMOKE_SCRIPT.strip():
+        raise Reject("libretro-smoke-fail-open",
+                     f"{_where(name, 'package')} Flatpak smoke step must fail when the client or display cannot be provisioned")
     for job_id in ("performance", "aggregate"):
         _check_performance_qualification(name, tree["jobs"][job_id], job_id)
 
@@ -4366,7 +4383,7 @@ def check_version_window(root: Path) -> None:
     require_call(name, WINDOW_JOB, {"steps": [judge_steps[0]]}, WINDOW_CALL, conditional=True)
     expected_judge_run = WINDOW_JUDGE_RUN + (
         '\npython3 -I trusted/tests/scripts/verify-version-window.py --check-tracked '
-        '--rev "$PR_HEAD" --expect-version 0.6.0 --repo version-pr'
+        '--rev "$PR_HEAD" --expect-version 0.6.1 --repo version-pr'
         '\npython3 -I trusted/tests/scripts/verify-v02-adoption.py --release-notes '
         '"$RUNNER_TEMP/version-pr-body.md" --repo version-pr --rev "$PR_HEAD"'
     )
@@ -4642,7 +4659,7 @@ def check_version_pr_gate(root: Path) -> None:
     require_call(name, VERSION_PR_JOB, {"steps": [window]}, VERSION_PR_WINDOW_CALL)
     require_call(name, VERSION_PR_JOB, {"steps": [window]},
                  'python3 -I trusted/tests/scripts/verify-version-window.py --check-tracked '
-                 '--rev "$PR_HEAD" --expect-version 0.6.0 --repo version-pr')
+                 '--rev "$PR_HEAD" --expect-version 0.6.1 --repo version-pr')
     require_call(name, VERSION_PR_JOB, {"steps": [window]},
                  'python3 -I trusted/tests/scripts/verify-v02-adoption.py --release-notes '
                  '"$RUNNER_TEMP/version-pr-body.md" --repo version-pr --rev "$PR_HEAD"')
@@ -5354,13 +5371,13 @@ def _mutations():
              "          if-no-files-found: error\n"
              "          retention-days: 90\n", ""),
             ("  publish-qualified-release:\n", "      - name: Publish the one qualified draft\n"
-             "        if: ${{ env.RELEASE_TAG != 'v0.6.0' }}\n"
+             "        if: ${{ env.RELEASE_TAG != 'v0.6.1' }}\n"
              "        env:\n"
              "          GH_TOKEN: ${{ github.token }}\n"
              "        shell: bash\n"
              "        run: bash trusted/.github/scripts/release-evidence-lifecycle.sh publish-draft\n",
              "      - name: Publish the one qualified draft\n"
-             "        if: ${{ env.RELEASE_TAG != 'v0.6.0' }}\n"
+             "        if: ${{ env.RELEASE_TAG != 'v0.6.1' }}\n"
              "        env:\n"
              "          GH_TOKEN: ${{ github.token }}\n"
              "        shell: bash\n"
@@ -5388,6 +5405,9 @@ def _mutations():
         _m("release attacher reuse block uploads", rel, "  attach-v02-evidence:\n",
            '                cp "$RUNNER_TEMP/attached-$name/$name" "$dir/$name"',
            '                cp "$RUNNER_TEMP/attached-$name/$name" "$dir/$name"\n                gh release upload "$RELEASE_TAG" "$dir/$name" --clobber --repo "$GH_REPO"', "attach-reuse-write"),
+        _m("rehearsal Flatpak smoke continues when provisioning fails", reh, "  package:\n",
+           "virtual display' >&2\n              exit 1\n", "virtual display' >&2\n",
+           "libretro-smoke-fail-open"),
         _m("rehearsal aggregate verifies fuzz as the hosted release does", reh, "  aggregate:\n",
            '"$RUNNER_TEMP/source-archive.tar.gz" --rehearsal', '"$RUNNER_TEMP/source-archive.tar.gz"', "required-command-not-executed"),
         _m("rehearsal judge verifies the fuzz receipt without its source", reh, "  judge:\n",

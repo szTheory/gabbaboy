@@ -1260,6 +1260,7 @@ support_claims_v04_controls
 support_ledger_v04_tracer
 release_window_contract
 release_window_controls
+libretro_release_gates
 release_version_v04_controls
 phase23_release_workflow_contract
 phase23_release_workflow_controls

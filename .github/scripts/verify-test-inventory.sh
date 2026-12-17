@@ -23,6 +23,7 @@ filter_expected_for_platform() {
         -e '/^age_repro_compare_tampered$/d' \
         -e '/^core_linkage_links$/d' \
         -e '/^core_linkage_controls$/d' \
+        -e '/^libretro_release_gates$/d' \
         -e '/^release_lifecycle_replay$/d' \
         -e '/^release_lifecycle_controls$/d' \
         -e '/^release_lifecycle_post_tag_capture_source_controls$/d' \

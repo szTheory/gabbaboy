@@ -114,7 +114,7 @@ def target_path(source: str, target: str) -> str | None:
 def check_documents(files: dict[str, str], version: str, ledger: str, existing: set[str]) -> int:
     count = 0
     for source, text in files.items():
-        frozen_v04_guide = (version in {"0.5.0", "0.6.0"} and source == "docs/release.md" and
+        frozen_v04_guide = (version in {"0.5.0", "0.6.0", "0.6.1"} and source == "docs/release.md" and
                             hashlib.sha256(text.encode("utf-8")).hexdigest() == V04_RELEASE_GUIDE_SHA256)
         found = PREFIX.search(text)
         if found and found.group(1) != version:
@@ -176,7 +176,7 @@ def self_test(repo: Path) -> int:
     existing.update(published_paths)
     guide_path = "docs/release.md"
     v04_guide = read_at(repo, V04_RELEASE_REV, guide_path)
-    for version in ("0.5.0", "0.6.0"):
+    for version in ("0.5.0", "0.6.0", "0.6.1"):
         ledger = f"docs/support/v{version}.md"
         if check_documents({guide_path: v04_guide}, version, ledger, existing) == 0:
             raise Reject("control-wrong-result", f"pinned v0.4 guide had no checked links under v{version}")

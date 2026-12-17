@@ -64,7 +64,7 @@ RECOVERY_CLAIMS = "tests/scripts/verify-cgb-corpus-claims.py"
 RECOVERY_RELEASE_DOC = "docs/release.md"
 # Pin the current adoption checker by content across squash merges.
 # The recovery still exercises the original notes at RECOVERY_SOURCE_SHA.
-RECOVERY_ADOPTION_SHA256 = "2384e956aa97d6cb53f7dbdfcc30b176c0a102a47b7015a7fea6c64353df03dc"
+RECOVERY_ADOPTION_SHA256 = "16d4c3c9b02edf14b702bbfad98ee9763e2f3f60852bdcd6c5d7d7ed574bf9be"
 # Phase 31: the claim rules moved from the tagged bytes only for the DMG $FF76/$FF77 reads, which now return
 # $FF; this digest pins the current production file the same way the adoption checker is pinned.
 RECOVERY_CLAIMS_SHA256 = "35d1d4d614bee92126c0d7538be6724d257967a91eaee64076ab7eff8152dbf8"

@@ -136,7 +136,7 @@ def identity_at_revision(repo: Path, rev: str) -> tuple[str, str]:
 RELEASE_VERSION, LEDGER = tree_identity(DEFAULT_ROOT)
 LEDGER_VERSION = LEDGER.rsplit("/v", 1)[1].removesuffix(".md")
 # The release guide preserves the reviewed v0.4 publication contract.
-RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0"} else LEDGER_VERSION
+RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1"} else LEDGER_VERSION
 ABSENCE_STATEMENT = "No CGB game-level evidence exists"
 ABSENCE_SENTENCE = "No CGB game-level evidence exists."
 
@@ -2333,6 +2333,11 @@ def check_release_notes(path: Path, root: Path = DEFAULT_ROOT, rev: str | None =
         checks += 1
     require(STATE_VERSION_SENTENCE in text, "release-notes-state-version-missing")
     checks += 1
+    if version == "0.6.1":
+        support = support_ledger_module()
+        require(support.V061_PITCH_SENTENCE in text, "release-notes-pitch-correction-missing")
+        require(support.V061_UNPUBLISHED_SENTENCE in text, "release-notes-unpublished-draft-missing")
+        checks += 2
     require(HOST_POSIX_SENTENCE in raw and HOST_POSIX_VISIBLE in text,
             "release-notes-host-posix-missing")
     checks += 1
@@ -2716,6 +2721,9 @@ def release_notes_self_test_fixture(root: Path, repo: Path, rev: str | None,
                 "release-notes-revision-required")
         profile = v04_profile(repo, rev)
         fixture += "\n" + support_ledger_module().render_release_notes_preface_v04(profile)
+    if version == "0.6.1":
+        support = support_ledger_module()
+        fixture += f"\n{support.V061_PITCH_SENTENCE}\n{support.V061_UNPUBLISHED_SENTENCE}\n"
     return fixture
 
 

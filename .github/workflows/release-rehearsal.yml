@@ -235,17 +235,18 @@ jobs:
             --platform linux-x64 --host-smoke-receipt build/host-smoke-receipt.json \
             --output build/v02-consumer-receipt.json
       - name: Rehearse the Linux libretro package and extracted bytes
-        if: ${{ env.RELEASE_TAG == 'v0.6.0' }}
+        if: ${{ env.RELEASE_TAG == 'v0.6.1' }}
         shell: bash
         run: python3 -I -B .github/scripts/package-libretro.py build --source-root . --source-sha "$SOURCE_SHA" --directory build/libretro-assets
       - name: Smoke the verified libretro package in a disposable Flatpak
-        if: ${{ env.RELEASE_TAG == 'v0.6.0' }}
+        if: ${{ env.RELEASE_TAG == 'v0.6.1' }}
         timeout-minutes: 10
         shell: bash
         run: |
           if ! command -v flatpak >/dev/null || ! command -v xvfb-run >/dev/null; then
             if ! timeout 120s sudo apt-get -qq update || ! timeout 120s sudo apt-get -y -qq install flatpak xvfb; then
-              echo 'libretro-flatpak unavailable: the runner could not provision the Flatpak client or virtual display'
+              echo 'libretro-flatpak unavailable: the runner could not provision the Flatpak client or virtual display' >&2
+              exit 1
             fi
           fi
           bash .github/scripts/smoke-libretro-flatpak.sh build/libretro-assets

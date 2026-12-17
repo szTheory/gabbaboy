@@ -127,6 +127,7 @@ After installing the reviewed release package, use ES-DE in Gaming Mode and conf
 4. Make an in-game save, exit to ES-DE normally, relaunch, and confirm that progress resumes.
 5. Create a save state, load it in the same release and game, and confirm play continues.
 6. The existing RetroArch global settings and unrelated ES-DE alternatives remain intact.
+7. Music and sound effects sound right.
 
 Keep game identities and save data out of public notes. If any check fails, record the failure without copying or deleting real saves.
 
