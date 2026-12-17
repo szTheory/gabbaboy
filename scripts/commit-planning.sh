@@ -50,7 +50,9 @@ unpushed() {
   exit 1
 }
 branch=$(git -C "$planning" symbolic-ref --quiet --short HEAD) || unpushed 'the planning submodule is on a detached HEAD.'
-url=$(git -C "$planning" remote get-url --push origin) || unpushed 'the planning submodule has no origin remote.'
+# git push sends to every push URL, so all of them are read; more than one is refused below.
+url=$(git -C "$planning" remote get-url --push --all origin) || unpushed 'the planning submodule has no origin remote.'
+[[ "$url" != *$'\n'* ]] || unpushed 'origin has more than one push URL.'
 [[ "$url" =~ ^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] ||
   unpushed 'origin is not a github.com repository, so its visibility cannot be checked.'
 slug=${BASH_REMATCH[2]%.git}
