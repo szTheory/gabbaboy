@@ -351,6 +351,12 @@ audio_saturation
 audio_api_edges
 audio_volume
 audio_full_mix_state
+audio_pitch_pulse1
+audio_pitch_pulse2
+audio_pitch_wave
+audio_pitch_noise
+audio_pitch_rewrite
+audio_pitch_sweep
 apu_pulse
 apu_mixer
 apu_sequencer
