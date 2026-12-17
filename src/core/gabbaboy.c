@@ -1283,47 +1283,6 @@ static void audio_current_mix(const gbb_instance *m, int32_t *left, int32_t *rig
         *left += noise_sample * (int32_t)(((m->apu_nr50 >> 4) & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
 }
 
-/* One half-dot of resampler time. Returns nonzero when it completed an output sample. */
-/* MODEL: BOTH GATE-00 basis=host-side-mixing */
-static int audio_clock_half_dot(gbb_instance *m, gbb_audio_frame *frame) {
-    int emitted = 0;
-    /* STATE_AUDIO_EDGE_BOUND_BEGIN: one mix evaluation per half-dot; at most
-     * one consume, then one possible edge per channel.
-     */
-    m->apu_sample_phase += GBB_AUDIO_SAMPLE_RATE;
-    /* An edge on the half-dot that reaches the sample boundary belongs to the next sample. */
-    if (m->apu_sample_phase >= GBB_AUDIO_CLOCK_HALF_DOTS) {
-        m->apu_sample_phase -= GBB_AUDIO_CLOCK_HALF_DOTS;
-        *frame = audio_process_sample(m);
-        emitted = 1;
-    }
-    int32_t left, right;
-    audio_current_mix(m, &left, &right);
-    if (left != m->audio_mix_level[0] || right != m->audio_mix_level[1]) {
-        const unsigned phase = (unsigned)((m->apu_sample_phase * GBB_AUDIO_EVENT_PHASES) /
-                                           GBB_AUDIO_CLOCK_HALF_DOTS);
-        audio_add_edge(m, 0u, left - m->audio_mix_level[0], phase);
-        audio_add_edge(m, 1u, right - m->audio_mix_level[1], phase);
-        m->audio_mix_level[0] = left; m->audio_mix_level[1] = right;
-    }
-    /* STATE_AUDIO_EDGE_BOUND_END */
-    return emitted;
-}
-
-/* MODEL: BOTH GATE-00 basis=host-side-mixing */
-int gbb_test_audio_clock(gbb_instance *m, uint64_t sample_phase, uint8_t noise_volume,
-                         gbb_audio_frame *frame) {
-    if (m == NULL || frame == NULL || sample_phase >= GBB_AUDIO_CLOCK_HALF_DOTS) return 0;
-    /* A silent-to-loud noise channel is the smallest way to put a known edge on the mixer. */
-    m->apu_nr50 = 0x77u;
-    m->apu_nr51 = 0x88u;
-    m->apu_noise.enabled = 1u;
-    m->apu_noise.lfsr = 0u;
-    m->apu_noise.volume = noise_volume;
-    m->apu_sample_phase = sample_phase;
-    return audio_clock_half_dot(m, frame);
-}
-
 /* CGB PCM readback is the digital DAC input, before NR50/NR51 routing and host mixing. */
 /* MODEL: BOTH GATE-00 basis="model-neutral function; hardware-visible model access is declared by its caller branch gate" */
 static uint8_t apu_digital_output(const gbb_instance *m, unsigned channel) {
@@ -4569,10 +4528,28 @@ static void advance_devices_to(gbb_instance *m, uint64_t target) {
                                                    (feedback << 6));
             }
         }
-        gbb_audio_frame frame;
-        if (audio_clock_half_dot(m, &frame) && m->audio_frames != NULL &&
-            m->audio_frame_count < m->audio_frame_capacity)
-            m->audio_frames[m->audio_frame_count++] = frame;
+        /* STATE_AUDIO_EDGE_BOUND_BEGIN: one mix evaluation per half-dot; at most
+         * one consume, then one possible edge per channel.
+         */
+        m->apu_sample_phase += GBB_AUDIO_SAMPLE_RATE;
+        int32_t left, right;
+        audio_current_mix(m, &left, &right);
+        /* An edge on the half-dot that reaches the sample boundary belongs to the next sample. */
+        if (m->apu_sample_phase >= GBB_AUDIO_CLOCK_HALF_DOTS) {
+            m->apu_sample_phase -= GBB_AUDIO_CLOCK_HALF_DOTS;
+            const gbb_audio_frame frame = audio_process_sample(m);
+            if (m->audio_frames != NULL &&
+                m->audio_frame_count < m->audio_frame_capacity)
+                m->audio_frames[m->audio_frame_count++] = frame;
+        }
+        if (left != m->audio_mix_level[0] || right != m->audio_mix_level[1]) {
+            const unsigned phase = (unsigned)((m->apu_sample_phase * GBB_AUDIO_EVENT_PHASES) /
+                                               GBB_AUDIO_CLOCK_HALF_DOTS);
+            audio_add_edge(m, 0u, left - m->audio_mix_level[0], phase);
+            audio_add_edge(m, 1u, right - m->audio_mix_level[1], phase);
+            m->audio_mix_level[0] = left; m->audio_mix_level[1] = right;
+        }
+        /* STATE_AUDIO_EDGE_BOUND_END */
         if (GBB_P13_MUT(52)) hdma_advance_half_dot(m); /* P13-05-M13: shifted collision order */
         if (cpu_tick) dma_advance_half_dot(m); /* P12-M14 */
         if (!GBB_P13_MUT(52))
@@ -4580,6 +4557,30 @@ static void advance_devices_to(gbb_instance *m, uint64_t target) {
         m->ppu_half_phase ^= 1u; /* P12-M1 */
         if (m->ppu_half_phase == 0) ppu_advance_dot(m);
     }
+}
+
+/* MODEL: BOTH GATE-00 basis=host-side-mixing */
+int gbb_test_audio_clock(gbb_instance *m, uint64_t sample_phase, uint8_t noise_volume,
+                         gbb_audio_frame *frame) {
+    if (m == NULL || frame == NULL || sample_phase >= GBB_AUDIO_CLOCK_HALF_DOTS) return 0;
+    /* A silent-to-loud noise channel is the smallest way to put a known edge on the mixer; its
+     * long timer keeps the shift register still. */
+    m->apu_nr50 = 0x77u;
+    m->apu_nr51 = 0x88u;
+    m->apu_noise.enabled = 1u;
+    m->apu_noise.lfsr = 0u;
+    m->apu_noise.timer = GBB_APU_NOISE_TIMER_MAX;
+    m->apu_noise.volume = noise_volume;
+    m->apu_sample_phase = sample_phase;
+    m->audio_frames = frame;
+    m->audio_frame_capacity = 1u;
+    m->audio_frame_count = 0u;
+    advance_devices_to(m, m->time_half_dots + 1u);
+    const int emitted = m->audio_frame_count != 0u;
+    m->audio_frames = NULL;
+    m->audio_frame_capacity = 0u;
+    m->audio_frame_count = 0u;
+    return emitted;
 }
 
 /* MODEL: BOTH GATE-00 basis=host-api */
