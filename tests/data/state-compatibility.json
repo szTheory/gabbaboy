@@ -481,14 +481,14 @@
     {
       "accepted": true,
       "affected_semantics": [
-        "Audio edges in the eighth fractional phase are placed on time instead of 16 output samples late, which changes mixed PCM.",
+        "Audio edges use a band-limited step with even phase spacing, edges on a sample boundary go to the next sample, and the eighth phase exists, which changes mixed PCM.",
         "The serialized edge ring and high-pass filter history follow those samples, so canonical state bytes change for the same execution.",
         "Format 2/behavior 4 states are refused by behavior version. Battery saves remain the cross-version persistence path."
       ],
       "approval_basis": "Delegated orchestration under AGENTS.md applies the recorded pin-change policy to the owner-authorized audio fix; the release token cannot change in this fix.",
       "approved_by": "delegated-phase-orchestrator",
       "base_revision": "400715705e87c6a0f28b94397e8a41a6c7ba1e33",
-      "decision": "Advance the native-state behavior token from 4 to 5 with the missing audio step row, and keep format version 2 and release 0.6.0.",
+      "decision": "Advance the native-state behavior token from 4 to 5 with the band-limited audio step, and keep format version 2 and release 0.6.0.",
       "decision_refs": [
         "DECISIONS.md#D-113",
         "DECISIONS.md#D-120",
@@ -501,9 +501,9 @@
       },
       "id": "behavior-5-eighth-audio-step-row",
       "kind": "behavior-change",
-      "new_golden_sha256": "ea5ea0ed3c6427fade82d7f6c08dc9b7ef473b4f72f76aaf9c92314c32d9aab1",
+      "new_golden_sha256": "9960e3fa42b1f4475e282b33548ade2087c1907de5aab8cecdc4073d240c62da",
       "old_golden_sha256": "345f20e40bddabda405a709c7f2d9d9e3d8d41bd344cc1652e65d7220153bfdf",
-      "rationale": "A state written with the seven-row table holds ring and filter values that the corrected core would not produce. The recorded policy requires a release, format or behavior token change for changed pins, and only the behavior token applies here.",
+      "rationale": "A state written with the earlier step tables holds ring and filter values that the corrected core would not produce. The recorded policy requires a release, format or behavior token change for changed pins, and only the behavior token applies here.",
       "required_token": "behavior_version",
       "tokens_after": {
         "release": {

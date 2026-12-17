@@ -202,7 +202,8 @@ rewind, run-ahead, or netplay performance.
 
 ## Audio edge timing
 
-- Sound edges that fell in one of the eight sub-sample positions arrived 16 output samples late.
-  They now arrive on time. Audio samples differ; video and emulated timing do not change. This is
-  a software mixing fix, checked by the `audio_fractional_edges` test, with no physical hardware
-  audio evidence.
+- Sound edges are now placed with a band-limited step. Before, their timing was uneven, one in
+  eight arrived 16 output samples late and high tones aliased heavily. Sound is delayed by about
+  7 samples (0.15 ms). Audio samples differ; video and emulated timing do not change. This is a
+  software mixing fix, checked by the `audio_fractional_edges` and `audio_boundary_edges` tests,
+  with no physical hardware audio evidence.

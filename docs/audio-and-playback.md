@@ -64,9 +64,13 @@ guest work.
 The core uses an original per-instance fixed-point edge resampler. It detects
 mixed-level changes at emulated half-dot resolution, selects one of eight
 fractional phases, and accumulates a bounded 16-frame Q15 step response. The
-responses are linear ramps of at most eight samples, not a windowed-sinc kernel;
-each later phase starts 1/16 of the step lower. An earlier table lacked the
-eighth row, so edges in that phase arrived 16 samples late. Each
+responses are a band-limited step: a sinc with cutoff 0.85 of the output Nyquist
+frequency under a 14-sample Blackman window, integrated by
+`tests/scripts/generate-audio-step.py` and checked by `audio_step_table`. They ring
+below the old level and above the new one, delay an edge by about 7 samples plus
+one eighth per phase, and settle exactly. An edge on the half-dot that completes a
+sample goes to the next one. Ringing can clip before the high-pass filter when the
+mix is near full scale. Earlier tables were uneven linear ramps. Each
 completed output frame consumes one event-ring slot. The static response table
 uses signed 64-bit accumulation, saturating s16 conversion, and no runtime
 table generation, allocation, or external DSP package.
@@ -100,8 +104,8 @@ The project-authored impulse, step, 1/8-duty periodic, alternating-Nyquist, and
 fractional-edge vectors have explicit peak, settling, and phase expectations.
 They cover those listed inputs only; they do not claim general passband ripple,
 alias rejection at every frequency, or perceived quality. The signal-vector
-digest is FNV-1a 64 `202a3e9f96f3cead`; the authored guest partition digest is
-`17e8ef82066fc2d5` (it was `35d72117f0cb6f4d` before the eighth phase row,
+digest is FNV-1a 64 `4774cf68bba6447d`; the authored guest partition digest is
+`2f62e8d5a6e54a99` (it was `35d72117f0cb6f4d` before the band-limited step,
 `c89a0db6f083c345` before pulse and noise were centred on zero, and
 `b5bb127cdda6a035` before the mixer headroom divide).
 
