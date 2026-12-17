@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the owner-qualified v0.6.0 draft; publication is available only with explicit --publish."""
+"""Verify the owner-qualified v0.6.1 draft; publication is available only with explicit --publish."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from typing import Any
 
 
 REPOSITORY = "szTheory/gabbaboy"
-TAG = "v0.6.0"
+TAG = "v0.6.1"
 WORKFLOW = ".github/workflows/release-please.yml"
 ARCHIVE = "gabbaboy-libretro-linux-x64.tar.gz"
 INVENTORY_PREFIX = "release-pre-publish-inventory"
@@ -29,6 +29,9 @@ REQUIRED_SUCCESS_STEPS = (
     "Require the successful exact-tree nightly ASan replay",
 )
 PUBLISH_STEP = "Publish the one qualified draft"
+# Called-workflow jobs are reported as "<caller> / <job>"; both platform verdicts must come from this attempt.
+PLATFORM_JOBS = (("platform-tests", "platform-result"), ("platform-preview", "preview-package-smoke"))
+RECEIPT_SCHEMA_VERSION = 2
 HARDWARE_FIELDS = (
     "gaming_mode",
     "gb_launch",
@@ -38,6 +41,7 @@ HARDWARE_FIELDS = (
     "save_survived_restart",
     "save_state_round_trip",
     "global_settings_preserved",
+    "audio_correct",
 )
 RECEIPT_FIELDS = {
     "schema_version", "kind", "tag", "source_sha", "release_id", "archive",
@@ -133,7 +137,7 @@ def check_run_identity(run: Any, source_sha: str, run_id: int, attempt: int) -> 
             "release-please workflow was not loaded from main")
     # The manual retry reuses an existing draft and does not prove the same release-created tag effect.
     # Keep promotion push-only unless that workflow gains an independently verifiable exact-source contract.
-    require(run.get("event") == "push", "only a release-please push run can qualify v0.6.0")
+    require(run.get("event") == "push", "only a release-please push run can qualify v0.6.1")
     require(run.get("head_branch") == "main", "release-please run did not execute on main")
     require(run.get("head_sha") == source_sha, "workflow run head differs from the exact tagged source")
     require(run.get("status") == "completed" and run.get("conclusion") == "success",
@@ -199,7 +203,22 @@ def check_final_job(document: Any, source_sha: str, run_id: int, attempt: int) -
     publish = [step for step in steps if isinstance(step, dict) and step.get("name") == PUBLISH_STEP]
     require(len(publish) == 1, "the one publication step is absent or duplicated")
     require(publish[0].get("status") == "completed" and publish[0].get("conclusion") == "skipped",
-            "the v0.6.0 publication step was not skipped")
+            "the v0.6.1 publication step was not skipped")
+
+
+def check_platform_jobs(document: Any, source_sha: str, run_id: int, attempt: int) -> None:
+    jobs = object_rows(document, "jobs", "attempt jobs")
+    for caller, verdict_job in PLATFORM_JOBS:
+        label = f"{caller} / {verdict_job}"
+        matches = [job for job in jobs if isinstance(job.get("name"), str)
+                   and job["name"].split(" / ")[-2:] == [caller, verdict_job]]
+        require(len(matches) == 1, f"platform verdict job is absent or duplicated: {label}")
+        job = matches[0]
+        require(job.get("run_id") == run_id and job.get("run_attempt") == attempt
+                and job.get("head_sha") == source_sha and job.get("head_branch") == "main",
+                f"platform verdict job is not bound to this source and attempt: {label}")
+        require(job.get("status") == "completed" and job.get("conclusion") == "success",
+                f"platform verdict job did not succeed: {label}")
 
 
 def check_inventory_artifact(document: Any, source_sha: str, run_id: int, attempt: int) -> str:
@@ -245,11 +264,11 @@ def read_deck_receipt(path: Path, source_sha: str, release_id: int) -> tuple[dic
     receipt = parse_json(raw, "Deck acceptance receipt")
     require(isinstance(receipt, dict) and set(receipt) == RECEIPT_FIELDS,
             "Deck receipt schema is unexpected; extra private data is not accepted")
-    require(type(receipt.get("schema_version")) is int and receipt["schema_version"] == 1
+    require(type(receipt.get("schema_version")) is int and receipt["schema_version"] == RECEIPT_SCHEMA_VERSION
             and receipt.get("kind") == "steam-deck-owner-acceptance",
             "Deck receipt schema version or kind is not supported")
     require(receipt.get("tag") == TAG and receipt.get("source_sha") == source_sha,
-            "Deck receipt is not bound to the exact v0.6.0 source")
+            "Deck receipt is not bound to the exact v0.6.1 source")
     require(type(receipt.get("release_id")) is int and receipt["release_id"] == release_id,
             "Deck receipt is not bound to the exact release ID")
     require(receipt.get("archive") == ARCHIVE and isinstance(receipt.get("archive_sha256"), str)
@@ -271,7 +290,7 @@ def read_release(release_id: int) -> tuple[dict[str, Any], list[dict[str, Any]],
                     for row in release_list),
             "bounded GitHub release list is malformed or may be truncated")
     tag_matches = [row for row in release_list if row["tag_name"] == TAG]
-    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.6.0 release")
+    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.6.1 release")
     listed = tag_matches[0]
     require(by_id.get("id") == release_id and by_id.get("tag_name") == TAG
             and listed.get("id") == release_id and listed.get("tag_name") == TAG,
@@ -340,6 +359,7 @@ def read_workflow_evidence(source_sha: str, run_id: int, attempt: int) -> None:
     check_active_runs()
     jobs = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     check_final_job(jobs, source_sha, run_id, attempt)
+    check_platform_jobs(jobs, source_sha, run_id, attempt)
 
 
 def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt_path: Path) -> tuple[dict[str, Any], str]:
@@ -348,7 +368,7 @@ def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt
         inventory_path = download_inventory(run_id, attempt, source_sha, Path(temporary))
         release, assets, tag_sha = read_release(release_id)
         require(release.get("draft") is True, "the exact release is already public or no longer a draft")
-        require(tag_sha == source_sha, "the current v0.6.0 tag moved from the exact tagged source")
+        require(tag_sha == source_sha, "the current v0.6.1 tag moved from the exact tagged source")
         inventory = verify_pre_publish_assets(assets, inventory_path, source_sha, release_id, run_id, attempt)
         deck, receipt_hash = read_deck_receipt(receipt_path, source_sha, release_id)
         package_assets = [asset for asset in inventory_rows(inventory) if asset["name"] == ARCHIVE]
@@ -418,8 +438,8 @@ def publish_once(source_sha: str, release_id: int, run_id: int, attempt: int,
 
 def run_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-sha", help="full tagged source commit (v0.6.0 only)")
-    parser.add_argument("--release-id", help="existing v0.6.0 GitHub draft release ID")
+    parser.add_argument("--source-sha", help="full tagged source commit (v0.6.1 only)")
+    parser.add_argument("--release-id", help="existing v0.6.1 GitHub draft release ID")
     parser.add_argument("--run-id", help="successful release-please.yml push/main run ID")
     parser.add_argument("--attempt", help="exact successful workflow run attempt")
     parser.add_argument("--deck-receipt", type=Path,
@@ -542,9 +562,12 @@ def self_test() -> int:
     step_rows = [{"name": name, "status": "completed", "conclusion": "success"}
                  for name in REQUIRED_SUCCESS_STEPS]
     step_rows.append({"name": PUBLISH_STEP, "status": "completed", "conclusion": "skipped"})
-    jobs = {"total_count": 1, "jobs": [{"id": 60001, "run_id": run_id, "run_attempt": attempt,
-            "head_sha": source_sha, "head_branch": "main", "name": FINAL_JOB,
-            "status": "completed", "conclusion": "success", "steps": step_rows}]}
+    job_base = {"run_id": run_id, "run_attempt": attempt, "head_sha": source_sha,
+                "head_branch": "main", "status": "completed", "conclusion": "success"}
+    job_rows = [{"id": 60001, **job_base, "name": FINAL_JOB, "steps": step_rows}]
+    job_rows += [{"id": 60002 + index, **job_base, "name": f"release-candidate / {caller} / {verdict_job}"}
+                 for index, (caller, verdict_job) in enumerate(PLATFORM_JOBS)]
+    jobs = {"total_count": len(job_rows), "jobs": job_rows}
     artifact_name = f"{INVENTORY_PREFIX}-{run_id}-{attempt}"
     artifacts = {"total_count": 1, "artifacts": [{
         "id": 70001, "name": artifact_name, "size_in_bytes": 2048, "expired": False,
@@ -553,7 +576,7 @@ def self_test() -> int:
     }]}
     release = {"id": release_id, "tag_name": tag, "draft": True}
     receipt = {
-        "schema_version": 1, "kind": "steam-deck-owner-acceptance", "tag": tag,
+        "schema_version": RECEIPT_SCHEMA_VERSION, "kind": "steam-deck-owner-acceptance", "tag": tag,
         "source_sha": source_sha, "release_id": release_id, "archive": ARCHIVE,
         "archive_sha256": archive_digest,
         **{field: True for field in HARDWARE_FIELDS},
@@ -564,7 +587,9 @@ def self_test() -> int:
                 stale_asset: bool = False, stale_run: bool = False,
                 job_source: str = source_sha, moved_tag: bool = False,
                 already_published: bool = False, duplicate_release_tag: bool = False,
-                listed_draft_mismatch: bool = False) -> tuple[dict[str, Any], Path, dict[str, str]]:
+                listed_draft_mismatch: bool = False,
+                platform_defect: tuple[str, str] | None = None,
+                receipt_override: dict[str, Any] | None = None) -> tuple[dict[str, Any], Path, dict[str, str]]:
         directory.mkdir(parents=True, exist_ok=True)
         live_rows = json.loads(json.dumps(rows))
         if stale_asset:
@@ -581,6 +606,8 @@ def self_test() -> int:
         receipt_doc["archive_sha256"] = deck_digest
         if hardware:
             receipt_doc.update(hardware)
+        if receipt_override:
+            receipt_doc.update(receipt_override)
         receipt_file = directory / "private-owner-receipt.json"
         receipt_file.write_text(json.dumps(receipt_doc))
         receipt_file.chmod(0o600)
@@ -588,6 +615,14 @@ def self_test() -> int:
         inventory_file.write_text(json.dumps(inventory))
         jobs_doc = json.loads(json.dumps(jobs))
         jobs_doc["jobs"][0]["head_sha"] = job_source
+        if platform_defect:
+            verdict_job, defect = platform_defect
+            target = next(job for job in jobs_doc["jobs"] if job["name"].endswith(" / " + verdict_job))
+            if defect == "absent":
+                jobs_doc["jobs"].remove(target)
+                jobs_doc["total_count"] -= 1
+            else:
+                target["conclusion"] = defect
         release_doc = json.loads(json.dumps(release))
         release_doc["draft"] = not already_published
         listed_release = json.loads(json.dumps(release_doc))
@@ -662,10 +697,17 @@ def self_test() -> int:
             ("wrong final job source", {"job_source": "c" * 40}, "final qualification job is not bound"),
             ("moved tag", {"moved_tag": True}, "tag moved"),
             ("duplicate release tag", {"duplicate_release_tag": True},
-             "exactly one v0.6.0 release"),
+             "exactly one v0.6.1 release"),
             ("release list draft mismatch", {"listed_draft_mismatch": True},
              "disagree about draft status"),
             ("already published draft", {"already_published": True}, "already public"),
+            ("incorrect audio", {"hardware": {"audio_correct": False}}, "audio_correct"),
+            ("v0.6.0 receipt", {"receipt_override": {"tag": "v0.6.0"}}, "not bound to the exact v0.6.1 source"),
+            ("previous receipt schema", {"receipt_override": {"schema_version": 1}}, "schema version"),
+            *((f"{verdict_job} {defect}", {"platform_defect": (verdict_job, defect)},
+               "platform verdict job is absent" if defect == "absent" else "platform verdict job did not succeed")
+              for _caller, verdict_job in PLATFORM_JOBS
+              for defect in ("absent", "skipped", "failure")),
         )
         for index, (label, options, expected) in enumerate(controls):
             status, output, state = invoke(root / f"negative-{index}", **options)

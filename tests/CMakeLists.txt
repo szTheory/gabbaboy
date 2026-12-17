@@ -1745,7 +1745,7 @@ if(PROJECT_VERSION STREQUAL "0.3.0")
   set(gbb_release_disclosure_expected_ledgers 3)
 elseif(PROJECT_VERSION STREQUAL "0.4.0")
   set(gbb_release_disclosure_expected_ledgers 4)
-elseif(PROJECT_VERSION STREQUAL "0.5.0" OR PROJECT_VERSION STREQUAL "0.6.0")
+elseif(PROJECT_VERSION MATCHES "^0\\.(5\\.0|6\\.[01])$")
   # These releases check the three retained ledgers and the current tree ledger.
   set(gbb_release_disclosure_expected_ledgers 4)
 else()
@@ -1780,6 +1780,13 @@ gbb_add_v02_contract(release_window_contract 60
 gbb_add_v02_contract(release_window_controls 60
   [=[version-window controls pass positives=[1-9][0-9]* controls=([2-9][0-9]|[1-9][0-9][0-9]+)]=]
   verify-version-window.py --self-test)
+# Phase 34-10: the package smoke must fail without Flatpak, and promotion must refuse every unqualified input.
+# POSIX only: the promotion controls drive a script stub of the gh CLI.
+if(NOT WIN32)
+  gbb_add_v02_contract(libretro_release_gates 60
+    [=[PASS: libretro release gates smoke=fail-closed release_notes_controls=2]=]
+    verify-libretro-release-gates.py)
+endif()
 gbb_add_v02_contract(release_version_v04_controls 90
   [=[release-version-v04 controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
   verify-version-window.py --self-test-version-v04)

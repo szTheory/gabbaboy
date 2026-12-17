@@ -587,9 +587,9 @@ def _count_receipt_cases(observations: list[dict]) -> dict:
 def validate_data_v2(data: dict, expected_version: str, expected_case_count: int = V2_REQUIRED_CASES) -> None:
     if type(data) is not dict or type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         fail("unsupported ledger schema")
-    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.0)", expected_version) or
+    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.[01])", expected_version) or
             data.get("version") != expected_version):
-        fail("v0.2/v0.3/v0.4/v0.5/v0.6.0 ledger version/profile identity is missing or unstable")
+        fail("v0.2/v0.3/v0.4/v0.5/v0.6 ledger version/profile identity is missing or unstable")
     game = data.get("game_evidence")
     if (type(game) is not dict or game.get("status") != "absent" or
             game.get("statement") != "No CGB game-level evidence exists"):
@@ -1445,6 +1445,37 @@ def render_v06_ledger(data: dict, disclosure: dict | None = None) -> str:
                                           inherited_scope + "\n\n" + release_scope)
 
 
+# v0.6.1 keeps the v0.6 package boundary, adds listening to Deck acceptance and states the audio correction.
+# The two correction sentences are also required in the v0.6.1 release notes by verify-v02-adoption.py.
+V061_PITCH_SENTENCE = ("Releases before v0.6.1 play square-channel notes three octaves low and the wave channel "
+                       "one octave high.")
+V061_UNPUBLISHED_SENTENCE = ("v0.6.0 was never published: save states from its draft are refused, "
+                             "while battery saves carry over.")
+V061_SCOPE_PARAGRAPHS = tuple(
+    paragraph.replace("v0.6.0", "v0.6.1").replace(
+        "resumes after exit and relaunch, and a save state round-trips in the same release and game.",
+        "resumes after exit and relaunch, a save state round-trips in the same release and game, and the audio "
+        "sounds correct.")
+    for paragraph in V06_SCOPE_PARAGRAPHS
+) + (
+    "## v0.6.1 audio correction",
+    "",
+    V061_PITCH_SENTENCE + " " + V061_UNPUBLISHED_SENTENCE,
+    "",
+)
+
+
+def render_v061_ledger(data: dict, disclosure: dict | None = None) -> str:
+    """Render the inherited v0.5 scope, the v0.6.1 package boundary and the audio correction."""
+    if data.get("version") != "0.6.1":
+        fail("v0.6.1 renderer requires the exact v0.6.1 ledger")
+    if disclosure is None:
+        disclosure = load_disclosure(ROOT)
+    rendered = render_v2_ledger(data, disclosure)
+    return insert_scope_before_disclosure(rendered, data["version"], disclosure,
+                                          "\n".join(V05_SCOPE_PARAGRAPHS) + "\n\n" + "\n".join(V061_SCOPE_PARAGRAPHS))
+
+
 def self_test_v06_renderer() -> None:
     """Exercise the v0.6 renderer in memory, preserving exact v0.5 output and refusing nearby claim mutations."""
     disclosure = load_disclosure(ROOT)
@@ -1479,18 +1510,32 @@ def self_test_v06_renderer() -> None:
                              b"Owner acceptance passed for this package.", 1),
            "ledger-not-generated")
     altered_version = copy.deepcopy(synthetic)
-    altered_version["version"] = "0.6.1"
+    altered_version["version"] = "0.6.2"
     try:
-        validate_data_v2(altered_version, "0.6.1")
+        validate_data_v2(altered_version, "0.6.2")
     except ValueError as error:
         if "version/profile identity" not in str(error):
-            fail("v0.6.1 version control was rejected for the wrong reason:" + str(error))
+            fail("v0.6.2 version control was rejected for the wrong reason:" + str(error))
         controls += 1
     else:
-        fail("v0.6 renderer accepted an unsupported 0.6.1 ledger profile")
-    if controls != 3:
-        fail("v0.6 renderer controls did not run all three rejection cases")
-    print("support ledger v0.6 renderer self-test passed: positive=1 rejected_controls=3")
+        fail("v0.6 renderer accepted an unsupported 0.6.2 ledger profile")
+    successor = copy.deepcopy(v05_data)
+    successor["version"] = "0.6.1"
+    validate_data_v2(successor, "0.6.1")
+    corrected = render_v061_ledger(successor, disclosure).encode("utf-8")
+    require_generated(corrected, "synthetic in-memory v0.6.1 ledger", "0.6.1", disclosure)
+    try:
+        require_generated(corrected.replace(V061_PITCH_SENTENCE.encode("utf-8"), b"", 1),
+                          "mutated in-memory v0.6.1 ledger", "0.6.1", disclosure)
+    except ValueError as error:
+        if "ledger-not-generated" not in str(error):
+            fail("v0.6.1 omitted-correction control was rejected for the wrong reason:" + str(error))
+        controls += 1
+    else:
+        fail("v0.6.1 renderer accepted a ledger without the audio correction")
+    if controls != 4:
+        fail("v0.6 renderer controls did not run all four rejection cases")
+    print("support ledger v0.6 renderer self-test passed: positive=2 rejected_controls=4")
 
 
 def create_current_ledger(receipt_path: pathlib.Path, output: pathlib.Path | None = None,
@@ -1542,6 +1587,8 @@ def write_generated_ledger(data: dict, root: pathlib.Path, output: pathlib.Path 
         target.write_bytes(render_v05_ledger(data, load_disclosure(root)).encode("utf-8"))
     elif data["version"] == "0.6.0":
         target.write_bytes(render_v06_ledger(data, load_disclosure(root)).encode("utf-8"))
+    elif data["version"] == "0.6.1":
+        target.write_bytes(render_v061_ledger(data, load_disclosure(root)).encode("utf-8"))
     else:
         target.write_bytes(render_v2_ledger(data).encode("utf-8"))
     return target
@@ -3968,6 +4015,9 @@ def require_generated(raw: bytes, label: str, version: str, disclosure: dict,
     elif version == "0.6.0":
         validate_v05_visible_disclosures(raw)
         generated = render_v06_ledger(data, disclosure).encode("utf-8")
+    elif version == "0.6.1":
+        validate_v05_visible_disclosures(raw)
+        generated = render_v061_ledger(data, disclosure).encode("utf-8")
     else:
         generated = render_v2_ledger(data, disclosure).encode("utf-8")
     if generated != raw:
