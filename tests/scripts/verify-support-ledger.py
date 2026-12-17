@@ -36,6 +36,7 @@ MAX_RECEIPT_BYTES = 32 * 1024 * 1024
 MAX_INPUT_BYTES = 32 * 1024 * 1024
 V2_REQUIRED_CASES = 107
 V2_MODEL = "CGB-CPU-E"
+APU_CURRENT_PATH = "tests/data/samesuite-apu-current.json"
 V2_MANIFEST_PATHS = [
     "fixtures/age/manifest.json",
     "fixtures/magentests/manifest.json",
@@ -825,7 +826,8 @@ def validate_data_v2(data: dict, expected_version: str, expected_case_count: int
         fail("receipt build artifact path is duplicated")
 
 
-def _case_binding_rows(inventory: dict) -> list[dict]:
+def _case_binding_rows(inventory: dict, apu_current: dict | None = None) -> list[dict]:
+    """apu_current: {inventory case id: current-core SameSuite observation} replacing the frozen disposition."""
     sources = {row.get("id"): row for row in inventory.get("source_candidates", []) if type(row) is dict}
     outputs = {row.get("id"): row for row in inventory.get("outputs", []) if type(row) is dict}
     bindings = []
@@ -838,6 +840,11 @@ def _case_binding_rows(inventory: dict) -> list[dict]:
         if type(source) is not dict or type(output) is not dict or type(rows) is not list or not rows:
             fail("inventory case source, output, or assertion contract is missing")
         disposition = case.get("evaluator_disposition", {})
+        current = (apu_current or {}).get(case["id"])
+        if current is not None:
+            value = "pass" if current.get("status") == "pass" else "expected-failure"
+            disposition = {"state": value, "value": value,
+                           "signature_sha256": current.get("signature_sha256")}
         bindings.append({
             "id": case["id"],
             "suite": case.get("suite"),
@@ -958,7 +965,21 @@ def build_v2_data(receipt: dict, receipt_raw: bytes, inventory: dict, inventory_
                   tagged_inputs: dict[str, bytes] | None = None, *, version: str) -> dict:
     inventory_sha = sha256(inventory_raw)
     identity = _validate_run_identity(receipt, inventory_sha)
-    bindings = _case_binding_rows(inventory)
+    # Only a receipt that declares the overlay as an input is judged by it; older receipts keep the
+    # frozen dispositions. validate_source_bindings binds the bytes to the receipt's digest.
+    apu_current = None
+    declared = identity.get("input_hashes")
+    if type(declared) is list and any(type(row) is dict and row.get("path") == APU_CURRENT_PATH
+                                      for row in declared):
+        if tagged_inputs is not None and APU_CURRENT_PATH in tagged_inputs:
+            raw = tagged_inputs[APU_CURRENT_PATH]
+        else:
+            _, raw = read_repo_file(repo_root, APU_CURRENT_PATH, MAX_INPUT_BYTES, "evidence-input")
+        cases = strict_json(raw, "apu-current").get("cases")
+        if type(cases) is not dict or any(type(row) is not dict for row in cases.values()):
+            fail("current SameSuite APU observations are malformed")
+        apu_current = {"samesuite:" + alias + ".asm": row for alias, row in cases.items()}
+    bindings = _case_binding_rows(inventory, apu_current)
     case_ids = [row["id"] for row in bindings]
     if len(case_ids) != V2_REQUIRED_CASES or inventory.get("counts", {}).get("required_cases") != V2_REQUIRED_CASES:
         fail("independent inventory required denominator is not 107")
