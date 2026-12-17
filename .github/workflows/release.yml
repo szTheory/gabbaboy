@@ -1467,10 +1467,37 @@ jobs:
         shell: bash
         run: bash trusted/.github/scripts/release-evidence-lifecycle.sh build-manifest
 
+  # macOS and Windows are not judged on pull requests, so the exact tagged source is qualified here. Publication
+  # needs both called workflows to succeed and to report their platform verdict.
+  platform-tests:
+    name: platform-tests
+    needs: [release, candidate]
+    if: ${{ always() && needs.candidate.result == 'success' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      platform_only: true
+      source_sha: ${{ inputs.retry && inputs.source_sha || needs.release.outputs.sha }}
+    permissions:
+      actions: read
+      contents: read
+
+  # macOS and Windows are not judged on pull requests, so the exact tagged source is qualified here. Publication
+  # needs both called workflows to succeed and to report their platform verdict.
+  platform-preview:
+    name: platform-preview
+    needs: [release, candidate]
+    if: ${{ always() && needs.candidate.result == 'success' }}
+    uses: ./.github/workflows/preview.yml
+    with:
+      platform_only: true
+      source_sha: ${{ inputs.retry && inputs.source_sha || needs.release.outputs.sha }}
+    permissions:
+      contents: read
+
   publish-qualified-release:
     name: final-downloaded-byte-gate-and-publish
-    needs: [release, candidate, candidate-macos, candidate-windows, candidate-fuzz, candidate-platform-manifest]
-    if: ${{ always() && needs.candidate.result == 'success' && needs.candidate-macos.result == 'success' && needs.candidate-windows.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-platform-manifest.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true')) }}
+    needs: [release, candidate, candidate-macos, platform-tests, platform-preview, candidate-windows, candidate-fuzz, candidate-platform-manifest]
+    if: ${{ always() && needs.candidate.result == 'success' && needs.candidate-macos.result == 'success' && needs.platform-tests.result == 'success' && needs.platform-tests.outputs.platform_verdict == 'pass' && needs.platform-preview.result == 'success' && needs.platform-preview.outputs.platform_verdict == 'pass' && needs.candidate-windows.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-platform-manifest.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:

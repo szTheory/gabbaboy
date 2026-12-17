@@ -56,6 +56,8 @@ V050_RELEASE_FIXTURE_HELPERS_POLICY_SHA256 = "7dea182220bd7425d52ce8a28924023ed1
 V060_SANITIZER_REBALANCE_POLICY_SHA256 = "7ae14987107112d80bfdc8063ace77aa549218a6261c73534da04dbeb0c98829"
 # Exact v0.6 release-policy source after its release and hold guards were frozen.
 V060_RELEASE_POLICY_SHA256 = "3ab9f42e86d71e451787284398d8722d93366db98db851119b207b0a398d75f5"
+# macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
+PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
@@ -118,7 +120,7 @@ GROUP_COMPLETION_FILES = {"ci": "ci", "release_jobs": "release-jobs", "release_s
                           "rehearsal": "rehearsal", "ledger": "ledger", "helpers": "helpers"}
 GROUP_BY_WORKFLOW = {
     "ci.yml": "ci", "fixture-repro.yml": "ci", "libbet-repro.yml": "ci", "nightly-asan.yml": "ci",
-    "perf-attribution.yml": "ci", "preview.yml": "ci",
+    "perf-attribution.yml": "ci", "preview.yml": "ci", "platform-nightly.yml": "ci",
     "release.yml": "release_jobs", "lifecycle": "release_support", "script": "release_support",
     "perfgate": "release_support",
     "release-rehearsal.yml": "rehearsal", "release-please.yml": "rehearsal",
@@ -131,7 +133,6 @@ POSIX_ONLY = ("posix",)
 PREVIEW_BUDGET_JOBS = (
     "installed-package-smoke-linux-x64",
     "installed-package-smoke-macos-arm64",
-    "player-package-smoke-macos",
 )
 PREVIEW_HOST_RUNNERS = {"installed-package-smoke-linux-x64": "ubuntu-22.04"}
 ADDED_POLICY_FUNCTIONS = {
@@ -201,7 +202,32 @@ ADDED_MUTATION_CONTROLS = (
     ("P20 Linux stage gate appends a second product tree", "release.yml", "fixture-product-stage"),
     ("downloaded product archive controls", "release.yml", "fixture-product-trust"),
     ("ci push trigger runs on every branch", "ci.yml", "workflow-trigger"),
+    ('publisher stops needing the platform tests', 'release.yml', 'platform-lane'),
+    ('publisher accepts a skipped platform test run', 'release.yml', 'platform-lane'),
+    ('publisher ignores the platform test verdict', 'release.yml', 'platform-lane'),
+    ('publisher ignores the Mac package verdict', 'release.yml', 'platform-lane'),
+    ('release platform call turns platforms off', 'release.yml', 'platform-lane'),
+    ('release platform call qualifies another source', 'release.yml', 'platform-lane'),
+    ('platform verdict stops waiting for Windows', 'ci.yml', 'platform-lane'),
+    ('platform verdict ignores the macOS result', 'ci.yml', 'platform-lane'),
+    ('platform verdict is skipped instead of failing', 'ci.yml', 'platform-lane'),
+    ('platform judge is replaced', 'ci.yml', 'required-command-not-executed'),
+    ('Mac package smoke runs on pull requests', 'preview.yml', 'platform-lane'),
+    ('nightly platform lane skips a changed main', 'platform-nightly.yml', 'platform-lane'),
+    ('nightly platform call is disabled', 'platform-nightly.yml', 'platform-lane'),
+    ('nightly platform failure goes unreported', 'platform-nightly.yml', 'platform-lane'),
+    ('native macOS runs on pull requests', 'ci.yml', 'planning-lane-condition'),
 )
+# The preview player job waited on another workflow run. The wait is gone (the job now follows its build with
+# `needs:`), so the six baseline controls on that wait have nothing left to mutate and leave the registry.
+RETIRED_BASELINE_CONTROLS = frozenset({
+    "preview player wait stops excusing the planning skip",
+    "preview player wait also excuses required-native",
+    "preview player wait stops requiring macos-player-package",
+    "preview player download guard inverted",
+    "preview player byte verification no longer guarded",
+    "preview player upload guard made unconditional",
+})
 
 
 class CoverageError(Exception):
@@ -517,6 +543,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         V050_RELEASE_FIXTURE_HELPERS_POLICY_SHA256,
         V060_SANITIZER_REBALANCE_POLICY_SHA256,
         V060_RELEASE_POLICY_SHA256,
+        PLATFORM_LANES_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
@@ -668,150 +695,6 @@ def validate_rehearsal_ctest_workers(workflow: str, policy_namespace: dict) -> N
             reject(f"release rehearsal {job_id} must retain the exact complete CTest command")
 
 
-def _folded_waiter_run(preview_workflow: str, job_id: str, job: dict) -> str:
-    """Read the active folded YAML scalar so shell parsing sees GitHub's actual joined command."""
-    block = _workflow_job_block_text(preview_workflow, job_id)
-    if block is None:
-        reject(f"preview timeout policy is missing job {job_id}")
-    lines = block.splitlines()
-    raw_runs = []
-    index = 0
-    while index < len(lines):
-        if lines[index] != "        run: >-":
-            index += 1
-            continue
-        index += 1
-        scalar_lines = []
-        while index < len(lines):
-            line = lines[index]
-            if line.strip() and len(line) - len(line.lstrip(" ")) <= 8:
-                break
-            if line.strip():
-                if len(line) - len(line.lstrip(" ")) != 10:
-                    reject(f"preview job {job_id} has unsupported exact-head command indentation")
-                scalar_lines.append(line[10:])
-            elif scalar_lines:
-                reject(f"preview job {job_id} exact-head command contains a folded-scalar blank line")
-            index += 1
-        scalar = "\n".join(scalar_lines)
-        if ".github/scripts/wait-exact-head-ci.py" in scalar:
-            raw_runs.append(scalar)
-    parsed_runs = [step.get("run", "") for step in job.get("steps", [])
-                   if ".github/scripts/wait-exact-head-ci.py" in step.get("run", "")]
-    if len(raw_runs) != 1 or len(parsed_runs) != 1 or raw_runs[0] != parsed_runs[0]:
-        reject(f"preview job {job_id} must expose one parsed folded exact-head waiter command")
-    return " ".join(parsed_runs[0].splitlines())
-
-
-def _replace_folded_waiter_run(workflow: str, job_id: str, replacement: str) -> str:
-    """Replace only the exact folded waiter scalar for a shell-policy negative control."""
-    block = _workflow_job_block_text(workflow, job_id)
-    if block is None:
-        reject(f"preview timeout policy is missing job {job_id}")
-    lines = block.splitlines()
-    matches = []
-    index = 0
-    while index < len(lines):
-        if lines[index] != "        run: >-":
-            index += 1
-            continue
-        start = index + 1
-        index += 1
-        scalar_lines = []
-        while index < len(lines):
-            line = lines[index]
-            if line.strip() and len(line) - len(line.lstrip(" ")) <= 8:
-                break
-            if line.strip():
-                if len(line) - len(line.lstrip(" ")) != 10:
-                    reject(f"preview job {job_id} has unsupported exact-head command indentation")
-                scalar_lines.append(line[10:])
-            elif scalar_lines:
-                reject(f"preview job {job_id} exact-head command contains a folded-scalar blank line")
-            index += 1
-        if ".github/scripts/wait-exact-head-ci.py" in " ".join(scalar_lines):
-            matches.append((start, index))
-    if len(matches) != 1:
-        reject(f"preview job {job_id} does not have one folded waiter scalar to mutate")
-    start, end = matches[0]
-    lines[start:end] = [f"          {replacement}"]
-    changed = "\n".join(lines)
-    return workflow.replace(block, changed, 1)
-
-
-def _preview_wait_deadlines(job: dict, job_id: str, preview_workflow: str,
-                            preview_tree: dict, policy_namespace: dict) -> list[str]:
-    shell_events = policy_namespace.get("shell_events")
-    if shell_events is None:
-        reject("pinned shell parser is unavailable")
-    if preview_tree.get("env") != {"PREVIEW_RETENTION_DAYS": "14"} or "defaults" in preview_tree:
-        reject("preview workflow may not override the waiter environment or run defaults")
-    if job.get("env") or "defaults" in job:
-        reject(f"preview job {job_id} may not override the waiter environment or run defaults")
-    if job_id in PREVIEW_HOST_RUNNERS and job.get("runs-on") != PREVIEW_HOST_RUNNERS[job_id]:
-        reject(f"preview job {job_id} must run on {PREVIEW_HOST_RUNNERS[job_id]}")
-    if "container" in job or "services" in job:
-        reject(f"preview job {job_id} may not use a job container or services")
-    if job.get("if") or job.get("continue-on-error", "false") not in (False, "false", ""):
-        reject(f"preview job {job_id} must remain enabled and fail closed")
-    steps = job.get("steps", [])
-    waiter_positions = [(index, step) for index, step in enumerate(steps)
-                        if ".github/scripts/wait-exact-head-ci.py" in step.get("run", "")]
-    if len(waiter_positions) != 1:
-        reject(f"preview job {job_id} must expose exactly one waiter step")
-    waiter_index, step = waiter_positions[0]
-    checkout_name = (
-        "Check out exact pull request head" if job_id == "player-package-smoke-macos"
-        else "Check out tested source revision"
-    )
-    checkout = {
-        "name": checkout_name,
-        "uses": "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-        "with": {
-            "ref": "${{ github.event.pull_request.head.sha }}",
-            "fetch-depth": "0",
-            "persist-credentials": "false",
-        },
-    }
-    if (waiter_index != 1 or steps[0] != checkout
-            or "if" in steps[0] or steps[0].get("continue-on-error", "false") not in (False, "false", "")):
-        reject(f"preview job {job_id} waiter must immediately follow the pinned trusted checkout")
-    expected_name = ("Find the exact successful player build run" if job_id == "player-package-smoke-macos"
-                     else "Verify matching successful required CI run")
-    expected_step_env = {
-        "GH_TOKEN": "${{ github.token }}",
-        "EXPECTED_SHA": "${{ github.event.pull_request.head.sha }}",
-    }
-    if (step.get("name") != expected_name or step.get("env") != expected_step_env
-            or (step.get("id") != "candidate" if job_id == "player-package-smoke-macos" else "id" in step)
-            or "if" in step or step.get("shell") not in (None, "bash") or "working-directory" in step
-            or step.get("continue-on-error", "false") not in (False, "false", "")):
-        reject(f"preview job {job_id} waiter step must stay unconditional, trusted, and fail closed")
-    try:
-        events = shell_events(_folded_waiter_run(preview_workflow, job_id, job))
-    except Exception as error:
-        reject(f"preview job {job_id} has an unreadable shell command: {error}")
-    if len(events) != 1:
-        reject(f"preview job {job_id} must contain only one shell command for its exact-head waiter")
-    event = events[0]
-    if (event.frames or event.assigns or event.connector is not None or event.guard
-            or event.words[:2] != ["python3", ".github/scripts/wait-exact-head-ci.py"]):
-        reject(f"preview job {job_id} exact-head waiter must be a standalone unconditional command")
-    expected = [
-        "python3", ".github/scripts/wait-exact-head-ci.py",
-        "--sha", "$EXPECTED_SHA", "--repo", "$GITHUB_REPOSITORY",
-        "--require", "required-native",
-    ]
-    if job_id == "player-package-smoke-macos":
-        expected.extend(["--require", "macos-player-package", "--planning-skippable", "macos-player-package"])
-    expected.extend(["--deadline-seconds", "5400"])
-    if job_id == "player-package-smoke-macos":
-        expected.extend(["--github-output", "$GITHUB_OUTPUT", "--attempt-job", "macos-player-package"])
-    if event.words != expected:
-        reject(f"preview job {job_id} exact-head waiter arguments differ from the required literal command")
-    return ["5400"]
-
-
 def validate_fixture_repro_triggers(workflow: str, policy_namespace: dict) -> None:
     tree = _parse_workflow_text(workflow, "fixture-repro.yml", policy_namespace)
     if tree.get("on") != {"pull_request": "", "push": {"branches": ["main"]}, "workflow_dispatch": ""}:
@@ -833,14 +716,20 @@ def validate_phase23_timeout_profile(ci_workflow: str, preview_workflow: str,
     windows = ci_tree.get("jobs", {}).get("native-windows")
     if windows is None or windows.get("timeout-minutes") != "80":
         reject("native-windows timeout must match the configured 80 minutes")
+    if preview_tree.get("env") != {"PREVIEW_RETENTION_DAYS": "14"} or "defaults" in preview_tree:
+        reject("preview workflow may not override the environment or run defaults")
     for job_id in PREVIEW_BUDGET_JOBS:
         job = preview_tree.get("jobs", {}).get(job_id)
         if job is None:
             reject(f"preview timeout policy is missing job {job_id}")
-        if job.get("timeout-minutes") != "100":
-            reject(f"preview job {job_id} must retain a 100-minute cap for the 90-minute exact-head wait")
-        if _preview_wait_deadlines(job, job_id, preview_workflow, preview_tree, policy_namespace) != ["5400"]:
-            reject(f"preview job {job_id} must wait 5,400 seconds for the exact-head CI result")
+        if job.get("timeout-minutes") != "60":
+            reject(f"preview job {job_id} must retain its 60-minute cap")
+        if job.get("env") or "defaults" in job:
+            reject(f"preview job {job_id} may not override the environment or run defaults")
+        if "container" in job or "services" in job:
+            reject(f"preview job {job_id} may not use a job container or services")
+        if job_id in PREVIEW_HOST_RUNNERS and job.get("runs-on") != PREVIEW_HOST_RUNNERS[job_id]:
+            reject(f"preview job {job_id} must run on {PREVIEW_HOST_RUNNERS[job_id]}")
     if release_workflow is not None:
         release_tree = _parse_workflow_text(release_workflow, "release.yml", policy_namespace)
         candidate_fuzz = release_tree.get("jobs", {}).get("candidate-fuzz")
@@ -936,6 +825,8 @@ def baseline_controls(source: bytes) -> list[dict]:
 
     for builder in ("_mutations", "_window_mutations", "_version_pr_gate_mutations"):
         for label, workflow, _edits, expected in namespace[builder]():
+            if label in RETIRED_BASELINE_CONTROLS:
+                continue
             group = GROUP_BY_WORKFLOW.get(workflow)
             if group is None:
                 reject(f"baseline mutation workflow has no semantic group: {workflow}")
@@ -968,6 +859,8 @@ def baseline_controls(source: bytes) -> list[dict]:
 
     rows.append(_helper_row("baseline-positive-cli", "self_test", "workflow checker accepts the baseline"))
     for (workflow, job_id), _expected in namespace["MACOS_QUALIFICATION_JOBS"].items():
+        if (workflow, job_id) == ("preview.yml", "player-package-smoke-macos"):
+            workflow = "ci.yml"
         rows.append(_helper_row("macos-runner-positive", "self_test", workflow, job_id))
     rows.append(_helper_row("release-receipt-runner-positive", "self_test", "macOS receipt runner"))
     rows.append(_helper_row("fixture-checker-path", "release_fixture_checker_path_controls",
@@ -3060,7 +2953,6 @@ def _self_test(root: Path, revision: str) -> int:
             rejected_as(f"rehearsal {job_id} {label}",
                         f"release rehearsal {job_id} must leave its worker setting in the step environment",
                         lambda mutant=mutant: validate_rehearsal_ctest_workers(mutant, candidate_namespace))
-    preview_tree = _parse_workflow_text(candidate_preview, "preview.yml", candidate_namespace)
     controls += 1
     for label, old, new in (
         ("unrestricted duplicate push", "  push:\n    branches: [main]\n", "  push:\n"),
@@ -3092,22 +2984,6 @@ def _self_test(root: Path, revision: str) -> int:
         rejected_as(f"D-177 release budget {stale}", reason,
                     lambda mutant=mutant: validate_phase23_timeout_profile(
                         candidate_ci, candidate_preview, candidate_namespace, mutant))
-    for job_id in PREVIEW_BUDGET_JOBS:
-        for old, stale in (("--deadline-seconds 5400", "--deadline-seconds 4500"),
-                           ("    timeout-minutes: 100", "    timeout-minutes: 85")):
-            mutant = _replace_job_block_value(candidate_preview, job_id, old, stale)
-            rejected(f"D-165 preview budget {job_id} {stale}",
-                     lambda mutant=mutant: validate_phase23_timeout_profile(
-                         candidate_ci, mutant, candidate_namespace))
-        for old, stale, reason in (
-            ("--deadline-seconds 5400", "--deadline-seconds 4800",
-             "exact-head waiter arguments differ from the required literal command"),
-            ("    timeout-minutes: 100", "    timeout-minutes: 90", "must retain a 100-minute cap"),
-        ):
-            mutant = _replace_job_block_value(candidate_preview, job_id, old, stale)
-            rejected_as(f"D-177 preview budget {job_id} {stale}", reason,
-                        lambda mutant=mutant: validate_phase23_timeout_profile(
-                            candidate_ci, mutant, candidate_namespace))
     stale_floor_cap = _replace_job_block_value(
         candidate_ci, "cmake-floor-3-25-3", "    timeout-minutes: 60", "    timeout-minutes: 50")
     rejected_as("D-177 stale 50-minute minimum-CMake floor cap",
@@ -3157,89 +3033,19 @@ def _self_test(root: Path, revision: str) -> int:
                 lambda: validate_phase23_timeout_profile(
                     candidate_ci, unpinned_linux_runner, candidate_namespace))
     for job_id in PREVIEW_BUDGET_JOBS:
-        injected_container = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 100",
-            "    timeout-minutes: 100\n    container:\n      image: ubuntu:22.04\n      env:\n        BASH_ENV: .github/scripts/override.sh")
-        rejected_as(f"job container in {job_id} overrides waiter shell environment",
-                    "may not use a job container or services",
-                    lambda injected_container=injected_container: validate_phase23_timeout_profile(
-                        candidate_ci, injected_container, candidate_namespace))
-        injected_services = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 100",
-            "    timeout-minutes: 100\n    services:\n      override:\n        image: ubuntu:22.04\n        env:\n          BASH_ENV: .github/scripts/override.sh")
-        rejected_as(f"job service in {job_id} adds an unreviewed service environment",
-                    "may not use a job container or services",
-                    lambda injected_services=injected_services: validate_phase23_timeout_profile(
-                        candidate_ci, injected_services, candidate_namespace))
-        stale_wait = _replace_job_block_value(
-            candidate_preview, job_id, "--deadline-seconds 5400", "--deadline-seconds 3900")
-        rejected(f"stale {job_id} 65-minute exact-head wait", lambda stale_wait=stale_wait: validate_phase23_timeout_profile(candidate_ci, stale_wait, candidate_namespace))
-        comment_only_wait = _replace_job_block_value(
-            candidate_preview, job_id, "--deadline-seconds 5400",
-            '--deadline-seconds "$WAIT_SECONDS" # --deadline-seconds 4800')
-        rejected(f"comment-only 80-minute deadline in stale {job_id} waiter",
-                 lambda comment_only_wait=comment_only_wait: validate_phase23_timeout_profile(
-                     candidate_ci, comment_only_wait, candidate_namespace))
-        current_waiter = _folded_waiter_run(candidate_preview, job_id, preview_tree["jobs"][job_id])
-        dead_branch_waiter = _replace_folded_waiter_run(
-            candidate_preview, job_id, f"if false; then {current_waiter}; fi; true")
-        rejected(f"unreachable {job_id} exact-head waiter decoy",
-                 lambda dead_branch_waiter=dead_branch_waiter: validate_phase23_timeout_profile(
-                     candidate_ci, dead_branch_waiter, candidate_namespace))
-        shadowed_waiter = _replace_folded_waiter_run(
-            candidate_preview, job_id,
-            f'python3() {{ command python3 "$@" --deadline-seconds 3900; }}; {current_waiter}')
-        rejected(f"shadowed {job_id} Python waiter with appended stale deadline",
-                 lambda shadowed_waiter=shadowed_waiter: validate_phase23_timeout_profile(
-                     candidate_ci, shadowed_waiter, candidate_namespace))
-        disabled_waiter = _replace_job_block_value(
-            candidate_preview, job_id, "        run: >-", "        if: false\n        run: >-")
-        rejected(f"disabled {job_id} exact-head waiter step",
-                 lambda disabled_waiter=disabled_waiter: validate_phase23_timeout_profile(
-                     candidate_ci, disabled_waiter, candidate_namespace))
-        waiter_env = (
-            "        env:\n"
-            "          GH_TOKEN: ${{ github.token }}\n"
-            "          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}"
-        )
-        injected_step_env = _replace_job_block_value(
-            candidate_preview, job_id, waiter_env,
-            waiter_env + "\n          BASH_ENV: .github/scripts/override.sh")
-        rejected(f"injected BASH_ENV in {job_id} waiter step",
-                 lambda injected_step_env=injected_step_env: validate_phase23_timeout_profile(
-                     candidate_ci, injected_step_env, candidate_namespace))
-        injected_job_env = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 100",
-            "    timeout-minutes: 100\n    env:\n      BASH_ENV: .github/scripts/override.sh")
-        rejected(f"injected BASH_ENV in {job_id} job environment",
-                 lambda injected_job_env=injected_job_env: validate_phase23_timeout_profile(
-                     candidate_ci, injected_job_env, candidate_namespace))
-        job_shell_override = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 100",
-            "    timeout-minutes: 100\n    defaults:\n      run:\n        shell: sh")
-        rejected(f"overridden shell in {job_id} run defaults",
-                 lambda job_shell_override=job_shell_override: validate_phase23_timeout_profile(
-                     candidate_ci, job_shell_override, candidate_namespace))
-        waiter_name = ("Find the exact successful player build run" if job_id == "player-package-smoke-macos"
-                       else "Verify matching successful required CI run")
-        waiter_step = f"      - name: {waiter_name}\n"
-        env_file_writer = (
-            "      - name: Poison waiter shell environment\n"
-            "        run: |\n"
-            "          cat > \"$RUNNER_TEMP/override.sh\" <<'EOF'\n"
-            "          python3() { command python3 \"$@\" --deadline-seconds 3900; }\n"
-            "          EOF\n"
-            "          echo \"BASH_ENV=$RUNNER_TEMP/override.sh\" >> \"$GITHUB_ENV\"\n"
-        )
-        preceding_env_file_writer = _replace_job_block_value(
-            candidate_preview, job_id, waiter_step, env_file_writer + waiter_step)
-        rejected_as(f"prior {job_id} step writes BASH_ENV through GITHUB_ENV",
-                    "must immediately follow the pinned trusted checkout",
-                    lambda preceding_env_file_writer=preceding_env_file_writer: validate_phase23_timeout_profile(
-                        candidate_ci, preceding_env_file_writer, candidate_namespace))
-        stale_cap = _replace_job_block_value(
-            candidate_preview, job_id, "    timeout-minutes: 100", "    timeout-minutes: 75")
-        rejected(f"stale {job_id} 75-minute job cap", lambda stale_cap=stale_cap: validate_phase23_timeout_profile(candidate_ci, stale_cap, candidate_namespace))
+        for label, extra, reason in (
+            ("job container", "    container:\n      image: ubuntu:22.04\n", "may not use a job container or services"),
+            ("job service", "    services:\n      override:\n        image: ubuntu:22.04\n", "may not use a job container or services"),
+            ("job environment", "    env:\n      BASH_ENV: .github/scripts/override.sh\n", "may not override the environment"),
+            ("run defaults", "    defaults:\n      run:\n        shell: sh\n", "may not override the environment"),
+        ):
+            mutant = _replace_job_block_value(candidate_preview, job_id, "    timeout-minutes: 60\n",
+                                              "    timeout-minutes: 60\n" + extra)
+            rejected_as(f"{label} in {job_id}", reason,
+                        lambda mutant=mutant: validate_phase23_timeout_profile(candidate_ci, mutant, candidate_namespace))
+        stale_cap = _replace_job_block_value(candidate_preview, job_id, "    timeout-minutes: 60", "    timeout-minutes: 45")
+        rejected(f"stale {job_id} 45-minute job cap",
+                 lambda stale_cap=stale_cap: validate_phase23_timeout_profile(candidate_ci, stale_cap, candidate_namespace))
     root_env = "  PREVIEW_RETENTION_DAYS: 14\n"
     if candidate_preview.count(root_env) != 1:
         reject("cannot create the preview workflow BASH_ENV negative control")
@@ -3304,21 +3110,15 @@ def _self_test(root: Path, revision: str) -> int:
         stale_ledger_rows = (
             ("ci.yml:native-macos", 50),
             ("release.yml:candidate-fuzz", 137),
-            ("preview.yml:installed-package-smoke-linux-x64", 85),
-            ("preview.yml:installed-package-smoke-macos-arm64", 85),
-            ("preview.yml:player-package-smoke-macos", 85),
+            ("preview.yml:installed-package-smoke-linux-x64", 55),
+            ("preview.yml:installed-package-smoke-macos-arm64", 55),
+            ("ci.yml:player-package-smoke-macos", 40),
             ("ci.yml:linux-sanitizers-tests", 55),
             ("ci.yml:native-windows", 60),
             ("ci.yml:native-windows", 70),
             ("release.yml:candidate-fuzz", 112),
-            ("preview.yml:installed-package-smoke-linux-x64", 75),
-            ("preview.yml:installed-package-smoke-macos-arm64", 75),
-            ("preview.yml:player-package-smoke-macos", 75),
             ("ci.yml:cmake-floor-3-25-3", 50),
             ("ci.yml:linux-sanitizers-tests", 65),
-            ("preview.yml:installed-package-smoke-linux-x64", 90),
-            ("preview.yml:installed-package-smoke-macos-arm64", 90),
-            ("preview.yml:player-package-smoke-macos", 90),
             ("release.yml:candidate-fuzz", 142),
         )
         for key, stale_timeout in stale_ledger_rows:
