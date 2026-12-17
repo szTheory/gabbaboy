@@ -3166,7 +3166,9 @@ def _self_test(root: Path, revision: str) -> int:
     # source digest pin, and an unreachable source commit. D-346 adds a squashed-
     # lineage positive control plus four content/delta/pin refusals (731 total).
     # The v0.6 libretro fixture-judge tamper refusal adds one explicit control.
-    if controls != 732:
+    # Platform lanes: the preview runner wait is gone, so its 48 waiter/cap refusals and nine preview ledger rows are
+    # replaced by ten preview isolation/cap refusals and three ledger rows (732 - 48 - 9 + 10 + 3).
+    if controls != 688:
         reject(f"workflow-policy coverage self-test has an unexpected control count: {controls}")
 
     # A recovery's verifier overlay must not dirty the source inspected by the
