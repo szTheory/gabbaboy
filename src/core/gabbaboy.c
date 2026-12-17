@@ -827,7 +827,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
 #define GBB_STATE_FORMAT_VERSION 2u
-#define GBB_STATE_BEHAVIOR_VERSION 4u
+#define GBB_STATE_BEHAVIOR_VERSION 5u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
