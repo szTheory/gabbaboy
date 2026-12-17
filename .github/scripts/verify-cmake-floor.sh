@@ -2,6 +2,8 @@
 set -euo pipefail
 
 readonly version=3.25.3
+# Unset means nothing is excluded. ci.yml names the docs checker self-tests, which linux-docs-controls runs.
+readonly docs_exclude="${GBB_CTEST_EXCLUDE:-^\$}"
 readonly archive_name="cmake-${version}-linux-x86_64.tar.gz"
 readonly archive_sha256=d4d2ba83301b215857d3b6590cd4434a414fa151c5807693abe587bd6c03581e
 readonly checksum_url="https://cmake.org/files/v3.25/cmake-${version}-SHA-256.txt"
@@ -59,6 +61,7 @@ mv "$stage" "$relocated"
 # Run the full suite once against the relocated CMake-floor build. This covers the complete expected inventory
 # and the installed consumers while avoiding a duplicate 20-40 minute stream against the pre-install tree.
 "$ctest_bin" --test-dir "$repo_root/build-cmake-3.25.3-relocated" \
-  --output-on-failure --no-tests=error --output-junit "$temp_root/relocated-tests.xml"
+  -E "$docs_exclude" --output-on-failure --no-tests=error --output-junit "$temp_root/relocated-tests.xml"
+grep -vE "$docs_exclude" "$repo_root/tests/expected-tests.txt" > "$temp_root/expected-lane.txt"
 bash "$repo_root/.github/scripts/verify-test-inventory.sh" \
-  "$temp_root/relocated-tests.xml" "$repo_root/tests/expected-tests.txt" --installed
+  "$temp_root/relocated-tests.xml" "$temp_root/expected-lane.txt" --installed

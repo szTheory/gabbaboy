@@ -1663,6 +1663,24 @@
       ]
     },
     {
+      "group": "ci",
+      "id": "mutation-1dab130711f65db7c2d9",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
+      "id": "mutation-1fccbfe5a4a25446108f",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
       "group": "rehearsal",
       "id": "mutation-2067f738892e8893e598",
       "kind": "mutation",
@@ -1728,6 +1746,15 @@
     {
       "group": "release_jobs",
       "id": "mutation-21f8fbd3953b61ca304d",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
+      "id": "mutation-222d8d3f6e333e493f8e",
       "kind": "mutation",
       "platforms": [
         "posix",
@@ -3166,6 +3193,15 @@
       ]
     },
     {
+      "group": "ci",
+      "id": "mutation-770b37f6c4141fc1c0d1",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
       "group": "rehearsal",
       "id": "mutation-7759a61d36289e11b57b",
       "kind": "mutation",
@@ -3914,6 +3950,15 @@
     },
     {
       "group": "ci",
+      "id": "mutation-ac0ac0d6cdd28352af11",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
       "id": "mutation-acd04aded63c07962d5b",
       "kind": "mutation",
       "platforms": [
@@ -4194,6 +4239,15 @@
     {
       "group": "release_jobs",
       "id": "mutation-c3c6739b15fe26f827b3",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
+      "id": "mutation-c476c115d23e12f8b50a",
       "kind": "mutation",
       "platforms": [
         "posix",
@@ -4535,6 +4589,15 @@
     },
     {
       "group": "ci",
+      "id": "mutation-de4a62547dcd0ff8a0ca",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
       "id": "mutation-de60c25dbc0fd301f30f",
       "kind": "mutation",
       "platforms": [
@@ -4698,6 +4761,15 @@
     {
       "group": "release_jobs",
       "id": "mutation-e615a0581409d79b3390",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
+      "id": "mutation-e66219a16adf17d98a75",
       "kind": "mutation",
       "platforms": [
         "posix",
@@ -5061,24 +5133,24 @@
       "ctest": "workflow_policy_group_ci",
       "timeout_seconds": 180
     },
-    "helpers": {
-      "ctest": "workflow_policy_group_helpers",
-      "timeout_seconds": 180
-    },
-    "ledger": {
-      "ctest": "workflow_policy_group_ledger",
-      "timeout_seconds": 180
-    },
-    "rehearsal": {
-      "ctest": "workflow_policy_group_rehearsal",
-      "timeout_seconds": 180
-    },
     "release_jobs": {
       "ctest": "workflow_policy_group_release_jobs",
       "timeout_seconds": 180
     },
     "release_support": {
       "ctest": "workflow_policy_group_release_support",
+      "timeout_seconds": 180
+    },
+    "rehearsal": {
+      "ctest": "workflow_policy_group_rehearsal",
+      "timeout_seconds": 180
+    },
+    "ledger": {
+      "ctest": "workflow_policy_group_ledger",
+      "timeout_seconds": 180
+    },
+    "helpers": {
+      "ctest": "workflow_policy_group_helpers",
       "timeout_seconds": 180
     }
   },

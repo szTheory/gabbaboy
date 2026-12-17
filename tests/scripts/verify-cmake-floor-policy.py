@@ -39,15 +39,19 @@ INSTALL_PREFIX = '"$cmake_bin" --install '
 MOVE_PREFIX = 'mv "$stage" "$relocated"'
 RELOCATED_CONFIGURE_PREFIX = '"$cmake_bin" --preset cmake-3.25.3-relocated'
 RELOCATED_BUILD_PREFIX = f'"$cmake_bin" --build {RELOCATED_BUILD}'
+# The one exclusion the full run may carry: empty unless the caller names tests another job runs.
+EXCLUDE_ASSIGNMENT = 'readonly docs_exclude="${GBB_CTEST_EXCLUDE:-^\\$}"'
+EXCLUDE_OPTION = ' -E "$docs_exclude"'
 FULL_REPORT = (
     '--output-on-failure --no-tests=error --output-junit "$temp_root/relocated-tests.xml"'
 )
 FULL_CTEST_COMMAND = (
     '"$ctest_bin" --test-dir "$repo_root/build-cmake-3.25.3-relocated" \\\n'
-    '  --output-on-failure --no-tests=error --output-junit "$temp_root/relocated-tests.xml"'
+    '  -E "$docs_exclude" --output-on-failure --no-tests=error --output-junit "$temp_root/relocated-tests.xml"'
 )
+LANE_INVENTORY = 'grep -vE "$docs_exclude" "$repo_root/tests/expected-tests.txt" > "$temp_root/expected-lane.txt"'
 INVENTORY_REPORT = (
-    '"$temp_root/relocated-tests.xml" "$repo_root/tests/expected-tests.txt" --installed'
+    '"$temp_root/relocated-tests.xml" "$temp_root/expected-lane.txt" --installed'
 )
 
 
@@ -128,7 +132,7 @@ def validate(text: str) -> None:
         raise Reject("full-ctest-not-unique-relocated")
     full_calls = [
         (line, call) for line, call in ctest_calls
-        if not CTEST_FILTER_OPTION.search(call)
+        if not CTEST_FILTER_OPTION.search(call.replace(EXCLUDE_OPTION, "", 1))
     ]
     if (
         len(full_calls) != 1
@@ -149,6 +153,12 @@ def validate(text: str) -> None:
         or RELOCATED_BUILD in no_host_clock_calls[0]
     ):
         raise Reject("no-host-clock-result-missing")
+    if (
+        text.splitlines().count(EXCLUDE_ASSIGNMENT) != 1
+        or active_word_occurrences(text, "docs_exclude") != 3
+        or text.splitlines().count(LANE_INVENTORY) != 1
+    ):
+        raise Reject("relocated-inventory-not-verified")
     inventory_calls = active_commands(text, INVENTORY_PREFIX)
     if active_occurrences(text, INVENTORY_PREFIX) != len(inventory_calls):
         raise Reject("relocated-inventory-not-verified")
@@ -497,6 +507,18 @@ def self_test(source: str) -> int:
     else:
         raise Reject("missing-relocated-inventory-accepted")
     controls += 1
+    for label, old, new in (
+        ("default excludes tests", EXCLUDE_ASSIGNMENT, 'readonly docs_exclude="${GBB_CTEST_EXCLUDE:-^v02_}"'),
+        ("expected list filtered by another pattern", LANE_INVENTORY, LANE_INVENTORY.replace('"$docs_exclude"', "'^v02_'")),
+    ):
+        try:
+            validate(source.replace(old, new, 1))
+        except Reject as error:
+            if str(error) != "relocated-inventory-not-verified":
+                raise Reject(f"exclude-control-wrong-reason:{label}:{error}") from error
+        else:
+            raise Reject(f"exclude-control-accepted:{label}")
+        controls += 1
     print(f"cmake-floor policy pass full-suite=relocated installed-inventory=ok controls={controls}")
     return 0
 

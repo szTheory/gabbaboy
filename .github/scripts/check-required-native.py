@@ -8,6 +8,9 @@ environment variables. The rules fail toward the full matrix:
   anything else  (kind=full, empty, unknown) is treated as full: `changes` succeeded, every Linux job succeeded
                  and `planning-checks` was skipped.
 
+`linux-docs-controls` must succeed unless the classifier said exactly `false` (DOCS_CONTROLS_NEEDED), in which case
+it must be `skipped`; a planning-only change never runs it.
+
 A pull request never runs macOS or Windows, so their jobs must be `skipped` there. `--platform` judges the run that
 does execute them (every one `success`), and `--preview` judges the package smoke aggregate for either run kind.
 
@@ -56,6 +59,8 @@ def judge(env: dict[str, str]) -> tuple[bool, str]:
             result = env.get(var, "")
             if result != "skipped":
                 return False, f"REJECT kind=planning but heavy job {job} result is '{result}', not skipped"
+        if env.get("DOCS_CONTROLS", "") != "skipped":
+            return False, f"REJECT kind=planning but linux-docs-controls result is '{env.get('DOCS_CONTROLS', '')}', not skipped"
         return True, "required-native pass kind=planning platforms=not-run"
     # Full is the default for any other value, so a classifier that printed something unexpected can only add work.
     shown = kind or "<empty>"
@@ -65,6 +70,11 @@ def judge(env: dict[str, str]) -> tuple[bool, str]:
         result = env.get(var, "")
         if result != "success":
             return False, f"REJECT kind={shown} (full) but required job {job} result is '{result}', not success"
+    needed, docs = env.get("DOCS_CONTROLS_NEEDED", ""), env.get("DOCS_CONTROLS", "")
+    want = "skipped" if needed == "false" else "success"
+    if docs != want:
+        return False, (f"REJECT DOCS_CONTROLS_NEEDED='{needed or '<empty>'}' but linux-docs-controls result is '{docs}', "
+                       f"not {want}")
     return True, "required-native pass kind=full platforms=not-run"
 
 
@@ -90,8 +100,10 @@ def judge_preview(env: dict[str, str]) -> tuple[bool, str]:
 def self_test() -> int:
     skipped = {var: "skipped" for var in PLATFORM}
     full = {"KIND": "full", "CHANGES": "success", "PLANNING_CHECKS": "skipped", **skipped,
+            "DOCS_CONTROLS_NEEDED": "true", "DOCS_CONTROLS": "success",
             **{var: "success" for var in HEAVY}}
     planning = {"KIND": "planning", "CHANGES": "success", "PLANNING_CHECKS": "success", **skipped,
+                "DOCS_CONTROLS_NEEDED": "true", "DOCS_CONTROLS": "skipped",
                 **{var: "skipped" for var in HEAVY}}
     platform = {"CHANGES": "success", **{var: "success" for var in PLATFORM}}
     preview_pr = {"PLATFORM_ONLY": "", "LINUX_X64": "success", "MACOS_ARM64": "skipped"}
@@ -120,6 +132,14 @@ def self_test() -> int:
         ("", "unknown kind with skipped heavy jobs is rejected", variant(planning, KIND="surprise"), False),
         ("", "unknown kind with planning-checks success is rejected", variant(full, KIND="Planning", PLANNING_CHECKS="success"), False),
         ("", "a missing result is not success", {k: v for k, v in full.items() if k != "CMAKE_FLOOR"}, False),
+        ("", "docs controls needed but skipped", variant(full, DOCS_CONTROLS="skipped"), False),
+        ("", "docs controls needed but failed", variant(full, DOCS_CONTROLS="failure"), False),
+        ("", "docs controls needed but cancelled", variant(full, DOCS_CONTROLS="cancelled"), False),
+        ("", "docs controls unknown need and skipped", variant(full, DOCS_CONTROLS_NEEDED="", DOCS_CONTROLS="skipped"), False),
+        ("", "docs controls unknown need and succeeded", variant(full, DOCS_CONTROLS_NEEDED=""), True),
+        ("", "docs controls not needed and skipped", variant(full, DOCS_CONTROLS_NEEDED="false", DOCS_CONTROLS="skipped"), True),
+        ("", "docs controls not needed but failed", variant(full, DOCS_CONTROLS_NEEDED="false", DOCS_CONTROLS="failure"), False),
+        ("", "planning, docs controls ran", variant(planning, DOCS_CONTROLS="success"), False),
         ("--platform", "every platform job succeeded", platform, True),
         ("--platform", "a skipped Mac job is not proof", variant(platform, NATIVE_MACOS="skipped"), False),
         ("--platform", "a cancelled Windows job is not proof", variant(platform, NATIVE_WINDOWS="cancelled"), False),

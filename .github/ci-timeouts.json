@@ -17,6 +17,15 @@
   "provisional": false,
   "disclosure": "Phase 23 source 76e32ae1, CI42948757274: the 50-minute floor cap cancelled after 1923/1942 completions without a completed test failure. Raise only its job cap to 60 minutes; preserve full relocated inventory and four-worker scheduling. Historical p50/citation remain unchanged; the job body changed after the cited run."
  },
+  "ci.yml:linux-docs-controls": {
+  "timeout_minutes": 45,
+  "cited_run_id": 50054921231,
+  "cited_sha": "c84cc7f83f714feb1a8469477b62de5ebfa555e4",
+  "p50_minutes": "13.02",
+  "samples": 1,
+  "provisional": false,
+  "disclosure": "Cited from the pull-request run that added the job: halves took 13.02 and 8.17 min; the slower one is recorded."
+ },
  "ci.yml:linux-sanitizers": {
   "timeout_minutes": 45,
   "cited_run_id": 40159200194,
