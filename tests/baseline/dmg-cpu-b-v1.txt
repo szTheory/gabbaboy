@@ -12,11 +12,11 @@ acceptance.libbet.checkpoint.title.frame	8097d8c74059d69c48c9df868827dae4bbf5f69
 acceptance.libbet.checkpoint.title.requested_half_dots	66010560
 acceptance.libbet.class	regression
 acceptance.libbet.frame.rolling	3c08f4dc4490c1befed922b4c216ff61e7b7a54319dc57c8d0016d64de4d1b1f
-acceptance.libbet.pcm.window.left.changes	156975
-acceptance.libbet.pcm.window.left.peak_to_peak	21462
-acceptance.libbet.pcm.window.right.changes	156975
-acceptance.libbet.pcm.window.right.peak_to_peak	21462
-acceptance.libbet.pcm_sha256	4264c247f7031a56e41b44d407c0c010f6b1dce7119fda950f4dda4ec4eeb954
+acceptance.libbet.pcm.window.left.changes	157048
+acceptance.libbet.pcm.window.left.peak_to_peak	21406
+acceptance.libbet.pcm.window.right.changes	157048
+acceptance.libbet.pcm.window.right.peak_to_peak	21406
+acceptance.libbet.pcm_sha256	5c8b08588c125bf9cec12cc7d0a28ba4c19e8b5502777c3e969e33632aa781cd
 acceptance.libbet.t_hit_half_dots	125841408
 bench.advisory.build	Release, Apple clang 21.0.0, CMake release-measure tree via tests/scripts/measure-release-baseline.sh
 bench.advisory.hardware_class	macOS 26 arm64 Apple Silicon laptop, no CPU isolation, host load uncontrolled
