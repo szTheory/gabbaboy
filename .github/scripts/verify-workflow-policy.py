@@ -2008,20 +2008,37 @@ STATE_PIN_BASE_RUN = (
 # exact filters are complementary, and each checks exactly its slice of the expected inventory (LESSONS GB-CI-010).
 _ASAN_SHARD_BUILD = ("cmake --preset phase1-asan -DGBB_TEST_INSTALL_PREFIX=", "cmake --build --preset phase1-asan")
 _ASAN_SHARD_INVENTORY = "bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt"
-_ASAN_ACCEPTANCE_AND_DOCS = "'^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)'"
+_ASAN_ACCEPTANCE = "'^acceptance_'"
+_ASAN_NOT_TESTS = "'^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)'"
+# The docs checker's own self-tests run once per pull request, in linux-docs-controls, and only when an input changed.
+CI_DOCS_JOB = "linux-docs-controls"
+CI_DOCS_ALL = "'^(v02_adoption_docs_controls|phase23_docs_controls_shard_[0-9]+)$'"
+CI_DOCS_HALVES = ("${{ matrix.half == 'even' && '^phase23_docs_controls_shard_[0-9]*[02468]$' || "
+                  "'^(v02_adoption_docs_controls|phase23_docs_controls_shard_[0-9]*[13579])$' }}")
+CI_DOCS_LANE_ENV = {
+    "native-linux": ("DOCS_CONTROLS_EXCLUDE", "${{ github.event_name == 'pull_request' && " + CI_DOCS_ALL + " || '^$' }}"),
+    "cmake-floor-3-25-3": ("GBB_CTEST_EXCLUDE", CI_DOCS_ALL.strip("'")),
+}
+CI_DOCS_COMMANDS = (
+    "python3 -I .github/scripts/classify-changes.py --check-docs-inputs",
+    "cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=",
+    'ctest --test-dir build -R "$DOCS_CONTROLS_HALF" --parallel 4 --output-on-failure --no-tests=error --output-junit docs-controls.xml',
+    'grep -E "$DOCS_CONTROLS_HALF" tests/expected-tests.txt > build/expected-docs.txt',
+    "bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt",
+)
 _ASAN_NIGHTLY_ONLY = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
 _ASAN_SHARD_RESULT = "--output-on-failure --no-tests=error --output-junit ctest.xml"
 _ASAN_ACCEPTANCE_EXPECTED = (
-    f"grep -E {_ASAN_ACCEPTANCE_AND_DOCS} tests/expected-tests.txt | "
+    f"grep -E {_ASAN_ACCEPTANCE} tests/expected-tests.txt | "
     f"grep -vE {_ASAN_NIGHTLY_ONLY} > build-asan/expected-shard.txt"
 )
 CI_SANITIZER_SHARDS = {
     "linux-sanitizers-tests": _ASAN_SHARD_BUILD + (
-        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_ACCEPTANCE_AND_DOCS} {_ASAN_SHARD_RESULT}",
-        f"grep -vE {_ASAN_ACCEPTANCE_AND_DOCS} tests/expected-tests.txt > build-asan/expected-shard.txt",
+        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_NOT_TESTS} {_ASAN_SHARD_RESULT}",
+        f"grep -vE {_ASAN_NOT_TESTS} tests/expected-tests.txt > build-asan/expected-shard.txt",
         _ASAN_SHARD_INVENTORY),
     "linux-sanitizers-acceptance": _ASAN_SHARD_BUILD + (
-        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE_AND_DOCS} -E {_ASAN_NIGHTLY_ONLY} {_ASAN_SHARD_RESULT}",
+        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE} -E {_ASAN_NIGHTLY_ONLY} {_ASAN_SHARD_RESULT}",
         _ASAN_ACCEPTANCE_EXPECTED,
         _ASAN_SHARD_INVENTORY),
 }
@@ -2074,7 +2091,7 @@ if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.5.0:0.6.0 ]]; the
   echo 'qualified_release=true' >> "$GITHUB_OUTPUT"
 fi
 """
-CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks"}
+CI_REQUIRED_NATIVE_NEEDS = set(CI_HEAVY_JOBS) | {"changes", "planning-checks", CI_DOCS_JOB}
 # The classifier is the copy stored at the base commit, so a change cannot loosen the rule that judges it. A base
 # that has no copy, cannot be resolved or has an all-zero parent classifies as full (D-21).
 CI_CLASSIFIER_PINS = (
@@ -2082,6 +2099,11 @@ CI_CLASSIFIER_PINS = (
     'elif git show "$base:.github/scripts/classify-changes.py" > "$RUNNER_TEMP/classify-changes.py"; then',
     'python3 -I "$RUNNER_TEMP/classify-changes.py" --base "$base" --head "$GITHUB_SHA" --ref "$GITHUB_REF"',
     'if [ "$verdict" = "kind=planning" ]; then',
+    'docs=$(python3 -I "$RUNNER_TEMP/classify-changes.py" --docs-controls --base "$base" --head "$GITHUB_SHA" '
+    '|| echo "docs-controls=run reason=classifier-error")',
+    'docs_controls=true\n',
+    'if [ "$docs" = "docs-controls=skip" ]; then\n',
+    'echo "docs_controls=$docs_controls" >> "$GITHUB_OUTPUT"',
 )
 CI_PLANNING_COMMANDS = (
     "cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=",
@@ -2091,6 +2113,8 @@ CI_AGGREGATOR_ENV = {
     "KIND": "${{ needs.changes.outputs.kind }}",
     "CHANGES": "${{ needs.changes.result }}",
     "PLANNING_CHECKS": "${{ needs.planning-checks.result }}",
+    "DOCS_CONTROLS_NEEDED": "${{ needs.changes.outputs.docs_controls }}",
+    "DOCS_CONTROLS": "${{ needs.linux-docs-controls.result }}",
 }
 
 
@@ -2594,7 +2618,7 @@ def check_fixture_admission_workflows(root: Path) -> None:
     history_jobs = (
         "planning-checks", "native-linux", "native-macos", "native-windows", "linux-sanitizers",
         "linux-sanitizers-tests", "linux-sanitizers-acceptance", "cmake-floor-3-25-3", "macos-player-package",
-        "player-package-smoke-macos",
+        "player-package-smoke-macos", CI_DOCS_JOB,
     )
     for job_id in history_jobs:
         job = _require_job("ci", ci, job_id)
@@ -2864,6 +2888,32 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
             raise Reject("planning-lane-condition", f"ci.{job_id} must need changes and use its exact approved PR/push guard")
 
 
+def _check_ci_docs_lane(workflow: str, tree: dict) -> None:
+    """The docs checker self-tests leave the other lanes only because one job runs all of them unless the base-commit
+    classifier said nothing they read has changed. Unknown is run."""
+    changes = _require_job(workflow, tree, "changes")
+    if changes.get("outputs", {}).get("docs_controls") != "${{ steps.classify.outputs.docs_controls }}":
+        raise Reject("docs-lane", "ci.changes must publish docs_controls from its classify step")
+    lane = _require_job(workflow, tree, CI_DOCS_JOB)
+    if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != \
+            f"{CI_PULL_REQUEST_FULL_CONDITION} && needs.changes.outputs.docs_controls != 'false'":
+        raise Reject("docs-lane", f"ci.{CI_DOCS_JOB} must need changes and run unless the classifier said false")
+    if _permissions(lane, tree["permissions"]) != {"contents": "read"}:
+        raise Reject("producer-write-authority", f"ci.{CI_DOCS_JOB} must hold only contents: read")
+    strategy = lane.get("strategy")
+    if not isinstance(strategy, dict) or strategy.get("matrix") != {"half": ["even", "odd"]} or \
+            lane.get("env") != {"DOCS_CONTROLS_HALF": CI_DOCS_HALVES}:
+        raise Reject("docs-lane", f"ci.{CI_DOCS_JOB} must run both complementary halves of the docs self-tests")
+    for command in CI_DOCS_COMMANDS:
+        require_call(workflow, CI_DOCS_JOB, lane, command)
+    for job_id, (name, value) in CI_DOCS_LANE_ENV.items():
+        if _require_job(workflow, tree, job_id).get("env", {}).get(name) != value:
+            raise Reject("docs-lane", f"ci.{job_id} must exclude exactly the docs self-tests through {name}")
+    require_call(workflow, "native-linux", tree["jobs"]["native-linux"],
+                 'grep -vE "$DOCS_CONTROLS_EXCLUDE" tests/expected-tests.txt > build/expected-lane.txt',
+                 allow_always=True)
+
+
 def _check_hosted_ppu_suite(native_linux: dict) -> None:
     """Separate passing suite evidence from failure-only encrypted diagnostics."""
     steps = native_linux["steps"]
@@ -2902,13 +2952,14 @@ def _check_hosted_ppu_suite(native_linux: dict) -> None:
             attest_inventory.get("run") != 'test "$INSTALLED_INVENTORY_OUTCOME" = success' or
             "continue-on-error" in attest_inventory or
             suite.get("id") != "full_ctest" or suite.get("run") !=
-            'ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 '
+            'ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output --test-output-size-passed 16777216 '
             '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or
             str(suite.get("continue-on-error", "false")).lower() != "true" or
             verify.get("id") != "required_inventory" or
             _normalise_if(verify.get("if", "")) != "always()" or
-            verify.get("run") !=
-            'bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed' or
+            str(verify.get("run", "")).strip() !=
+            'grep -vE "$DOCS_CONTROLS_EXCLUDE" tests/expected-tests.txt > build/expected-lane.txt\n'
+            'bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" build/expected-lane.txt --installed' or
             _normalise_if(require_full.get("if", "")) != "always()" or
             require_full.get("env") != {"FULL_CTEST_OUTCOME": "${{ steps.full_ctest.outcome }}"} or
             require_full.get("run") != 'test "$FULL_CTEST_OUTCOME" = success' or "continue-on-error" in require_full):
@@ -3019,6 +3070,7 @@ def check_ci(root: Path) -> None:
             raise Reject("workflow-dependency", f"ci.required-native must pass {var}: {expression}")
     require_call(name, "required-native", gate, "python3 -I .github/scripts/check-required-native.py")
     _check_ci_planning_lane(name, tree)
+    _check_ci_docs_lane(name, tree)
     for command in CI_REQUIRED:
         require_call(name, "linux-sanitizers", job, command)
     native_linux = _require_job(name, tree, "native-linux")
@@ -3211,7 +3263,8 @@ def _check_state_pin_native_jobs(root: Path, tree: dict) -> None:
         require_call(workflow, job_id, job, "cmake --install build --prefix build/package-prefix")
         require_call(workflow, job_id, job, "ctest --test-dir build")
         require_call(workflow, job_id, job, "bash .github/scripts/verify-test-inventory.sh",
-                     contains=("tests/expected-tests.txt", "--installed"),
+                     contains=("build/expected-lane.txt" if job_id == "native-linux" else "tests/expected-tests.txt",
+                               "--installed"),
                      allow_always=(job_id == "native-linux"))
 
 
@@ -5692,7 +5745,24 @@ def _mutations():
         _m("required-native stops waiting for the sanitizer acceptance shard", "ci.yml", "  required-native:\n",
            "      - linux-sanitizers-acceptance\n", "", "workflow-dependency"),
         _m("sanitizer shards stop being complementary", "ci.yml", "  linux-sanitizers-acceptance:\n",
-           f"-R {_ASAN_ACCEPTANCE_AND_DOCS}", "-R '^acceptance_'", "required-command-not-executed"),
+           f"-R {_ASAN_ACCEPTANCE}", "-R '^acceptance_libbet'", "required-command-not-executed"),
+        _m("docs self-tests job skips when the need is unknown", "ci.yml", "  linux-docs-controls:\n",
+           "needs.changes.outputs.docs_controls != 'false'", "needs.changes.outputs.docs_controls == 'true'", "docs-lane"),
+        _m("docs self-tests job drops one half", "ci.yml", "  linux-docs-controls:\n",
+           "half: [even, odd]", "half: [even]", "docs-lane"),
+        _m("docs self-tests job stops checking its path filter", "ci.yml", "  linux-docs-controls:\n",
+           "python3 -I .github/scripts/classify-changes.py --check-docs-inputs", "true", "required-command-not-executed"),
+        _m("docs self-tests job drops its inventory check", "ci.yml", "  linux-docs-controls:\n",
+           "          bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt\n", "",
+           "required-command-not-executed"),
+        _m("floor lane excludes more than the docs self-tests", "ci.yml", "  cmake-floor-3-25-3:\n",
+           f"GBB_CTEST_EXCLUDE: {CI_DOCS_ALL}", "GBB_CTEST_EXCLUDE: '^v02_'", "docs-lane"),
+        _m("docs classification defaults to skip", "ci.yml", "  changes:\n",
+           "docs_controls=true\n", "docs_controls=false\n", "classifier-source"),
+        _m("required-native stops waiting for the docs self-tests", "ci.yml", "  required-native:\n",
+           "      - linux-docs-controls\n", "", "workflow-dependency"),
+        _m("required-native ignores the docs self-test need", "ci.yml", "  required-native:\n",
+           "          DOCS_CONTROLS_NEEDED: ${{ needs.changes.outputs.docs_controls }}\n", "", "workflow-dependency"),
         _m("sanitizer acceptance shard checks the whole inventory instead of its slice", "ci.yml", "  linux-sanitizers-acceptance:\n",
            f"          {_ASAN_ACCEPTANCE_EXPECTED}\n",
            "          cp tests/expected-tests.txt build-asan/expected-shard.txt\n",

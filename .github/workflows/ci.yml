@@ -40,6 +40,7 @@ jobs:
     outputs:
       kind: ${{ steps.classify.outputs.kind }}
       qualified_release: ${{ steps.release_push.outputs.qualified_release }}
+      docs_controls: ${{ steps.classify.outputs.docs_controls }}
     steps:
       - name: Check out source with full history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -73,6 +74,14 @@ jobs:
             kind=planning
           fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          # The same base copy decides whether the docs checker's inputs changed. Only its exact skip line skips.
+          docs=$(python3 -I "$RUNNER_TEMP/classify-changes.py" --docs-controls --base "$base" --head "$GITHUB_SHA" || echo "docs-controls=run reason=classifier-error")
+          echo "$docs"
+          docs_controls=true
+          if [ "$docs" = "docs-controls=skip" ]; then
+            docs_controls=false
+          fi
+          echo "docs_controls=$docs_controls" >> "$GITHUB_OUTPUT"
 
       - name: Identify the qualified release push
         id: release_push
@@ -136,6 +145,8 @@ jobs:
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
+      # On a pull request linux-docs-controls runs these once; the Phase 28 qualification push still runs everything.
+      DOCS_CONTROLS_EXCLUDE: ${{ github.event_name == 'pull_request' && '^(v02_adoption_docs_controls|phase23_docs_controls_shard_[0-9]+)$' || '^$' }}
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -236,7 +247,7 @@ jobs:
       - name: Run the full CTest stream once
         id: full_ctest
         continue-on-error: true
-        run: ctest --test-dir build -T Test --no-compress-output --test-output-size-passed 16777216 --output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"
+        run: ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output --test-output-size-passed 16777216 --output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"
       - name: Summarize the first failing tests
         if: always()
         shell: bash
@@ -272,7 +283,9 @@ jobs:
       - name: Verify required test inventory from the same CTest output
         id: required_inventory
         if: always()
-        run: bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" tests/expected-tests.txt --installed
+        run: |
+          grep -vE "$DOCS_CONTROLS_EXCLUDE" tests/expected-tests.txt > build/expected-lane.txt
+          bash .github/scripts/verify-test-inventory.sh "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" build/expected-lane.txt --installed
       - name: "Attest installed CTest inventory outcome: ${{ steps.installed_inventory.outcome }}"
         id: attest_installed_inventory
         if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' }}
@@ -686,7 +699,7 @@ jobs:
 
   linux-sanitizers-tests:
     # The ASan inventory runs apart from the bounded fuzz campaign. The other shard takes the acceptance
-    # cases and docs controls 40–139. Each shard checks its exact slice of tests/expected-tests.txt.
+    # cases; the docs checker self-tests are Python only and run in linux-docs-controls. Each shard checks its exact slice of tests/expected-tests.txt.
     # Three full stall replays run in the nightly lane. D-177 gives this shard a 75-minute cap and CI readers an
     # 85-minute wait for the configured dependency path; the acceptance shard retains its own cap.
     name: linux-asan-ubsan-tests
@@ -716,12 +729,12 @@ jobs:
         run: cmake --build --preset phase1-asan
       - name: Run and verify nonempty test inventory shard
         run: |
-          ctest --preset phase1-asan --parallel 4 -E '^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)' --output-on-failure --no-tests=error --output-junit ctest.xml
-          grep -vE '^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)' tests/expected-tests.txt > build-asan/expected-shard.txt
+          ctest --preset phase1-asan --parallel 4 -E '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' --output-on-failure --no-tests=error --output-junit ctest.xml
+          grep -vE '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' tests/expected-tests.txt > build-asan/expected-shard.txt
           bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt
 
   linux-sanitizers-acceptance:
-    # Acceptance and docs-control shard of the ASan inventory. The three full stall-replay
+    # Acceptance shard of the ASan inventory. The three full stall-replay
     # tests run in nightly-asan.yml instead (D-19); acceptance_stall_bounded keeps the drop:START negative control
     # in this PR lane.
     name: linux-asan-ubsan-acceptance
@@ -751,8 +764,8 @@ jobs:
         run: cmake --build --preset phase1-asan
       - name: Run and verify nonempty test inventory shard
         run: |
-          ctest --preset phase1-asan --parallel 4 -R '^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)' -E '^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure --no-tests=error --output-junit ctest.xml
-          grep -E '^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' > build-asan/expected-shard.txt
+          ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure --no-tests=error --output-junit ctest.xml
+          grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' > build-asan/expected-shard.txt
           bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt
 
   cmake-floor-3-25-3:
@@ -764,6 +777,7 @@ jobs:
     env:
       # Preserve the full floor suite and four-worker schedule; the 50-minute run stopped at 1923/1942 without a test failure.
       CTEST_PARALLEL_LEVEL: 4
+      GBB_CTEST_EXCLUDE: '^(v02_adoption_docs_controls|phase23_docs_controls_shard_[0-9]+)$'
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -773,6 +787,39 @@ jobs:
           persist-credentials: false
       - name: Verify CMake 3.25.3 configure/build/test/install and relocation
         run: bash .github/scripts/verify-cmake-floor.sh
+
+  linux-docs-controls:
+    # The docs checker's own self-tests: about half of the native suite's test seconds, Python only, and dependent only
+    # on the inputs listed in classify-changes.py. They run once, here, in two halves; `--check docs` stays in every lane.
+    # Anything but an exact "nothing relevant changed" runs this job, and required-native then requires its success.
+    name: linux-docs-controls
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' && needs.changes.outputs.docs_controls != 'false' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [even, odd]
+    env:
+      DOCS_CONTROLS_HALF: ${{ matrix.half == 'even' && '^phase23_docs_controls_shard_[0-9]*[02468]$' || '^(v02_adoption_docs_controls|phase23_docs_controls_shard_[0-9]*[13579])$' }}
+    steps:
+      - name: Check out source with full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that the path filter covers everything the checker reads
+        run: python3 -I .github/scripts/classify-changes.py --check-docs-inputs
+      - name: Configure without building
+        run: cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=
+      - name: Run and verify this half of the docs checker self-tests
+        run: |
+          ctest --test-dir build -R "$DOCS_CONTROLS_HALF" --parallel 4 --output-on-failure --no-tests=error --output-junit docs-controls.xml
+          grep -E "$DOCS_CONTROLS_HALF" tests/expected-tests.txt > build/expected-docs.txt
+          bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt
 
   macos-player-package:
     name: macos-player-package
@@ -910,6 +957,7 @@ jobs:
     needs:
       - changes
       - planning-checks
+      - linux-docs-controls
       - native-linux
       - native-macos
       - native-windows
@@ -932,6 +980,8 @@ jobs:
           KIND: ${{ needs.changes.outputs.kind }}
           CHANGES: ${{ needs.changes.result }}
           PLANNING_CHECKS: ${{ needs.planning-checks.result }}
+          DOCS_CONTROLS_NEEDED: ${{ needs.changes.outputs.docs_controls }}
+          DOCS_CONTROLS: ${{ needs.linux-docs-controls.result }}
           NATIVE_LINUX: ${{ needs.native-linux.result }}
           NATIVE_MACOS: ${{ needs.native-macos.result }}
           NATIVE_WINDOWS: ${{ needs.native-windows.result }}

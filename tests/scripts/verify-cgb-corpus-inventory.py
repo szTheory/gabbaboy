@@ -675,10 +675,11 @@ def check_ci_contract(root: Path, *, ci_text: str | None = None,
     native_end = ci.find("\n  native-macos:", native_start)
     native = ci[native_start:native_end if native_end >= 0 else None]
     begin = native.find("--begin-run --build-dir build")
-    stream = native.find("ctest --test-dir build -T Test --no-compress-output")
+    stream_command = 'ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output'
+    stream = native.find(stream_command)
     receipt = native.find("--from-ctest --build-dir build --receipt build/cgb-corpus-receipt.json")
     need(native_start >= 0 and begin >= 0, "ci-contract-begin-run")
-    need(stream >= 0 and native.count("ctest --test-dir build -T Test --no-compress-output") == 1,
+    need(stream >= 0 and native.count(stream_command) == 1,
          "ci-contract-one-full-ctest-stream")
     need(begin < stream < receipt, "ci-contract-receipt-order")
     junit = "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"
@@ -714,13 +715,15 @@ def check_ci_contract(root: Path, *, ci_text: str | None = None,
     sanitizer_end = ci.find("\n  cmake-floor-", sanitizer_start)
     sanitizer = ci[sanitizer_start:sanitizer_end if sanitizer_end >= 0 else None]
     # Two complementary ASan shards each check exactly their slice of the expected inventory (LESSONS GB-CI-010).
-    acceptance_and_docs = "'^(acceptance_|phase23_docs_controls_shard_([4-9][0-9]|1[0-3][0-9])$)'"
+    # The docs checker self-tests are in neither shard; linux-docs-controls runs them.
+    acceptance = "'^acceptance_'"
+    not_tests = "'^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)'"
     nightly_only = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
     ctest_command = "ctest --preset phase1-asan --parallel 4"
     ctest_result = "--output-on-failure --no-tests=error --output-junit ctest.xml"
     need(sanitizer_start >= 0 and
-         f"{ctest_command} -E {acceptance_and_docs} {ctest_result}" in sanitizer and
-         f"{ctest_command} -R {acceptance_and_docs} -E {nightly_only} {ctest_result}" in sanitizer and
+         f"{ctest_command} -E {not_tests} {ctest_result}" in sanitizer and
+         f"{ctest_command} -R {acceptance} -E {nightly_only} {ctest_result}" in sanitizer and
          sanitizer.count("verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt") == 2,
          "ci-contract-sanitizer-inventory")
     need("tests/scripts/reproduce-age.sh --compare" in repro and

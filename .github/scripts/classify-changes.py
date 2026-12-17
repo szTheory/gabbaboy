@@ -11,15 +11,22 @@ with certainty, is kind=full: the safe answer is always to run the whole matrix.
 
 The workflow runs the copy of this file stored at the base commit (`git show BASE:.github/scripts/...`), so a
 change cannot loosen the rule that judges it. Prints exactly one line: `kind=planning` or `kind=full reason=CODE`.
+
+`--docs-controls --base SHA --head SHA` decides whether the docs checker's self-tests (the linux-docs-controls job) can
+be skipped: `docs-controls=skip` only when every changed path is outside the checker's inputs, `docs-controls=run
+reason=CODE` for everything else. `--check-docs-inputs` traces the checker and rejects a repository file it reads that
+the input list does not cover.
 """
 
 from __future__ import annotations
 
 import argparse
+import atexit
 import itertools
 import os
 import random
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -33,6 +40,17 @@ _ZERO = re.compile(r"^0+$")
 _META = re.compile(r"^:(\d{6}) (\d{6}) ([0-9a-f]{4,64}) ([0-9a-f]{4,64}) ([A-Z])(\d*)$")
 # Entry modes that are never plain files: a symlink or a submodule can point anywhere.
 _LINK_MODES = {"120000", "160000"}
+# What the docs checker's self-tests read or are built from: the checker and the two scripts it loads, every public
+# document and ledger, the fixtures its notices bind, the symbol sources, and the build and workflow files that define
+# the shards. --check-docs-inputs keeps this list honest against the checker itself.
+DOCS_INPUT_PREFIXES = (".github/", "docs/", "fixtures/", "tests/baseline/")
+DOCS_INPUT_FILES = (
+    ".release-please-manifest.json", "CMakeLists.txt", "CMakePresets.json", "README.md", "THIRD_PARTY_NOTICES.md",
+    "include/gabbaboy/gabbaboy.h", "src/core/gabbaboy.c", "tests/CMakeLists.txt", "tests/expect_exit.cmake",
+    "tests/expected-tests.txt", "tests/scripts/measure-audio-playback.sh", "tests/scripts/verify-cgb-corpus-claims.py",
+    "tests/scripts/verify-support-ledger.py", "tests/scripts/verify-v02-adoption.py",
+)
+DOCS_CHECKER = "tests/scripts/verify-v02-adoption.py"
 
 
 class Full(Exception):
@@ -79,8 +97,16 @@ def _allowed(path: str) -> bool:
     return segments[0] == PLANNING_ROOT and len(segments) > 1
 
 
-def classify_pairs(pairs: list[tuple[str, str]]) -> None:
-    """Raise Full unless every pair is a planning-only change."""
+def is_docs_input(path: str) -> bool:
+    # Case-folded so that a case variant of an input runs the job rather than skipping it.
+    folded = path.casefold()
+    return (folded.startswith(tuple(prefix.casefold() for prefix in DOCS_INPUT_PREFIXES))
+            or folded in {name.casefold() for name in DOCS_INPUT_FILES})
+
+
+def classify_pairs(pairs: list[tuple[str, str]], allowed=None, outside: str = "path-outside-planning") -> None:
+    """Raise Full unless every pair is a plain-file change to an allowed path (planning-only by default)."""
+    allowed = allowed or _allowed
     if not pairs:
         raise Full("empty-diff")
     if len(pairs) > MAX_FILES:
@@ -95,8 +121,8 @@ def classify_pairs(pairs: list[tuple[str, str]]) -> None:
             raise Full("unexpected-status")
         if old_mode in _LINK_MODES or new_mode in _LINK_MODES:
             raise Full("symlink-or-submodule")
-        if not _allowed(path):
-            raise Full("path-outside-planning")
+        if not allowed(path):
+            raise Full(outside)
 
 
 def classify_raw(data: bytes) -> str:
@@ -105,6 +131,28 @@ def classify_raw(data: bytes) -> str:
     except Full as exc:
         return f"kind=full reason={exc.code}"
     return "kind=planning"
+
+
+def _unrelated_to_docs(path: str) -> bool:
+    # A path this script cannot read plainly is never proof that the inputs are unchanged.
+    plain = not (path.startswith("/") or "\\" in path or any(ord(char) < 0x20 or ord(char) == 0x7F for char in path)
+                 or any(segment in ("", ".", "..") for segment in path.split("/")))
+    return plain and not is_docs_input(path)
+
+
+def docs_raw(data: bytes) -> str:
+    try:
+        classify_pairs(parse_raw(data), _unrelated_to_docs, "docs-input-changed")
+    except Full as exc:
+        return f"docs-controls=run reason={exc.code}"
+    return "docs-controls=skip"
+
+
+def docs_range(base: str, head: str, cwd: str | None = None) -> str:
+    try:
+        return docs_raw(_range_diff(base, head, cwd))
+    except Full as exc:
+        return f"docs-controls=run reason={exc.code}"
 
 
 def _git(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess[bytes]:
@@ -116,18 +164,86 @@ def _git(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess[byte
 def classify_range(base: str, head: str, ref: str, cwd: str | None = None) -> str:
     if ref.startswith("refs/tags/") or ref.startswith("tags/"):
         return "kind=full reason=tag-ref"
+    try:
+        return classify_raw(_range_diff(base, head, cwd))
+    except Full as exc:
+        return f"kind=full reason={exc.code}"
+
+
+def _range_diff(base: str, head: str, cwd: str | None) -> bytes:
     if not base or _ZERO.match(base):
-        return "kind=full reason=no-base"
+        raise Full("no-base")
     for name, value in (("base", base), ("head", head)):
         if not re.fullmatch(r"[0-9a-fA-F]{7,64}", value or ""):
-            return f"kind=full reason=bad-{name}"
+            raise Full(f"bad-{name}")
         if _git("cat-file", "-e", f"{value}^{{commit}}", cwd=cwd).returncode != 0:
-            return f"kind=full reason=unresolvable-{name}"
+            raise Full(f"unresolvable-{name}")
     result = _git("diff", "--raw", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none",
                   "--no-abbrev", "-z", base, head, "--", cwd=cwd)
     if result.returncode != 0:
-        return "kind=full reason=diff-failed"
-    return classify_raw(result.stdout)
+        raise Full("diff-failed")
+    return result.stdout
+
+
+# --------------------------------------------------------------------------- input tracing
+def _trace(root: str, out: str, command: list[str]) -> None:
+    """Run a Python script in this interpreter and record every repository path it opens, lists or reads through git."""
+    seen: set[str] = set()
+
+    def hook(event: str, args: tuple) -> None:
+        # Relative names are dir_fd-based cleanup of the checker's temporary copies; the checker reads by absolute path.
+        if (event in ("open", "os.listdir", "os.scandir") and args and isinstance(args[0], (str, os.PathLike))
+                and os.path.isabs(os.fsdecode(args[0]))):
+            path = os.path.realpath(os.fsdecode(args[0]))
+            if path.startswith(root + os.sep):
+                relative = path[len(root) + 1:].replace(os.sep, "/")
+                seen.add(relative if event == "open" else relative + "/")
+        elif event == "subprocess.Popen":
+            for word in [str(item) for item in args[1]]:
+                match = re.match(r"^[0-9a-f]{40}:(.+)$", word)
+                if match:
+                    seen.add(match.group(1))
+
+    atexit.register(lambda: Path(out).write_text("\n".join(sorted(seen)), encoding="utf-8"))
+    sys.addaudithook(hook)
+    sys.argv = command
+    runpy.run_path(command[0], run_name="__main__")
+
+
+def uncovered_inputs(reads: set[str]) -> list[str]:
+    # Bytecode caches are build output; a listed directory is covered when its own prefix is.
+    return sorted(path for path in reads
+                  if "__pycache__" not in path and not (is_docs_input(path) or (path.endswith("/") and
+                  any(prefix.startswith(path) or path.startswith(prefix) for prefix in DOCS_INPUT_PREFIXES))))
+
+
+def check_docs_inputs() -> int:
+    root = os.path.realpath(Path(__file__).resolve().parents[2])
+    head = _git("rev-parse", "HEAD", cwd=root).stdout.decode().strip()
+    checker = os.path.join(root, DOCS_CHECKER)
+    reads: set[str] = set()
+    with tempfile.TemporaryDirectory(prefix="gbb-docs-inputs.") as directory:
+        # The plain check, then one self-test slice: it copies every input and builds the release-note fixtures.
+        for index, arguments in enumerate((["--check", "docs"],
+                                           ["--self-test", "docs", "--shard", "0", "200", "--rev", head, "--repo", root])):
+            out = os.path.join(directory, str(index))
+            result = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--trace", root, out, checker, *arguments],
+                                    capture_output=True, text=True, check=False, cwd=root, timeout=300)
+            if result.returncode != 0:
+                print(f"docs-inputs fail: traced checker exited {result.returncode}: {result.stderr.strip()[-400:]}", file=sys.stderr)
+                return 1
+            reads |= set(Path(out).read_text(encoding="utf-8").splitlines())
+    # A trace that saw nothing would prove nothing.
+    for required in (DOCS_CHECKER, "README.md", "tests/baseline/perf-attribution-v1.json", "fixtures/"):
+        if required not in reads:
+            print(f"docs-inputs fail: the trace did not observe {required}", file=sys.stderr)
+            return 1
+    missing = uncovered_inputs(reads)
+    if missing:
+        print(f"docs-inputs fail: the checker reads paths the input list does not cover: {', '.join(missing)}", file=sys.stderr)
+        return 1
+    print(f"docs-inputs pass reads={len(reads)}")
+    return 0
 
 
 # --------------------------------------------------------------------------- self-test
@@ -199,6 +315,30 @@ def _repo_controls(controls: list[str]) -> None:
         verdict("repo: a symlink entry under .planning/ is full", "kind=full reason=symlink-or-submodule", symlinked, the_base=renamed)
 
 
+def _docs_controls(controls: list[str]) -> None:
+    def expect(label: str, expected: str, actual: object) -> None:
+        if actual != expected:
+            raise SystemExit(f"classify-changes self-test: {label}: want {expected!r}, got {actual!r}")
+        controls.append(label)
+
+    run = "docs-controls=run reason=docs-input-changed"
+    for path in (*DOCS_INPUT_FILES, "docs/release.md", "docs/support/v9.9.9.md", "fixtures/new/manifest.json",
+                 "tests/baseline/perf-attribution-v1.json", ".github/workflows/ci.yml", "readme.md", "Docs/x.md"):
+        expect(f"docs input {path} runs the controls", run, docs_raw(_raw(_edit(path))))
+    expect("unrelated sources skip the controls", "docs-controls=skip",
+           docs_raw(_raw(_edit("src/runner/main.c"), _edit("tests/test_age.c", "A"), _edit(".planning/x.md", "D"))))
+    expect("one input among unrelated files runs", run, docs_raw(_raw(_edit("src/runner/main.c"), _edit("README.md"))))
+    expect("an input renamed away still runs", run, docs_raw(_raw(_edit("docs/a.md", "D"), _edit("src/a.md", "A"))))
+    expect("an unreadable path runs", run, docs_raw(_raw(_edit("src/../docs/a.md"))))
+    expect("an empty diff runs", "docs-controls=run reason=empty-diff", docs_raw(b""))
+    expect("a malformed diff runs", "docs-controls=run reason=malformed-diff", docs_raw(b"junk\0src/a.c\0"))
+    expect("a symlink runs", "docs-controls=run reason=symlink-or-submodule",
+           docs_raw(_raw(_edit("src/link", "A", "000000", "120000"))))
+    expect("no base runs", "docs-controls=run reason=no-base", docs_range("0" * 40, "1" * 40))
+    expect("an unlisted read is reported", "src/other.c",
+           ",".join(uncovered_inputs({"README.md", "src/other.c", "docs/", "tests/scripts/__pycache__/x.pyc"})))
+
+
 def self_test() -> int:
     controls: list[str] = []
 
@@ -258,6 +398,7 @@ def self_test() -> int:
             raise SystemExit("classify-changes self-test: permuted planning-only order changed the verdict")
     controls.append("verdict independent of path order")
     _repo_controls(controls)
+    _docs_controls(controls)
     print(f"classify-changes self-test pass controls={len(controls)}")
     return 0
 
@@ -267,6 +408,9 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--self-test", action="store_true")
     modes.add_argument("--from-raw", type=Path, nargs="+", metavar="FILE", help="classify recorded raw diffs")
+    modes.add_argument("--check-docs-inputs", action="store_true", help="trace the docs checker against the input list")
+    modes.add_argument("--trace", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
+    parser.add_argument("--docs-controls", action="store_true", help="judge whether the docs self-tests may be skipped")
     parser.add_argument("--base", default="")
     parser.add_argument("--head", default="")
     parser.add_argument("--ref", default="")
@@ -276,6 +420,11 @@ def main() -> int:
         return 2
     if args.self_test:
         return self_test()
+    if args.check_docs_inputs:
+        return check_docs_inputs()
+    if args.trace is not None:
+        _trace(args.trace[0], args.trace[1], args.trace[2:])
+        return 0
     if args.from_raw is not None:
         for path in args.from_raw:
             try:
@@ -285,7 +434,10 @@ def main() -> int:
                 continue
             print(classify_raw(data))
         return 0
-    print(classify_range(args.base, args.head, args.ref))
+    if args.docs_controls:
+        print(docs_range(args.base, args.head))
+    else:
+        print(classify_range(args.base, args.head, args.ref))
     return 0
 
 

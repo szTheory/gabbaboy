@@ -17,6 +17,15 @@
   "provisional": false,
   "disclosure": "Phase 23 source 76e32ae1, CI42948757274: the 50-minute floor cap cancelled after 1923/1942 completions without a completed test failure. Raise only its job cap to 60 minutes; preserve full relocated inventory and four-worker scheduling. Historical p50/citation remain unchanged; the job body changed after the cited run."
  },
+  "ci.yml:linux-docs-controls": {
+  "timeout_minutes": 45,
+  "cited_run_id": 50033146776,
+  "cited_sha": "93db752829c3ba218f5df8ee2f3c323d29b9b926",
+  "p50_minutes": "14.41",
+  "samples": 1,
+  "provisional": false,
+  "disclosure": "New job with no run yet. p50 is an estimate: 3457 s of these shards in the cited native-linux log, over two halves at two concurrent shards. Re-cite from its own run."
+ },
  "ci.yml:linux-sanitizers": {
   "timeout_minutes": 45,
   "cited_run_id": 40159200194,

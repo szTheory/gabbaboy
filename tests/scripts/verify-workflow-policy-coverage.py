@@ -58,6 +58,8 @@ V060_SANITIZER_REBALANCE_POLICY_SHA256 = "7ae14987107112d80bfdc8063ace77aa549218
 V060_RELEASE_POLICY_SHA256 = "3ab9f42e86d71e451787284398d8722d93366db98db851119b207b0a398d75f5"
 # macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
 PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
+# The docs checker self-tests leave the other lanes for one path-filtered job.
+DOCS_LANE_POLICY_SHA256 = "e58f85b32bb039bd759c83a126434c383cccb2512e2d52f62154437a5a4bc606"
 RECONCILED_PREFLIGHT_HELPER_SOURCE_SHA256 = "2456b593532cbb1e75c2442f13755912adc493b21d68bc3e4defd7b2f93a6a93"
 RECONCILED_POLICY_ADDED_FUNCTIONS = {"_phase28_preflight_controls", "check_phase28_preflight"}
 RECONCILED_POLICY_REMOVED_FUNCTIONS = {"check_observability_preflight", "observability_preflight_policy_controls"}
@@ -180,6 +182,14 @@ PHASE28_PREFLIGHT_CONTROL_LABELS = (
     "conflicting ledger entry", "CI push selector overlap",
 )
 ADDED_MUTATION_CONTROLS = (
+    ("docs self-tests job skips when the need is unknown", "ci.yml", "docs-lane"),
+    ("docs self-tests job drops one half", "ci.yml", "docs-lane"),
+    ("docs self-tests job stops checking its path filter", "ci.yml", "required-command-not-executed"),
+    ("docs self-tests job drops its inventory check", "ci.yml", "required-command-not-executed"),
+    ("floor lane excludes more than the docs self-tests", "ci.yml", "docs-lane"),
+    ("docs classification defaults to skip", "ci.yml", "classifier-source"),
+    ("required-native stops waiting for the docs self-tests", "ci.yml", "workflow-dependency"),
+    ("required-native ignores the docs self-test need", "ci.yml", "workflow-dependency"),
     ("P20 isolated Linux product verifier is removed", "release.yml", "fixture-product-trust"),
     ("P20 Linux stage gate prefixes an untrusted PATH assignment", "release.yml", "fixture-product-stage"),
     ("P20 fixture-repro admission gate is removed", "fixture-repro.yml", "fixture-admission-gate"),
@@ -544,6 +554,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         V060_SANITIZER_REBALANCE_POLICY_SHA256,
         V060_RELEASE_POLICY_SHA256,
         PLATFORM_LANES_POLICY_SHA256,
+        DOCS_LANE_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
