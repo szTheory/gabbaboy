@@ -429,6 +429,42 @@ static int audio_api_edges(const char *case_name) {
     PASS();
 }
 
+/* Loudness follows the channel volume: each step from 1 to 15 is a wider swing, and 0 is silent. */
+static int audio_volume(const char *case_name) {
+    static const struct { uint8_t envelope, frequency, trigger; } channels[2] = {
+        {0x12u, 0x13u, 0x14u}, /* pulse 1 */
+        {0x21u, 0x22u, 0x23u}  /* noise */
+    };
+    static gbb_audio_frame frames[4096];
+    for (unsigned channel = 0u; channel < 2u; ++channel) {
+        int previous = -1;
+        for (unsigned volume = 0u; volume < 16u; ++volume) {
+            const uint8_t program[] = {
+                0x3Eu, 0x80u, 0xEAu, 0x11u, 0xFFu,
+                0x3Eu, (uint8_t)(volume << 4), 0xEAu, channels[channel].envelope, 0xFFu,
+                0x3Eu, channel == 0u ? 0x00u : 0x34u, 0xEAu, channels[channel].frequency, 0xFFu,
+                0x3Eu, channel == 0u ? 0x86u : 0x80u, 0xEAu, channels[channel].trigger, 0xFFu,
+                0x18u, 0xFEu
+            };
+            gbb_instance *machine = load_program(program, sizeof(program));
+            REQUIRE(machine != NULL);
+            size_t count = 0u;
+            (void)gbb_run_audio(machine, UINT64_C(4) * 140448u, frames, 4096u, &count);
+            REQUIRE(count > 2000u);
+            int low = 0, high = 0;
+            for (size_t i = count / 2u; i < count; ++i) {
+                if (frames[i].left < low) low = frames[i].left;
+                if (frames[i].left > high) high = frames[i].left;
+            }
+            gbb_destroy(machine);
+            const int swing = high - low;
+            REQUIRE(volume == 0u ? swing == 0 : swing > previous);
+            previous = swing;
+        }
+    }
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -442,5 +478,6 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_rounding") == 0) return audio_rounding(case_name);
     if (strcmp(case_name, "audio_saturation") == 0) return audio_saturation(case_name);
     if (strcmp(case_name, "audio_api_edges") == 0) return audio_api_edges(case_name);
+    if (strcmp(case_name, "audio_volume") == 0) return audio_volume(case_name);
     return 2;
 }

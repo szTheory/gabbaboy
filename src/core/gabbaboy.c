@@ -1250,12 +1250,11 @@ static void audio_current_mix(const gbb_instance *m, int32_t *left, int32_t *rig
         const apu_pulse_channel *pulse = &m->apu_pulse[i];
         const uint8_t duty = (uint8_t)(pulse->duty_length >> 6);
         int32_t sample = 0;
-        /* An enabled channel's DAC is driven on both halves of the wave: digital 0 is the bottom
-         * of its range, not the midpoint, so loudness follows the volume. */
-        if (pulse->enabled) {
-            const int high = (duty_pattern[duty] >> pulse->phase) & 1u;
-            sample = (high ? (int32_t)pulse->volume : 0) * 2048 - 16384;
-        }
+        /* The wave swings around zero by the channel volume. Hardware sits it on a DC offset that the
+         * high-pass filter removes; centring it here also keeps an idle channel at exactly zero. */
+        if (pulse->enabled)
+            sample = (((duty_pattern[duty] >> pulse->phase) & 1u) != 0u ? 1 : -1) *
+                     (int32_t)pulse->volume * 1024;
         if ((m->apu_nr51 & (1u << i)) != 0u)
             *right += sample * (int32_t)((m->apu_nr50 & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
         if ((m->apu_nr51 & (1u << (i + 4u))) != 0u)
@@ -1273,7 +1272,7 @@ static void audio_current_mix(const gbb_instance *m, int32_t *left, int32_t *rig
         *left += wave_sample * (int32_t)(((m->apu_nr50 >> 4) & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
     int32_t noise_sample = 0;
     if (m->apu_noise.enabled)
-        noise_sample = ((m->apu_noise.lfsr & 1u) == 0u ? (int32_t)m->apu_noise.volume : 0) * 2048 - 16384;
+        noise_sample = ((m->apu_noise.lfsr & 1u) == 0u ? 1 : -1) * (int32_t)m->apu_noise.volume * 1024;
     if ((m->apu_nr51 & 0x08u) != 0u)
         *right += noise_sample * (int32_t)((m->apu_nr50 & 7u) + 1u) / GBB_AUDIO_MIX_HEADROOM_DIV;
     if ((m->apu_nr51 & 0x80u) != 0u)
