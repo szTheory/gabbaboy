@@ -233,17 +233,34 @@ static int audio_signal(const char *case_name) {
     PASS();
 }
 
+/* Every event phase must place a step: a later phase shows less of it in the first sample, no phase
+ * loses it, and all of them reach the full step inside the 16-sample queue. */
 static int audio_fractional_edges(const char *case_name) {
-    gbb_instance *machines[3] = {load_nops(), load_nops(), load_nops()};
-    REQUIRE(machines[0] != NULL && machines[1] != NULL && machines[2] != NULL);
-    gbb_audio_frame frames[3] = {{0}};
-    gbb_test_audio_edge(machines[0], 12000, 12000, 0u, &frames[0]);
-    gbb_test_audio_edge(machines[1], 12000, 12000, 3u, &frames[1]);
-    gbb_test_audio_edge(machines[2], 12000, 12000, 7u, &frames[2]);
-    REQUIRE(frames[0].left > frames[1].left && frames[1].left > frames[2].left);
-    REQUIRE(frames[0].left == frames[0].right && frames[1].left == frames[1].right &&
-            frames[2].left == frames[2].right);
-    for (unsigned i = 0u; i < 3u; ++i) gbb_destroy(machines[i]);
+    const int32_t delta = 12000;
+    int32_t previous_first = delta;
+    for (unsigned phase = 0u; phase < 8u; ++phase) {
+        gbb_instance *machine = load_nops();
+        REQUIRE(machine != NULL);
+        int32_t output = 0, level = 0;
+        for (unsigned n = 0u; n < 18u; ++n) {
+            gbb_audio_frame frame = {0, 0};
+            gbb_test_audio_edge(machine, n == 0u ? delta : 0, n == 0u ? delta : 0, phase, &frame);
+            REQUIRE(frame.left == frame.right);
+            /* Undo the output high-pass (Q15 factor 32648, rounded to nearest) to get the level. */
+            const int64_t decay = (int64_t)output * 32648;
+            const int32_t next = level + frame.left - (int32_t)(decay >= 0 ?
+                (decay + 16384) / 32768 : -((-decay + 16384) / 32768));
+            REQUIRE(next >= level && next <= delta);
+            if (n == 0u) {
+                REQUIRE(next >= delta / 32 && next < previous_first);
+                previous_first = next;
+            }
+            if (n >= 15u) REQUIRE(next == delta);
+            level = next;
+            output = frame.left;
+        }
+        gbb_destroy(machine);
+    }
     PASS();
 }
 

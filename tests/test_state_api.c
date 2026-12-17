@@ -113,7 +113,7 @@ static int state_audio_bound(const char *case_name) {
 
     REQUIRE(max_edge_contribution <= UINT64_MAX / expected_lifetime_ticks);
     const uint64_t max_ring_lifetime = max_edge_contribution * expected_lifetime_ticks;
-    REQUIRE(max_ring_lifetime == UINT64_C(5630932930560));
+    REQUIRE(max_ring_lifetime == UINT64_C(5278988881920));
     REQUIRE(max_ring_lifetime < (uint64_t)INT64_MAX);
     const uint64_t mix_scaled = UINT64_C(32768) * UINT64_C(32768);
     REQUIRE(max_ring_lifetime <= (uint64_t)INT64_MAX - mix_scaled - UINT64_C(16384));
