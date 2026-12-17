@@ -197,5 +197,12 @@ rewind, run-ahead, or netplay performance.
   silent. Audio samples differ from the previous mixer; video and timing do not change. This is a
   software mixing choice, checked by the `audio_volume` test, with no physical hardware audio
   evidence.
-- Native states now carry behavior version 4 with format version 2. States written by behavior
-  version 3 are refused; battery saves are unaffected.
+- Native states now carry behavior version 5 with format version 2. States written by behavior
+  version 3 or 4 are refused; battery saves are unaffected.
+
+## Audio edge timing
+
+- Sound edges that fell in one of the eight sub-sample positions arrived 16 output samples late.
+  They now arrive on time. Audio samples differ; video and emulated timing do not change. This is
+  a software mixing fix, checked by the `audio_fractional_edges` test, with no physical hardware
+  audio evidence.

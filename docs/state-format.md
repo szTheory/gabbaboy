@@ -517,3 +517,9 @@ samples, so the same execution now produces different state bytes. Format
 2/behavior 3 states, including those written by the unpublished 0.6.0 draft, are
 rejected as unsupported before their body is parsed or applied. Battery saves
 remain the cross-version persistence path.
+
+The missing eighth audio step row advances the behavior version from 4 to 5 and
+keeps format version 2. The serialized edge ring and high-pass filter history
+follow the corrected samples. Format 2/behavior 4 states are rejected as
+unsupported before their body is parsed or applied. Battery saves remain the
+cross-version persistence path.

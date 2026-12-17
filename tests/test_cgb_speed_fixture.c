@@ -27,7 +27,7 @@ extern void gbb_p12_set_mutants(uint64_t mask);
     } \
 } while (0)
 
-#define AUDIO_DIGEST_PIN "bca8672f6e4f87c3dc5e193c6e00185eaec8b2df1f8c2c79d52b19ba8a64817a"
+#define AUDIO_DIGEST_PIN "639ff7404e0e3b21c032e2081fe2095decea3a7a9598ce8f3166945ccb2256c8"
 #define FRAME_DIGEST_PIN "1f550c49fa9c6c3e99fbb3cc2982198125a89eb0c2ef6ca95e3c935bcbb7a100"
 
 static const char *const METRICS[] = {

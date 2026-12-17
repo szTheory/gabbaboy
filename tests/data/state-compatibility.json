@@ -477,6 +477,52 @@
           "patch": 0
         }
       }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "Audio edges in the eighth fractional phase are placed on time instead of 16 output samples late, which changes mixed PCM.",
+        "The serialized edge ring and high-pass filter history follow those samples, so canonical state bytes change for the same execution.",
+        "Format 2/behavior 4 states are refused by behavior version. Battery saves remain the cross-version persistence path."
+      ],
+      "approval_basis": "Delegated orchestration under AGENTS.md applies the recorded pin-change policy to the owner-authorized audio fix; the release token cannot change in this fix.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "400715705e87c6a0f28b94397e8a41a6c7ba1e33",
+      "decision": "Advance the native-state behavior token from 4 to 5 with the missing audio step row, and keep format version 2 and release 0.6.0.",
+      "decision_refs": [
+        "DECISIONS.md#D-113",
+        "DECISIONS.md#D-120",
+        "AGENTS.md#Workflow-contract"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the state-load compatibility contract. The audio fix adds no serialized field and keeps format version 2.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "behavior-5-eighth-audio-step-row",
+      "kind": "behavior-change",
+      "new_golden_sha256": "ea5ea0ed3c6427fade82d7f6c08dc9b7ef473b4f72f76aaf9c92314c32d9aab1",
+      "old_golden_sha256": "345f20e40bddabda405a709c7f2d9d9e3d8d41bd344cc1652e65d7220153bfdf",
+      "rationale": "A state written with the seven-row table holds ring and filter values that the corrected core would not produce. The recorded policy requires a release, format or behavior token change for changed pins, and only the behavior token applies here.",
+      "required_token": "behavior_version",
+      "tokens_after": {
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        },
+        "format_version": 2,
+        "behavior_version": 5
+      },
+      "tokens_before": {
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        },
+        "format_version": 2,
+        "behavior_version": 4
+      }
     }
   ],
   "schema": "state-compatibility-v1"
