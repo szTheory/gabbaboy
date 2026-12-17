@@ -529,3 +529,8 @@ behavior version from 5 to 6 and keep format version 2. Channel timers, mixer
 registers and high-pass history follow the corrected model. Format 2/behavior 5
 states are rejected as unsupported before their body is parsed or applied.
 Battery saves remain the cross-version persistence path.
+
+Release 0.6.1 advances the release token and keeps format version 2 and behavior
+version 6. Native states load in the exact release and game that wrote them, so
+states from the unpublished 0.6.0 draft are refused. Battery saves keep their
+existing persistence format and carry over.

@@ -2,6 +2,8 @@
 
 This guide installs the released Linux x86-64 libretro core into the RetroArch Flatpak already used by ES-DE. It keeps RetroArch's settings and other core files intact. The optional save step is copy-only.
 
+Use the v0.6.1 package or a later one. v0.6.0 was never published: save states from its draft are refused, while battery saves carry over.
+
 ## Verify and unpack the release
 
 Download `gabbaboy-libretro-linux-x64.tar.gz` and its matching `gabbaboy-libretro-linux-x64.tar.gz.sha256` from the same GitHub release. Keep both files together. From their download directory, verify the checksum:
