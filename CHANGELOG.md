@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.1](https://github.com/szTheory/gabbaboy/compare/v0.6.0...v0.6.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **apu:** add the missing eighth row of the audio step table ([4dae8b1](https://github.com/szTheory/gabbaboy/commit/4dae8b1644d78957c16c45670d2c41f8823cd579))
+* **apu:** advance the native-state behavior version to 4 ([536ae39](https://github.com/szTheory/gabbaboy/commit/536ae39f16d70ca8a8358bef584961deed809c1c))
+* **apu:** advance the native-state behavior version to 5 ([946b92a](https://github.com/szTheory/gabbaboy/commit/946b92ac025b462720b3efe6518f7387a748b551))
+* **apu:** advance the native-state behavior version to 6 ([562575f](https://github.com/szTheory/gabbaboy/commit/562575f6af06ab48b147e1811e32ecb4fe3b1c01))
+* **apu:** centre pulse and noise on zero so an idle channel stays silent ([46d7c0c](https://github.com/szTheory/gabbaboy/commit/46d7c0c12eec957970199c7bafab2bb1f2638fb8))
+* **apu:** correct pulse and wave periods ([8f75077](https://github.com/szTheory/gabbaboy/commit/8f75077f3e44b6678d1d2996f838d94f8e56f303))
+* **apu:** make pulse and noise loudness follow the channel volume ([30cd43b](https://github.com/szTheory/gabbaboy/commit/30cd43b86178ae58f14a581e313fa90f3d156551))
+* **apu:** replace the step table with a band-limited step and carry boundary edges ([e089425](https://github.com/szTheory/gabbaboy/commit/e089425ddffd1448d8856cf65716326141a2376e))
+* **apu:** trigger phase, sweep, CGB high-pass and DMG power-up mixer ([dec6c67](https://github.com/szTheory/gabbaboy/commit/dec6c6710c5f30673707e88b51cc7d9e5e2dc817))
+* **apu:** widen the state mix bounds to the new mixer range ([b0b687f](https://github.com/szTheory/gabbaboy/commit/b0b687fe46e122c7eee3864f8f8c79b6f1b4f729))
+* **ci:** apply the current SameSuite APU observations in the CGB corpus receipt ([4bb31ad](https://github.com/szTheory/gabbaboy/commit/4bb31add1437679a7c5ae6e0098fcd89bf095d9c))
+* **release:** judge support-ledger receipts against the current SameSuite APU observations ([3538ade](https://github.com/szTheory/gabbaboy/commit/3538adeb0e1620277f1711bf55d5d84014eddd9d))
+
+
+### Performance Improvements
+
+* **apu:** keep the audio step inline in the half-dot loop ([87d7423](https://github.com/szTheory/gabbaboy/commit/87d7423bb0f175ec4e2f1a201ff82fa05893f3b3))
+
 ## [0.6.0](https://github.com/szTheory/gabbaboy/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 GabbaBoy v0.6.0 adds a Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.0/docs/steam-deck.md).
