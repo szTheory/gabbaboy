@@ -28,7 +28,7 @@
   "generated_field_fixtures": [
     {
       "id": "apu_fields",
-      "sha256": "214cfda7c16b8b1337859ca4f593b716ccf1895e707a1f6e898d50abb3358b30",
+      "sha256": "0ffd4ac57820c969c35a67298f3ec1f6449da9f50c16991a5b4932de5da049f3",
       "size_bytes": 32768,
       "source": "tests/test_state_fork.c:build_generated_apu_rom",
       "purpose": "Original looping DMG-compatible ROM powers pulse/noise/wave, triggers a negative pulse sweep, writes all wave RAM bytes, and witnesses serialized APU and resampler fields at a real public save boundary.",

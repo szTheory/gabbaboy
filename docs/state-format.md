@@ -25,7 +25,7 @@ signed. The header is exactly 64 bytes:
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `5` |
+| 14 | 2 | Behavior version | `6` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -523,3 +523,9 @@ keeps format version 2. The serialized edge ring and high-pass filter history
 follow the corrected samples. Format 2/behavior 4 states are rejected as
 unsupported before their body is parsed or applied. Battery saves remain the
 cross-version persistence path.
+
+The channel period, sweep, high-pass and power-up mixer fixes advance the
+behavior version from 5 to 6 and keep format version 2. Channel timers, mixer
+registers and high-pass history follow the corrected model. Format 2/behavior 5
+states are rejected as unsupported before their body is parsed or applied.
+Battery saves remain the cross-version persistence path.
