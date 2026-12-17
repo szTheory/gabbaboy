@@ -19,12 +19,12 @@
  },
   "ci.yml:linux-docs-controls": {
   "timeout_minutes": 45,
-  "cited_run_id": 50033146776,
-  "cited_sha": "93db752829c3ba218f5df8ee2f3c323d29b9b926",
-  "p50_minutes": "14.41",
+  "cited_run_id": 50054921231,
+  "cited_sha": "c84cc7f83f714feb1a8469477b62de5ebfa555e4",
+  "p50_minutes": "13.02",
   "samples": 1,
-  "provisional": true,
-  "disclosure": "New job with no run yet. p50 is an estimate: 3457 s of these shards in the cited native-linux log, over two halves at two concurrent shards. Re-cite from its own run."
+  "provisional": false,
+  "disclosure": "Cited from the pull-request run that added the job: halves took 13.02 and 8.17 min; the slower one is recorded."
  },
  "ci.yml:linux-sanitizers": {
   "timeout_minutes": 45,
