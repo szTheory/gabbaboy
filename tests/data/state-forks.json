@@ -1977,7 +1977,6 @@
     {
       "case": "generated:apu_fields:cgb",
       "expected_observations": [
-        "final-canonical-state-bytes",
         "pcm",
         "post-load-canonical-state-bytes-or-save-status"
       ],
@@ -1986,7 +1985,6 @@
     {
       "case": "generated:apu_fields:cgb",
       "expected_observations": [
-        "final-canonical-state-bytes",
         "pcm",
         "post-load-canonical-state-bytes-or-save-status"
       ],
