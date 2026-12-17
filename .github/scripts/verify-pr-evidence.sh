@@ -96,7 +96,7 @@ assert_run "$fixture_run_id" "Fixture reproduction" '.headSha == "'"$pr_sha"'" a
 
 preview_run_id=$(find_successful_run preview-package-smoke)
 [ -n "$preview_run_id" ] || fail "No completed successful pull-request preview-package-smoke run exists for $pr_sha."
-assert_run "$preview_run_id" "Preview package" '.headSha == "'"$pr_sha"'" and .event == "pull_request" and .conclusion == "success" and any(.jobs[]; .name == "installed-package-smoke-linux-x64" and .conclusion == "success") and any(.jobs[]; .name == "installed-package-smoke-macos-arm64" and .conclusion == "success") and any(.jobs[]; .name == "preview-package-smoke" and .conclusion == "success")'
+assert_run "$preview_run_id" "Preview package" '.headSha == "'"$pr_sha"'" and .event == "pull_request" and .conclusion == "success" and any(.jobs[]; .name == "installed-package-smoke-linux-x64" and .conclusion == "success") and any(.jobs[]; .name == "preview-package-smoke" and .conclusion == "success")'
 
 retention_days=$(awk '$1 == "PREVIEW_RETENTION_DAYS:" { print $2; exit }' .github/workflows/preview.yml)
 [ -n "$retention_days" ] || fail "Could not read configured PREVIEW_RETENTION_DAYS from preview.yml."
@@ -163,7 +163,7 @@ verify_artifact() {
 }
 
 verify_artifact preview-linux-x64 gabbaboy-preview-linux-x64.tar.gz
-verify_artifact preview-macos-arm64 gabbaboy-preview-macos-arm64.tar.gz
+# A pull request runs Linux only; this evidence says nothing about macOS or Windows.
 
 printf 'PASS repository=%s pr=%s source_sha=%s ci_run=%s fixture_run=%s fixture_context=%s preview_run=%s pr_url=%s\n' \
   "$repository" "$pr_number" "$pr_sha" "$ci_run_id" "$fixture_run_id" \

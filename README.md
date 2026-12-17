@@ -228,8 +228,12 @@ candidate byte comparison. Ordinary core tests remain offline.
 
 ## Continuous integration and fixture reproduction
 
-Pull requests run `native-linux-x64` on Ubuntu 22.04, `native-macos-arm64` on
-macOS 15 ARM64, and `native-windows-x64` on Windows Server 2022. Each lane installs
+Pull-request CI is Linux only: `native-linux-x64` runs on Ubuntu 22.04.
+`native-macos-arm64` (macOS 15 ARM64), `native-windows-x64` (Windows Server 2022),
+the macOS player package and the macOS installed-package smoke run nightly when
+`main` has changed (`platform-nightly`), and again on the exact tagged source before
+a release can be published. A passing pull request says nothing about macOS or
+Windows. Each native lane installs
 the package and checks the exact required CTest inventory, including the
 installed runner and external C/C++ consumers of the timestamped API. The inspected
 hosted macOS ARM64 core archive, installed runner, player and bundled SDL declare macOS
@@ -254,7 +258,7 @@ contexts at the exact open-PR head SHA.
 
 Public builds and tests use the public checkout. Maintainers with access to the private planning repository can initialize it with `git submodule update --init .planning` before running OpenGSD. Run `python3 -I tests/scripts/check-private-planning.py` to verify active planning records locally.
 
-Use `scripts/commit-planning.sh "Describe the planning change" .planning/STATE.md` with the files you changed. Push the planning commit to the private repository before updating the public repository's submodule pointer. Public checks that need historical planning evidence read the immutable release identified in `tests/data/published-planning-revision.txt`.
+Use `scripts/commit-planning.sh "Describe the planning change" .planning/STATE.md` with the files you changed. It also pushes the planning commit, after confirming that the remote is private, and exits with an error if it could not. Update the public repository's submodule pointer only after that push succeeds. Public checks that need historical planning evidence read the immutable release identified in `tests/data/published-planning-revision.txt`.
 
 ### Pull requests and preview packages
 
@@ -272,11 +276,10 @@ The required contexts include `required-native` and
 `preview-package-smoke`; repository branch protection is the source of truth
 for the active list. Hosted Phase 2 checks and artifacts must be inspected for
 the exact reviewed source SHA before the phase can be verified. Once the exact
-PR revision passes the required native gate, the preview workflow tests the
-installed package on Linux x64 and macOS arm64. Download the named
-`preview-linux-x64` or `preview-macos-arm64` artifact
-from that PR's `preview-package-smoke` Actions run. No Windows preview package
-is published.
+A pull request's preview workflow tests the installed package on Linux x64 only.
+Download `preview-linux-x64` from that PR's `preview-package-smoke` Actions run.
+The `preview-macos-arm64` and player preview artifacts come from the
+`platform-nightly` run of `main`. No Windows preview package is published.
 
 These are temporary, run-scoped artifacts, not release archives. Each includes
 the extracted-and-smoked package, a source SHA and package SHA-256 sidecar, the

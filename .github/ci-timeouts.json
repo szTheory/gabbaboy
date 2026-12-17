@@ -1,11 +1,12 @@
 {
  "ci.yml:changes": {
-  "timeout_minutes": 5,
-  "cited_run_id": 40211538920,
-  "cited_sha": "60bd41cd963e322f870a5b9368c4bd0c78ae39fe",
-  "p50_minutes": "0.09",
-  "samples": 1,
-  "provisional": false
+   "timeout_minutes": 5,
+   "cited_run_id": 40211538920,
+   "cited_sha": "60bd41cd963e322f870a5b9368c4bd0c78ae39fe",
+   "p50_minutes": "0.09",
+   "samples": 1,
+   "provisional": false,
+   "disclosure": "Platform qualification split off pull requests; changed this job's body after the cited run."
  },
  "ci.yml:cmake-floor-3-25-3": {
   "timeout_minutes": 60,
@@ -94,21 +95,24 @@
   "samples": 1,
   "provisional": false
  },
- "ci.yml:player-gate": {
-  "timeout_minutes": 2,
-  "cited_run_id": 40156247875,
-  "cited_sha": "711f4fd7e66a8ae67f2013edc39c98cfa21ea5fe",
-  "p50_minutes": "0.05",
-  "samples": 5,
-  "provisional": false
+ "ci.yml:player-package-smoke-macos": {
+   "timeout_minutes": 45,
+   "cited_run_id": 40154479072,
+   "cited_sha": "5d26b7eb8cc4f7bf2fc725615becb5e494d02ba2",
+   "p50_minutes": "22.50",
+   "samples": 5,
+   "provisional": false,
+   "disclosure": "Platform jobs left pull requests and the exact-head wait was removed; cap is at least twice the historical p50. Historical citation unchanged; changed this job's body after the cited run.",
+   "cited_job_name": "player-package-smoke-macos"
  },
  "ci.yml:required-native": {
-  "timeout_minutes": 5,
-  "cited_run_id": 40159200194,
-  "cited_sha": "f98e57e32d2c388fed1ebfc57baf1d06895bb6f2",
-  "p50_minutes": "0.10",
-  "samples": 5,
-  "provisional": false
+   "timeout_minutes": 5,
+   "cited_run_id": 40159200194,
+   "cited_sha": "f98e57e32d2c388fed1ebfc57baf1d06895bb6f2",
+   "p50_minutes": "0.10",
+   "samples": 5,
+   "provisional": false,
+   "disclosure": "Platform qualification split off pull requests; changed this job's body after the cited run."
  },
  "fixture-repro.yml:fixture-repro": {
   "timeout_minutes": 15,
@@ -200,39 +204,31 @@
   "provisional": false
  },
  "preview.yml:installed-package-smoke-linux-x64": {
-  "timeout_minutes": 100,
-  "cited_run_id": 40153459897,
-  "cited_sha": "e719aa7e2a336717d0c9500eb7e473b774847078",
-  "p50_minutes": "25.32",
-  "samples": 5,
-  "provisional": false,
-  "disclosure": "Use a 90-minute exact-head wait and a 100-minute job cap for the 5+80+5-minute native dependency path. Historical p50 is unchanged; changed this job's body after the cited run."
+   "timeout_minutes": 60,
+   "cited_run_id": 40153459897,
+   "cited_sha": "e719aa7e2a336717d0c9500eb7e473b774847078",
+   "p50_minutes": "25.32",
+   "samples": 5,
+   "provisional": false,
+   "disclosure": "Platform jobs left pull requests and the exact-head wait was removed; cap is at least twice the historical p50. Historical citation unchanged; changed this job's body after the cited run."
  },
  "preview.yml:installed-package-smoke-macos-arm64": {
-  "timeout_minutes": 100,
-  "cited_run_id": 40157490726,
-  "cited_sha": "8738d07e61cf50bc3cb297c50b3ebe690112ebbe",
-  "p50_minutes": "22.75",
-  "samples": 5,
-  "provisional": false,
-  "disclosure": "Use a 90-minute exact-head wait and a 100-minute job cap for the 5+80+5-minute native dependency path. Historical p50 is unchanged; changed this job's body after the cited run."
- },
- "preview.yml:player-package-smoke-macos": {
-  "timeout_minutes": 100,
-  "cited_run_id": 40154479072,
-  "cited_sha": "5d26b7eb8cc4f7bf2fc725615becb5e494d02ba2",
-  "p50_minutes": "22.50",
-  "samples": 5,
-  "provisional": false,
-  "disclosure": "Use a 90-minute exact-head wait and a 100-minute job cap for the 5+80+5-minute native dependency path. Historical p50 is unchanged; changed this job's body after the cited run."
+   "timeout_minutes": 60,
+   "cited_run_id": 40157490726,
+   "cited_sha": "8738d07e61cf50bc3cb297c50b3ebe690112ebbe",
+   "p50_minutes": "22.75",
+   "samples": 5,
+   "provisional": false,
+   "disclosure": "Platform jobs left pull requests and the exact-head wait was removed; cap is at least twice the historical p50. Historical citation unchanged; changed this job's body after the cited run."
  },
  "preview.yml:preview-package-smoke": {
-  "timeout_minutes": 5,
-  "cited_run_id": 40157490726,
-  "cited_sha": "8738d07e61cf50bc3cb297c50b3ebe690112ebbe",
-  "p50_minutes": "0.05",
-  "samples": 5,
-  "provisional": false
+   "timeout_minutes": 5,
+   "cited_run_id": 40157490726,
+   "cited_sha": "8738d07e61cf50bc3cb297c50b3ebe690112ebbe",
+   "p50_minutes": "0.05",
+   "samples": 5,
+   "provisional": false,
+   "disclosure": "Platform qualification split off pull requests; changed this job's body after the cited run."
  },
  "release-rehearsal.yml:aggregate": {
   "timeout_minutes": 75,

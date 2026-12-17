@@ -1695,6 +1695,8 @@ RELEASE_ROLES = {
     "candidate-libretro": "producer",
     "candidate-fuzz": "trusted-reader",
     "attach-v02-evidence": "attacher",
+    "platform-tests": "platform",
+    "platform-preview": "platform",
 }
 # Residual jobs that build or run tagged-tree code while holding contents: write. The overlay paths are the
 # tagged-tree verifiers each one must replace with the workflow commit's copy before first use.
@@ -1892,7 +1894,7 @@ RELEASE_GUARD_EXPRESSIONS = {
     ("candidate",): "always() && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("candidate-macos",): "always() && needs.candidate.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("candidate-windows",): "always() && needs.candidate-macos.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
-    ("publish-qualified-release",): "always() && needs.candidate.result == 'success' && needs.candidate-macos.result == 'success' && needs.candidate-windows.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-platform-manifest.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
+    ("publish-qualified-release",): "always() && needs.candidate.result == 'success' && needs.candidate-macos.result == 'success' && needs.platform-tests.result == 'success' && needs.platform-tests.outputs.platform_verdict == 'pass' && needs.platform-preview.result == 'success' && needs.platform-preview.outputs.platform_verdict == 'pass' && needs.candidate-windows.result == 'success' && needs.candidate-fuzz.result == 'success' && needs.candidate-platform-manifest.result == 'success' && ((inputs.retry == true) || (needs.release.result == 'success' && needs.release.outputs.release_created == 'true'))",
     ("publish-qualified-release", "Publish the one qualified draft"): "env.RELEASE_TAG != 'v0.6.0'",
     ("candidate-macos", "Build and package macOS arm64 core once"): _REUSE_MACOS_GUARD,
     ("candidate-macos", "Build pinned SDL player and verify extracted package"): _REUSE_MACOS_GUARD,
@@ -1947,7 +1949,7 @@ MACOS_QUALIFICATION_JOBS = {
     ("ci.yml", "native-macos"): MACOS_QUALIFICATION_RUNNER,
     ("ci.yml", "macos-player-package"): MACOS_QUALIFICATION_RUNNER,
     ("preview.yml", "installed-package-smoke-macos-arm64"): MACOS_QUALIFICATION_RUNNER,
-    ("preview.yml", "player-package-smoke-macos"): MACOS_QUALIFICATION_RUNNER,
+    ("ci.yml", "player-package-smoke-macos"): MACOS_QUALIFICATION_RUNNER,
     ("release.yml", "candidate-macos"): MACOS_QUALIFICATION_RUNNER,
 }
 RELEASE_MACOS_BUILD_STEP = "Build and package macOS arm64 core once"
@@ -1993,6 +1995,8 @@ STATE_PIN_BASE_RUN = (
     '  if [ -z "${base//0/}" ] || ! git cat-file -e "${base}^{commit}"; then\n'
     '    base=$(git merge-base HEAD origin/main)\n'
     '  fi\n'
+    'elif [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then\n'
+    '  base=$(git rev-parse --verify HEAD^)\n'
     'else\n'
     '  echo "Unsupported CI event for immutable state pin base: $EVENT_NAME" >&2\n'
     '  exit 1\n'
@@ -2044,7 +2048,11 @@ CI_BUDGET_BASE_PINS = (
 )
 # Every job the planning-only classification may skip (D-21): each needs `changes` and runs only for kind == 'full'.
 CI_HEAVY_JOBS = ("native-linux", "native-macos", "native-windows", "linux-sanitizers", "linux-sanitizers-tests",
-                 "linux-sanitizers-acceptance", "cmake-floor-3-25-3", "perf-gate", "player-gate", "macos-player-package")
+                 "linux-sanitizers-acceptance", "cmake-floor-3-25-3", "perf-gate", "macos-player-package",
+                 "player-package-smoke-macos")
+# macOS and Windows: never on a pull request or a push, only when a caller asks for platform qualification.
+CI_PLATFORM_JOBS = ("native-macos", "native-windows", "macos-player-package", "player-package-smoke-macos")
+CI_PLATFORM_CONDITION = "inputs.platform_only"
 CI_FULL_CONDITION = "needs.changes.outputs.kind == 'full'"
 CI_QUALIFICATION_BRANCH = "gsd/phase-28-continuation-performance-and-scope-qualification"
 CI_PULL_REQUEST_FULL_CONDITION = f"github.event_name == 'pull_request' && {CI_FULL_CONDITION}"
@@ -2055,6 +2063,7 @@ CI_PERF_GATE_CONDITION = (
     f"({CI_QUALIFICATION_PUSH}) || ({CI_PULL_REQUEST_FULL_CONDITION})"
 )
 CI_RELEASE_PUSH = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+CI_RELEASE_PUSH_STEP_CONDITION = f"!inputs.platform_only && {CI_RELEASE_PUSH}"
 CI_RELEASE_EVIDENCE_CONDITION = f"{CI_RELEASE_PUSH} && needs.changes.outputs.qualified_release == 'true'"
 CI_RELEASE_PUSH_SCRIPT = """\
 set -euo pipefail
@@ -2424,39 +2433,94 @@ def check_readonly_workflows(root: Path, exempt=None) -> None:
         _check_checkout_credentials(workflow, tree, [job_id for job_id in tree["jobs"] if (workflow, job_id) not in exempt])
 
 
-# preview.yml player smoke vs the planning-only lane (D-21): a kind=planning exact-head CI run skips
-# macos-player-package, so the wait excuses exactly that skip (and only for a planning run, which the wait reads from the
-# run's own job results) and the three download/verify/upload steps are skipped when the wait reports kind=planning.
-# `!= 'planning'` keeps the steps running (and failing on the missing run id) whenever the kind output is absent.
-PREVIEW_PLAYER_JOB = "player-package-smoke-macos"
-PREVIEW_PLAYER_WAIT_PINS = (
-    "--require required-native --require macos-player-package",
-    "--planning-skippable macos-player-package --deadline-seconds",
-)
-PREVIEW_PLAYER_GUARD = "steps.candidate.outputs.kind != 'planning'"
-PREVIEW_PLAYER_GUARDED_STEPS = (
-    "Download run-scoped candidate package",
-    "Verify downloaded package bytes and create consumer receipt",
-    "Upload qualified macOS player preview and receipt",
+# macOS and Windows leave pull requests (owner decision 2026-12-16). ci.yml and preview.yml run their jobs only when
+# called with platform_only; release.yml calls both on the tagged source and publishes only on their verdicts;
+# platform-nightly.yml calls both on a changed main. No workflow here waits for another by polling.
+PLATFORM_WORKFLOW = "platform-nightly.yml"
+PLATFORM_CALLS = {"platform-tests": "./.github/workflows/ci.yml", "platform-preview": "./.github/workflows/preview.yml"}
+PLATFORM_RESULT_ENV = {
+    "CHANGES": "${{ needs.changes.result }}",
+    "NATIVE_MACOS": "${{ needs.native-macos.result }}",
+    "NATIVE_WINDOWS": "${{ needs.native-windows.result }}",
+    "PLAYER_RESULT": "${{ needs.macos-player-package.result }}",
+    "PLAYER_SMOKE": "${{ needs.player-package-smoke-macos.result }}",
+}
+PREVIEW_RESULT_ENV = {
+    "PLATFORM_ONLY": "${{ inputs.platform_only }}",
+    "LINUX_X64": "${{ needs.installed-package-smoke-linux-x64.result }}",
+    "MACOS_ARM64": "${{ needs.installed-package-smoke-macos-arm64.result }}",
+}
+RELEASE_PLATFORM_SOURCE = "${{ inputs.retry && inputs.source_sha || needs.release.outputs.sha }}"
+PLATFORM_CHANGED_PINS = (
+    "gh run list --workflow platform-nightly.yml --branch main --status success --limit 1 --json headSha",
+    'if [[ "$EVENT_NAME" == schedule && "$last" == "$GITHUB_SHA" ]]; then',
 )
 
 
-def check_preview_player_lane(root: Path) -> None:
-    workflow = "preview.yml"
-    tree = read_workflow(root / ".github/workflows" / workflow)
-    job = _require_job(workflow, tree, PREVIEW_PLAYER_JOB)
-    steps = job.get("steps", [])
-    waits = [step for step in steps if step.get("id") == "candidate"]
-    run = " ".join(str(waits[0].get("run", "")).split()) if len(waits) == 1 else ""
-    for pin in PREVIEW_PLAYER_WAIT_PINS:
-        if pin not in run:
-            raise Reject("preview-player-lane", f"{_where(workflow, PREVIEW_PLAYER_JOB)} wait step must contain: {pin}")
-    if run.count("--planning-skippable") != 1 or run.count("--require") != 2:
-        raise Reject("preview-player-lane", f"{_where(workflow, PREVIEW_PLAYER_JOB)} may excuse only macos-player-package, with both jobs required")
-    for name in PREVIEW_PLAYER_GUARDED_STEPS:
-        named = [step for step in steps if step.get("name") == name]
-        if len(named) != 1 or _normalise_if(named[0].get("if", "")) != PREVIEW_PLAYER_GUARD:
-            raise Reject("preview-player-lane", f"{_where(workflow, PREVIEW_PLAYER_JOB)} step {name!r} must run only when {PREVIEW_PLAYER_GUARD}")
+def _check_platform_call(workflow: str, tree: dict, job_id: str, source: str) -> dict:
+    job = _require_job(workflow, tree, job_id)
+    if job.get("uses") != PLATFORM_CALLS[job_id] or job.get("with") != {"platform_only": "true", "source_sha": source}:
+        raise Reject("platform-lane", f"{_where(workflow, job_id)} must call {PLATFORM_CALLS[job_id]} for platforms on {source}")
+    return job
+
+
+def check_platform_lanes(root: Path) -> None:
+    ci = read_workflow(root / ".github/workflows/ci.yml")
+    preview = read_workflow(root / ".github/workflows/preview.yml")
+    if "wait-exact-head-ci.py --sha" in " ".join(str(step.get("run", "")) for job in preview["jobs"].values()
+                                                 for step in job.get("steps", [])).replace("\\\n", " "):
+        raise Reject("platform-lane", "preview.yml must not hold a runner polling another workflow")
+    for job_id, condition in (("installed-package-smoke-linux-x64", "!inputs.platform_only"),
+                              ("installed-package-smoke-macos-arm64", CI_PLATFORM_CONDITION)):
+        if _normalise_if(_require_job("preview.yml", preview, job_id).get("if", "")) != condition:
+            raise Reject("platform-lane", f"preview.{job_id} must run only when {condition}")
+    for workflow, tree, gate_id, needs, condition, variables, command, output_id, output in (
+            ("ci.yml", ci, "platform-result", {"changes", *CI_PLATFORM_JOBS}, "always() && inputs.platform_only",
+             PLATFORM_RESULT_ENV, "python3 -I .github/scripts/check-required-native.py --platform",
+             "platform_verdict", "${{ jobs.platform-result.outputs.verdict }}"),
+            ("preview.yml", preview, "preview-package-smoke",
+             {"installed-package-smoke-linux-x64", "installed-package-smoke-macos-arm64"}, "always()",
+             PREVIEW_RESULT_ENV, "python3 -I .github/scripts/check-required-native.py --preview",
+             "platform_verdict", "${{ jobs.preview-package-smoke.outputs.verdict }}")):
+        gate = _require_job(workflow, tree, gate_id)
+        _require_needs(workflow, gate_id, gate, needs, "platform-lane")
+        if _normalise_if(gate.get("if", "")) != condition:
+            raise Reject("platform-lane", f"{_where(workflow, gate_id)} must run {condition}, so a skipped platform job fails")
+        mapped = {key: value for step in gate.get("steps", []) for key, value in (step.get("env") or {}).items()}
+        if mapped != variables:
+            raise Reject("platform-lane", f"{_where(workflow, gate_id)} must judge every job result")
+        require_call(workflow, gate_id, gate, command)
+        call = tree.get("on", {}).get("workflow_call") or {}
+        if call.get("outputs", {}).get(output_id, {}).get("value") != output \
+                or gate.get("outputs", {}).get("verdict") != "${{ steps.judge.outputs.verdict }}":
+            raise Reject("platform-lane", f"{workflow} must report the {gate_id} verdict to its caller")
+
+    release = read_workflow(root / ".github/workflows/release.yml")
+    publisher = _require_job("release.yml", release, "publish-qualified-release")
+    guard = _normalise_if(publisher.get("if", ""))
+    for job_id in PLATFORM_CALLS:
+        _check_platform_call("release.yml", release, job_id, RELEASE_PLATFORM_SOURCE)
+        if job_id not in _needs(publisher) or f"needs.{job_id}.result == 'success'" not in guard \
+                or f"needs.{job_id}.outputs.platform_verdict == 'pass'" not in guard:
+            raise Reject("platform-lane", f"release publication must depend on the {job_id} verdict")
+
+    nightly = read_workflow(root / ".github/workflows" / PLATFORM_WORKFLOW)
+    if _trigger_names(nightly) != {"schedule", "workflow_dispatch"}:
+        raise Reject("workflow-trigger", f"{PLATFORM_WORKFLOW} must run on schedule and manual dispatch only")
+    changed = _require_job(PLATFORM_WORKFLOW, nightly, "changed")
+    body = "\n".join(str(step.get("run", "")) for step in changed.get("steps", []))
+    for pin in PLATFORM_CHANGED_PINS:
+        if pin not in body:
+            raise Reject("platform-lane", f"{PLATFORM_WORKFLOW} must skip only an unchanged, already successful main")
+    for job_id in PLATFORM_CALLS:
+        job = _check_platform_call(PLATFORM_WORKFLOW, nightly, job_id, "${{ github.sha }}")
+        if _normalise_if(job.get("if", "")) != "needs.changed.outputs.run == 'true'":
+            raise Reject("platform-lane", f"{PLATFORM_WORKFLOW}:{job_id} must run whenever main changed")
+    report = _require_job(PLATFORM_WORKFLOW, nightly, "report-red")
+    _require_needs(PLATFORM_WORKFLOW, "report-red", report, {"changed", *PLATFORM_CALLS}, "platform-lane")
+    if _normalise_if(report.get("if", "")) != "failure()" or _permissions(report, nightly["permissions"]) != {"issues": "write"} \
+            or _checkouts(report):
+        raise Reject("platform-lane", f"{PLATFORM_WORKFLOW} must report a red run from a job that runs no repository code")
 
 
 FIXTURE_ADMISSION_REPOSITORY_CALL = (
@@ -2530,6 +2594,7 @@ def check_fixture_admission_workflows(root: Path) -> None:
     history_jobs = (
         "planning-checks", "native-linux", "native-macos", "native-windows", "linux-sanitizers",
         "linux-sanitizers-tests", "linux-sanitizers-acceptance", "cmake-floor-3-25-3", "macos-player-package",
+        "player-package-smoke-macos",
     )
     for job_id in history_jobs:
         job = _require_job("ci", ci, job_id)
@@ -2750,7 +2815,7 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     """The planning-only lane (D-21): a read-only classifier on the base commit's copy, a real planning-checks job, and
     the full-matrix condition on every heavy job. required-native itself is judged by check_ci."""
     triggers = tree.get("on")
-    if not isinstance(triggers, dict) or set(triggers) != {"pull_request", "push"} \
+    if not isinstance(triggers, dict) or set(triggers) != {"pull_request", "push", "workflow_call"} \
             or triggers.get("pull_request") != {"types": ["opened", "synchronize", "reopened"]} \
             or triggers.get("push") != {"branches": ["main", CI_QUALIFICATION_BRANCH]}:
         raise Reject("workflow-trigger", f"{workflow} must run on PR updates and pushes to main plus the exact Phase 28 qualification branch")
@@ -2762,7 +2827,7 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     release_steps = [step for step in changes.get("steps", []) if step.get("id") == "release_push"]
     if (changes.get("outputs", {}).get("qualified_release") != "${{ steps.release_push.outputs.qualified_release }}"
             or len(release_steps) != 1
-            or _normalise_if(release_steps[0].get("if", "")) != CI_RELEASE_PUSH
+            or _normalise_if(release_steps[0].get("if", "")) != CI_RELEASE_PUSH_STEP_CONDITION
             or release_steps[0].get("env") != {"PUSH_BEFORE": "${{ github.event.before }}"}
             or release_steps[0].get("shell") != "bash"
             or release_steps[0].get("run", "").strip() != CI_RELEASE_PUSH_SCRIPT.strip()):
@@ -2791,8 +2856,8 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
             expected_condition = f"{CI_PERF_GATE_CONDITION} || ({CI_RELEASE_EVIDENCE_CONDITION})"
         elif job_id == "linux-sanitizers":
             expected_condition = f"({CI_PULL_REQUEST_FULL_CONDITION}) || ({CI_RELEASE_EVIDENCE_CONDITION})"
-        elif job_id == "macos-player-package":
-            expected_condition = f"{CI_PULL_REQUEST_FULL_CONDITION} && needs.player-gate.outputs.player_required == 'true'"
+        elif job_id in CI_PLATFORM_JOBS:
+            expected_condition = CI_PLATFORM_CONDITION
         else:
             expected_condition = CI_PULL_REQUEST_FULL_CONDITION
         if "changes" not in _needs(job) or _normalise_if(job.get("if", "")) != expected_condition:
@@ -2953,8 +3018,6 @@ def check_ci(root: Path) -> None:
         if expression not in [step.get("env", {}).get(var) for step in gate.get("steps", [])]:
             raise Reject("workflow-dependency", f"ci.required-native must pass {var}: {expression}")
     require_call(name, "required-native", gate, "python3 -I .github/scripts/check-required-native.py")
-    require_call(name, "required-native", gate, 'bash .github/scripts/check-player-result.sh "$PLAYER_GATE" "$PLAYER_REQUIRED" "$PLAYER_RESULT"',
-                 conditional=True)
     _check_ci_planning_lane(name, tree)
     for command in CI_REQUIRED:
         require_call(name, "linux-sanitizers", job, command)
@@ -3612,6 +3675,11 @@ def check_release(root: Path) -> None:
                 _check_token_scope(name, job_id, job)
             if job_id in TRUSTED_OVERLAYS:
                 _check_trusted_overlay(name, job_id, job, TRUSTED_OVERLAYS[job_id])
+        elif role == "platform":
+            # A called workflow with read-only authority; check_platform_lanes judges what it calls and on which source.
+            if _writes(perms) or "steps" in job:
+                raise Reject("producer-write-authority", f"{_where(name, job_id)} must be a read-only platform call")
+            _require_needs(name, job_id, job, {"release", "candidate"}, "workflow-dependency")
         elif role == "attacher":
             if perms != {"contents": "write"}:
                 raise Reject("attacher-permissions", f"{_where(name, job_id)} must hold exactly contents: write")
@@ -4628,6 +4696,7 @@ WORKFLOW_WRITE_ALLOWLIST = {
     ("release.yml", "publish-qualified-release"): frozenset({"contents"}),
     ("release-please.yml", "release"): frozenset({"contents", "issues", "pull-requests"}),
     ("nightly-asan.yml", "report-red"): frozenset({"issues"}),
+    ("platform-nightly.yml", "report-red"): frozenset({"issues"}),
 }
 # Event fields whose values are commit ids, not text an outsider writes; anything else under github.event, and
 # github.head_ref, reaches a run body only through env:.
@@ -4683,7 +4752,7 @@ def check_all(root: Path, release_head: bool = False, git_root: Path | None = No
     check_nightly(root)
     check_readonly_workflows(root)
     check_phase28_preflight(root)
-    check_preview_player_lane(root)
+    check_platform_lanes(root)
     check_release(root)
     check_fixture_admission_workflows(root)
     check_release_gate_wiring(root)
@@ -4846,7 +4915,8 @@ def report_red_replay_controls(root: Path) -> int:
 
 
 # --------------------------------------------------------------------------- self-test
-WORKFLOWS = ("release-rehearsal.yml", "release.yml", "release-please.yml", "version-pr-gate.yml", "ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "nightly-asan.yml", "libbet-repro.yml", PHASE28_PREFLIGHT)
+WORKFLOWS = ("release-rehearsal.yml", "release.yml", "release-please.yml", "version-pr-gate.yml", "ci.yml", "fixture-repro.yml", "preview.yml", "perf-attribution.yml", "nightly-asan.yml", "libbet-repro.yml", PHASE28_PREFLIGHT,
+             "platform-nightly.yml")
 
 _POLICY_PARTITION_GROUPS = ("ci", "release_jobs", "release_support", "rehearsal", "ledger", "helpers")
 _ACTIVE_POLICY_GROUP: str | None = None
@@ -5302,7 +5372,7 @@ def _mutations():
         _m("heavy job loses the kind condition", "ci.yml", "  perf-gate:\n",
            "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'",
            "github.event_name == 'pull_request'", "planning-lane-condition"),
-        _m("heavy job runs for kind planning", "ci.yml", "  native-windows:\n",
+        _m("heavy job runs for kind planning", "ci.yml", "  linux-sanitizers-tests:\n",
            "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full'",
            "needs.changes.outputs.kind == 'full'", "planning-lane-condition"),
         _m("heavy job stops needing changes", "ci.yml", "  cmake-floor-3-25-3:\n", "    needs: changes\n", "", "planning-lane-condition"),
@@ -5787,19 +5857,36 @@ def _mutations():
            "          persist-credentials: false\n", "", "checkout-credentials"),
         _m("preview installed-package-smoke checkout persists credentials", "preview.yml", "  installed-package-smoke-linux-x64:\n",
            "          persist-credentials: false\n", "", "checkout-credentials"),
-        _m("preview player wait stops excusing the planning skip", "preview.yml", "  player-package-smoke-macos:\n",
-           "          --planning-skippable macos-player-package\n", "", "preview-player-lane"),
-        _m("preview player wait also excuses required-native", "preview.yml", "  player-package-smoke-macos:\n",
-           "--planning-skippable macos-player-package", "--planning-skippable macos-player-package --planning-skippable required-native",
-           "preview-player-lane"),
-        _m("preview player wait stops requiring macos-player-package", "preview.yml", "  player-package-smoke-macos:\n",
-           "--require required-native --require macos-player-package", "--require required-native", "preview-player-lane"),
-        _m("preview player download guard inverted", "preview.yml", "      - name: Download run-scoped candidate package\n",
-           "kind != 'planning'", "kind == 'planning'", "preview-player-lane"),
-        _m("preview player byte verification no longer guarded", "preview.yml", "      - name: Verify downloaded package bytes and create consumer receipt\n",
-           "        if: steps.candidate.outputs.kind != 'planning'\n", "", "preview-player-lane"),
-        _m("preview player upload guard made unconditional", "preview.yml", "      - name: Upload qualified macOS player preview and receipt\n",
-           "kind != 'planning'", "kind != 'planning' || true", "preview-player-lane"),
+        _m('publisher stops needing the platform tests', 'release.yml', '  publish-qualified-release:\n',
+           'platform-tests, platform-preview, ', 'platform-preview, ', 'platform-lane'),
+        _m('publisher accepts a skipped platform test run', 'release.yml', '  publish-qualified-release:\n',
+           "needs.platform-tests.result == 'success' && ", '', 'platform-lane'),
+        _m('publisher ignores the platform test verdict', 'release.yml', '  publish-qualified-release:\n',
+           "needs.platform-tests.outputs.platform_verdict == 'pass' && ", '', 'platform-lane'),
+        _m('publisher ignores the Mac package verdict', 'release.yml', '  publish-qualified-release:\n',
+           "needs.platform-preview.outputs.platform_verdict == 'pass' && ", '', 'platform-lane'),
+        _m('release platform call turns platforms off', 'release.yml', '  platform-tests:\n',
+           'platform_only: true', 'platform_only: false', 'platform-lane'),
+        _m('release platform call qualifies another source', 'release.yml', '  platform-tests:\n',
+           'source_sha: ${{ inputs.retry && inputs.source_sha || needs.release.outputs.sha }}', 'source_sha: ${{ github.sha }}', 'platform-lane'),
+        _m('platform verdict stops waiting for Windows', 'ci.yml', '  platform-result:\n',
+           '      - native-windows\n', '', 'platform-lane'),
+        _m('platform verdict ignores the macOS result', 'ci.yml', '  platform-result:\n',
+           '          NATIVE_MACOS: ${{ needs.native-macos.result }}\n', '', 'platform-lane'),
+        _m('platform verdict is skipped instead of failing', 'ci.yml', '  platform-result:\n',
+           'always() && inputs.platform_only', 'inputs.platform_only', 'platform-lane'),
+        _m('platform judge is replaced', 'ci.yml', '  platform-result:\n',
+           'python3 -I .github/scripts/check-required-native.py --platform', 'true', 'required-command-not-executed'),
+        _m('Mac package smoke runs on pull requests', 'preview.yml', '  installed-package-smoke-macos-arm64:\n',
+           'if: ${{ inputs.platform_only }}', 'if: always()', 'platform-lane'),
+        _m('nightly platform lane skips a changed main', 'platform-nightly.yml', '  changed:\n',
+           '"$last" == "$GITHUB_SHA"', '"$last" != "$GITHUB_SHA"', 'platform-lane'),
+        _m('nightly platform call is disabled', 'platform-nightly.yml', '  platform-preview:\n',
+           "needs.changed.outputs.run == 'true'", "needs.changed.outputs.run == 'never'", 'platform-lane'),
+        _m('nightly platform failure goes unreported', 'platform-nightly.yml', '  report-red:\n',
+           'if: ${{ failure() }}', 'if: ${{ cancelled() }}', 'platform-lane'),
+        _m("native macOS runs on pull requests", "ci.yml", "  native-macos:\n",
+           "if: ${{ inputs.platform_only }}", "if: ${{ github.event_name == 'pull_request' }}", "planning-lane-condition"),
         _m("ci campaign status no longer asserted", "ci.yml", "  linux-sanitizers:\n", 'test "$verify_status" -eq 0', 'echo test "$verify_status" -eq 0', "required-command-not-executed"),
         _m("ci campaign verifier removed", "ci.yml", "  linux-sanitizers:\n", "python3 -I tests/scripts/verify-v02-fuzz.py --verify build-asan/v02-fuzz-receipt.json\n            verify_status=$?",
            "true\n            verify_status=$?", "required-command-not-executed"),
@@ -5821,7 +5908,7 @@ def _mutations():
         _m("D126 ci macos-player-package runner pin changed", "ci.yml", "  macos-player-package:\n", "runs-on: macos-15", "runs-on: macos-14", "runner-image"),
         _m("D126 preview installed-package Mac runner pin changed", "preview.yml", "  installed-package-smoke-macos-arm64:\n",
            "runs-on: macos-15", "runs-on: macos-14", "runner-image"),
-        _m("D126 preview player-package Mac runner pin changed", "preview.yml", "  player-package-smoke-macos:\n",
+        _m("D126 preview player-package Mac runner pin changed", "ci.yml", "  player-package-smoke-macos:\n",
            "runs-on: macos-15", "runs-on: macos-14", "runner-image"),
         _m("D126 macOS runner pin contains surrounding whitespace", "ci.yml", "  native-macos:\n",
            "runs-on: macos-15", "runs-on: ' macos-15 '", "runner-image"),

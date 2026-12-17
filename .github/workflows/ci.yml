@@ -5,10 +5,23 @@ on:
     types: [opened, synchronize, reopened]
   push:
     branches: [main, gsd/phase-28-continuation-performance-and-scope-qualification]
+  # macOS and Windows never run for a pull request. release.yml (before publication) and platform-nightly.yml call
+  # this workflow with platform_only to run them on one exact source revision.
+  workflow_call:
+    inputs:
+      platform_only:
+        type: boolean
+        required: true
+      source_sha:
+        type: string
+        required: true
+    outputs:
+      platform_verdict:
+        value: ${{ jobs.platform-result.outputs.verdict }}
 
 # Cancel superseded pull-request matrices; never cancel a push (qualification) run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.platform_only && github.run_id || 'gate' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -63,7 +76,7 @@ jobs:
 
       - name: Identify the qualified release push
         id: release_push
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ !inputs.platform_only && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         env:
           PUSH_BEFORE: ${{ github.event.before }}
         shell: bash
@@ -132,8 +145,6 @@ jobs:
           persist-credentials: false
       - name: Self-test the exact-head CI gate
         run: python3 .github/scripts/wait-exact-head-ci.py --self-test
-      - name: Self-test the player result gate
-        run: bash .github/scripts/check-player-result.sh --self-test
       - name: Self-test CTest platform inventory filter
         shell: bash
         run: bash .github/scripts/verify-test-inventory.sh --self-test
@@ -157,6 +168,8 @@ jobs:
             if [ -z "${base//0/}" ] || ! git cat-file -e "${base}^{commit}"; then
               base=$(git merge-base HEAD origin/main)
             fi
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            base=$(git rev-parse --verify HEAD^)
           else
             echo "Unsupported CI event for immutable state pin base: $EVENT_NAME" >&2
             exit 1
@@ -409,7 +422,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     needs: changes
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
+    if: ${{ inputs.platform_only }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -417,6 +430,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ inputs.source_sha }}
           # v02 performance self-tests read the v0.1.0 baseline commit and tag.
           fetch-depth: 0
           persist-credentials: false
@@ -438,6 +452,8 @@ jobs:
             if [ -z "${base//0/}" ] || ! git cat-file -e "${base}^{commit}"; then
               base=$(git merge-base HEAD origin/main)
             fi
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            base=$(git rev-parse --verify HEAD^)
           else
             echo "Unsupported CI event for immutable state pin base: $EVENT_NAME" >&2
             exit 1
@@ -491,7 +507,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 80
     needs: changes
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
+    if: ${{ inputs.platform_only }}
     env:
       # Serially the native suite took about 20 of each job's minutes; every ctest call runs 4 at once, like the floor job.
       CTEST_PARALLEL_LEVEL: 4
@@ -504,6 +520,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ inputs.source_sha }}
           # v02 performance self-tests read the v0.1.0 baseline commit and tag.
           fetch-depth: 0
           persist-credentials: false
@@ -526,6 +543,8 @@ jobs:
             if [ -z "${base//0/}" ] || ! git cat-file -e "${base}^{commit}"; then
               base=$(git merge-base HEAD origin/main)
             fi
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            base=$(git rev-parse --verify HEAD^)
           else
             echo "Unsupported CI event for immutable state pin base: $EVENT_NAME" >&2
             exit 1
@@ -755,32 +774,17 @@ jobs:
       - name: Verify CMake 3.25.3 configure/build/test/install and relocation
         run: bash .github/scripts/verify-cmake-floor.sh
 
-  player-gate:
-    name: player-gate
-    runs-on: ubuntu-22.04
-    timeout-minutes: 2
-    needs: changes
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' }}
-    outputs:
-      player_required: ${{ steps.decide.outputs.player_required }}
-    steps:
-      # The only place ci.yml decides whether macOS player package evidence is required
-      # (pull_request only); macos-player-package and required-native both consume this output.
-      - id: decide
-        name: Decide whether player package evidence is required
-        run: echo "player_required=${{ github.event_name == 'pull_request' }}" >> "$GITHUB_OUTPUT"
-
   macos-player-package:
     name: macos-player-package
-    needs: [changes, player-gate]
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.kind == 'full' && needs.player-gate.outputs.player_required == 'true' }}
+    needs: changes
+    if: ${{ inputs.platform_only }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - name: Check out exact pull request source
+      - name: Check out the exact qualified source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ inputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check fixture admission before package build
@@ -788,7 +792,7 @@ jobs:
       - name: Build, test, and package the optional SDL3 player
         shell: bash
         env:
-          GBB_EXPECTED_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
+          GBB_EXPECTED_SOURCE_REVISION: ${{ inputs.source_sha }}
         run: bash tests/scripts/verify-phase3-player.sh --build-package
       - name: Retain run-scoped candidate for downloaded-byte verification
         if: success()
@@ -800,6 +804,39 @@ jobs:
             build/phase3-player/preview-candidate/build-receipt.json
           if-no-files-found: error
           retention-days: 1
+
+  player-package-smoke-macos:
+    name: player-package-smoke-macos
+    needs: [changes, macos-player-package]
+    if: ${{ inputs.platform_only }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out the exact qualified source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download run-scoped candidate package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: phase3-player-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/player-candidate
+      - name: Verify downloaded package bytes and create consumer receipt
+        env:
+          GBB_EXPECTED_SOURCE_REVISION: ${{ inputs.source_sha }}
+          GBB_EXPECTED_BUILD_RUN_ID: ${{ github.run_id }}
+          GBB_EXPECTED_BUILD_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GBB_VERIFIED_OUTPUT_DIR: ${{ runner.temp }}/verified-player-artifact
+        run: bash tests/scripts/verify-phase3-player.sh --verify-package "$RUNNER_TEMP/player-candidate"
+      - name: Upload qualified macOS player preview and receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: preview-player-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-player-artifact/*
+          retention-days: 14
+          if-no-files-found: error
 
   perf-gate:
     name: perf-gate
@@ -881,8 +918,8 @@ jobs:
       - linux-sanitizers-acceptance
       - cmake-floor-3-25-3
       - perf-gate
-      - player-gate
       - macos-player-package
+      - player-package-smoke-macos
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -903,11 +940,40 @@ jobs:
           LINUX_SANITIZER_ACCEPTANCE: ${{ needs.linux-sanitizers-acceptance.result }}
           CMAKE_FLOOR: ${{ needs.cmake-floor-3-25-3.result }}
           PERF_GATE: ${{ needs.perf-gate.result }}
-          PLAYER_GATE: ${{ needs.player-gate.result }}
-          PLAYER_REQUIRED: ${{ needs.player-gate.outputs.player_required }}
           PLAYER_RESULT: ${{ needs.macos-player-package.result }}
+          PLAYER_SMOKE: ${{ needs.player-package-smoke-macos.result }}
         run: |
           python3 -I .github/scripts/check-required-native.py
-          if [[ "$KIND" != planning ]]; then
-            bash .github/scripts/check-player-result.sh "$PLAYER_GATE" "$PLAYER_REQUIRED" "$PLAYER_RESULT"
-          fi
+
+  # The only proof that macOS and Windows passed. A skipped, cancelled, failed or absent platform job is refused,
+  # so a caller can never read a partly skipped run as qualified. No job-level timeout: see release-please.yml.
+  platform-result:
+    name: platform-result
+    if: ${{ always() && inputs.platform_only }}
+    needs:
+      - changes
+      - native-macos
+      - native-windows
+      - macos-player-package
+      - player-package-smoke-macos
+    runs-on: ubuntu-22.04
+    outputs:
+      verdict: ${{ steps.judge.outputs.verdict }}
+    steps:
+      - name: Check out the judge from the workflow commit
+        timeout-minutes: 5
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Require every macOS and Windows job to have succeeded
+        timeout-minutes: 5
+        id: judge
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          NATIVE_MACOS: ${{ needs.native-macos.result }}
+          NATIVE_WINDOWS: ${{ needs.native-windows.result }}
+          PLAYER_RESULT: ${{ needs.macos-player-package.result }}
+          PLAYER_SMOKE: ${{ needs.player-package-smoke-macos.result }}
+        run: |
+          python3 -I .github/scripts/check-required-native.py --platform
+          echo "verdict=pass" >> "$GITHUB_OUTPUT"

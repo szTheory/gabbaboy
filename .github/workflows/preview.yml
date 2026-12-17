@@ -4,9 +4,21 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
+  # Pull requests smoke the Linux package only. release.yml and platform-nightly.yml call this with platform_only
+  # to smoke the macOS package on one exact source revision.
+  workflow_call:
+    inputs:
+      platform_only:
+        type: boolean
+        required: true
+      source_sha:
+        type: string
+        required: true
+    outputs:
+      platform_verdict:
+        value: ${{ jobs.preview-package-smoke.outputs.verdict }}
 
 permissions:
-  actions: read
   contents: read
 
 env:
@@ -16,8 +28,8 @@ jobs:
   installed-package-smoke-linux-x64:
     name: installed-package-smoke-linux-x64
     runs-on: ubuntu-22.04
-    # Allow an 90-minute exact-head wait with a nominal 10-minute cap margin before checkout and preflight time.
-    timeout-minutes: 100
+    if: ${{ !inputs.platform_only }}
+    timeout-minutes: 60
     steps:
       - name: Check out tested source revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -25,14 +37,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify matching successful required CI run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        run: >-
-          python3 .github/scripts/wait-exact-head-ci.py
-          --sha "$EXPECTED_SHA" --repo "$GITHUB_REPOSITORY"
-          --require required-native --deadline-seconds 5400
       - name: Configure, build, and install
         run: |
           cmake --preset phase1
@@ -65,24 +69,16 @@ jobs:
 
   installed-package-smoke-macos-arm64:
     name: installed-package-smoke-macos-arm64
+    if: ${{ inputs.platform_only }}
     runs-on: macos-15
-    # Allow an 90-minute exact-head wait with a nominal 10-minute cap margin before checkout and preflight time.
-    timeout-minutes: 100
+    timeout-minutes: 60
     steps:
       - name: Check out tested source revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ inputs.source_sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify matching successful required CI run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        run: >-
-          python3 .github/scripts/wait-exact-head-ci.py
-          --sha "$EXPECTED_SHA" --repo "$GITHUB_REPOSITORY"
-          --require required-native --deadline-seconds 5400
       - name: Configure, build, and install
         run: |
           cmake --preset phase1
@@ -98,7 +94,7 @@ jobs:
           cp "$archive" build/preview-artifact/gabbaboy-preview-macos-arm64.tar.gz
           cat > build/preview-artifact/artifact-metadata.json <<EOF
           {
-            "source_sha": "${{ github.event.pull_request.head.sha }}",
+            "source_sha": "${{ inputs.source_sha }}",
             "package_sha256": "$digest",
             "smoke_result": "passed",
             "capability_limits": "Bootless DMG-CPU-B core and SDL3 player with scoped 48 kHz signed 16-bit stereo DMG audio, standard MBC1, MBC2, MBC3 (types 0F-13, deterministic emulated-time RTC with explicit host catch-up; MBC30 rejected) and MBC5, player battery persistence for MBC1, MBC2, MBC3 and MBC5 (clock catches up from the save time), and bounded battery API; runs DMG and CGB software with --model auto|dmg|cgb (default dmg) and CGB-profile colour presentation, DMG software on the CGB profile uses the fixed compatibility palette and the player has no palette flag, no colour correction, CGB double speed is implemented; GDMA and HBlank DMA run on the selected bootless CGB-CPU-E software model; CGB mode-3 timing is not claimed; CGB-profile audio uses the DMG APU model; physical CGB-E remains UNKNOWN/POLICY; General game compatibility is not claimed; no boot ROM, physical/revision audio qualification, or listening-quality claim",
@@ -113,87 +109,27 @@ jobs:
           retention-days: ${{ env.PREVIEW_RETENTION_DAYS }}
           if-no-files-found: error
 
-  player-package-smoke-macos:
-    name: player-package-smoke-macos
-    runs-on: macos-15
-    # The 90-minute wait covers the 80-minute native cap, with a nominal 10-minute cap margin before setup.
-    timeout-minutes: 100
-    steps:
-      - name: Check out exact pull request head
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Find the exact successful player build run
-        id: candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
-        shell: bash
-        run: >-
-          python3 .github/scripts/wait-exact-head-ci.py
-          --sha "$EXPECTED_SHA" --repo "$GITHUB_REPOSITORY"
-          --require required-native --require macos-player-package
-          --planning-skippable macos-player-package
-          --deadline-seconds 5400 --github-output "$GITHUB_OUTPUT"
-          --attempt-job macos-player-package
-      # A planning-only head (the exact-head ci.yml run reports kind=planning through its own job results) changes no
-      # source and builds no player package, so the three steps below are skipped for it. The guard is `!= 'planning'`,
-      # so a missing or unknown kind output still runs them and fails closed on the absent run id.
-      - name: Download run-scoped candidate package
-        if: steps.candidate.outputs.kind != 'planning'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GBB_BUILD_RUN_ID: ${{ steps.candidate.outputs.run_id }}
-          GBB_BUILD_RUN_ATTEMPT: ${{ steps.candidate.outputs.run_attempt }}
-        run: |
-          gh run download "$GBB_BUILD_RUN_ID" \
-            --name "phase3-player-candidate-${GBB_BUILD_RUN_ID}-${GBB_BUILD_RUN_ATTEMPT}" \
-            --dir "$RUNNER_TEMP/player-candidate"
-      - name: Verify downloaded package bytes and create consumer receipt
-        if: steps.candidate.outputs.kind != 'planning'
-        env:
-          GBB_EXPECTED_SOURCE_REVISION: ${{ github.event.pull_request.head.sha }}
-          GBB_EXPECTED_BUILD_RUN_ID: ${{ steps.candidate.outputs.run_id }}
-          GBB_EXPECTED_BUILD_RUN_ATTEMPT: ${{ steps.candidate.outputs.run_attempt }}
-          GBB_VERIFIED_OUTPUT_DIR: ${{ runner.temp }}/verified-player-artifact
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: bash tests/scripts/verify-phase3-player.sh --verify-package "$RUNNER_TEMP/player-candidate"
-      - name: Upload qualified macOS player preview and receipt
-        if: steps.candidate.outputs.kind != 'planning'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: preview-player-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/verified-player-artifact/*
-          retention-days: ${{ env.PREVIEW_RETENTION_DAYS }}
-          if-no-files-found: error
-
   preview-package-smoke:
     name: preview-package-smoke
     if: always()
     needs:
       - installed-package-smoke-linux-x64
       - installed-package-smoke-macos-arm64
-      - player-package-smoke-macos
     runs-on: ubuntu-22.04
     timeout-minutes: 5
+    outputs:
+      verdict: ${{ steps.judge.outputs.verdict }}
     steps:
+      - name: Check out the judge from the workflow commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Reject missing or failed platform package smoke jobs
+        id: judge
         env:
+          PLATFORM_ONLY: ${{ inputs.platform_only }}
           LINUX_X64: ${{ needs.installed-package-smoke-linux-x64.result }}
           MACOS_ARM64: ${{ needs.installed-package-smoke-macos-arm64.result }}
-          PLAYER_RESULT: ${{ needs.player-package-smoke-macos.result }}
         run: |
-          for result in "$LINUX_X64" "$MACOS_ARM64"; do
-            if [[ "$result" != success ]]; then
-              echo "Required preview package smoke did not succeed: $result" >&2
-              exit 1
-            fi
-          done
-          if [[ "$PLAYER_RESULT" != success ]]; then
-            echo "Required downloaded macOS player package verification did not succeed: $PLAYER_RESULT" >&2
-            exit 1
-          fi
-          echo "Required exact-revision installed package smokes succeeded."
+          python3 -I .github/scripts/check-required-native.py --preview
+          if [[ "$PLATFORM_ONLY" == true ]]; then echo "verdict=pass" >> "$GITHUB_OUTPUT"; fi
