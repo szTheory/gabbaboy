@@ -1,0 +1,166 @@
+{
+  "cases": {
+    "apu/channel_1/channel_1_align": {
+      "signature_sha256": "010e242b17b1070a75b352312459dfe96a7f0af2e9ada5d19408edfd75edee31",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_align_cpu": {
+      "signature_sha256": "bf9abcc75edf68d521b65cf5cb6fcb08ad104d4ffa5fb7a4f1594fedcbdb6660",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_delay": {
+      "signature_sha256": "c0ca68d017849ab1de86d349939430d70c521d3949de79bf3f66bea6b7ba64ab",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_duty": {
+      "signature_sha256": "2bbd7d10b91dab72e7a0a8b62d1389ec46a284d4a2f3a5024391e9706301ea8b",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_duty_delay": {
+      "signature_sha256": "2a55dc90bc43f2f7ac33ac59733720f31b6cf9cc245779c910484c98b8154f2e",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_freq_change": {
+      "signature_sha256": "ec952c1227c2b403afd7fcb9ca92ac56a06df2f3bd7a94b77513d175be5102c0",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_freq_change_timing-A": {
+      "signature_sha256": "a721ab0b56ebad37a9f3391e5578d36723981f93abd14b5727be7497e6f454aa",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_freq_change_timing-cgb0BC": {
+      "signature_sha256": "fb0bc54f766ed8f7df3ed29a02d3e81144c631d0e85657d99638e33bdfc52e85",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_freq_change_timing-cgbDE": {
+      "signature_sha256": "798b17c864e423bbeb479f5c5c2e507c86fad776e3c8644562106bad38ea081e",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_restart": {
+      "signature_sha256": "67d7912a662a0febf7090c08ccd925876628c9176bda4ce91445d6c38dd87cfd",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_restart_nrx2_glitch": {
+      "signature_sha256": "8422d107e2da65fe70681edd9fc8b6d019321fc19f6a16fd7dec7a7a2eaf845c",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_stop_div": {
+      "signature_sha256": "5ee727c7133da1e69eb080916e3c6e2888767bab39db5fa5e604dd91dc9df470",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_stop_restart": {
+      "signature_sha256": "67351d887d7a9aa6899210512dccad3a489c132119d4701449169f1374b6c924",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_sweep": {
+      "signature_sha256": "326d4eb0d3a9743afbd11c1597c4758355ebae2e3882da04f7c98f5e2cb13a3f",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_sweep_restart": {
+      "signature_sha256": "985e1dc9a45d7b7769da84360e57d99eb588216725fe72b08d46da4a1f9f40bd",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_sweep_restart_2": {
+      "signature_sha256": "d633f6f9d214a07656c0e651a60a37f2190721930613dbe8b83f996e891468fb",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_volume": {
+      "signature_sha256": "9bb1f886359f24139c7ef6c7d3a4e0e38b66cb04ab3b42d14c08f59600b6d002",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_align": {
+      "signature_sha256": "bf870ddf67d29b23be354db5b1b0b950ce3fe778cb086e18e4fcea146bbc8dc6",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_align_cpu": {
+      "signature_sha256": "1f5c71ed49d7089c8b7bf735eeabd0128a4ddb3190a0b0da8f57a0dd5fdfeade",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_delay": {
+      "signature_sha256": "92bec1c91b36af94b918ea0c6d2573b76175725677808604f8ef979e4e8f8bb2",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_duty": {
+      "signature_sha256": "3510183f438b37bb52ba0795ec1e17a673c23294107b9e98c2587dbfa986bd7d",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_duty_delay": {
+      "signature_sha256": "d0081412768fc275f0edeb93b2f041c1353e4771addfb361dc8d908b88b8500e",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_freq_change": {
+      "signature_sha256": "5444665f56c882885f15524e2157e0c1afb7dfa95806f36013e0ff25f1913f3c",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_restart": {
+      "signature_sha256": "bf23c3eafb140322f4fe53fb81d3b5a99e59ccedf2f41d431127e782ae80a51b",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_restart_nrx2_glitch": {
+      "signature_sha256": "88b8b07511858dca8c41a7fe367bcab0fe68accf2959fa7927182b6af020c904",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_stop_div": {
+      "signature_sha256": "a9077cd3d27c57312e7df3fbc383159e0a9b35d70cb2648a42391c01ce06bed3",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_stop_restart": {
+      "signature_sha256": "63361af6a66bb65d468bff1196b6661f243ee50d6750ea88a4fb92e4fdee524f",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_volume": {
+      "signature_sha256": "89c72a19055a40820308e3fac75b817ae4759347d80bfab574cfa3a3aa8d04a0",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_and_glitch": {
+      "signature_sha256": "085229c1a6e400cbbd59d85b3913552b99e95ab23c29b3108e0780d6debeb7fd",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_delay": {
+      "signature_sha256": "6f3ce039535f49de04a4dc895d9a46993063252e07a3a15353f1aca2e05ab24c",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_first_sample": {
+      "signature_sha256": "fe2e3d58902e1a07aeeb9b251616e8d2aeb7876a2f68a1fc8db981673d108b4e",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_freq_change_delay": {
+      "signature_sha256": "69ad4e69a690414365afa70378cfddedf702b3948f4463059b2e4bf75a099e5c",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_restart_delay": {
+      "signature_sha256": "dd38e28d593db655daca4efe1744bc8983b9df1a2227c5890e952b9165203436",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_restart_during_delay": {
+      "signature_sha256": "1ca5e51f073db155242696ee711d724fac8540c0280fed0e9668fd0196623567",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_restart_stop_delay": {
+      "signature_sha256": "932f801b543de95d81d65d64e635e766a2ae0edf838b276b7e13cba29c7339d8",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_shift_skip_delay": {
+      "signature_sha256": "1c1eefe1b60261e77cb9d1ccb6be28fbdf424db77de635de51c652e81e152007",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_wave_ram_locked_write": {
+      "signature_sha256": "5f9e0571894c478faa82e3f22fbc36d6fee57bb3de1038a04e6660595bc24cb4",
+      "status": "xfail"
+    },
+    "apu/channel_3/channel_3_wave_ram_sync": {
+      "signature_sha256": "f0e30b0348dabcd997edfcca617722a83cf2f2aad689eb7a7de09811296bde15",
+      "status": "xfail"
+    },
+    "apu/div_write_trigger_volume": {
+      "signature_sha256": "d6c31e79eacb8ca9aed7070a3e7cec4674807bb7249203ff2770f7aa646a7710",
+      "status": "pass"
+    },
+    "apu/div_write_trigger_volume_10": {
+      "signature_sha256": "83c82d4fb04e6cb648a82d4b2f1d9daf5868050469d49a089e3e7f741b739119",
+      "status": "xfail"
+    }
+  },
+  "note": "Current-core regression pins for cases whose observation differs from the frozen b46bfc9 receipt (tests/external/cgb-apu-dispositions.json), which stays unchanged as historical evidence. Software model only.",
+  "schema": "gabbaboy-samesuite-apu-current-v1"
+}
