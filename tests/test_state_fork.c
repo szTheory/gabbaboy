@@ -61,7 +61,7 @@ static void build_generated_apu_rom(uint8_t rom[GENERATED_APU_ROM_SIZE]) {
     static const uint8_t program[] = {
         0x00u,                    /* Put the first synthesis edge off the sample boundary. */
         0x3Eu, 0x80u, 0xE0u, 0x26u, /* NR52: sound on */
-        0x3Eu, 0x77u, 0xE0u, 0x24u, /* NR50: full output level */
+        0x3Eu, 0x66u, 0xE0u, 0x24u, /* NR50: non-default output level */
         0x3Eu, 0xFFu, 0xE0u, 0x25u, /* NR51: route all channels */
         0x3Eu, 0x19u, 0xE0u, 0x10u, /* NR10: period 1, negate, shift 1 */
         0x3Eu, 0x80u, 0xE0u, 0x11u, /* NR11: pulse duty */

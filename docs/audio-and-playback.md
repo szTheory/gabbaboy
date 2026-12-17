@@ -92,10 +92,19 @@ the resampler directly and did not change. Only the mix path changed; the host
 gain range and default are unchanged. See decision D-027 in the project
 decision register.
 
-After the mix, a DMG-style high-pass approximation uses Q15 coefficient 32648,
-nearest rounding with ties away from zero, and s16 saturation. The coefficient
-is scaled from Pan Docs' documented approximation to 48 kHz as
-`0.999958^(4194304/48000)`, approximately `0.99634` per sample. Filter and
+Channel timers follow Pan Docs: a pulse channel plays at `131072/(2048-f)` Hz,
+the wave channel at `65536/(2048-f)` Hz, and the noise shift register steps at
+`262144/(divisor * 2^shift)` Hz (a divisor code of 0 counts as 0.5). A period
+written without a trigger applies at the next reload, and a trigger keeps the
+duty step. The `audio_pitch_*` tests measure these from guest programs. Very
+high pitches are not silent: edges are placed on 8 phases per sample, so a
+131 kHz pulse still leaves an audible residue near 9 kHz.
+
+After the mix, a high-pass approximation uses Q15 coefficient 32648 on DMG and
+29876 on CGB, nearest rounding with ties away from zero, and s16 saturation.
+The coefficients are scaled from Pan Docs' documented approximations to 48 kHz
+as `0.999958^(4194304/48000)` (about `0.99634` per sample) and
+`0.998943^(4194304/48000)` (about `0.91173`). Filter and
 resampler history remain per instance across output calls and reset with the
 APU. This does not model board variation, passive components, the DAC's analog
 path, host conversion, or the listener's playback chain.

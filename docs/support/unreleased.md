@@ -207,3 +207,15 @@ rewind, run-ahead, or netplay performance.
   7 samples (0.15 ms). Audio samples differ; video and emulated timing do not change. This is a
   software mixing fix, checked by the `audio_fractional_edges` and `audio_boundary_edges` tests,
   with no physical hardware audio evidence.
+
+## Sound pitch and power-up mixer
+
+- Pulse channels played three octaves low and the wave channel one octave high. Both now follow the
+  Pan Docs period formulas; noise was already correct. Writing a new period without retriggering
+  now changes the pitch, a trigger keeps the duty step, a sweep update no longer restarts the
+  running period, and a shift-0 sweep still mutes on overflow.
+- CGB profiles use the CGB high-pass constant, and the DMG profile starts with NR50 `$77` and
+  NR51 `$F3`.
+- Checked by the `audio_pitch_*`, `audio_trigger_phase`, `audio_sweep_*`, `audio_model_highpass`
+  and `audio_post_boot_routing` tests; this is software-model evidence only. Still not modelled:
+  the DC offset of an enabled but silent DAC, so volume-register sample playback stays quiet.

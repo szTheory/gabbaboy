@@ -720,7 +720,7 @@ static void apu_partition_make_rom(uint8_t rom[32768], unsigned double_speed) {
     apu_partition_emit_write(rom, &pc, 0x1Eu, 0x87u);
     for (unsigned i = 0u; i < 8u; ++i) rom[pc++] = 0x00u;
     apu_partition_emit_write(rom, &pc, 0x1Du, 0x00u);
-    apu_partition_emit_write(rom, &pc, 0x1Eu, 0x80u);
+    apu_partition_emit_write(rom, &pc, 0x1Eu, 0x84u); /* f=$400: 4096 half-dots per sample. */
     apu_partition_emit_write(rom, &pc, 0x30u, 0xAAu);
     apu_partition_emit_pcm_read(rom, &pc, 0xC000u);
     for (unsigned i = 0u; i < 512u << double_speed; ++i) rom[pc++] = 0x00u;
@@ -860,7 +860,7 @@ static int apu_partition_reference(unsigned double_speed,
     for (size_t i = 0u; i < trace->count; ++i) {
         const gbb_test_bus_event *event = &trace->events[i];
         if (event->address == 0xFF1Eu && event->access == 2u &&
-            event->value == 0x80u) {
+            event->value == 0x84u) {
             ++trigger_count;
             trigger_time = event->time_half_dots;
         }

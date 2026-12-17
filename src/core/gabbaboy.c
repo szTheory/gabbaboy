@@ -189,7 +189,10 @@ enum {
 #define GBB_AUDIO_EVENT_PHASES 8u
 #define GBB_AUDIO_EVENT_TAPS 16u
 #define GBB_STATE_TIME_LIMIT (UINT64_C(1) << 62)
-#define GBB_AUDIO_HPF_Q15 32648
+/* Pan Docs: the output capacitor keeps 0.999958 (DMG) or 0.998943 (CGB) of its charge per dot;
+ * these are those factors over the 87.38 dots of one output sample. */
+#define GBB_AUDIO_HPF_DMG_Q15 32648
+#define GBB_AUDIO_HPF_CGB_Q15 29876
 /* The channel timers count half-dots. A pulse duty step lasts (2048-frequency)*4 dots and a wave
  * sample (2048-frequency)*2 dots, so frequency 0 gives the longest reloads. */
 #define GBB_APU_PULSE_HALF_DOTS 8u
@@ -1213,6 +1216,9 @@ static void audio_add_edge(gbb_instance *m, unsigned channel, int32_t delta,
     }
 }
 
+/* MODEL: BOTH GATE-00 basis=host-side-mixing */
+static int model_is_cgb(const gbb_instance *m);
+
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static gbb_audio_frame audio_process_sample(gbb_instance *m) {
     int16_t output[2];
@@ -1224,7 +1230,8 @@ static gbb_audio_frame audio_process_sample(gbb_instance *m) {
         m->audio_event_ring[channel][slot] = 0;
         /* MODEL: UNKNOWN GATE-01 research:14 -- high-pass filter constant differs by model */
         const int64_t hp = sample - m->audio_hpf_input[channel] +
-            audio_round_q15((int64_t)m->audio_hpf_output[channel] * GBB_AUDIO_HPF_Q15);
+            audio_round_q15((int64_t)m->audio_hpf_output[channel] *
+                            (model_is_cgb(m) ? GBB_AUDIO_HPF_CGB_Q15 : GBB_AUDIO_HPF_DMG_Q15));
         m->audio_hpf_input[channel] = audio_saturate_s16(sample);
         m->audio_hpf_output[channel] = (int32_t)audio_saturate_s16(hp);
         output[channel] = (int16_t)m->audio_hpf_output[channel];
@@ -1232,9 +1239,6 @@ static gbb_audio_frame audio_process_sample(gbb_instance *m) {
     m->audio_event_head = (uint8_t)((m->audio_event_head + 1u) % GBB_AUDIO_EVENT_TAPS);
     return (gbb_audio_frame){output[0], output[1]};
 }
-
-/* MODEL: BOTH GATE-00 basis=host-side-mixing */
-static int model_is_cgb(const gbb_instance *m);
 
 /* MODEL: BOTH GATE-00 basis=host-side-mixing */
 static uint8_t apu_wave_current_sample(const gbb_instance *m, const apu_wave_channel *wave) {
@@ -1708,9 +1712,9 @@ static const post_boot_row post_boot[PB_FIELD_COUNT] = {
     { PB_NR12, PB_PD(0x00u), PBC_PD(0xF3u), PBK_HWIO(0xF3u) },
     { PB_CH1_ENABLED, PB_PD(0u), PBC_POLICY(1u, PB_CH1_SILENT),
                       { 1u, PROV_POLICY, SRC_CGB_POLICY_D007, PB_CH1_SILENT } },
-    { PB_NR50, PB_DIVERGES(0x00u, "diverges-from-pandocs: NR50 is 0 here; Pan Docs lists $77"),
+    { PB_NR50, PB_PD(0x77u),
                PBC_PD(0x77u), PBK_HWIO(0x77u) },
-    { PB_NR51, PB_DIVERGES(0xFFu, "diverges-from-pandocs: NR51 is $FF here; Pan Docs lists $F3"),
+    { PB_NR51, PB_PD(0xF3u),
                PBC_PD(0xF3u), PBK_HWIO(0xF3u) },
     { PB_APU_POWER, PB_DIVERGES(1u, "diverges-from-pandocs: NR52 reads $F0 here; Pan Docs lists $F1 (channel 1 on)"),
                     PBC_PD(1u), PBK_HWIO(1u) },
@@ -2402,8 +2406,8 @@ static void apu_pulse_trigger(gbb_instance *m, unsigned index) {
     apu_pulse_channel *pulse = &m->apu_pulse[index];
     int sweep_overflow = 0;
     pulse->frequency = apu_pulse_frequency(pulse);
+    /* The duty step is not reset by a trigger, only by powering the APU off. */
     pulse->timer = (uint16_t)((2048u - pulse->frequency) * GBB_APU_PULSE_HALF_DOTS);
-    pulse->phase = 0u;
     pulse->volume = (uint8_t)(pulse->envelope >> 4);
     pulse->envelope_timer = (uint8_t)((pulse->envelope & 7u) == 0u ? 8u : pulse->envelope & 7u);
     apu_length_reload_on_trigger(m, &pulse->length, 64u, pulse->control);
@@ -4408,7 +4412,7 @@ static void apu_sequencer_clock(gbb_instance *m) {
             pulse->sweep_timer = period == 0u ? 8u : period;
             if (pulse->sweep_enabled && period != 0u) {
                 const uint8_t shift = (uint8_t)(pulse->sweep & 7u);
-                if (shift != 0u) {
+                {
                     const int32_t delta = (int32_t)(pulse->sweep_shadow >> shift);
                     int32_t next;
                     if ((pulse->sweep & 8u) != 0u) {
@@ -4417,13 +4421,13 @@ static void apu_sequencer_clock(gbb_instance *m) {
                     } else {
                         next = (int32_t)pulse->sweep_shadow + delta;
                     }
+                    /* Shift 0 still checks for overflow but writes nothing back. */
                     if (next > 2047 || next < 0) pulse->enabled = 0;
-                    else {
+                    else if (shift != 0u) {
                         pulse->sweep_shadow = (uint16_t)next;
                         pulse->frequency = (uint16_t)next;
                         pulse->frequency_low = (uint8_t)next;
                         pulse->control = (uint8_t)((pulse->control & 0x40u) | ((uint16_t)next >> 8));
-                        pulse->timer = (uint16_t)((2048u - (uint16_t)next) * GBB_APU_PULSE_HALF_DOTS);
                         if (next + ((uint16_t)next >> shift) > 2047) pulse->enabled = 0;
                     }
                 }

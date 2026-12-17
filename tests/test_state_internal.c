@@ -652,7 +652,7 @@ static int state_apu_pulse_timer(void) {
     }
     REQUIRE_CASE(case_name, maximum_reload == GBB_APU_PULSE_TIMER_MAX);
 
-    /* Sweep's in-range result 1025 reaches the same maximum reload path. */
+    /* A sweep update changes the period registers and leaves the running period alone. */
     apu_pulse_channel *pulse = &source->apu_pulse[0];
     pulse->frequency = 820u;
     pulse->frequency_low = (uint8_t)820u;
@@ -661,10 +661,10 @@ static int state_apu_pulse_timer(void) {
     pulse->sweep_shadow = 820u;
     pulse->sweep_enabled = 1;
     pulse->sweep_timer = 1u;
+    pulse->timer = 1234u;
     source->apu_sequencer_step = 2u;
     apu_sequencer_clock(source);
-    REQUIRE_CASE(case_name, pulse->frequency == 1025u &&
-                            pulse->timer == GBB_APU_PULSE_TIMER_MAX);
+    REQUIRE_CASE(case_name, pulse->frequency == 1025u && pulse->timer == 1234u);
 
     source->apu_power = 0u;
     apu_power_off(source);
@@ -672,10 +672,10 @@ static int state_apu_pulse_timer(void) {
                             source->apu_pulse[1].timer == 0u);
     source->apu_power = 1u;
     source->apu_pulse[0].envelope = 0xF0u;
-    source->apu_pulse[0].frequency_low = 1u;
-    source->apu_pulse[0].control = 4u;
+    source->apu_pulse[0].frequency_low = 0u;
+    source->apu_pulse[0].control = 0u;
     apu_pulse_trigger(source, 0u);
-    REQUIRE_CASE(case_name, source->apu_pulse[0].frequency == 1025u &&
+    REQUIRE_CASE(case_name, source->apu_pulse[0].frequency == 0u &&
                             source->apu_pulse[0].timer == GBB_APU_PULSE_TIMER_MAX);
     size_t size = 0u;
     REQUIRE_CASE(case_name, gbb_state_size(source, &size) == GBB_OK);
@@ -733,7 +733,7 @@ static int state_apu_pulse_timer(void) {
     free(saved);
     gbb_destroy(target);
     gbb_destroy(source);
-    puts("state_apu_pulse_timer pass reload_max=65472 roundtrip=continuation-equal above_bound=crc-valid-refused unchanged=1");
+    puts("state_apu_pulse_timer pass reload_max=16384 roundtrip=continuation-equal above_bound=crc-valid-refused unchanged=1");
     return 0;
 }
 
