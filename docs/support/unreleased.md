@@ -190,3 +190,12 @@ rewind, run-ahead, or netplay performance.
 > older cartridge RAM and RTC and can roll that data back. If your frontend enables save-memory
 > preservation and writes the pre-load RAM and RTC buffers back after the state callback, it can
 > keep those existing saves.
+
+## Pulse and noise loudness
+
+- Pulse and noise output now swings around zero by the channel volume, so an idle channel is
+  silent. Audio samples differ from the previous mixer; video and timing do not change. This is a
+  software mixing choice, checked by the `audio_volume` test, with no physical hardware audio
+  evidence.
+- Native states now carry behavior version 4 with format version 2. States written by behavior
+  version 3 are refused; battery saves are unaffected.
