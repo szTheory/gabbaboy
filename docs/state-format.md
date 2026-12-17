@@ -25,7 +25,7 @@ signed. The header is exactly 64 bytes:
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `3` |
+| 14 | 2 | Behavior version | `4` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -510,3 +510,10 @@ cross-version persistence path.
 Release 0.6.0 advances the release token and retains format version 2 and
 behavior version 3. Native states load in the exact release and game that
 wrote them. Battery saves keep their existing persistence format.
+
+The pulse and noise mixer fix advances the behavior version from 3 to 4 and
+keeps format version 2. The serialized high-pass filter history follows the mixed
+samples, so the same execution now produces different state bytes. Format
+2/behavior 3 states, including those written by the unpublished 0.6.0 draft, are
+rejected as unsupported before their body is parsed or applied. Battery saves
+remain the cross-version persistence path.

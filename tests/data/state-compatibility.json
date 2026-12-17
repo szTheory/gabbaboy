@@ -431,6 +431,52 @@
           "patch": 0
         }
       }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "Pulse and noise output swings around zero by the channel volume, which changes mixed PCM.",
+        "The serialized high-pass filter history follows the mixed samples, so canonical state bytes change for the same execution.",
+        "Format 2/behavior 3 states are refused by behavior version. Battery saves remain the cross-version persistence path."
+      ],
+      "approval_basis": "Delegated orchestration under AGENTS.md applies the recorded pin-change policy to the owner-authorized audio fix; the release token cannot change in this fix.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "fb56d2da652be9d767340d71676ce94231e11b81",
+      "decision": "Advance the native-state behavior token from 3 to 4 with the pulse and noise mixer fix, and keep format version 2 and release 0.6.0.",
+      "decision_refs": [
+        "DECISIONS.md#D-113",
+        "DECISIONS.md#D-120",
+        "AGENTS.md#Workflow-contract"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the state-load compatibility contract. The mixer fix adds no serialized field and keeps format version 2.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "behavior-4-centred-pulse-noise",
+      "kind": "behavior-change",
+      "new_golden_sha256": "345f20e40bddabda405a709c7f2d9d9e3d8d41bd344cc1652e65d7220153bfdf",
+      "old_golden_sha256": "7548a354f879fd08f67e60d2a12ed6599b20d9771c846c6f8c36be110b7f123a",
+      "rationale": "A state written by the old mixer holds filter history that the corrected core would not produce. The recorded policy requires a release, format or behavior token change for changed pins, and only the behavior token applies here.",
+      "required_token": "behavior_version",
+      "tokens_after": {
+        "behavior_version": 4,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 3,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 0
+        }
+      }
     }
   ],
   "schema": "state-compatibility-v1"
