@@ -566,6 +566,193 @@ static int audio_full_mix_state(const char *case_name) {
     PASS();
 }
 
+/* Pitch is measured from PCM produced by authored guest programs, against the hardware formulas. */
+typedef enum { PITCH_DMG, PITCH_CGB, PITCH_CGB_DOUBLE, PITCH_MODES } pitch_mode;
+typedef struct { uint8_t reg, value; } apu_write;
+
+static gbb_instance *load_apu_writes(pitch_mode mode, const apu_write *writes, size_t count) {
+    static uint8_t rom[32768];
+    memset(rom, 0, sizeof(rom));
+    memcpy(rom + 0x100u, "\xC3\x50\x01", 3u);
+    rom[0x143] = mode == PITCH_DMG ? 0x00u : 0x80u;
+    size_t at = 0x150u;
+    if (mode == PITCH_CGB_DOUBLE) {
+        /* Switch speed, then stay silent unless KEY1 confirms it. */
+        static const uint8_t change[] = {0x3Eu, 0x01u, 0xE0u, 0x4Du, 0x3Eu, 0x30u, 0xE0u, 0x00u,
+                                         0x10u, 0x00u, 0xF0u, 0x4Du, 0xCBu, 0x7Fu, 0x28u, 0xFEu};
+        memcpy(rom + at, change, sizeof(change));
+        at += sizeof(change);
+    }
+    for (size_t i = 0u; i < count; ++i) {
+        rom[at++] = 0x3Eu; rom[at++] = writes[i].value;
+        rom[at++] = 0xE0u; rom[at++] = writes[i].reg;
+    }
+    rom[at++] = 0x18u; rom[at] = 0xFEu;
+    fix_checksum(rom);
+    gbb_instance *machine = NULL;
+    if (gbb_create(mode == PITCH_DMG ? GBB_PROFILE_DMG_CPU_B : GBB_PROFILE_CGB_CPU_E,
+                   &machine) != GBB_OK ||
+        gbb_load_rom(machine, rom, sizeof(rom)) != GBB_OK) {
+        gbb_destroy(machine);
+        return NULL;
+    }
+    return machine;
+}
+
+#define PITCH_FRAMES 36000u
+/* Three quarters of a second from power-on, so every test tone has time for several cycles. */
+static int capture(pitch_mode mode, const apu_write *writes, size_t count, int16_t *pcm) {
+    static gbb_audio_frame frames[1024];
+    gbb_instance *machine = load_apu_writes(mode, writes, count);
+    if (machine == NULL) return 0;
+    size_t have = 0u;
+    while (have < PITCH_FRAMES) {
+        size_t emitted = 0u;
+        (void)gbb_run_audio(machine, UINT64_C(100000), frames, 1024u, &emitted);
+        if (emitted == 0u) break;
+        for (size_t i = 0u; i < emitted && have < PITCH_FRAMES; ++i) pcm[have++] = frames[i].left;
+    }
+    gbb_destroy(machine);
+    return have == PITCH_FRAMES;
+}
+
+static int peak(const int16_t *pcm, size_t from, size_t to) {
+    int value = 0;
+    for (size_t i = from; i < to; ++i) {
+        const int magnitude = pcm[i] < 0 ? -pcm[i] : pcm[i];
+        if (magnitude > value) value = magnitude;
+    }
+    return value;
+}
+
+/* Rising crossings per second, with hysteresis so that step ringing is not counted. */
+static double rising_hz(const int16_t *pcm, size_t from, size_t to) {
+    const int threshold = peak(pcm, from, to) / 4;
+    size_t first = 0u, last = 0u;
+    unsigned crossings = 0u;
+    int low = 0;
+    for (size_t i = from; i < to; ++i) {
+        if (pcm[i] < -threshold) low = 1;
+        else if (low && pcm[i] > threshold) {
+            low = 0;
+            if (crossings++ == 0u) first = i;
+            last = i;
+        }
+    }
+    return crossings < 2u ? 0.0 : (double)(crossings - 1u) * 48000.0 / (double)(last - first);
+}
+
+static int near_hz(const char *what, pitch_mode mode, unsigned value, double got, double want) {
+    if (got > want * 0.99 && got < want * 1.01) return 1;
+    fprintf(stderr, "%s mode %d value %u: measured %.1f Hz, want %.1f Hz\n",
+            what, (int)mode, value, got, want);
+    return 0;
+}
+
+static int pitch_pulse(const char *case_name, unsigned channel) {
+    static const unsigned values[] = {0u, 1024u, 1750u, 1923u, 2015u, 2040u};
+    static int16_t pcm[PITCH_FRAMES];
+    const uint8_t base = channel == 0u ? 0x10u : 0x15u;
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        for (unsigned i = 0u; i <= sizeof(values) / sizeof(values[0]); ++i) {
+            /* The last row is the highest pitch, 131072 Hz: far above what 48 kHz can carry. */
+            const int ultrasonic = i == sizeof(values) / sizeof(values[0]);
+            const unsigned f = ultrasonic ? 2047u : values[i];
+            const apu_write writes[] = {
+                {0x24u, 0x77u}, {0x25u, 0xFFu}, {(uint8_t)(base + 1u), 0x80u},
+                {(uint8_t)(base + 2u), 0xF0u}, {(uint8_t)(base + 3u), (uint8_t)f},
+                {(uint8_t)(base + 4u), (uint8_t)(0x80u | (f >> 8))}
+            };
+            REQUIRE(capture((pitch_mode)mode, writes, 6u, pcm));
+            if (ultrasonic) REQUIRE(peak(pcm, PITCH_FRAMES / 2u, PITCH_FRAMES) < 7680 / 8);
+            else REQUIRE(near_hz("pulse", (pitch_mode)mode, f,
+                                 rising_hz(pcm, 4800u, PITCH_FRAMES), 131072.0 / (2048u - f)));
+        }
+    }
+    PASS();
+}
+
+static int audio_pitch_wave(const char *case_name) {
+    static const unsigned values[] = {0u, 1024u, 1750u, 1923u, 2015u, 2040u};
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        for (unsigned i = 0u; i < sizeof(values) / sizeof(values[0]); ++i) {
+            const unsigned f = values[i];
+            apu_write writes[32] = {{0x24u, 0x77u}, {0x25u, 0xFFu}, {0x1Au, 0x00u}};
+            size_t count = 3u;
+            /* One period of a square per pass through the 32 samples. */
+            for (unsigned at = 0u; at < 16u; ++at)
+                writes[count++] = (apu_write){(uint8_t)(0x30u + at), at < 8u ? 0xFFu : 0x00u};
+            writes[count++] = (apu_write){0x1Au, 0x80u};
+            writes[count++] = (apu_write){0x1Cu, 0x20u};
+            writes[count++] = (apu_write){0x1Du, (uint8_t)f};
+            writes[count++] = (apu_write){0x1Eu, (uint8_t)(0x80u | (f >> 8))};
+            REQUIRE(capture((pitch_mode)mode, writes, count, pcm));
+            REQUIRE(near_hz("wave", (pitch_mode)mode, f, rising_hz(pcm, 4800u, PITCH_FRAMES),
+                            65536.0 / (2048u - f)));
+        }
+    }
+    PASS();
+}
+
+static int audio_pitch_noise(const char *case_name) {
+    static const struct { uint8_t polynomial; double lfsr_hz; } rows[] = {
+        {0x69u, 4096.0}, {0x4Fu, 262144.0 / (7.0 * 16.0)}, {0x78u, 4096.0}, {0x6Cu, 1024.0}
+    };
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        for (unsigned i = 0u; i < sizeof(rows) / sizeof(rows[0]); ++i) {
+            const apu_write writes[] = {
+                {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x21u, 0xF0u},
+                {0x22u, rows[i].polynomial}, {0x23u, 0x80u}
+            };
+            REQUIRE(capture((pitch_mode)mode, writes, 5u, pcm));
+            /* The 127-step short sequence rises 32 times per period. */
+            REQUIRE(near_hz("noise", (pitch_mode)mode, rows[i].polynomial,
+                            rising_hz(pcm, 4800u, PITCH_FRAMES), rows[i].lfsr_hz * 32.0 / 127.0));
+        }
+    }
+    PASS();
+}
+
+/* NR13/NR14 without a trigger take effect at the next period reload. */
+static int audio_pitch_rewrite(const char *case_name) {
+    static const apu_write writes[] = {
+        {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x11u, 0x80u}, {0x12u, 0xF0u},
+        {0x13u, 0x00u}, {0x14u, 0x84u}, {0x13u, 0xD6u}, {0x14u, 0x06u}
+    };
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        REQUIRE(capture((pitch_mode)mode, writes, sizeof(writes) / sizeof(writes[0]), pcm));
+        REQUIRE(near_hz("rewrite", (pitch_mode)mode, 1750u, rising_hz(pcm, 4800u, PITCH_FRAMES),
+                        131072.0 / (2048u - 1750u)));
+    }
+    PASS();
+}
+
+/* Sweep period 7 updates every 2625 samples; downward shift 3 takes 1920 to 1680 to 1470. */
+static int audio_pitch_sweep(const char *case_name) {
+    static const apu_write writes[] = {
+        {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x10u, 0x7Bu}, {0x11u, 0x80u}, {0x12u, 0xF0u},
+        {0x13u, 0x80u}, {0x14u, 0x87u}
+    };
+    static const unsigned values[] = {1920u, 1680u, 1470u};
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        REQUIRE(capture((pitch_mode)mode, writes, sizeof(writes) / sizeof(writes[0]), pcm));
+        size_t start = 0u;
+        while (start < PITCH_FRAMES / 2u && pcm[start] < 1000 && pcm[start] > -1000) ++start;
+        REQUIRE(start < PITCH_FRAMES / 2u);
+        /* The first update falls 6 to 7 sweep clocks after the trigger. */
+        for (unsigned step = 0u; step < 3u; ++step) {
+            const size_t from = start + (step == 0u ? 50u : 2700u + (step - 1u) * 2625u);
+            REQUIRE(near_hz("sweep", (pitch_mode)mode, values[step],
+                            rising_hz(pcm, from, from + 2100u), 131072.0 / (2048u - values[step])));
+        }
+    }
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -582,5 +769,11 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_api_edges") == 0) return audio_api_edges(case_name);
     if (strcmp(case_name, "audio_volume") == 0) return audio_volume(case_name);
     if (strcmp(case_name, "audio_full_mix_state") == 0) return audio_full_mix_state(case_name);
+    if (strcmp(case_name, "audio_pitch_pulse1") == 0) return pitch_pulse(case_name, 0u);
+    if (strcmp(case_name, "audio_pitch_pulse2") == 0) return pitch_pulse(case_name, 1u);
+    if (strcmp(case_name, "audio_pitch_wave") == 0) return audio_pitch_wave(case_name);
+    if (strcmp(case_name, "audio_pitch_noise") == 0) return audio_pitch_noise(case_name);
+    if (strcmp(case_name, "audio_pitch_rewrite") == 0) return audio_pitch_rewrite(case_name);
+    if (strcmp(case_name, "audio_pitch_sweep") == 0) return audio_pitch_sweep(case_name);
     return 2;
 }

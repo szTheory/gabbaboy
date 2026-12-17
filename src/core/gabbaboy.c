@@ -190,9 +190,12 @@ enum {
 #define GBB_AUDIO_EVENT_TAPS 16u
 #define GBB_STATE_TIME_LIMIT (UINT64_C(1) << 62)
 #define GBB_AUDIO_HPF_Q15 32648
-/* Pulse reloads truncate (2048-frequency)*64 for the 11-bit frequency domain;
- * the largest reachable value is (2048-1025)*64 = 65472. */
-#define GBB_APU_PULSE_TIMER_MAX 65472u
+/* The channel timers count half-dots. A pulse duty step lasts (2048-frequency)*4 dots and a wave
+ * sample (2048-frequency)*2 dots, so frequency 0 gives the longest reloads. */
+#define GBB_APU_PULSE_HALF_DOTS 8u
+#define GBB_APU_WAVE_HALF_DOTS 4u
+#define GBB_APU_PULSE_TIMER_MAX (2048u * GBB_APU_PULSE_HALF_DOTS)
+#define GBB_APU_WAVE_TIMER_MAX (2048u * GBB_APU_WAVE_HALF_DOTS)
 /* NR43 permits divisor 112 and shift 15; apu_noise_period multiplies by 2. */
 #define GBB_APU_NOISE_TIMER_MAX (UINT32_C(112) << 16)
 /* Pan Docs maps each DAC to -1..1 (unit = 16384 here) and sums four channels,
@@ -1847,7 +1850,8 @@ static void post_boot_apply(gbb_instance *m) {
                 p->length = (uint16_t)(64u - (p->duty_length & 0x3Fu));
                 p->frequency = 0x7FFu;
                 p->frequency_low = 0xFFu;
-                p->timer = (uint16_t)((2048u - p->frequency) * 64u);
+                p->control = 0x07u; /* NR14 is $BF: the high period bits are set */
+                p->timer = (uint16_t)((2048u - p->frequency) * GBB_APU_PULSE_HALF_DOTS);
                 p->envelope_timer = (uint8_t)((p->envelope & 7u) == 0u ? 8u : p->envelope & 7u);
             }
             break;
@@ -2398,7 +2402,7 @@ static void apu_pulse_trigger(gbb_instance *m, unsigned index) {
     apu_pulse_channel *pulse = &m->apu_pulse[index];
     int sweep_overflow = 0;
     pulse->frequency = apu_pulse_frequency(pulse);
-    pulse->timer = (uint16_t)((2048u - pulse->frequency) * 64u);
+    pulse->timer = (uint16_t)((2048u - pulse->frequency) * GBB_APU_PULSE_HALF_DOTS);
     pulse->phase = 0u;
     pulse->volume = (uint8_t)(pulse->envelope >> 4);
     pulse->envelope_timer = (uint8_t)((pulse->envelope & 7u) == 0u ? 8u : pulse->envelope & 7u);
@@ -3183,7 +3187,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         if ((value & 0x80u) != 0u) {
             uint16_t frequency = (uint16_t)(m->apu_wave.frequency_low |
                                             ((m->apu_wave.control & 7u) << 8));
-            m->apu_wave.timer = (uint16_t)((2048u - frequency) * 2u);
+            m->apu_wave.timer = (uint16_t)((2048u - frequency) * GBB_APU_WAVE_HALF_DOTS);
             m->apu_wave.position = 0u;
             apu_length_reload_on_trigger(m, &m->apu_wave.length, 256u,
                                          m->apu_wave.control);
@@ -4419,7 +4423,7 @@ static void apu_sequencer_clock(gbb_instance *m) {
                         pulse->frequency = (uint16_t)next;
                         pulse->frequency_low = (uint8_t)next;
                         pulse->control = (uint8_t)((pulse->control & 0x40u) | ((uint16_t)next >> 8));
-                        pulse->timer = (uint16_t)((2048u - (uint16_t)next) * 64u);
+                        pulse->timer = (uint16_t)((2048u - (uint16_t)next) * GBB_APU_PULSE_HALF_DOTS);
                         if (next + ((uint16_t)next >> shift) > 2047) pulse->enabled = 0;
                     }
                 }
@@ -4499,7 +4503,9 @@ static void advance_devices_to(gbb_instance *m, uint64_t target) {
             if (pulse->enabled) {
                 if (pulse->timer > 1u) --pulse->timer; /* P12-M17 */
                 else {
-                    pulse->timer = (uint16_t)((2048u - pulse->frequency) * 64u);
+                    /* NR13/NR14 writes without a trigger take effect here. */
+                    pulse->frequency = apu_pulse_frequency(pulse);
+                    pulse->timer = (uint16_t)((2048u - pulse->frequency) * GBB_APU_PULSE_HALF_DOTS);
                     pulse->phase = (uint8_t)((pulse->phase + 1u) & 7u);
                 }
             }
@@ -4509,7 +4515,7 @@ static void advance_devices_to(gbb_instance *m, uint64_t target) {
             else {
                 uint16_t frequency = (uint16_t)(m->apu_wave.frequency_low |
                                                 ((m->apu_wave.control & 7u) << 8));
-                m->apu_wave.timer = (uint16_t)((2048u - frequency) * 2u);
+                m->apu_wave.timer = (uint16_t)((2048u - frequency) * GBB_APU_WAVE_HALF_DOTS);
                 m->apu_wave.position = (uint8_t)((m->apu_wave.position + 1u) & 31u);
                 if (model_is_cgb(m))
                     m->apu_wave.sample_buffer = m->apu_wave.ram[m->apu_wave.position >> 1];
@@ -5066,7 +5072,7 @@ static int state_field_value_valid(const gbb_instance *instance,
     if (STATE_PATH("apu_wave.control")) return (raw & ~0x47u) == 0u;
     if (STATE_PATH("apu_wave.position")) return raw <= 31u;
     if (STATE_PATH("apu_wave.length")) return raw <= 256u;
-    if (STATE_PATH("apu_wave.timer")) return raw <= 4096u;
+    if (STATE_PATH("apu_wave.timer")) return raw <= GBB_APU_WAVE_TIMER_MAX;
     if (STATE_PATH("apu_pulse[].timer"))
         return raw <= GBB_APU_PULSE_TIMER_MAX;
     if (STATE_PATH("apu_noise.volume")) return raw <= 15u;
