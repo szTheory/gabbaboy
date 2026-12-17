@@ -357,6 +357,11 @@ audio_pitch_wave
 audio_pitch_noise
 audio_pitch_rewrite
 audio_pitch_sweep
+audio_trigger_phase
+audio_sweep_period
+audio_sweep_zero_shift
+audio_model_highpass
+audio_post_boot_routing
 apu_pulse
 apu_mixer
 apu_sequencer

@@ -406,12 +406,12 @@ static size_t wave_transition_program(uint8_t *program, int wait_for_fetch) {
     emit_write(program, &length, 0x1Eu, 0x87u); /* Fast initial fetches load $77. */
     for (unsigned i = 0u; i < 8u; ++i) program[length++] = 0x00u;
     emit_write(program, &length, 0x1Du, 0x00u);
-    emit_write(program, &length, 0x1Eu, 0x80u); /* Trigger resets position, not buffer. */
+    emit_write(program, &length, 0x1Eu, 0x84u); /* Trigger resets position, not buffer. */
     emit_write(program, &length, 0x30u, 0xAAu); /* Active alias changes RAM, not the latch. */
     program[length++] = 0xF0u; program[length++] = 0x77u; /* Guest reads FF77. */
     program[length++] = 0xEAu; program[length++] = 0x00u; program[length++] = 0xC0u;
     if (wait_for_fetch) {
-        /* Frequency zero gives a 4096-half-dot period; 512 NOPs cross one fetch. */
+        /* Frequency $400 gives a 4096-half-dot period; 512 NOPs cross one fetch. */
         for (unsigned i = 0u; i < 512u; ++i) program[length++] = 0x00u;
         program[length++] = 0xF0u; program[length++] = 0x77u;
         program[length++] = 0xEAu; program[length++] = 0x01u; program[length++] = 0xC0u;
@@ -778,7 +778,7 @@ static int cgb_apu_wave_access(void) {
     emit_write(program, &length, 0x1Eu, 0x87u);
     emit_nops(program, &length, 8u);
     emit_write(program, &length, 0x1Du, 0x00u);
-    emit_write(program, &length, 0x1Eu, 0x80u);
+    emit_write(program, &length, 0x1Eu, 0x84u); /* f=$400: one sample per 4096 half-dots. */
     emit_write(program, &length, 0x31u, 0xA3u);
     emit_readback(program, &length, 0x31u, 0u);
     emit_readback(program, &length, 0x30u, 1u);

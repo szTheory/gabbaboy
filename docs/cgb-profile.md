@@ -166,10 +166,10 @@ base value and the rule in its reason.
 | ch1_enabled | DMG | $00 | PANDOCS | 1 | Pan Docs Power Up Sequence, DMG |
 | ch1_enabled | CGB | $01 | POLICY | 8 | channel 1 enabled-but-silent: current volume 0, no boot chime is synthesised (A2) |
 | ch1_enabled | COMPAT | $01 | POLICY | 8 | channel 1 enabled-but-silent: current volume 0, no boot chime is synthesised (A2) |
-| nr50 | DMG | $00 | POLICY | 2 | diverges-from-pandocs: NR50 is 0 here; Pan Docs lists $77 |
+| nr50 | DMG | $77 | PANDOCS | 1 | Pan Docs Power Up Sequence, DMG |
 | nr50 | CGB | $77 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | nr50 | COMPAT | $77 | HW_TEST | 5 | Mooneye boot_hwio-C, compat mode |
-| nr51 | DMG | $FF | POLICY | 2 | diverges-from-pandocs: NR51 is $FF here; Pan Docs lists $F3 |
+| nr51 | DMG | $F3 | PANDOCS | 1 | Pan Docs Power Up Sequence, DMG |
 | nr51 | CGB | $F3 | PANDOCS | 1 | Pan Docs Power Up Sequence, CGB |
 | nr51 | COMPAT | $F3 | HW_TEST | 5 | Mooneye boot_hwio-C, compat mode |
 | apu_power | DMG | $01 | POLICY | 2 | diverges-from-pandocs: NR52 reads $F0 here; Pan Docs lists $F1 (channel 1 on) |

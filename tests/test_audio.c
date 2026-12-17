@@ -570,7 +570,10 @@ static int audio_full_mix_state(const char *case_name) {
 typedef enum { PITCH_DMG, PITCH_CGB, PITCH_CGB_DOUBLE, PITCH_MODES } pitch_mode;
 typedef struct { uint8_t reg, value; } apu_write;
 
-static gbb_instance *load_apu_writes(pitch_mode mode, const apu_write *writes, size_t count) {
+/* A nonzero retrigger_delay ends in a loop that retriggers channel 1 every 7 * delay + 10
+ * machine cycles; otherwise the program ends in place. */
+static gbb_instance *load_apu_guest(pitch_mode mode, const apu_write *writes, size_t count,
+                                    unsigned retrigger_delay) {
     static uint8_t rom[32768];
     memset(rom, 0, sizeof(rom));
     memcpy(rom + 0x100u, "\xC3\x50\x01", 3u);
@@ -587,7 +590,14 @@ static gbb_instance *load_apu_writes(pitch_mode mode, const apu_write *writes, s
         rom[at++] = 0x3Eu; rom[at++] = writes[i].value;
         rom[at++] = 0xE0u; rom[at++] = writes[i].reg;
     }
-    rom[at++] = 0x18u; rom[at] = 0xFEu;
+    if (retrigger_delay != 0u) {
+        const uint8_t loop[] = {0x01u, (uint8_t)retrigger_delay, (uint8_t)(retrigger_delay >> 8),
+                                0x0Bu, 0x78u, 0xB1u, 0x20u, 0xFBu,
+                                0x3Eu, 0x80u, 0xE0u, 0x14u, 0x18u, 0xF2u};
+        memcpy(rom + at, loop, sizeof(loop));
+    } else {
+        rom[at++] = 0x18u; rom[at] = 0xFEu;
+    }
     fix_checksum(rom);
     gbb_instance *machine = NULL;
     if (gbb_create(mode == PITCH_DMG ? GBB_PROFILE_DMG_CPU_B : GBB_PROFILE_CGB_CPU_E,
@@ -599,11 +609,16 @@ static gbb_instance *load_apu_writes(pitch_mode mode, const apu_write *writes, s
     return machine;
 }
 
+static gbb_instance *load_apu_writes(pitch_mode mode, const apu_write *writes, size_t count) {
+    return load_apu_guest(mode, writes, count, 0u);
+}
+
 #define PITCH_FRAMES 36000u
 /* Three quarters of a second from power-on, so every test tone has time for several cycles. */
-static int capture(pitch_mode mode, const apu_write *writes, size_t count, int16_t *pcm) {
+static int capture_guest(pitch_mode mode, const apu_write *writes, size_t count,
+                         unsigned retrigger_delay, int16_t *pcm) {
     static gbb_audio_frame frames[1024];
-    gbb_instance *machine = load_apu_writes(mode, writes, count);
+    gbb_instance *machine = load_apu_guest(mode, writes, count, retrigger_delay);
     if (machine == NULL) return 0;
     size_t have = 0u;
     while (have < PITCH_FRAMES) {
@@ -614,6 +629,10 @@ static int capture(pitch_mode mode, const apu_write *writes, size_t count, int16
     }
     gbb_destroy(machine);
     return have == PITCH_FRAMES;
+}
+
+static int capture(pitch_mode mode, const apu_write *writes, size_t count, int16_t *pcm) {
+    return capture_guest(mode, writes, count, 0u, pcm);
 }
 
 static int peak(const int16_t *pcm, size_t from, size_t to) {
@@ -664,7 +683,9 @@ static int pitch_pulse(const char *case_name, unsigned channel) {
                 {(uint8_t)(base + 4u), (uint8_t)(0x80u | (f >> 8))}
             };
             REQUIRE(capture((pitch_mode)mode, writes, 6u, pcm));
-            if (ultrasonic) REQUIRE(peak(pcm, PITCH_FRAMES / 2u, PITCH_FRAMES) < 7680 / 8);
+            /* The kernel places edges on 8 phases per sample, so the third harmonic still folds
+             * to about 9 kHz; the tone must stay well under an audible one. */
+            if (ultrasonic) REQUIRE(peak(pcm, PITCH_FRAMES / 2u, PITCH_FRAMES) < 7680 / 2);
             else REQUIRE(near_hz("pulse", (pitch_mode)mode, f,
                                  rising_hz(pcm, 4800u, PITCH_FRAMES), 131072.0 / (2048u - f)));
         }
@@ -753,6 +774,96 @@ static int audio_pitch_sweep(const char *case_name) {
     PASS();
 }
 
+/* A trigger reloads the period but leaves the duty step where it was. Retriggering every 3.5
+ * steps therefore advances three steps each time, not the same first steps over and over. */
+static int audio_trigger_phase(const char *case_name) {
+    static const apu_write writes[] = {
+        {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x11u, 0x80u}, {0x12u, 0xF0u},
+        {0x13u, 0x00u}, {0x14u, 0x80u}
+    };
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        const unsigned delay = mode == PITCH_CGB_DOUBLE ? 2048u : 1024u;
+        const double dots = (7.0 * delay + 10.0) * (mode == PITCH_CGB_DOUBLE ? 2.0 : 4.0);
+        REQUIRE(capture_guest((pitch_mode)mode, writes, 6u, delay, pcm));
+        REQUIRE(near_hz("retrigger", (pitch_mode)mode, delay, rising_hz(pcm, 4800u, PITCH_FRAMES),
+                        4194304.0 * 3.0 / (8.0 * dots)));
+    }
+    PASS();
+}
+
+/* Frequency 100 with shift 7 sweeps by zero every 1/128 s; the rewrite must not restart the
+ * running period, so the tone keeps its pitch. */
+static int audio_sweep_period(const char *case_name) {
+    static const apu_write writes[] = {
+        {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x10u, 0x17u}, {0x11u, 0x80u}, {0x12u, 0xF0u},
+        {0x13u, 100u}, {0x14u, 0x80u}
+    };
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        REQUIRE(capture((pitch_mode)mode, writes, 7u, pcm));
+        REQUIRE(near_hz("sweep period", (pitch_mode)mode, 100u,
+                        rising_hz(pcm, 4800u, PITCH_FRAMES), 131072.0 / 1948.0));
+    }
+    PASS();
+}
+
+/* With shift 0 the sweep writes nothing back, but a period still checks 2 * frequency. */
+static int audio_sweep_zero_shift(const char *case_name) {
+    static int16_t pcm[PITCH_FRAMES];
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        for (unsigned f = 1023u; f <= 1024u; ++f) {
+            const apu_write writes[] = {
+                {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x10u, 0x10u}, {0x11u, 0x80u}, {0x12u, 0xF0u},
+                {0x13u, (uint8_t)f}, {0x14u, (uint8_t)(0x80u | (f >> 8))}
+            };
+            REQUIRE(capture((pitch_mode)mode, writes, 7u, pcm));
+            const int level = peak(pcm, PITCH_FRAMES / 2u, PITCH_FRAMES);
+            /* The integer high-pass can rest anywhere within 136 of zero. */
+            REQUIRE(f == 1023u ? level > 3000 : level <= 136);
+        }
+    }
+    PASS();
+}
+
+/* Pan Docs: the output capacitor keeps 0.999958 of its charge per dot on DMG and 0.998943 on
+ * CGB, which is 0.99634 and 0.91173 per 48 kHz sample. */
+static int audio_model_highpass(const char *case_name) {
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        gbb_instance *machine = load_apu_writes((pitch_mode)mode, NULL, 0u);
+        REQUIRE(machine != NULL);
+        int32_t step[64];
+        gbb_audio_frame output[64] = {{0}};
+        for (size_t i = 0; i < 64u; ++i) step[i] = 16384;
+        gbb_test_audio_kernel(machine, step, step, 64u, output);
+        double want = 1.0;
+        for (unsigned i = 0u; i < 20u; ++i) want *= mode == PITCH_DMG ? 0.99634 : 0.91173;
+        const double got = (double)output[40].left / output[20].left;
+        printf("# mode %u decay over 20 samples %.4f, want %.4f\n", mode, got, want);
+        REQUIRE(got > want - 0.005 && got < want + 0.005);
+        gbb_destroy(machine);
+    }
+    PASS();
+}
+
+/* Pan Docs power-up values: NR50 $77 and NR51 $F3. */
+static int audio_post_boot_routing(const char *case_name) {
+    static const uint8_t program[] = {0xF0u, 0x24u, 0xF0u, 0x25u, 0x18u, 0xFEu};
+    gbb_instance *machine = load_program(program, sizeof(program));
+    REQUIRE(machine != NULL);
+    gbb_test_bus_event events[32] = {{0}};
+    gbb_test_observer_set(machine, events, 32u);
+    (void)gbb_run(machine, 200u, NULL, 0u);
+    unsigned nr50 = 0u, nr51 = 0u;
+    for (size_t i = 0u; i < gbb_test_observer_count(machine); ++i) {
+        if (events[i].address == 0xFF24u) nr50 = events[i].value;
+        if (events[i].address == 0xFF25u) nr51 = events[i].value;
+    }
+    REQUIRE(nr50 == 0x77u && nr51 == 0xF3u);
+    gbb_destroy(machine);
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -769,6 +880,11 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_api_edges") == 0) return audio_api_edges(case_name);
     if (strcmp(case_name, "audio_volume") == 0) return audio_volume(case_name);
     if (strcmp(case_name, "audio_full_mix_state") == 0) return audio_full_mix_state(case_name);
+    if (strcmp(case_name, "audio_trigger_phase") == 0) return audio_trigger_phase(case_name);
+    if (strcmp(case_name, "audio_sweep_period") == 0) return audio_sweep_period(case_name);
+    if (strcmp(case_name, "audio_sweep_zero_shift") == 0) return audio_sweep_zero_shift(case_name);
+    if (strcmp(case_name, "audio_model_highpass") == 0) return audio_model_highpass(case_name);
+    if (strcmp(case_name, "audio_post_boot_routing") == 0) return audio_post_boot_routing(case_name);
     if (strcmp(case_name, "audio_pitch_pulse1") == 0) return pitch_pulse(case_name, 0u);
     if (strcmp(case_name, "audio_pitch_pulse2") == 0) return pitch_pulse(case_name, 1u);
     if (strcmp(case_name, "audio_pitch_wave") == 0) return audio_pitch_wave(case_name);

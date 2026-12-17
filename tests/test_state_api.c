@@ -120,7 +120,7 @@ static int state_audio_bound(const char *case_name) {
     const uint64_t mix_and_ring = max_ring_lifetime + mix_scaled;
     REQUIRE(mix_and_ring <= (uint64_t)INT64_MAX - UINT64_C(16384));
     REQUIRE(mix_and_ring + UINT64_C(16384) < (uint64_t)INT64_MAX);
-    const uint64_t max_hpf_product = UINT64_C(32768) * GBB_AUDIO_HPF_Q15;
+    const uint64_t max_hpf_product = UINT64_C(32768) * GBB_AUDIO_HPF_DMG_Q15;
     REQUIRE(max_hpf_product <= UINT64_MAX - UINT64_C(65536) - UINT64_C(16384));
     REQUIRE(max_hpf_product + UINT64_C(65536) + UINT64_C(16384) < (uint64_t)INT64_MAX);
     REQUIRE(state_audio_hpf_history_valid(INT16_MIN, INT16_MAX));

@@ -126,7 +126,7 @@ invariant, not as a guessed general-purpose numeric range:
 | Maximum coefficient delta | `35296` |
 | Maximum edge contribution | `2168586240` |
 | Maximum single edge half-dot lifetime | `2797` |
-| Maximum ring lifetime envelope | `5630932930560` |
+| Maximum ring lifetime envelope | `6065535713280` |
 | High-pass input/output history | `INT16_MIN..INT16_MAX` |
 
 The 16-slot ring check accounts for each slot's position relative to the head
@@ -405,8 +405,8 @@ Each decoded value must fit its descriptor's 1-, 2-, 4-, or 8-byte little-endian
 | HDMA | Mode 0..2, byte index 0..15, phase 0..3, blocks at most 128. The per-block VRAM bank is 0 or 1. Destination cursor is either `0x0000..0x00F0` with a zero low nibble (the reset cursor 0 after FF54 writes but before any FF53 write, which is the only write that sets the high byte and always adds `0x8000`) or an absolute VRAM address `0x8000..0xA000`; `0xA000` is the legal cursor just after the final block. An active source span must be aligned (any source window is accepted, because an unreadable source reads `$FF`); an active block's destination cursor is `0x8000..0x9FF0`, the range the engine admits, so its 16-byte span stays within VRAM. |
 | CPU, timer, serial and time | IME delay at most 2; TAC at most 7; timer reload at most 4 CPU ticks; serial bits at most 8 and remaining edge at most 512 ticks; ordinary time at most `2^62`, with `UINT64_MAX` allowed only for the timer reload timestamp sentinel. |
 | `apu_power`, `apu_pulse[].enabled`, `apu_wave.enabled`, `apu_noise.enabled`, sweep flags | 0 or 1. Sequencer step is 0..7. |
-| Pulse channels | Phase 0..7, volume 0..15, envelope/sweep timers at most 8, frequency and sweep shadow at most 2047, length at most 64, timer at most 65472 (the maximum 16-bit-truncated reload over the 11-bit frequency domain), sweep at most `0x7F`, control contains only mask `0x47`. Envelope and duty/length register bytes are retained raw. |
-| Wave channel | DAC is 0 or `0x80`; level contains only mask `0x60`; control contains only `0x47`; position at most 31, length at most 256, timer at most 4096. Length register, sample buffer and wave RAM are bytes. |
+| Pulse channels | Phase 0..7, volume 0..15, envelope/sweep timers at most 8, frequency and sweep shadow at most 2047, length at most 64, timer at most 16384 (2048 duty steps of 8 half-dots), sweep at most `0x7F`, control contains only mask `0x47`. Envelope and duty/length register bytes are retained raw. |
+| Wave channel | DAC is 0 or `0x80`; level contains only mask `0x60`; control contains only `0x47`; position at most 31, length at most 256, timer at most 8192 (2048 samples of 4 half-dots). Length register, sample buffer and wave RAM are bytes. |
 | Noise channel | Length register at most `0x3F`, control is 0 or `0x40`, volume at most 15, envelope timer at most 8, length at most 64, LFSR at most `0x7FFF`, period timer at most `112 << 16` (7,340,032), from NR43 divisor 112, shift 15 and the period helper's factor of 2. Envelope and polynomial are retained raw. |
 | Audio synthesis | Signed mix levels, event-ring lifetimes and high-pass history use the reachable arithmetic bounds above; values are validated and never normalized. |
 
