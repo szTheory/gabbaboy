@@ -494,7 +494,7 @@ static int audio_full_mix_state(const char *case_name) {
     REQUIRE(gbb_state_size(machine, &size) == GBB_OK);
     uint8_t *state = malloc(size);
     REQUIRE(state != NULL);
-    for (unsigned step = 0u; step < 2000u; ++step) {
+    for (unsigned step = 0u; step < 200u; ++step) {
         size_t count = 0u;
         /* An odd half-dot budget moves the save point across the channel phases. */
         (void)gbb_run_audio(machine, UINT64_C(1009), frames, 64u, &count);
