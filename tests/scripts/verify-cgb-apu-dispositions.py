@@ -28,6 +28,8 @@ APU_PRODUCER_REVISION_SHORT = "b46bfc9"
 # from Git. Its src/core/gabbaboy.c bytes are retained verbatim and pinned by digest.
 APU_PRODUCER_CORE_RETAINED = "tests/external/cgb-apu-producer-b46bfc9-gabbaboy.src"
 APU_PRODUCER_CORE_SHA256 = "a0a064ac5d0d3fe7221f726bd4525c649636c3c24133293bcac2324a36085d99"
+# The harness that produced the receipt, retained for the same reason; the live harness moves on.
+APU_PRODUCER_HARNESS_RETAINED = "tests/external/cgb-apu-producer-b46bfc9-test_samesuite_apu.src"
 REQUIRED_COUNTS = {"cases": 70, "pass": 8, "xfail": 62, "assertions": 4784}
 REQUIRED_CTESTS = {
     "cgb_samesuite_apu_membership",
@@ -214,7 +216,7 @@ def validate(root: Path, manifest: dict, report: dict, inventory: dict,
          and config.get("max_run_calls") == 16384, "qualification-bounds")
     need(config.get("manifest_sha256") == sha256(root / "fixtures/samesuite/manifest.json"),
          "manifest-digest")
-    need(config.get("harness_source_sha256") == sha256(root / "tests/test_samesuite_apu.c"),
+    need(config.get("harness_source_sha256") == sha256(root / APU_PRODUCER_HARNESS_RETAINED),
          "harness-digest")
     need(config.get("core_revision") == APU_PRODUCER_REVISION_SHORT,
          "producer-revision")

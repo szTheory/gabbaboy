@@ -203,7 +203,7 @@ static int run_suite(const char *manifest_path, const char *dispositions_path,
     fprintf(stderr,
             "samesuite-apu suite pass cases=%zu pass=%zu xfail=%zu assertions=%zu model=CGB-CPU-E mode=native speed=normal boot=bootless\n",
             GBB_SAMESUITE_APU_CASE_COUNT, pass_count, xfail_count, assertion_count);
-    return pass_count == 8u && xfail_count == 62u && assertion_count == 4784u ? 0 : 1;
+    return pass_count == 9u && xfail_count == 61u && assertion_count == 4784u ? 0 : 1;
 }
 
 static int run_case(const apu_case *test, const char *rom_path,

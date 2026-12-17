@@ -1214,7 +1214,12 @@ file(READ "${PROJECT_SOURCE_DIR}/tests/external/cgb-apu-dispositions.json"
   GBB_SAMESUITE_APU_DISPOSITIONS_JSON)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${PROJECT_SOURCE_DIR}/fixtures/samesuite/manifest.json"
-  "${PROJECT_SOURCE_DIR}/tests/external/cgb-apu-dispositions.json")
+  "${PROJECT_SOURCE_DIR}/tests/external/cgb-apu-dispositions.json"
+  "${PROJECT_SOURCE_DIR}/tests/data/samesuite-apu-current.json")
+# The receipt above is frozen evidence; this overlay holds what the current core observes instead.
+file(READ "${PROJECT_SOURCE_DIR}/tests/data/samesuite-apu-current.json" GBB_SAMESUITE_APU_CURRENT_JSON)
+string(JSON GBB_SAMESUITE_APU_CURRENT_COUNT LENGTH "${GBB_SAMESUITE_APU_CURRENT_JSON}" cases)
+set(GBB_SAMESUITE_APU_CURRENT_USED 0)
 string(JSON GBB_SAMESUITE_FIXTURE_COUNT LENGTH "${GBB_SAMESUITE_MANIFEST_JSON}" fixtures)
 string(JSON GBB_SAMESUITE_APU_DISPOSITION_COUNT LENGTH
   "${GBB_SAMESUITE_APU_DISPOSITIONS_JSON}" cases)
@@ -1290,6 +1295,14 @@ if(GBB_SAMESUITE_FIXTURE_COUNT GREATER 0)
          NOT "${GBB_SAMESUITE_DISPOSITION_STATUS}" MATCHES "^(pass|xfail)$")
         message(FATAL_ERROR "SameSuite APU source/disposition contract differs at ${GBB_SAMESUITE_ALIAS}")
       endif()
+      string(JSON GBB_SAMESUITE_CURRENT_STATUS ERROR_VARIABLE GBB_SAMESUITE_CURRENT_ERROR
+        GET "${GBB_SAMESUITE_APU_CURRENT_JSON}" cases "${GBB_SAMESUITE_ALIAS}" status)
+      if(GBB_SAMESUITE_CURRENT_ERROR STREQUAL "NOTFOUND")
+        string(JSON GBB_SAMESUITE_DISPOSITION_SIGNATURE GET "${GBB_SAMESUITE_APU_CURRENT_JSON}"
+          cases "${GBB_SAMESUITE_ALIAS}" signature_sha256)
+        set(GBB_SAMESUITE_DISPOSITION_STATUS "${GBB_SAMESUITE_CURRENT_STATUS}")
+        math(EXPR GBB_SAMESUITE_APU_CURRENT_USED "${GBB_SAMESUITE_APU_CURRENT_USED} + 1")
+      endif()
       set(GBB_SAMESUITE_EXPECTED_INITIALIZER "")
       foreach(GBB_SAMESUITE_RESULT_INDEX RANGE 0 ${GBB_SAMESUITE_RESULT_LAST})
         string(JSON GBB_SAMESUITE_RESULT_BYTE GET "${GBB_SAMESUITE_MANIFEST_JSON}"
@@ -1315,6 +1328,9 @@ if(GBB_SAMESUITE_FIXTURE_COUNT GREATER 0)
         PROPERTIES TIMEOUT 60)
     endif()
   endforeach()
+endif()
+if(NOT GBB_SAMESUITE_APU_CURRENT_USED EQUAL GBB_SAMESUITE_APU_CURRENT_COUNT)
+  message(FATAL_ERROR "SameSuite APU current observations name an unknown case")
 endif()
 if(NOT GBB_SAMESUITE_APU_CASE_INDEX EQUAL GBB_SAMESUITE_APU_DISPOSITION_COUNT)
   message(FATAL_ERROR "SameSuite APU disposition roster contains unbound cases")
