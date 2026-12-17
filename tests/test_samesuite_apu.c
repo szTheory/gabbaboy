@@ -23,6 +23,9 @@ typedef struct {
     const char *fixture_file;
     const char *expected_disposition;
     const char *expected_signature;
+    /* Result bytes that differ from the author's, pinned beside a re-pinned signature so a change
+     * shows whether the case got worse; -1 where the signature alone pins the frozen receipt. */
+    int expected_mismatches;
 } apu_case;
 
 static const uint8_t channel_3_first_sample_expected[] = {
@@ -37,7 +40,8 @@ static const apu_case CHANNEL_3_FIRST_SAMPLE = {
     sizeof(channel_3_first_sample_expected),
     "apu/channel_3/channel_3_first_sample.gb",
     NULL,
-    NULL
+    NULL,
+    -1
 };
 
 #include "samesuite_apu_cases.h"
@@ -316,6 +320,16 @@ static int run_case(const apu_case *test, const char *rom_path,
             fprintf(stderr,
                     "samesuite-apu disposition: unknown-status case=%s value=%s\n",
                     test->name, expected_disposition);
+            gbb_destroy(machine);
+            return 1;
+        }
+        int mismatches = 0;
+        for (size_t i = 0u; i < test->result_count; ++i)
+            mismatches += test->expected_results[i] != observed[i];
+        if (test->expected_mismatches >= 0 && mismatches != test->expected_mismatches) {
+            fprintf(stderr,
+                    "samesuite-apu disposition: mismatch-count-changed case=%s expected=%d observed=%d\n",
+                    test->name, test->expected_mismatches, mismatches);
             gbb_destroy(machine);
             return 1;
         }
