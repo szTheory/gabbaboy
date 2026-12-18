@@ -1825,7 +1825,7 @@ gbb_add_v02_contract(release_window_controls 60
 # POSIX only: the promotion controls drive a script stub of the gh CLI.
 if(NOT WIN32)
   gbb_add_v02_contract(libretro_release_gates 60
-    [=[PASS: libretro release gates smoke=fail-closed release_notes_controls=2]=]
+    [=[PASS: libretro release gates smoke=fail-closed release_notes_controls=1]=]
     verify-libretro-release-gates.py)
 endif()
 gbb_add_v02_contract(release_version_v04_controls 90

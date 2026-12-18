@@ -57,13 +57,12 @@ def release_notes_require_correction(scratch: Path) -> None:
     adoption = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(adoption)
     support = adoption.support_ledger_module()
-    version = "0.6.1"
+    version = "0.6.2"
     notes = adoption.release_notes_self_test_fixture(ROOT, ROOT, None, version, f"docs/support/v{version}.md")
     target = scratch / "notes.md"
     for sentence, reason in (
         (None, None),
-        (support.V061_PITCH_SENTENCE, "release-notes-pitch-correction-missing"),
-        (support.V061_UNPUBLISHED_SENTENCE, "release-notes-unpublished-draft-missing"),
+        (support.V062_SPRITE_SENTENCE, "release-notes-sprite-correction-missing"),
     ):
         if sentence is not None:
             require(notes.count(sentence) == 1, "the release-notes fixture lost a required sentence")
@@ -85,7 +84,7 @@ def main() -> int:
                             capture_output=True, text=True, check=False, timeout=240)
     require(result.returncode == 0, "promotion self-test failed: " + (result.stdout + result.stderr).strip()[-500:])
     print(result.stdout.strip())
-    print("PASS: libretro release gates smoke=fail-closed release_notes_controls=2")
+    print("PASS: libretro release gates smoke=fail-closed release_notes_controls=1")
     return 0
 
 

@@ -60,6 +60,8 @@ V060_SANITIZER_REBALANCE_POLICY_SHA256 = "7ae14987107112d80bfdc8063ace77aa549218
 V060_RELEASE_POLICY_SHA256 = "3ab9f42e86d71e451787284398d8722d93366db98db851119b207b0a398d75f5"
 # Fail-closed Flatpak smoke and the v0.6.1 retarget of the qualified release path.
 V061_RELEASE_POLICY_SHA256 = "89a72e4947796f9e4b3b5d340aa5f9d175a1a386c138d93d4887943905fe0fce"
+# Phase 35 retargets the qualified release path to v0.6.2; accept only these exact reviewed bytes.
+V062_RELEASE_POLICY_SHA256 = "304aa1849434942cbf6ff593a1892fee201e300536038be427d8ad8126af068d"
 # macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
 PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
 # The docs checker self-tests leave the other lanes for one path-filtered job.
@@ -563,6 +565,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         PLATFORM_LANES_POLICY_SHA256,
         DOCS_LANE_POLICY_SHA256,
         V061_RELEASE_POLICY_SHA256,
+        V062_RELEASE_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
@@ -2647,7 +2650,7 @@ def _self_test(root: Path, revision: str) -> int:
 
     # Preserve the v0.4 baseline and v0.5 transformation as immutable historical
     # profiles. The current release candidate is derived from that exact v0.5
-    # profile, changing only the qualified version to v0.6.0 and then to v0.6.1.
+    # profile, changing only the qualified version to v0.6.0, then to v0.6.1 and then to v0.6.2.
     for step_name, old, new in (
         ("Require trusted repository, main workflow ref, and exact tag identity", "v0.4.0", "v0.5.0"),
         ("Require an active version window at the exact source SHA", "--expect-version 0.4.0",
@@ -2689,6 +2692,17 @@ def _self_test(root: Path, revision: str) -> int:
             reject("release recovery Linux v0.6.1 version admission anchor differs from the exact v0.6 profile")
         step["run"] = step["run"].replace(old, new)
 
+    v062_reuse_job = copy.deepcopy(v061_reuse_job)
+    for step_name, old, new, expected_matches in (
+        ("Require trusted repository, main workflow ref, and exact tag identity", "v0.6.1", "v0.6.2", 2),
+        ("Require an active version window at the exact source SHA", "--expect-version 0.6.1",
+         "--expect-version 0.6.2", 1),
+    ):
+        _, step = recovery_step(v062_reuse_job, step_name, "Linux")
+        if step["run"].count(old) != expected_matches:
+            reject("release recovery Linux v0.6.2 version admission anchor differs from the exact v0.6.1 profile")
+        step["run"] = step["run"].replace(old, new)
+
     def validate_linux_receipt_reuse_profile(tree: dict) -> None:
         for field in ("env", "defaults"):
             if tree.get(field) != reuse_baseline.get(field):
@@ -2699,8 +2713,8 @@ def _self_test(root: Path, revision: str) -> int:
         for field in ("env", "defaults"):
             if job.get(field) != reuse_baseline_job.get(field):
                 reject(f"release recovery Linux job must not override {field}")
-        if job != v061_reuse_job:
-            reject("release recovery Linux candidate job differs from the exact v0.6.1 profile derived from the immutable v0.4/v0.5/v0.6 profiles")
+        if job != v062_reuse_job:
+            reject("release recovery Linux candidate job differs from the exact v0.6.2 profile derived from the immutable v0.4/v0.5/v0.6 profiles")
 
     local_reuse_tree = _parse_workflow_text(candidate_release, "release.yml", candidate_namespace)
     validate_linux_receipt_reuse_profile(local_reuse_tree)
