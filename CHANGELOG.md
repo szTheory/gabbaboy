@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.2](https://github.com/szTheory/gabbaboy/compare/v0.6.1...v0.6.2) (2026-12-18)
+
+
+### Features
+
+* **35:** fix DMG OAM DMA sources and prepare v0.6.2 (35-01..35-03) ([6ccf242](https://github.com/szTheory/gabbaboy/commit/6ccf24201ef6f71ad08c2be82e666e18357d4c69))
+
+
+### Bug Fixes
+
+* **release:** pin the generated version to 0.6.2 ([#197](https://github.com/szTheory/gabbaboy/issues/197)) ([1971b6e](https://github.com/szTheory/gabbaboy/commit/1971b6e0dd8d891177fdf7d0c9a6e3797239d79a))
+
 ## [0.6.1](https://github.com/szTheory/gabbaboy/compare/v0.6.0...v0.6.1) (2026-12-17)
 
 GabbaBoy v0.6.1 corrects the sound and is the first published release with the Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.1/docs/steam-deck.md).
