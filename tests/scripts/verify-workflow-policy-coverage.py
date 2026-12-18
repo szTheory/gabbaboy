@@ -32,6 +32,8 @@ PHASE25_FIXTURE_ADMISSION_PIN = "7e6618d097286107db16f259db9041ed8104c91b"
 PHASE25_FIXTURE_ADMISSION_PATH = "tests/scripts/verify-fixture-admission.py"
 PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
 V060_FIXTURE_LIBRETRO_SHA256 = "87287c4ed5fcaf9ae5e80e449ea2a6e233eaa6c7bf27552492acfc24278a0421"
+# Phase 35 adds the exact reviewed cgb-banking legacy-fixture allowance; accept only these exact bytes.
+V062_FIXTURE_ADMISSION_SHA256 = "78204cd591a554ce28906db55947f8ccae76137d0a134dc99e026d1588a90d77"
 ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
@@ -372,7 +374,9 @@ def _require_fixture_checker_source(candidate_source: bytes, trusted_source: byt
         return
     if hashlib.sha256(phase25_source).hexdigest() != PHASE25_FIXTURE_ADMISSION_SHA256:
         reject("pinned Phase 25 fixture checker source has the wrong digest")
-    if candidate_source == phase25_source or hashlib.sha256(candidate_source).hexdigest() == V060_FIXTURE_LIBRETRO_SHA256:
+    if (candidate_source == phase25_source or
+            hashlib.sha256(candidate_source).hexdigest() in
+            (V060_FIXTURE_LIBRETRO_SHA256, V062_FIXTURE_ADMISSION_SHA256)):
         return
     reject("release recovery fixture checker differs from the exact D-209 or Phase 25 source snapshot or reviewed libretro checker")
 
