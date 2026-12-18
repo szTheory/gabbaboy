@@ -12,6 +12,7 @@
 #   GBB_OBSERVED     optional key<TAB>value file that replaces live collection (self-tests)
 #   GBB_JUNIT        JUnit report to check (junit mode)
 #   GBB_INVENTORY    core | player (junit mode)
+#   GBB_JUNIT_EXCLUDE optional regex of inventory names the lane deliberately did not run (junit mode)
 #
 # A ledger is key<TAB>value lines in LC_ALL=C byte order. The six header keys name the freeze; every
 # other line is the frozen body whose SHA-256 is frozen_body_sha256. This script never writes the
@@ -482,7 +483,11 @@ elseif(GBB_MODE STREQUAL "junit")
   set(names "")
   foreach(key IN LISTS L_KEYS)
     if(key MATCHES "^inventory\\.${GBB_INVENTORY}\\.(.+)$")
-      list(APPEND names "${CMAKE_MATCH_1}")
+      set(name "${CMAKE_MATCH_1}")
+      if(DEFINED GBB_JUNIT_EXCLUDE AND NOT "${GBB_JUNIT_EXCLUDE}" STREQUAL "" AND name MATCHES "${GBB_JUNIT_EXCLUDE}")
+        continue()
+      endif()
+      list(APPEND names "${name}")
     endif()
   endforeach()
   if(NOT names)

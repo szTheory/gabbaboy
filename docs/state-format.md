@@ -25,7 +25,7 @@ signed. The header is exactly 64 bytes:
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `6` |
+| 14 | 2 | Behavior version | `7` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -534,3 +534,10 @@ Release 0.6.1 advances the release token and keeps format version 2 and behavior
 version 6. Native states load in the exact release and game that wrote them, so
 states from the unpublished 0.6.0 draft are refused. Battery saves keep their
 existing persistence format and carry over.
+
+The DMG OAM DMA source correction advances the behavior version from 6 to 7 and
+keeps format version 2. The shared OAM DMA source map now reads cartridge ROM and
+cartridge RAM through the cartridge, so the serialized OAM and in-flight DMA
+state can follow cartridge bytes for the same guest execution. Format 2/behavior
+6 states are refused as unsupported before their body is parsed or applied.
+Battery saves remain the cross-version persistence path.

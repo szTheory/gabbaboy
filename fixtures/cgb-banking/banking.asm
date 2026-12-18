@@ -17,10 +17,10 @@
 ;   C006 (d) OAM DMA from D0 under SVBK 2 and 3                         CGB header only
 ;   C007 (d) OAM DMA from 80 under VBK 0 and 1                          CGB header only
 ;   C008 (d) OAM DMA from E0 and FE reads $FF                           every run
-;   C009 (d) OAM DMA from page 00 matches ROM (CGB) or is $FF (DMG)     every run
+;   C009 (d) OAM DMA from page 00 matches the page-0 ROM bytes          every run
 ;   C00A (e) ignored bank writes and D-10 read values                   DMG header only
-; "CGB expectations" apply when the header says CGB or the profile is CGB; only a DMG header on
-; the DMG profile expects the frozen DMG behaviour.
+; "CGB expectations" apply when the header says CGB or the profile is CGB. The page-00 DMA cell is
+; shared by every profile; only a DMG header selects the frozen-bank C00A cell.
 
 DEF RESULT_PASS  EQU $A5
 DEF RESULT_FAIL  EQU $EE
@@ -399,22 +399,13 @@ Start:
     FailCell R_DMAHIGH
 .dFEOk:
 
-; --- C009 cell (d): OAM DMA from page 00 matches ROM on the CGB profile, $FF on a DMG header/profile.
+; --- C009 cell (d): OAM DMA from page 00 matches the page-0 ROM bytes on every profile.
     ld a, $01
     ld [R_DMAROM], a
     call ClearOam
     ld a, $00
     call hDma
-    ldh a, [hCgbExpect]
-    and a
-    jr z, .dRomFrozen
     call CheckOamRom
-    jr z, .dRomDone
-    FailCell R_DMAROM
-    jr .dRomDone
-.dRomFrozen:
-    ld a, $FF
-    call CheckOamConst
     jr z, .dRomDone
     FailCell R_DMAROM
 .dRomDone:

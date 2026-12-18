@@ -93,7 +93,6 @@ occurs exactly once in code and once in the table.
 | GATE-48 | UNKNOWN | - | research:14 | ppu_object_should_stall | object fetch during DMA and its transfer timing; CGB mode-3 stall timing is not claimed and is deferred by D-09/D-12 |
 | GATE-49 | UNKNOWN | - | research:14 | ppu_transfer_dot | mode 3 start-up and window stall timing; CGB mode-3 length, WX and window-range differences are not claimed and are deferred by D-09/D-12 |
 | GATE-50 | UNKNOWN | - | research:14 | ppu_advance_dot | line length and LY timing; CGB line-edge timing is unresearched and deferred by D-09/D-12 |
-| GATE-51 | CGB_ONLY | model_is_cgb | - | dma_source_read | OAM DMA reads the cartridge and the banked VRAM and WRAM on the CGB profile (D-16); cartridge and E0-FF cells are PANDOCS or ORACLE_SAMEBOY, not hardware |
 | GATE-52 | UNKNOWN | - | expected-failure:cgb-dma-restart-oracle-only | dma_start | restart timing has no CGB-specific oracle |
 | GATE-53 | BOTH | - | basis="OAM DMA byte period is measured in CPU ticks and remains common across profiles, D-10" | dma_advance_half_dot | OAM DMA byte period |
 | GATE-54 | UNKNOWN | - | research:14 | advance_devices_to | timer reload and IF delay |
@@ -117,7 +116,7 @@ occurs exactly once in code and once in the table.
 | GATE-72 | CGB_ONLY | model_is_cgb | - | read8 | FF4C-FF7F decode goes through io_visibility[]; the DMG profile falls through unchanged (D-09) |
 | GATE-73 | CGB_ONLY | model_is_cgb | - | write8 | FF4C-FF7F decode goes through io_visibility[]; a no-op on the DMG profile (C4) |
 | GATE-74 | CGB_ONLY | model_is_cgb | - | execute | CGB mode STOP with KEY1 armed takes the implemented speed-switch path (D-01/D-23) |
-| GATE-75 | DMG_ONLY | model_is_dmg | - | dma_source_read | the DMG OAM DMA source map is VRAM and WRAM only; ROM, cartridge RAM and E0-FF read $FF (D-024) |
+| GATE-75 | BOTH | - | basis="D-355-shared-oam-dma-source-map" | dma_source_read | the OAM DMA source map is shared by both profiles; cartridge ROM and cartridge RAM read through the cartridge, and E000-FFFF reads $FF (D-355) |
 | GATE-76 | UNKNOWN | - | research:14 | cpu_cram_access_allowed | CRAM CPU lock is a plain mode-3 predicate; edge offsets unresearched (D-12) |
 | GATE-77 | UNKNOWN | - | research:14 | io_write_cgb | OPRI is stored without priority effect after boot (D-08) |
 | GATE-78 | CGB_ONLY | model_is_cgb | - | write8 | LCD off blanks the RGB working frame to white and keeps the completed RGB frame (D-02) |
@@ -142,6 +141,13 @@ occurs exactly once in code and once in the table.
 | GATE-97 | CGB_ONLY | model_is_cgb | - | hdma_register_write | FF55 starts or clears the bounded HBlank request and updates private status |
 | GATE-99 | CGB_ONLY | model_is_cgb | - | hdma_start_headroom_available | FF55 starts reserve finite byte-work headroom before master-time overflow |
 <!-- model-gates-end -->
+
+## Shared OAM DMA source map (D-355)
+
+GATE-51 is retired because both profiles now share one OAM DMA source map under D-355: cartridge
+ROM and cartridge RAM read through the cartridge, VRAM and WRAM use the existing model-neutral
+helpers, and `$E000-$FFFF` still reads `$FF`. The single BOTH GATE-75 row replaces the former
+CGB_ONLY and DMG_ONLY pair.
 
 ## Phase 11 dispositions
 

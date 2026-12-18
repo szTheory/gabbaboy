@@ -338,11 +338,11 @@ static int case_dma_vram_bank(void) {
 
 static int case_dma_rom_page(void) {
     const prog none = { {0}, 0 };
+    /* D-355: both profiles read page 00 through the cartridge, so the DMG profile now sees ROM. */
     for (view v = V_DMG; v < V_COUNT; ++v) {
         gbb_instance *m = run_dma(v, T_MBC5_RAM, RAM_8K, &none, 0x00);
         REQUIRE(m != NULL);
-        if (v == V_DMG) REQUIRE(oam_is_constant(m, 0xFF));  /* D-024: ROM pages read $FF on the DMG profile */
-        else REQUIRE(oam_is_rom(m, 0));
+        REQUIRE(oam_is_rom(m, 0));
         gbb_destroy(m);
     }
     /* The switchable window follows the mapper: bank 2 selected, page 40 reads bank 2. */
@@ -351,8 +351,7 @@ static int case_dma_rom_page(void) {
     for (view v = V_DMG; v < V_COUNT; ++v) {
         gbb_instance *m = run_dma(v, T_MBC5_RAM, RAM_8K, &sel, 0x40);
         REQUIRE(m != NULL);
-        if (v == V_DMG) REQUIRE(oam_is_constant(m, 0xFF));
-        else REQUIRE(oam_is_rom(m, 2));
+        REQUIRE(oam_is_rom(m, 2));
         gbb_destroy(m);
     }
     PASS("banking_dma_rom_page");
@@ -381,8 +380,8 @@ static int case_dma_cart_ram(void) {
     for (view v = V_DMG; v < V_COUNT; ++v) {
         gbb_instance *m = run_dma(v, T_MBC5_RAM, RAM_8K, &on, 0xA0);
         REQUIRE(m != NULL);
-        if (v == V_DMG) REQUIRE(oam_is_constant(m, 0xFF));
-        else REQUIRE(oam_is_pattern(m, 0x50));
+        /* D-355: the DMG profile reads cartridge RAM through the cartridge like the CGB profile. */
+        REQUIRE(oam_is_pattern(m, 0x50));
         gbb_destroy(m);
     }
     /* Negative control: with RAM disabled again the cartridge returns $FF, so a DMA that bypassed the
@@ -566,8 +565,8 @@ static int case_cgb_banking_guest_compat(const char *dir) {
     return 0;
 }
 
-/* And on the DMG profile, where FF4F/FF70 are unreachable: the guest checks the flat memory only,
- * and OAM DMA from page 00 is $FF (D-024). */
+/* And on the DMG profile, where FF4F/FF70 are unreachable: the guest checks the flat memory only.
+ * The page-00 DMA cell is shared and still passes because cart_read supplies the ROM bytes (D-355). */
 static int case_cgb_banking_guest_dmg(const char *dir) {
     guest_result r;
     REQUIRE(guest_dir_case(dir, "banking-dmg.gb", GBB_PROFILE_DMG_CPU_B, 0x00, &r));
@@ -605,14 +604,15 @@ static int case_cgb_banking_patched_expected(const char *dir) {
 }
 
 /* Control (ii): the CGB build on the DMG profile cannot switch banks. The cells whose expectation
- * needs a bank, or CGB DMA sources, fail; the cells that hold in both models still pass. */
+ * needs a bank fail; the cells that hold in both models still pass, including the shared page-00
+ * ROM DMA cell (D-355). */
 static int case_cgb_banking_cgb_on_dmg(const char *dir) {
     static const uint8_t expect[GUEST_CELLS] = {
         0xFF, 0xFF, 0xFF,   /* VBK, SVBK, per-bank echo */
         0x01,               /* E000 mirrors C000: same in both models */
         0xFF, 0xFF,         /* DMA from D0 and from 80 under banks */
         0x01,               /* DMA from E0/FE reads $FF in both models */
-        0xFF,               /* DMA from page 00: ROM on CGB, $FF on DMG */
+        0x01,               /* DMA from page 00 reads the ROM bytes on both profiles */
         0x00 };             /* the frozen cell belongs to the DMG header */
     guest_result r;
     REQUIRE(guest_dir_case(dir, "banking-cgb.gb", GBB_PROFILE_DMG_CPU_B, 0x80, &r));

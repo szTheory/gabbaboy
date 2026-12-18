@@ -94,7 +94,7 @@ jobs:
           if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then exit 0; fi
           before=$(git show "$PUSH_BEFORE:.release-please-manifest.json" | jq -er '.["."]')
           after=$(git show "$GITHUB_SHA:.release-please-manifest.json" | jq -er '.["."]')
-          if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.6.0:0.6.1 ]]; then
+          if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.6.0:0.6.1 || "$before:$after" == 0.6.1:0.6.2 ]]; then
             echo 'qualified_release=true' >> "$GITHUB_OUTPUT"
           fi
 
@@ -389,7 +389,7 @@ jobs:
         run: bash tests/scripts/verify-dmg-baseline.sh
       - name: Verify DMG baseline JUnit inventory
         shell: bash
-        run: bash tests/scripts/verify-dmg-baseline.sh --junit "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" --inventory core
+        run: bash tests/scripts/verify-dmg-baseline.sh --junit "build/cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" --inventory core --exclude-regex "$DOCS_CONTROLS_EXCLUDE"
       - name: Record the Phase 28 native suite
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/gsd/phase-28-continuation-performance-and-scope-qualification' && steps.installed_inventory.outcome == 'success' && steps.required_inventory.outcome == 'success' && steps.full_ctest.outcome == 'success' }}
         env:

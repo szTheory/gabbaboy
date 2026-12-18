@@ -266,6 +266,11 @@ dma_start
 dma_restart
 dma_register_readback
 dma_source_mapping
+dmg_dma_cart_ram_source
+dmg_dma_rom_source
+dmg_dma_source_bounds
+dmg_dma_source_legacy_mutant
+dmg_dma_source_legacy_control
 dma_hram
 dma_interrupt_stack
 joypad_selection

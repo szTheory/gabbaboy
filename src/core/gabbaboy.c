@@ -833,7 +833,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
 #define GBB_STATE_FORMAT_VERSION 2u
-#define GBB_STATE_BEHAVIOR_VERSION 6u
+#define GBB_STATE_BEHAVIOR_VERSION 7u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
@@ -4325,30 +4325,20 @@ static void ppu_advance_dot(gbb_instance *m) {
     }
 }
 
-/* OAM DMA source map (D-16). The DMG envelope is frozen (D-024): VRAM and WRAM are read and every other
- * page, including ROM, cartridge RAM and E0-FF, reads $FF. The CGB profile (both modes) reads ROM and
- * cartridge RAM through cart_read, VRAM from the selected bank, WRAM through the banked helper, and
- * E0-FF as $FF. The cartridge and E0-FF cells are PANDOCS or ORACLE_SAMEBOY claims and are not
- * hardware-verified for CGB-E (see docs/cgb-profile.md). */
-/* MODEL: BOTH GATE-00 basis=see-branch-gates */
+/* OAM DMA source map (D-355). Both profiles share one map: cartridge ROM ($0000-$7FFF) and
+ * cartridge RAM ($A000-$BFFF) are read through the cartridge, $8000-$9FFF from the selected VRAM
+ * bank, $C000-$DFFF from the banked WRAM helper, and every other address, including $E000-$FFFF,
+ * reads $FF. The cartridge and E0-FF cells are PANDOCS or ORACLE_SAMEBOY claims and are not
+ * hardware-verified (see docs/cgb-profile.md). */
+/* MODEL: BOTH GATE-75 basis="D-355-shared-oam-dma-source-map" -- the map is shared by both profiles, cartridge sources are read through the cartridge, and E000-FFFF stays FF */
 static uint8_t dma_source_read(const gbb_instance *m, uint16_t address) {
-    /* MODEL: CGB_ONLY GATE-51 GUARD=model_is_cgb -- OAM DMA reads the cartridge and the banked VRAM and WRAM on the CGB profile */
-    if (model_is_cgb(m)) {
-        if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu))
-            return cart_read(m, address);
-        if (address >= 0x8000u && address <= 0x9FFFu)
-            return m->vram[m->vram_bank][address - 0x8000u];
-        if (address >= 0xC000u && address <= 0xDFFFu)
-            return *wram_byte(m, address);
-        return 0xFFu;
+    if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu)) {
+        return cart_read(m, address);
     }
-    /* MODEL: DMG_ONLY GATE-75 GUARD=model_is_dmg -- the DMG source map is VRAM and WRAM only; everything else reads $FF (D-024) */
-    if (model_is_dmg(m)) {
-        if (address >= 0x8000u && address <= 0x9FFFu)
-            return m->vram[m->vram_bank][address - 0x8000u];
-        if (address >= 0xC000u && address <= 0xDFFFu)
-            return *wram_byte(m, address);
-    }
+    if (address >= 0x8000u && address <= 0x9FFFu)
+        return m->vram[m->vram_bank][address - 0x8000u];
+    if (address >= 0xC000u && address <= 0xDFFFu)
+        return *wram_byte(m, address);
     return 0xFFu;
 }
 

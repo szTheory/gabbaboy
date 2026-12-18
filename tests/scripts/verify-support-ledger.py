@@ -587,7 +587,7 @@ def _count_receipt_cases(observations: list[dict]) -> dict:
 def validate_data_v2(data: dict, expected_version: str, expected_case_count: int = V2_REQUIRED_CASES) -> None:
     if type(data) is not dict or type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         fail("unsupported ledger schema")
-    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.[01])", expected_version) or
+    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.[012])", expected_version) or
             data.get("version") != expected_version):
         fail("v0.2/v0.3/v0.4/v0.5/v0.6 ledger version/profile identity is missing or unstable")
     game = data.get("game_evidence")
@@ -1476,13 +1476,42 @@ def render_v061_ledger(data: dict, disclosure: dict | None = None) -> str:
                                           "\n".join(V05_SCOPE_PARAGRAPHS) + "\n\n" + "\n".join(V061_SCOPE_PARAGRAPHS))
 
 
+# v0.6.2 keeps the v0.6.1 package boundary and audio correction and states the DMG sprite-DMA correction.
+# The correction sentence is also required in the v0.6.2 release notes by verify-v02-adoption.py.
+V062_SPRITE_SENTENCE = ("DMG OAM DMA reads cartridge ROM and cartridge RAM, so games that copy sprites from "
+                        "either render them, and the CGB path is unchanged.")
+V062_SCOPE_PARAGRAPHS = V061_SCOPE_PARAGRAPHS + (
+    "## v0.6.2 DMG sprite-DMA correction",
+    "",
+    V062_SPRITE_SENTENCE,
+    "",
+)
+
+
+def render_v062_ledger(data: dict, disclosure: dict | None = None) -> str:
+    """Render the inherited v0.6.1 scope and audio correction and the v0.6.2 sprite-DMA correction."""
+    if data.get("version") != "0.6.2":
+        fail("v0.6.2 renderer requires the exact v0.6.2 ledger")
+    if disclosure is None:
+        disclosure = load_disclosure(ROOT)
+    rendered = render_v2_ledger(data, disclosure)
+    return insert_scope_before_disclosure(rendered, data["version"], disclosure,
+                                          "\n".join(V05_SCOPE_PARAGRAPHS) + "\n\n" + "\n".join(V062_SCOPE_PARAGRAPHS))
+
+
 def self_test_v06_renderer() -> None:
-    """Exercise the v0.6 renderer in memory, preserving exact v0.5 output and refusing nearby claim mutations."""
+    """Exercise the v0.6 renderers in memory, preserving exact historical output and refusing nearby claim mutations."""
     disclosure = load_disclosure(ROOT)
     v05_raw = bounded_file(ROOT / "docs/support/v0.5.0.md", MAX_LEDGER_BYTES, "ledger")
     v05_data = parse_ledger(v05_raw, "0.5.0")
     if render_v05_ledger(v05_data, disclosure).encode("utf-8") != v05_raw:
         fail("v0.6 renderer control found changed v0.5 ledger bytes")
+    historical = 0
+    for version, renderer in (("0.6.0", render_v06_ledger), ("0.6.1", render_v061_ledger)):
+        committed = bounded_file(ROOT / f"docs/support/v{version}.md", MAX_LEDGER_BYTES, "ledger")
+        if renderer(parse_ledger(committed, version), disclosure).encode("utf-8") != committed:
+            fail(f"v0.6 renderer control found changed v{version} ledger bytes")
+        historical += 1
     synthetic = copy.deepcopy(v05_data)
     synthetic["version"] = "0.6.0"
     validate_data_v2(synthetic, "0.6.0")
@@ -1491,10 +1520,10 @@ def self_test_v06_renderer() -> None:
 
     controls = 0
 
-    def reject(name: str, raw: bytes, reason: str) -> None:
+    def reject(name: str, raw: bytes, reason: str, version: str = "0.6.0") -> None:
         nonlocal controls
         try:
-            require_generated(raw, "mutated in-memory v0.6 ledger:" + name, "0.6.0", disclosure)
+            require_generated(raw, "mutated in-memory v0.6 ledger:" + name, version, disclosure)
         except ValueError as error:
             if reason not in str(error):
                 fail("v0.6 renderer control was rejected for the wrong reason:" + name + ":" + str(error))
@@ -1509,33 +1538,26 @@ def self_test_v06_renderer() -> None:
            generated.replace(b"qualification records those observations separately for that package.",
                              b"Owner acceptance passed for this package.", 1),
            "ledger-not-generated")
-    altered_version = copy.deepcopy(synthetic)
-    altered_version["version"] = "0.6.2"
-    try:
-        validate_data_v2(altered_version, "0.6.2")
-    except ValueError as error:
-        if "version/profile identity" not in str(error):
-            fail("v0.6.2 version control was rejected for the wrong reason:" + str(error))
-        controls += 1
-    else:
-        fail("v0.6 renderer accepted an unsupported 0.6.2 ledger profile")
     successor = copy.deepcopy(v05_data)
     successor["version"] = "0.6.1"
     validate_data_v2(successor, "0.6.1")
     corrected = render_v061_ledger(successor, disclosure).encode("utf-8")
     require_generated(corrected, "synthetic in-memory v0.6.1 ledger", "0.6.1", disclosure)
-    try:
-        require_generated(corrected.replace(V061_PITCH_SENTENCE.encode("utf-8"), b"", 1),
-                          "mutated in-memory v0.6.1 ledger", "0.6.1", disclosure)
-    except ValueError as error:
-        if "ledger-not-generated" not in str(error):
-            fail("v0.6.1 omitted-correction control was rejected for the wrong reason:" + str(error))
-        controls += 1
-    else:
-        fail("v0.6.1 renderer accepted a ledger without the audio correction")
+    reject("omitted-audio-correction",
+           corrected.replace(V061_PITCH_SENTENCE.encode("utf-8"), b"", 1),
+           "ledger-not-generated", "0.6.1")
+    successor062 = copy.deepcopy(v05_data)
+    successor062["version"] = "0.6.2"
+    validate_data_v2(successor062, "0.6.2")
+    corrected062 = render_v062_ledger(successor062, disclosure).encode("utf-8")
+    require_generated(corrected062, "synthetic in-memory v0.6.2 ledger", "0.6.2", disclosure)
+    reject("omitted-sprite-correction",
+           corrected062.replace(V062_SPRITE_SENTENCE.encode("utf-8"), b"", 1),
+           "ledger-not-generated", "0.6.2")
     if controls != 4:
         fail("v0.6 renderer controls did not run all four rejection cases")
-    print("support ledger v0.6 renderer self-test passed: positive=2 rejected_controls=4")
+    print("support ledger v0.6 renderer self-test passed: positive=" + str(3 + historical) +
+          " rejected_controls=" + str(controls))
 
 
 def create_current_ledger(receipt_path: pathlib.Path, output: pathlib.Path | None = None,
@@ -1589,6 +1611,8 @@ def write_generated_ledger(data: dict, root: pathlib.Path, output: pathlib.Path 
         target.write_bytes(render_v06_ledger(data, load_disclosure(root)).encode("utf-8"))
     elif data["version"] == "0.6.1":
         target.write_bytes(render_v061_ledger(data, load_disclosure(root)).encode("utf-8"))
+    elif data["version"] == "0.6.2":
+        target.write_bytes(render_v062_ledger(data, load_disclosure(root)).encode("utf-8"))
     else:
         target.write_bytes(render_v2_ledger(data).encode("utf-8"))
     return target
@@ -4018,6 +4042,9 @@ def require_generated(raw: bytes, label: str, version: str, disclosure: dict,
     elif version == "0.6.1":
         validate_v05_visible_disclosures(raw)
         generated = render_v061_ledger(data, disclosure).encode("utf-8")
+    elif version == "0.6.2":
+        validate_v05_visible_disclosures(raw)
+        generated = render_v062_ledger(data, disclosure).encode("utf-8")
     else:
         generated = render_v2_ledger(data, disclosure).encode("utf-8")
     if generated != raw:
