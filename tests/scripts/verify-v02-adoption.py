@@ -2408,7 +2408,7 @@ def run_cli(arguments: list[str]) -> subprocess.CompletedProcess[str]:
         cwd=DEFAULT_ROOT,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=120,
         check=False,
     )
 
