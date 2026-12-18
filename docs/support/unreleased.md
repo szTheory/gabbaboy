@@ -191,31 +191,8 @@ rewind, run-ahead, or netplay performance.
 > preservation and writes the pre-load RAM and RTC buffers back after the state callback, it can
 > keep those existing saves.
 
-## Pulse and noise loudness
+## Reconciled into v0.6.1
 
-- Pulse and noise output now swings around zero by the channel volume, so an idle channel is
-  silent. Audio samples differ from the previous mixer; video and timing do not change. This is a
-  software mixing choice, checked by the `audio_volume` test, with no physical hardware audio
-  evidence.
-- Native states now carry behavior version 6 with format version 2. States written by behavior
-  versions 3 to 5 are refused; battery saves are unaffected.
-
-## Audio edge timing
-
-- Sound edges are now placed with a band-limited step. Before, their timing was uneven, one in
-  eight arrived 16 output samples late and high tones aliased heavily. Sound is delayed by about
-  7 samples (0.15 ms). Audio samples differ; video and emulated timing do not change. This is a
-  software mixing fix, checked by the `audio_fractional_edges` and `audio_boundary_edges` tests,
-  with no physical hardware audio evidence.
-
-## Sound pitch and power-up mixer
-
-- Pulse channels played three octaves low and the wave channel one octave high. Both now follow the
-  Pan Docs period formulas; noise was already correct. Writing a new period without retriggering
-  now changes the pitch, a trigger keeps the duty step, a sweep update no longer restarts the
-  running period, and a shift-0 sweep still mutes on overflow.
-- CGB profiles use the CGB high-pass constant, and the DMG profile starts with NR50 `$77` and
-  NR51 `$F3`.
-- Checked by the `audio_pitch_*`, `audio_trigger_phase`, `audio_sweep_*`, `audio_model_highpass`
-  and `audio_post_boot_routing` tests; this is software-model evidence only. Still not modelled:
-  the DC offset of an enabled but silent DAC, so volume-register sample playback stays quiet.
+Reconciled into v0.6.1: the pulse and noise loudness, audio edge timing, and sound pitch and power-up mixer
+entries are recorded in the v0.6.1 release notes, the [v0.6.1 support ledger](v0.6.1.md) and
+[the state format history](../state-format.md). They remain software-model evidence only.
