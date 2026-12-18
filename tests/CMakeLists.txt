@@ -299,10 +299,10 @@ gbb_banking_mutant(echo banking_mutant_echo_ignores_bank banking_mutant_echo_con
   "unsigned bank = offset < GBB_WRAM_BANK_SIZE ? 0u : m->wram_bank;"
   "unsigned bank = offset < GBB_WRAM_BANK_SIZE ? 0u : (address >= 0xF000u ? 1u : m->wram_bank);"
   echo_follows_bank "echo_reads_match" vbk_independence)
-# DMA mutant: the CGB OAM DMA D0-DF page reads bank 1 whatever SVBK says; the CPU path is untouched.
+# DMA mutant: the shared OAM DMA D0-DF page reads bank 1 whatever SVBK says; the CPU path is untouched.
 gbb_banking_mutant(dma banking_mutant_dma_wrong_bank banking_mutant_dma_control
-  "return *wram_byte(m, address);\n        return 0xFFu;"
-  "return m->wram[address < 0xD000u ? 0u : 1u][address & (GBB_WRAM_BANK_SIZE - 1u)];\n        return 0xFFu;"
+  "    if (address >= 0xC000u && address <= 0xDFFFu)\n        return *wram_byte(m, address);\n    return 0xFFu;"
+  "    if (address >= 0xC000u && address <= 0xDFFFu)\n        return m->wram[address < 0xD000u ? 0u : 1u][address & (GBB_WRAM_BANK_SIZE - 1u)];\n    return 0xFFu;"
   dma_wram_bank "oam_is_pattern.m, 0x20." svbk_readback)
 
 # Original banking guest (D-33): the committed 64 KiB ROM is run through the real CPU and bus.
@@ -1042,7 +1042,7 @@ add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
 target_compile_features(test_dma PRIVATE c_std_17)
 set_target_properties(test_dma PROPERTIES C_EXTENSIONS OFF)
-foreach(case dma_progress dma_start dma_restart dma_register_readback dma_source_mapping dma_hram dma_interrupt_stack dma_partition
+foreach(case dma_progress dma_start dma_restart dma_register_readback dma_source_mapping dmg_dma_cart_ram_source dma_hram dma_interrupt_stack dma_partition
              dma_vram_lock dma_oam_lock dma_contention dma_ppu_overlap dma_oam_entry39 dma_oam_entry39_reset
              dma_active_mode_matrix dma_ppu_cpu_collision dma_ppu_word_boundaries
              dma_ppu_shifted_boundary dma_ppu_shifted_boundary_controls)

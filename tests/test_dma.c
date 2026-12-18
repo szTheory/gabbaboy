@@ -350,6 +350,115 @@ static int dma_progress(void) {
     return 0;
 }
 
+/* Author the 160-byte OAM table the DMG cartridge-RAM DMA case copies. Entry 0 places an opaque
+ * tile $40 sprite at screen (34, 98); entries 1-39 sit at y=255 so no other sprite is visible. */
+static void author_cart_ram_sprite(uint8_t table[160]) {
+    memset(table, 0, 160);
+    table[0] = 114u; /* y=114 -> screen row 98 */
+    table[1] = 42u;  /* x=42 -> screen column 34 */
+    table[2] = 0x40u;
+    table[3] = 0u;
+    for (unsigned entry = 1; entry < 40u; ++entry)
+        table[entry * 4u] = 255u;
+}
+
+/* Original DMG guest: an in-memory 32 KiB MBC1+RAM image whose cartridge RAM holds the sprite table
+ * at A100. The guest enables cartridge RAM, writes the table there, paints tile $40 opaque, copies
+ * the source back to C100 for the test, then copies a DMA routine into HRAM (the only region the
+ * DMG CPU can reach during a transfer), starts OAM DMA from page A1, and enables the LCD+objects. */
+static gbb_instance *load_cart_ram_dma_guest(void) {
+    uint8_t table[160];
+    author_cart_ram_sprite(table);
+
+    uint8_t rom[32768] = {0};
+    rom[0x100] = 0xC3; rom[0x101] = 0x50; rom[0x102] = 0x01;
+
+    small_program main_program = {{0}, 0};
+    emit(&main_program, 0xAF);                            /* XOR A */
+    emit(&main_program, 0xE0); emit(&main_program, 0x40); /* LCD off */
+    emit(&main_program, 0x3E); emit(&main_program, 0x0Au);/* RAM enable */
+    emit(&main_program, 0xEA); emit16(&main_program, 0x0000u);
+    for (unsigned i = 0; i < 160u; ++i)
+        emit_memory_byte(&main_program, (uint16_t)(0xA100u + i), table[i]);
+    for (unsigned i = 0; i < 16u; ++i)
+        emit_memory_byte(&main_program, (uint16_t)(0x8400u + i), 0xFFu);
+    /* Copy the A100-A19F source to C100-C19F so the test can prove what the fixture authored. */
+    emit(&main_program, 0x21); emit16(&main_program, 0xA100u);
+    emit(&main_program, 0x11); emit16(&main_program, 0xC100u);
+    emit(&main_program, 0x06); emit(&main_program, 0xA0u);
+    size_t copy_loop = main_program.size;
+    emit(&main_program, 0x2A);                            /* LD A,[HL+] */
+    emit(&main_program, 0x12);                            /* LD [DE],A */
+    emit(&main_program, 0x13);                            /* INC DE */
+    emit(&main_program, 0x05);                            /* DEC B */
+    emit(&main_program, 0x20);
+    main_program.bytes[main_program.size] =
+        (uint8_t)((int)copy_loop - (int)(main_program.size + 1u));
+    ++main_program.size;
+
+    static const uint8_t routine[] = {
+        0x3E, 0xA1, 0xE0, 0x46,        /* start OAM DMA from page A1 */
+        0x06, 0x28, 0x05, 0x20, 0xFD,  /* wait out the 160-byte transfer */
+        0x3E, 0x92, 0xE0, 0x40,        /* LCD on, objects on, background off */
+        0x76                           /* HALT while one frame is produced */
+    };
+    uint16_t source_address = 0;
+    emit_copy_to_hram(&main_program, &source_address, routine, sizeof(routine));
+    memcpy(rom + 0x150, main_program.bytes, main_program.size);
+    memcpy(rom + source_address, routine, sizeof(routine));
+
+    rom[0x134] = 0xE7;
+    rom[0x147] = 0x02; /* MBC1+RAM */
+    rom[0x148] = 0x00; /* 32 KiB */
+    rom[0x149] = 0x02; /* 8 KiB cartridge RAM */
+    uint8_t checksum = 0;
+    for (size_t i = 0x134; i <= 0x14Cu; ++i)
+        checksum = (uint8_t)(checksum - rom[i] - 1u);
+    rom[0x14D] = checksum;
+
+    gbb_instance *machine = NULL;
+    if (gbb_create(GBB_PROFILE_DMG_CPU_B, &machine) != GBB_OK ||
+        gbb_load_rom(machine, rom, sizeof(rom)) != GBB_OK) {
+        gbb_destroy(machine);
+        return NULL;
+    }
+    return machine;
+}
+
+static int dmg_dma_cart_ram_source(void) {
+    uint8_t table[160];
+    author_cart_ram_sprite(table);
+    gbb_instance *machine = load_cart_ram_dma_guest();
+    REQUIRE(machine != NULL);
+    gbb_test_dma_event events[162];
+    gbb_test_dma_observer_set(machine, events, sizeof(events) / sizeof(events[0]));
+    uint8_t pixels[PIXELS];
+    REQUIRE(run_frame(machine, pixels) == 0);
+
+    /* The fixture authored the source bytes: the guest's own CPU copy at C100 matches the table. */
+    for (unsigned i = 0; i < 160u; ++i)
+        REQUIRE(gbb_peek_ram(machine, (uint16_t)(0xC100u + i)) == table[i]);
+
+    /* OAM is read only through the DMA observer: it must carry the authored bytes, not $FF. */
+    REQUIRE(gbb_test_dma_observer_count(machine) == 162u);
+    REQUIRE(events[0].access == 1u && events[0].address == 0xFF46u && events[0].value == 0xA1u);
+    for (unsigned i = 0; i < 160u; ++i) {
+        REQUIRE(events[i + 1u].access == 2u);
+        REQUIRE(events[i + 1u].address == (uint16_t)(0xFE00u + i));
+        REQUIRE(events[i + 1u].value == table[i]);
+        REQUIRE(events[i + 1u].value != 0xFFu || table[i] == 0xFFu);
+    }
+    REQUIRE(events[161].access == 3u);
+
+    /* Entry 0 renders: an all-ones tile-$40 bitmap maps every pixel to object colour 3 (shade 3
+     * with the post-boot OBP0), and the background is off, so the sprite pixel is non-zero. */
+    REQUIRE(pixels[0] == 0u);
+    REQUIRE(pixels[(114u - 16u) * WIDTH + (42u - 8u)] == 3u);
+    gbb_destroy(machine);
+    printf("TAP version 13\n1..1\nok 1 - dmg_dma_cart_ram_source\n");
+    return 0;
+}
+
 static int dma_source_mapping(void) {
     static const uint8_t valid_pages[] = {0x80, 0x9F, 0xC0, 0xDF};
     for (size_t i = 0; i < sizeof(valid_pages); ++i)
@@ -1640,6 +1749,7 @@ int main(int argc, char **argv) {
         return result;
     }
     if (strcmp(argv[1], "dma_source_mapping") == 0) return dma_source_mapping();
+    if (strcmp(argv[1], "dmg_dma_cart_ram_source") == 0) return dmg_dma_cart_ram_source();
     if (strcmp(argv[1], "dma_hram") == 0) return dma_hram();
     if (strcmp(argv[1], "dma_interrupt_stack") == 0) return dma_interrupt_stack();
     if (strcmp(argv[1], "dma_partition") == 0) return dma_partition();
