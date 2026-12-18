@@ -13,6 +13,7 @@ Script: a JSON list of steps, each one of
   {"capture": "name"}                 save a PNG and a landmark
   {"respond": ["right"], "frames": N} input changes the picture compared with idling from the same state
   {"restore": N}                      a save state replays N calls identically
+  {"latency": {"button": "right", "frames": N}} frames from the press to the first frame that differs from idling
 """
 import argparse, ctypes as C, hashlib, json, pathlib, struct, subprocess, sys, zlib
 
@@ -201,6 +202,23 @@ def play(core, steps, landmarks, out, record):
             core.load(start)
             if first != [core.step() for _ in range(step["restore"])]:
                 raise Fail(f"step {number}: restored state replayed differently")
+        elif "latency" in step:
+            # Frames from the press to the first frame that differs from idling
+            # from the same state. Recorded per name so two cores can be compared.
+            spec = step["latency"]
+            buttons = spec["button"] if isinstance(spec["button"], list) else [spec["button"]]
+            frames = spec.get("frames", 60)
+            start = core.save()
+            pressed = [core.step(buttons) for _ in range(frames)]
+            core.load(start)
+            idled = [core.step() for _ in range(frames)]
+            first = next((i for i, (a, b) in enumerate(zip(pressed, idled)) if a != b), None)
+            if first is None:
+                raise Fail(f"step {number}: no visible response to {buttons} within {frames} frames")
+            record.setdefault("latency", {})[spec.get("name", "+".join(buttons))] = first + 1
+            core.load(start)
+            for _ in range(frames):
+                core.step(buttons)
         else:
             raise Fail(f"step {number}: unknown step")
         entry["calls"] = core.calls

@@ -46,10 +46,12 @@ def main(core):
                                   capture_output=True, text=True, timeout=600)
             return done.returncode, json.loads((work / name / "result.json").read_text())
 
-        play = [{"settle": 10}, {"capture": "title"}, {"respond": ["start"], "frames": 20},
+        play = [{"settle": 10}, {"capture": "title"},
+                {"latency": {"button": "start", "frames": 30, "name": "start"}},
                 {"capture": "playing"}, {"press": ["a"], "frames": 20}, {"capture": "saved"}, {"restore": 20}]
         code, first = run("first", play)
         assert code == 0, first
+        assert first["latency"]["start"] == 1, first["latency"]
         saved = (work / "first" / "battery.srm").read_bytes()
         assert saved[1] == 0xA5, "pressing A did not write the in-game save"
         code, again = run("again", [{"until": "saved", "max": 60}], "--sram-in", str(work / "first" / "battery.srm"),
