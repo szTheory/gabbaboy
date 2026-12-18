@@ -196,6 +196,13 @@ release-please configuration), the SHA-256 of each regenerated file (the ledger,
 `CHANGELOG.md` and the manifest) and of the PR body, and the exact-head review and
 rehearsal run identities.
 
+To pin the generated version — for example when a fix has landed with a `feat`
+commit type that would otherwise select a minor bump — land one commit on `main`
+that changes a tracked file and carries a `Release-As: X.Y.Z` footer. The footer
+applies to that next generated version only. An empty commit cannot carry it:
+release-please assigns commits to a package path by the files they change, so a
+commit with no changed files is never considered for the release.
+
 ```sh
 # draft the digests of a freshly regenerated head, then fill in the run identities
 python3 -I tests/scripts/verify-version-window.py --rev HEAD_SHA --base MAIN_SHA \
@@ -528,7 +535,7 @@ attempt. See [`preview.md`](preview.md) for controls and player behavior.
 
 ## Support and troubleshooting
 
-The versioned [support ledger](support/v0.4.0.md) records the bootless
+The earlier [support ledger](support/v0.4.0.md) records the bootless
 DMG-CPU-B and CGB-CPU-E software models, the cartridge and save matrix, the
 CGB test-ROM corpus rows, exclusions, and known issues; the earlier
 [v0.1.0 ledger](support/v0.1.0.md) remains the record for that release. The
