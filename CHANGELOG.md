@@ -26,7 +26,7 @@ GabbaBoy v0.6.2 corrects DMG sprite rendering and re-qualifies the Linux x86-64 
 
 ## [0.6.1](https://github.com/szTheory/gabbaboy/compare/v0.6.0...v0.6.1) (2026-12-17)
 
-GabbaBoy v0.6.1 corrects the sound and is the first published release with the Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.1/docs/steam-deck.md).
+GabbaBoy v0.6.1 corrects the sound and was never published; v0.6.2 is the first published release with the Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.1/docs/steam-deck.md).
 
 - Releases before v0.6.1 play square-channel notes three octaves low and the wave channel one octave high.
 - v0.6.0 was never published: save states from its draft are refused, while battery saves carry over.

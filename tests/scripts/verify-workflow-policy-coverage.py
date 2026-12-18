@@ -33,7 +33,7 @@ PHASE25_FIXTURE_ADMISSION_PATH = "tests/scripts/verify-fixture-admission.py"
 PHASE25_FIXTURE_ADMISSION_SHA256 = "1c4c2124e3faedb129263f06b8a6ef2ebbd59754e7a9b9f37e908883836b5cbc"
 V060_FIXTURE_LIBRETRO_SHA256 = "87287c4ed5fcaf9ae5e80e449ea2a6e233eaa6c7bf27552492acfc24278a0421"
 # Phase 35 adds the exact reviewed cgb-banking legacy-fixture allowance; accept only these exact bytes.
-V062_FIXTURE_ADMISSION_SHA256 = "78204cd591a554ce28906db55947f8ccae76137d0a134dc99e026d1588a90d77"
+V062_FIXTURE_ADMISSION_SHA256 = "e08cbf4cdcbe5f4e0e9f2d38673ce2f1f1e7ad82ae57855b438b9d925b0deecf"
 ARCHIVE_HELPER_PATH = ".github/scripts/safe_extract_package.py"
 POLICY_SHA256 = "c5aa1d60a2391e7126e714bcf101292dc86c75ddd1cd6167aea55cdb8b629083"
 REVIEWED_POLICY_COMMIT = "56ff25b6a9a9cad4bb19e4a367e3f7c937975a88"
