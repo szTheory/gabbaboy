@@ -606,7 +606,11 @@ jobs:
         run: |
           ctest --test-dir build --stop-on-failure --output-on-failure --no-tests=error --output-junit ctest.xml
           bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests.txt --installed
-          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core
+          # The frozen DMG baseline was captured from the full (POSIX) suite. Reuse the authoritative
+          # Windows platform filter above instead of the raw ledger, and fail closed if the parse is empty.
+          baseline_exclude=$(sed -nE "s@.*-e '/\\^([A-Za-z0-9_]+)\\$/d'.*@\\1@p" .github/scripts/verify-test-inventory.sh | sort -u | paste -sd'|' -)
+          test -n "$baseline_exclude"
+          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core --exclude-regex "^($baseline_exclude)$"
       - name: Retain state pin receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
