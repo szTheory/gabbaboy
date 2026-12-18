@@ -823,14 +823,14 @@ echo range (`banking_mutant_echo_ignores_bank`).
 
 ### OAM DMA sources
 
-The DMG column is frozen at the v0.1 envelope (DECISIONS D-024) and the CGB column applies to both
-CGB modes (D-16). Page numbers are the high byte written to FF46.
+The DMG and CGB columns share one source map under D-355; the CGB column applies to both CGB
+modes (D-16). Page numbers are the high byte written to FF46.
 
 | Pages | DMG | CGB | CGB provenance |
 |-------|-----|-----|----------------|
-| 00-7F | `$FF` | ROM through the mapper (`cart_read`) | PANDOCS, not hardware-verified |
+| 00-7F | ROM through the mapper (`cart_read`) | ROM through the mapper (`cart_read`) | PANDOCS, not hardware-verified |
 | 80-9F | VRAM | VRAM bank `VBK` | PANDOCS |
-| A0-BF | `$FF` | cartridge RAM or RTC through the mapper (`cart_read`; `$FF` when disabled) | PANDOCS, not hardware-verified |
+| A0-BF | cartridge RAM or RTC through the mapper (`cart_read`; `$FF` when disabled) | cartridge RAM or RTC through the mapper (`cart_read`; `$FF` when disabled) | PANDOCS, not hardware-verified |
 | C0-CF | WRAM | WRAM bank 0 | PANDOCS |
 | D0-DF | WRAM | WRAM bank `SVBK` (0 reads as 1) | PANDOCS |
 | E0-FF | `$FF` | `$FF` | ORACLE_SAMEBOY, not hardware-verified |

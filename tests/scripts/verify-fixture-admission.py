@@ -70,8 +70,29 @@ NOTICE_PPU_DIGEST_ROW = (
 )
 NOTICE_PPU_MATERIAL_ANCHOR = b"| Mooneye DMG and CGB test ROMs (3 and 9) |"
 NOTICE_PPU_DIGEST_ANCHOR = b"| `mooneye-mbc` |"
+# Phase 35 updates only the cgb-banking manifest digest row after rebuilding the original fixture.
+NOTICE_CGB_BANKING_OLD_ROW = (
+    b"| `cgb-banking` | `99777e6c8ea35df41c25dab2c9e68d72ba3e7255bf174373492d7c2dd5d2cb2d` "
+    b"| `e9c731fc409c8d8d54d361a2bc8fec6029a65119f5508ce111c8a14f7c42985f` |"
+)
+NOTICE_CGB_BANKING_NEW_ROW = (
+    b"| `cgb-banking` | `7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcc` "
+    b"| `e9c731fc409c8d8d54d361a2bc8fec6029a65119f5508ce111c8a14f7c42985f` |"
+)
 NOTICE_D209_APPROVED_INDEX_SHA256 = "38820b1dbf48d099438ccc5381d5d75d3b03ea18433e5ea46b7cbd744c1d0011"
 NOTICE_PHASE25_PPU_INDEX_SHA256 = "92aa14ca71e3d844fc64af0c315fc234cac2137d19f48ce01b86a8e0828683e9"
+NOTICE_PHASE35_INDEX_SHA256 = "9b8b07cc89fa5fa4affd7da9c2266fe385f588069cde49ca2abbe09e23db0adf"
+# Phase 35 rebuilds the original cgb-banking guest. That legacy fixture has no reviewed admission
+# record, so only these exact reviewed bytes may replace it; any other change still requires one.
+LEGACY_ADMITTED_FIXTURES = {
+    "cgb-banking": {
+        "fixtures/cgb-banking/LICENSE.txt": "e9c731fc409c8d8d54d361a2bc8fec6029a65119f5508ce111c8a14f7c42985f",
+        "fixtures/cgb-banking/banking-dmg.gb": "22523bf18028cdef61c0cab9254449339af4bd2ef8acee06251246f3b92c0dbd",
+        "fixtures/cgb-banking/banking-cgb.gb": "9015d2c723fe40e19b3fbd56c3440d824f295f9ee1eabc7f245f228c1992542a",
+        "fixtures/cgb-banking/banking.asm": "4f9b44ed7cb992f093c17cae43f2a6a82ac85560bdafd0ef569db9d3034fb670",
+        "fixtures/cgb-banking/manifest.json": "7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcc",
+    },
+}
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 32 * 1024 * 1024
 MAX_TOTAL_FIXTURE_BYTES = 256 * 1024 * 1024
@@ -891,6 +912,17 @@ def self_test_ppu_boundary() -> None:
         raise Reject("ppu-boundary-control-bypass", "excluded Mealybug payload was accepted")
 
 
+def _check_legacy_admitted_fixture(root: Path, fixture_id: str, paths: set[str]) -> None:
+    """Admit one reviewed legacy-fixture replacement only when every byte matches its exact pin."""
+    expected = LEGACY_ADMITTED_FIXTURES[fixture_id]
+    if paths != set(expected):
+        raise Reject("fixture-admission-required",
+                     f"changed legacy fixture {fixture_id} has an unexpected file set")
+    for path, digest in sorted(expected.items()):
+        if sha256(read_regular(root, path)) != digest:
+            raise Reject("fixture-admission-required", path)
+
+
 def check_repository(root: Path, baseline: str, baseline_root: Path | None = None) -> dict:
     # The subject supplies current bytes and policy; only immutable baseline objects may
     # come from a separate trusted object store used by source-only mutant harnesses.
@@ -931,6 +963,9 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
         if manifest_path not in new:
             raise Reject("fixture-admission-required", f"changed fixture {fixture_id} has no manifest")
         changed += 1
+        if fixture_id in LEGACY_ADMITTED_FIXTURES:
+            _check_legacy_admitted_fixture(root, fixture_id, new)
+            continue
         check_manifest(root, manifest_path)
 
     baseline_license = blob(evidence_root, baseline, "LICENSE")
@@ -1048,7 +1083,8 @@ def _check_product_notice_index(baseline_index: bytes, current_index: bytes) -> 
     approved_index = baseline_index.replace(NOTICE_BASELINE_PRODUCT_CLAIM, NOTICE_APPROVED_PRODUCT_CLAIM, 1)
     if (current_index not in (baseline_index, approved_index)
             and sha256(current_index) not in (NOTICE_D209_APPROVED_INDEX_SHA256,
-                                              NOTICE_PHASE25_PPU_INDEX_SHA256)):
+                                              NOTICE_PHASE25_PPU_INDEX_SHA256,
+                                              NOTICE_PHASE35_INDEX_SHA256)):
         raise Reject("product-source-mismatch", "THIRD_PARTY_NOTICES.md differs from the exact approved notice snapshots")
 
 
@@ -1074,7 +1110,7 @@ def _insert_phase25_ppu_notice_rows(index: bytes) -> bytes | None:
 
 def _notice_index_matches_admission_pin(pinned_index: bytes, current_index: bytes,
                                         index_path: str) -> bool:
-    """Permit exact Acid2 and Phase 25 PPU overlays while pinning all other bytes."""
+    """Permit exact Acid2, Phase 25 PPU and Phase 35 cgb-banking overlays; pin all other bytes."""
     if current_index == pinned_index:
         return True
     if index_path != "THIRD_PARTY_NOTICES.md":
@@ -1084,6 +1120,10 @@ def _notice_index_matches_admission_pin(pinned_index: bytes, current_index: byte
     elif pinned_index.count(NOTICE_ACID2_STATUS_AFTER) == 1:
         approved = pinned_index
     else:
+        return False
+    if approved.count(NOTICE_CGB_BANKING_OLD_ROW) == 1:
+        approved = approved.replace(NOTICE_CGB_BANKING_OLD_ROW, NOTICE_CGB_BANKING_NEW_ROW, 1)
+    elif approved.count(NOTICE_CGB_BANKING_NEW_ROW) != 1:
         return False
     if current_index == approved:
         return True
@@ -1528,9 +1568,11 @@ def _self_test_product_notice_index(repo_root: Path) -> int:
 
 def _self_test_acid2_notice_admission_overlay() -> int:
     pinned = (b"prefix\n" + NOTICE_ACID2_STATUS_BEFORE + b"\n" +
+              NOTICE_CGB_BANKING_OLD_ROW + b"\n" +
               NOTICE_PPU_MATERIAL_ANCHOR + b" synthetic baseline row\n" +
               NOTICE_PPU_DIGEST_ANCHOR + b" synthetic baseline row\n" + b"suffix\n")
     approved = pinned.replace(NOTICE_ACID2_STATUS_BEFORE, NOTICE_ACID2_STATUS_AFTER, 1)
+    approved = approved.replace(NOTICE_CGB_BANKING_OLD_ROW, NOTICE_CGB_BANKING_NEW_ROW, 1)
     ppu_approved = _insert_phase25_ppu_notice_rows(approved)
     if ppu_approved is None:
         raise Reject("self-test-acid2-notice-admission-overlay", "could not construct exact Phase 25 overlay")
@@ -1546,6 +1588,10 @@ def _self_test_acid2_notice_admission_overlay() -> int:
             b"0a9a9fe1603b7566d56978c89a6442ae1db2dd96042fb94c20b9647c47afae88", 1),
          "THIRD_PARTY_NOTICES.md", False),
         ("ppu-notice-with-unrelated-edit", ppu_approved + b"unreviewed\n", "THIRD_PARTY_NOTICES.md", False),
+        ("altered-cgb-banking-digest", approved.replace(
+            b"7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcc",
+            b"7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcd", 1),
+         "THIRD_PARTY_NOTICES.md", False),
         ("duplicate-status-anchor", pinned + NOTICE_ACID2_STATUS_BEFORE,
          "THIRD_PARTY_NOTICES.md", False),
     )

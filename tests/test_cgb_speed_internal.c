@@ -33,7 +33,7 @@ static const speed_pin SPEED_PINS[] = {
     {"cgb-colour/colour-hblank.gb", UINT64_C(0x7194fc1cb88beeb5)},
     {"cgb-colour/colour-lcdc0.gb", UINT64_C(0x16eb0caed53fcdb5)},
     {"cgb-colour/colour-lcdoff.gb", UINT64_C(0x5612e439ca9135b5)},
-    {"cgb-banking/banking-cgb.gb", UINT64_C(0x9d5155c3b02fcb95)},
+    {"cgb-banking/banking-cgb.gb", UINT64_C(0x2bc7422181598cd6)},
     {"<inline-timer-serial-dma>", UINT64_C(0xef296435e5cc0741)}
 };
 
