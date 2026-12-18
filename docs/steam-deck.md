@@ -2,7 +2,7 @@
 
 This guide installs the released Linux x86-64 libretro core into the RetroArch Flatpak already used by ES-DE. It keeps RetroArch's settings and other core files intact. The optional save step is copy-only.
 
-Use the v0.6.1 package or a later one. v0.6.0 was never published: save states from its draft are refused, while battery saves carry over.
+Use the v0.6.2 package or a later one. v0.6.1 and v0.6.0 were never published: save states from their drafts are refused, while battery saves carry over.
 
 ## Verify and unpack the release
 
