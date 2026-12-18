@@ -1042,12 +1042,53 @@ add_executable(test_dma test_dma.c)
 target_link_libraries(test_dma PRIVATE GabbaBoy::core)
 target_compile_features(test_dma PRIVATE c_std_17)
 set_target_properties(test_dma PROPERTIES C_EXTENSIONS OFF)
-foreach(case dma_progress dma_start dma_restart dma_register_readback dma_source_mapping dmg_dma_cart_ram_source dma_hram dma_interrupt_stack dma_partition
+foreach(case dma_progress dma_start dma_restart dma_register_readback dma_source_mapping dmg_dma_cart_ram_source dmg_dma_rom_source dmg_dma_source_bounds dma_hram dma_interrupt_stack dma_partition
              dma_vram_lock dma_oam_lock dma_contention dma_ppu_overlap dma_oam_entry39 dma_oam_entry39_reset
              dma_active_mode_matrix dma_ppu_cpu_collision dma_ppu_word_boundaries
              dma_ppu_shifted_boundary dma_ppu_shifted_boundary_controls)
   add_test(NAME ${case} COMMAND test_dma ${case})
 endforeach()
+
+# Shared OAM DMA source-map negative control (D-355): a configure-time copy of the core whose shared
+# cartridge read is replaced by $FF. It must fail the first ROM-source REQUIRE in dma_source_mapping
+# and still pass dma_progress, whose source page is $C0. The anchor must occur exactly once.
+set(GBB_DMA_SOURCE_CORE ${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GBB_DMA_SOURCE_CORE})
+file(READ ${GBB_DMA_SOURCE_CORE} gbb_dma_source_core_text)
+set(GBB_DMA_SOURCE_ANCHOR "    if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu)) {\n        return cart_read(m, address);")
+set(GBB_DMA_SOURCE_REPLACEMENT "    if (address < 0x8000u || (address >= 0xA000u && address <= 0xBFFFu)) {\n        return 0xFFu;")
+string(FIND "${gbb_dma_source_core_text}" "${GBB_DMA_SOURCE_ANCHOR}" gbb_dma_source_first)
+string(FIND "${gbb_dma_source_core_text}" "${GBB_DMA_SOURCE_ANCHOR}" gbb_dma_source_last REVERSE)
+if(gbb_dma_source_first EQUAL -1 OR NOT gbb_dma_source_first EQUAL gbb_dma_source_last)
+  message(FATAL_ERROR "dma source mutant anchor must occur exactly once in "
+    "${GBB_DMA_SOURCE_CORE} (first=${gbb_dma_source_first} last=${gbb_dma_source_last})")
+endif()
+string(REPLACE "${GBB_DMA_SOURCE_ANCHOR}" "${GBB_DMA_SOURCE_REPLACEMENT}"
+       gbb_dma_source_text "${gbb_dma_source_core_text}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gabbaboy_dma_source_mutant.c "${gbb_dma_source_text}")
+add_library(gabbaboy_core_dma_source_mutant STATIC
+            ${CMAKE_CURRENT_BINARY_DIR}/gabbaboy_dma_source_mutant.c)
+target_include_directories(gabbaboy_core_dma_source_mutant PUBLIC ${PROJECT_SOURCE_DIR}/include)
+target_compile_features(gabbaboy_core_dma_source_mutant PUBLIC c_std_17)
+set_target_properties(gabbaboy_core_dma_source_mutant PROPERTIES C_EXTENSIONS OFF)
+target_compile_definitions(gabbaboy_core_dma_source_mutant PRIVATE
+  GBB_BUILD_REVISION="dma-source-mutant" GBB_BUILD_QUALIFIED=0)
+add_executable(test_dma_mutant test_dma.c)
+target_link_libraries(test_dma_mutant PRIVATE gabbaboy_core_dma_source_mutant)
+target_compile_features(test_dma_mutant PRIVATE c_std_17)
+set_target_properties(test_dma_mutant PROPERTIES C_EXTENSIONS OFF)
+add_test(NAME dmg_dma_source_legacy_mutant
+  COMMAND ${CMAKE_COMMAND}
+    "-DGBB_CMD=$<TARGET_FILE:test_dma_mutant>;dma_source_mapping"
+    -DGBB_EXPECT_CODE=1
+    "-DGBB_EXPECT_REGEX=assertion at line [0-9]+: events.1..value == 16u"
+    -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
+add_test(NAME dmg_dma_source_legacy_control
+  COMMAND ${CMAKE_COMMAND}
+    "-DGBB_CMD=$<TARGET_FILE:test_dma_mutant>;dma_progress"
+    -DGBB_EXPECT_CODE=0
+    "-DGBB_EXPECT_REGEX=.*"
+    -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 
 add_test(NAME tracer_smoke COMMAND gabbaboy-runner ${PROJECT_SOURCE_DIR}/fixtures/tracer/tracer.gb)
 add_test(NAME fixture_digest
