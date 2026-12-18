@@ -196,3 +196,27 @@ rewind, run-ahead, or netplay performance.
 Reconciled into v0.6.1: the pulse and noise loudness, audio edge timing, and sound pitch and power-up mixer
 entries are recorded in the v0.6.1 release notes, the [v0.6.1 support ledger](v0.6.1.md) and
 [the state format history](../state-format.md). They remain software-model evidence only.
+
+## Phase 35 — DMG OAM DMA source correction
+
+This section records a software-model correction under D-355 that is pending the v0.6.2 ledger. It
+adds no release qualification.
+
+- Source: the pinned Pan Docs permit OAM DMA source pages `$00–$DF` and describe cartridge ROM
+  (`$0000–$7FFF`) and cartridge RAM (`$A000–$BFFF`) sources. The reproduced retail observation is
+  Super Mario Land 2 (Rev B) on the owner's Steam Deck: an OAM DMA from page `$A1` (cartridge RAM)
+  under the v0.6.1 draft core filled OAM with `$FF`, so every sprite sat off-screen while the
+  background and HUD rendered.
+- Model and execution mode: DMG-CPU-B as a software model, exercised in the DMG and
+  CGB-DMG-compatibility execution modes. This corrects the shared DMA source map; it is not a
+  hardware measurement.
+- Rights: the regression tests use authored in-memory cartridges and the repository's admitted
+  synthetic fixtures. The retail game bytes are not stored; see the phase's `35-DMA-EVIDENCE.md`.
+- Result disposition: one shared OAM DMA source map now reads cartridge ROM and cartridge RAM
+  through the cartridge and keeps `$E000–$FFFF` at `$FF`. `dmg_dma_cart_ram_source`,
+  `dmg_dma_rom_source`, `dmg_dma_source_bounds` and `dma_source_mapping` pass, and the permanent
+  `dmg_dma_source_legacy_mutant` rejects the old `$FF`-only map while `dmg_dma_source_legacy_control`
+  still passes.
+- Intended versioned-ledger destination: `docs/support/v0.6.2.md`.
+
+This section claims no physical DMG evidence and no release qualification.
