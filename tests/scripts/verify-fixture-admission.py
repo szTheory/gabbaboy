@@ -2279,6 +2279,58 @@ def _run_repository_controls() -> int:
         return 7
 
 
+def _run_legacy_admitted_controls() -> int:
+    """Prove the exact-byte legacy allowance admits only its pinned replacement."""
+    project = Path(__file__).resolve().parents[2]
+    pinned = LEGACY_ADMITTED_FIXTURES["cgb-banking"]
+    with tempfile.TemporaryDirectory(prefix="gbb-fixture-admission-legacy-admitted-") as directory:
+        root = Path(directory)
+        _prepare_legacy_tree(root)
+        # The baseline carries the pre-Phase-35 cgb-banking bytes. Replace that fixture with
+        # the pinned bytes read from the project checkout, checking each digest so the control
+        # cannot silently drift from the allowance it exercises.
+        fixture_root = root / "fixtures/cgb-banking"
+        if fixture_root.is_dir():
+            for existing in sorted(fixture_root.rglob("*"), reverse=True):
+                if existing.is_file() or existing.is_symlink():
+                    existing.unlink()
+                else:
+                    existing.rmdir()
+        for path, digest in sorted(pinned.items()):
+            data = (project / path).read_bytes()
+            if sha256(data) != digest:
+                raise Reject("self-test-legacy-admitted-pin", path)
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+
+        controls = 0
+        result = _run_repository_cli(root)
+        if result.returncode != 0 or "PASS: fixture admission repository" not in result.stdout:
+            raise Reject("self-test-legacy-admitted-positive", result.stderr.strip() or result.stdout.strip())
+        controls += 1
+
+        changed_byte_path = "fixtures/cgb-banking/banking.asm"
+        original = (root / changed_byte_path).read_bytes()
+        (root / changed_byte_path).write_bytes(original[:-1] + bytes([original[-1] ^ 0x01]))
+        result = _run_repository_cli(root)
+        (root / changed_byte_path).write_bytes(original)
+        if result.returncode == 0 or "REJECT fixture-admission-required:" not in result.stderr:
+            raise Reject("self-test-legacy-admitted-byte", result.stderr.strip() or
+                         "changed legacy byte was accepted")
+        controls += 1
+
+        extra = root / "fixtures/cgb-banking/unreviewed-extra.bin"
+        extra.write_bytes(b"unreviewed legacy addition\n")
+        result = _run_repository_cli(root)
+        extra.unlink()
+        if result.returncode == 0 or "REJECT fixture-admission-required:" not in result.stderr:
+            raise Reject("self-test-legacy-admitted-file-set", result.stderr.strip() or
+                         "changed legacy file set was accepted")
+        controls += 1
+    return controls
+
+
 def _fixture_entry_count(root: Path, relative: str) -> int:
     """Count a tree's descendant entries without materializing a directory listing."""
     pending = [root / relative]
@@ -2762,9 +2814,10 @@ def self_test() -> None:
     for label, mutate, expected in cases:
         reject_case(label, mutate, expected)
     repository_controls = _run_repository_controls()
+    legacy_admitted_controls = _run_legacy_admitted_controls()
     bounded_controls = _run_bounded_input_controls()
     print(f"PASS: fixture admission self-test positives=2 negative_controls="
-          f"{manifest_controls + notice_overlay_controls + len(cases) + repository_controls + bounded_controls}")
+          f"{manifest_controls + notice_overlay_controls + len(cases) + repository_controls + legacy_admitted_controls + bounded_controls}")
 
 
 def main(argv: list[str] | None = None) -> int:
