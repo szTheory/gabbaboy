@@ -127,7 +127,7 @@ def object_rows(document: Any, key: str, label: str, *, maximum: int = 100) -> l
     return rows
 
 
-def check_run_identity(run: Any, source_sha: str, run_id: int, attempt: int) -> None:
+def check_run_identity(run: Any, source_sha: str, main_head: str | None, run_id: int, attempt: int) -> None:
     require(isinstance(run, dict), "selected workflow run is malformed")
     require(run.get("id") == run_id, "GitHub returned a different workflow run ID")
     require(run.get("run_attempt") == attempt, "requested attempt is not the current workflow run attempt")
@@ -136,11 +136,17 @@ def check_run_identity(run: Any, source_sha: str, run_id: int, attempt: int) -> 
             "run is not from the trusted release-please.yml workflow")
     require("@" not in path or path.endswith("@refs/heads/main"),
             "release-please workflow was not loaded from main")
-    # The manual retry reuses an existing draft and does not prove the same release-created tag effect.
-    # Keep promotion push-only unless that workflow gains an independently verifiable exact-source contract.
-    require(run.get("event") == "push", "only a release-please push run can qualify v0.6.2")
+    event = run.get("event")
+    require(event in ("push", "workflow_dispatch"),
+            "release-please run event is neither push nor workflow_dispatch")
     require(run.get("head_branch") == "main", "release-please run did not execute on main")
-    require(run.get("head_sha") == source_sha, "workflow run head differs from the exact tagged source")
+    if event == "push":
+        require(run.get("head_sha") == source_sha, "workflow run head differs from the exact tagged source")
+    else:
+        # A dispatch retry reuses an existing draft, so bind it to the exact main control-plane state
+        # that produced it instead of to the tagged source.
+        require(main_head is not None and run.get("head_sha") == main_head,
+                "workflow_dispatch run head is not the current main head")
     require(run.get("status") == "completed" and run.get("conclusion") == "success",
             "release-please workflow run did not complete successfully")
     repo = run.get("repository")
@@ -151,7 +157,8 @@ def check_run_identity(run: Any, source_sha: str, run_id: int, attempt: int) -> 
             "workflow run head is from a fork or unknown repository")
 
 
-def check_run_list(document: Any, source_sha: str, run_id: int, attempt: int) -> None:
+def check_run_list(document: Any, source_sha: str, run_head: str, event: str,
+                   run_id: int, attempt: int) -> None:
     rows = object_rows(document, "workflow_runs", "release-please run list")
     for row in rows:
         require(type(row.get("id")) is int and row["id"] > 0
@@ -162,15 +169,27 @@ def check_run_list(document: Any, source_sha: str, run_id: int, attempt: int) ->
     matches = [row for row in rows if row.get("id") == run_id]
     require(len(matches) == 1, "selected run is absent or duplicated in the live release-please run list")
     listed = matches[0]
-    require(listed.get("run_attempt") == attempt and listed.get("head_sha") == source_sha
-            and listed.get("event") == "push" and listed.get("head_branch") == "main",
-            "live run list does not bind this attempt to the exact main push")
+    if event == "push":
+        require(listed.get("run_attempt") == attempt and listed.get("head_sha") == source_sha
+                and listed.get("event") == "push" and listed.get("head_branch") == "main",
+                "live run list does not bind this attempt to the exact main push")
 
-    same_source = [row for row in rows if row.get("head_sha") == source_sha]
-    require(bool(same_source), "no live release-please run is recorded for the tagged source")
-    newest = max(same_source, key=lambda row: row.get("id", 0) if type(row.get("id")) is int else 0)
-    require(newest.get("id") == run_id,
-            "a newer release-please run exists for this source; the supplied success is stale")
+        same_source = [row for row in rows if row.get("head_sha") == source_sha]
+        require(bool(same_source), "no live release-please run is recorded for the tagged source")
+        newest = max(same_source, key=lambda row: row.get("id", 0) if type(row.get("id")) is int else 0)
+        require(newest.get("id") == run_id,
+                "a newer release-please run exists for this source; the supplied success is stale")
+    else:
+        require(listed.get("run_attempt") == attempt and listed.get("head_sha") == run_head
+                and listed.get("event") == "workflow_dispatch" and listed.get("head_branch") == "main",
+                "live run list does not bind this attempt to the exact main workflow_dispatch retry")
+        # The API cannot express "same tag/release", so require this to be the newest completed
+        # dispatch run on main: a later retry would supersede the supplied success.
+        completed = [row for row in rows if row.get("status") == "completed"]
+        require(bool(completed), "no completed workflow_dispatch run is recorded on main")
+        newest = max(completed, key=lambda row: row.get("id", 0) if type(row.get("id")) is int else 0)
+        require(newest.get("id") == run_id,
+                "a newer completed workflow_dispatch run exists on main; the supplied success is stale")
 
 
 def check_active_runs() -> None:
@@ -182,7 +201,7 @@ def check_active_runs() -> None:
             raise Refusal("another release-please run is active and could change the qualified draft")
 
 
-def check_final_job(document: Any, source_sha: str, run_id: int, attempt: int) -> None:
+def check_final_job(document: Any, run_head: str, run_id: int, attempt: int) -> None:
     jobs = object_rows(document, "jobs", "attempt jobs")
     matches = [job for job in jobs if isinstance(job.get("name"), str)
                and job["name"].split(" / ")[-1] == FINAL_JOB]
@@ -190,7 +209,7 @@ def check_final_job(document: Any, source_sha: str, run_id: int, attempt: int) -
     job = matches[0]
     require(job.get("run_id") == run_id and job.get("run_attempt") == attempt,
             "final qualification job belongs to a different run or attempt")
-    require(job.get("head_sha") == source_sha and job.get("head_branch") == "main",
+    require(job.get("head_sha") == run_head and job.get("head_branch") == "main",
             "final qualification job is not bound to a main source head")
     require(job.get("status") == "completed" and job.get("conclusion") == "success",
             "final downloaded-byte qualification job did not succeed")
@@ -207,7 +226,7 @@ def check_final_job(document: Any, source_sha: str, run_id: int, attempt: int) -
             "the v0.6.2 publication step was not skipped")
 
 
-def check_platform_jobs(document: Any, source_sha: str, run_id: int, attempt: int) -> None:
+def check_platform_jobs(document: Any, run_head: str, run_id: int, attempt: int) -> None:
     jobs = object_rows(document, "jobs", "attempt jobs")
     for caller, verdict_job in PLATFORM_JOBS:
         label = f"{caller} / {verdict_job}"
@@ -216,13 +235,13 @@ def check_platform_jobs(document: Any, source_sha: str, run_id: int, attempt: in
         require(len(matches) == 1, f"platform verdict job is absent or duplicated: {label}")
         job = matches[0]
         require(job.get("run_id") == run_id and job.get("run_attempt") == attempt
-                and job.get("head_sha") == source_sha and job.get("head_branch") == "main",
+                and job.get("head_sha") == run_head and job.get("head_branch") == "main",
                 f"platform verdict job is not bound to this source and attempt: {label}")
         require(job.get("status") == "completed" and job.get("conclusion") == "success",
                 f"platform verdict job did not succeed: {label}")
 
 
-def check_inventory_artifact(document: Any, source_sha: str, run_id: int, attempt: int) -> str:
+def check_inventory_artifact(document: Any, run_head: str, run_id: int, attempt: int) -> str:
     artifacts = object_rows(document, "artifacts", "run artifact list")
     name = f"{INVENTORY_PREFIX}-{run_id}-{attempt}"
     matches = [artifact for artifact in artifacts if artifact.get("name") == name]
@@ -235,8 +254,8 @@ def check_inventory_artifact(document: Any, source_sha: str, run_id: int, attemp
     require(artifact.get("expired") is False, "the exact attempt inventory artifact has expired")
     origin = artifact.get("workflow_run")
     require(isinstance(origin, dict) and origin.get("id") == run_id
-            and origin.get("head_sha") == source_sha and origin.get("head_branch") == "main",
-            "inventory artifact was not produced by this exact source run")
+            and origin.get("head_sha") == run_head and origin.get("head_branch") == "main",
+            "inventory artifact was not produced by this exact run")
     origin_attempt = origin.get("run_attempt")
     require(origin_attempt is None or origin_attempt == attempt,
             "inventory artifact provenance names another run attempt")
@@ -335,9 +354,9 @@ def verify_pre_publish_assets(assets: list[dict[str, Any]], inventory_path: Path
     return inventory
 
 
-def download_inventory(run_id: int, attempt: int, source_sha: str, scratch: Path) -> Path:
+def download_inventory(run_id: int, attempt: int, run_head: str, scratch: Path) -> Path:
     artifact_list = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/artifacts?per_page=100")
-    name = check_inventory_artifact(artifact_list, source_sha, run_id, attempt)
+    name = check_inventory_artifact(artifact_list, run_head, run_id, attempt)
     target = scratch / "attempt-inventory"
     target.mkdir()
     bounded_command(["gh", "run", "download", str(run_id), "--repo", REPOSITORY,
@@ -351,22 +370,37 @@ def download_inventory(run_id: int, attempt: int, source_sha: str, scratch: Path
     return files[0]
 
 
-def read_workflow_evidence(source_sha: str, run_id: int, attempt: int) -> None:
+def read_workflow_evidence(source_sha: str, run_id: int, attempt: int) -> str:
     run = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}")
-    check_run_identity(run, source_sha, run_id, attempt)
-    run_list = gh_json(
-        f"repos/{REPOSITORY}/actions/workflows/release-please.yml/runs?branch=main&head_sha={source_sha}&per_page=100")
-    check_run_list(run_list, source_sha, run_id, attempt)
+    require(isinstance(run, dict), "selected workflow run is malformed")
+    run_head = run.get("head_sha")
+    event = run.get("event")
+    main_head: str | None = None
+    if event == "workflow_dispatch":
+        main_doc = gh_json(f"repos/{REPOSITORY}/commits/main")
+        require(isinstance(main_doc, dict) and isinstance(main_doc.get("sha"), str),
+                "current main head response is malformed")
+        main_head = main_doc["sha"]
+    check_run_identity(run, source_sha, main_head, run_id, attempt)
+    if event == "push":
+        runs_endpoint = (f"repos/{REPOSITORY}/actions/workflows/release-please.yml/runs"
+                         f"?branch=main&head_sha={source_sha}&per_page=100")
+    else:
+        runs_endpoint = (f"repos/{REPOSITORY}/actions/workflows/release-please.yml/runs"
+                         f"?branch=main&event=workflow_dispatch&per_page=100")
+    run_list = gh_json(runs_endpoint)
+    check_run_list(run_list, source_sha, run_head, event, run_id, attempt)
     check_active_runs()
     jobs = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
-    check_final_job(jobs, source_sha, run_id, attempt)
-    check_platform_jobs(jobs, source_sha, run_id, attempt)
+    check_final_job(jobs, run_head, run_id, attempt)
+    check_platform_jobs(jobs, run_head, run_id, attempt)
+    return run_head
 
 
 def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt_path: Path) -> tuple[dict[str, Any], str]:
-    read_workflow_evidence(source_sha, run_id, attempt)
+    run_head = read_workflow_evidence(source_sha, run_id, attempt)
     with tempfile.TemporaryDirectory(prefix="gabbaboy-promote-draft.") as temporary:
-        inventory_path = download_inventory(run_id, attempt, source_sha, Path(temporary))
+        inventory_path = download_inventory(run_id, attempt, run_head, Path(temporary))
         release, assets, tag_sha = read_release(release_id)
         require(release.get("draft") is True, "the exact release is already public or no longer a draft")
         require(tag_sha == source_sha, "the current v0.6.2 tag moved from the exact tagged source")
@@ -441,7 +475,7 @@ def run_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-sha", help="full tagged source commit (v0.6.2 only)")
     parser.add_argument("--release-id", help="existing v0.6.2 GitHub draft release ID")
-    parser.add_argument("--run-id", help="successful release-please.yml push/main run ID")
+    parser.add_argument("--run-id", help="successful release-please.yml push or workflow_dispatch/main run ID")
     parser.add_argument("--attempt", help="exact successful workflow run attempt")
     parser.add_argument("--deck-receipt", type=Path,
                         help="owner acceptance JSON outside the repository with owner-only file permissions")
@@ -504,6 +538,8 @@ if args[:1] == ["api"] and len(args) == 2:
         emit(state["releases"])
     elif endpoint == state["tag_endpoint"]:
         emit({"sha": state["tag_sha"]})
+    elif endpoint == state["main_endpoint"]:
+        emit({"sha": state["main_head_sha"]})
     elif endpoint == state["assets_endpoint"]:
         emit(state["assets"])
     else:
@@ -539,6 +575,7 @@ def self_test() -> int:
         return {"name": name, "id": asset_id, "digest": f"sha256:{digest}"}
 
     source_sha = "a" * 40
+    dispatch_head = "e" * 40
     archive_digest = "b" * 64
     run_id, attempt, release_id = 41001, 2, 52001
     repo = REPOSITORY
@@ -586,23 +623,37 @@ def self_test() -> int:
     def fixture(directory: Path, *, source: str = source_sha, run_attempt: int = attempt,
                 deck_digest: str = archive_digest, hardware: dict[str, Any] | None = None,
                 stale_asset: bool = False, stale_run: bool = False,
-                job_source: str = source_sha, moved_tag: bool = False,
+                job_source: str | None = None, moved_tag: bool = False,
                 already_published: bool = False, duplicate_release_tag: bool = False,
                 listed_draft_mismatch: bool = False,
                 platform_defect: tuple[str, str] | None = None,
-                receipt_override: dict[str, Any] | None = None) -> tuple[dict[str, Any], Path, dict[str, str]]:
+                receipt_override: dict[str, Any] | None = None,
+                event: str = "push", run_head: str | None = None,
+                main_head: str | None = None, artifact_head: str | None = None,
+                inventory_override: dict[str, Any] | None = None,
+                final_job_attempt: int | None = None,
+                platform_job_attempt: int | None = None,
+                newer_dispatch: bool = False) -> tuple[dict[str, Any], Path, dict[str, str]]:
         directory.mkdir(parents=True, exist_ok=True)
+        if run_head is None:
+            run_head = source
+        if main_head is None:
+            main_head = run_head
+        if job_source is None:
+            job_source = run_head
         live_rows = json.loads(json.dumps(rows))
         if stale_asset:
             live_rows[0]["digest"] = "sha256:" + "f" * 64
         run_doc = json.loads(json.dumps(run))
         run_doc["run_attempt"] = run_attempt
+        run_doc["event"] = event
+        run_doc["head_sha"] = run_head
         run_list_rows = [json.loads(json.dumps(run_doc))]
         if stale_run:
             run_list_rows.append({**run_doc, "id": run_id + 1, "run_attempt": 1})
+        if newer_dispatch:
+            run_list_rows.append({**run_doc, "id": run_id + 1, "run_attempt": 1, "status": "completed"})
         receipt_doc = json.loads(json.dumps(receipt))
-        run_doc["head_sha"] = source
-        run_list_rows[0]["head_sha"] = source
         receipt_doc["source_sha"] = source
         receipt_doc["archive_sha256"] = deck_digest
         if hardware:
@@ -612,10 +663,19 @@ def self_test() -> int:
         receipt_file = directory / "private-owner-receipt.json"
         receipt_file.write_text(json.dumps(receipt_doc))
         receipt_file.chmod(0o600)
+        inventory_doc = json.loads(json.dumps(inventory))
+        if inventory_override:
+            inventory_doc.update(inventory_override)
         inventory_file = directory / "pre-publish-inventory.json"
-        inventory_file.write_text(json.dumps(inventory))
+        inventory_file.write_text(json.dumps(inventory_doc))
         jobs_doc = json.loads(json.dumps(jobs))
-        jobs_doc["jobs"][0]["head_sha"] = job_source
+        for job in jobs_doc["jobs"]:
+            job["head_sha"] = job_source
+        if final_job_attempt is not None:
+            jobs_doc["jobs"][0]["run_attempt"] = final_job_attempt
+        if platform_job_attempt is not None:
+            for job in jobs_doc["jobs"][1:]:
+                job["run_attempt"] = platform_job_attempt
         if platform_defect:
             verdict_job, defect = platform_defect
             target = next(job for job in jobs_doc["jobs"] if job["name"].endswith(" / " + verdict_job))
@@ -632,12 +692,23 @@ def self_test() -> int:
         release_rows = [listed_release]
         if duplicate_release_tag:
             release_rows.append({**listed_release, "id": release_id + 1})
+        artifacts_doc = json.loads(json.dumps(artifacts))
+        artifacts_doc["artifacts"][0]["workflow_run"]["head_sha"] = (
+            run_head if artifact_head is None else artifact_head)
+        if event == "push":
+            runs_endpoint = (f"repos/{repo}/actions/workflows/release-please.yml/runs"
+                             f"?branch=main&head_sha={source_sha}&per_page=100")
+        else:
+            runs_endpoint = (f"repos/{repo}/actions/workflows/release-please.yml/runs"
+                             f"?branch=main&event=workflow_dispatch&per_page=100")
         state = {
             "repository": repo, "tag": tag, "source_sha": source_sha, "run_id": run_id,
             "attempt": attempt, "release_id": release_id, "artifact_name": artifact_name,
             "inventory_file": str(inventory_file), "mutations": [],
             "run_endpoint": f"repos/{repo}/actions/runs/{run_id}",
-            "runs_endpoint": f"repos/{repo}/actions/workflows/release-please.yml/runs?branch=main&head_sha={source_sha}&per_page=100",
+            "runs_endpoint": runs_endpoint,
+            "main_endpoint": f"repos/{repo}/commits/main",
+            "main_head_sha": main_head,
             "active_endpoints": {status: f"repos/{repo}/actions/workflows/release-please.yml/runs?branch=main&status={status}&per_page=100"
                                  for status in ("in_progress", "queued", "waiting", "requested", "pending")},
             "jobs_endpoint": f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
@@ -652,7 +723,7 @@ def self_test() -> int:
             "active": {status: {"total_count": 0, "workflow_runs": []}
                        for status in ("in_progress", "queued", "waiting", "requested", "pending")},
             "jobs": jobs_doc,
-            "artifacts": json.loads(json.dumps(artifacts)),
+            "artifacts": artifacts_doc,
             "release": release_doc, "releases": release_rows, "assets": live_rows,
         }
         state_file = directory / "stub-state.json"
@@ -686,6 +757,12 @@ def self_test() -> int:
                 "self-test positive read-only draft check failed")
         checks += 1
 
+        dispatch = {"event": "workflow_dispatch", "run_head": dispatch_head, "main_head": dispatch_head}
+        status, output, state = invoke(root / "positive-dispatch", **dispatch)
+        require(status == 0 and "read-only" in output and state["mutations"] == [],
+                "self-test positive dispatch read-only draft check failed")
+        checks += 1
+
         controls = (
             ("wrong source", {"source": "c" * 40}, "exact tagged source"),
             ("wrong run attempt", {"run_attempt": attempt + 1}, "current workflow run attempt"),
@@ -713,18 +790,57 @@ def self_test() -> int:
               for _caller, verdict_job in PLATFORM_JOBS
               for defect in ("absent", "skipped", "failure")),
         )
+        dispatch_controls = (
+            ("dispatch head is not main head",
+             {**dispatch, "run_head": "d" * 40, "main_head": dispatch_head},
+             "not the current main head"),
+            ("unsupported run event", {"event": "schedule", "run_head": source_sha},
+             "neither push nor workflow_dispatch"),
+            ("dispatch artifact origin head", {**dispatch, "artifact_head": "d" * 40},
+             "not produced by this exact run"),
+            ("dispatch inventory source", {**dispatch, "inventory_override": {"source_sha": "d" * 40}},
+             "source_sha differs from this publication attempt"),
+            ("dispatch inventory release id",
+             {**dispatch, "inventory_override": {"release_id": release_id + 1}},
+             "release_id differs from this publication attempt"),
+            ("dispatch inventory run id", {**dispatch, "inventory_override": {"run_id": run_id + 1}},
+             "run_id differs from this publication attempt"),
+            ("dispatch inventory attempt",
+             {**dispatch, "inventory_override": {"run_attempt": attempt + 1}},
+             "run_attempt differs from this publication attempt"),
+            ("dispatch final job attempt", {**dispatch, "final_job_attempt": attempt + 1},
+             "final qualification job belongs to a different run or attempt"),
+            ("dispatch platform job attempt", {**dispatch, "platform_job_attempt": attempt + 1},
+             "platform verdict job is not bound"),
+            ("dispatch release already public", {**dispatch, "already_published": True}, "already public"),
+            ("dispatch moved tag", {**dispatch, "moved_tag": True}, "tag moved"),
+            ("dispatch receipt digest", {**dispatch, "deck_digest": "f" * 64},
+             "owner Deck receipt archive digest"),
+            ("newer dispatch run", {**dispatch, "newer_dispatch": True},
+             "newer completed workflow_dispatch run"),
+        )
         for index, (label, options, expected) in enumerate(controls):
             status, output, state = invoke(root / f"negative-{index}", **options)
             require(status == 1 and expected in output and state["mutations"] == [],
                     f"self-test did not safely reject {label}: {output.strip()}")
             checks += 1
+        for index, (label, options, expected) in enumerate(dispatch_controls):
+            status, output, state = invoke(root / f"negative-dispatch-{index}", **options)
+            require(status == 1 and expected in output and state["mutations"] == [],
+                    f"self-test did not safely reject {label}: {output.strip()}")
+            checks += 1
 
-        status, output, state = invoke(root / "publish", "--publish")
         expected_edit = ["api", "--method", "PATCH", f"repos/{repo}/releases/{release_id}",
                          "-F", "draft=false"]
+        status, output, state = invoke(root / "publish", "--publish")
         require(status == 0 and "published and byte-verified" in output
                 and state["mutations"] == [expected_edit] and state["release"]["draft"] is False,
                 "self-test explicit publication did not perform one stub-only edit and read it back")
+        checks += 1
+        status, output, state = invoke(root / "publish-dispatch", "--publish", **dispatch)
+        require(status == 0 and "published and byte-verified" in output
+                and state["mutations"] == [expected_edit] and state["release"]["draft"] is False,
+                "self-test dispatch publication did not perform one stub-only edit and read it back")
         checks += 1
         state, receipt_file, environment = fixture(root / "repeat-state")
         state["release"]["draft"] = False
@@ -742,7 +858,8 @@ def self_test() -> int:
                 and repeated_state["mutations"] == [], "self-test did not refuse a repeated publish")
         checks += 1
 
-    print(f"PASS: promotion stub controls checks={checks} rejected_controls={len(controls) + 1}")
+    rejected_controls = len(controls) + len(dispatch_controls) + 1
+    print(f"PASS: promotion stub controls checks={checks} rejected_controls={rejected_controls}")
     return 0
 
 
