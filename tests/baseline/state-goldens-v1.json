@@ -1,5 +1,5 @@
 {
-  "behavior_version": 6,
+  "behavior_version": 7,
   "fixtures": [
     {
       "cartridge": "ROM-only",
@@ -8,7 +8,7 @@
       "mode": "DMG",
       "profile": "DMG-CPU-B",
       "rom_sha256": "a6d1cb7aaf9875cb0ad993277bf9444f5da7d18c08f0c40913758020d07d8f01",
-      "state_sha256": "71b82b2b22afaa066d2bc41b667da9c49ae81ad7da534218713c6f623e23451f",
+      "state_sha256": "1be5932d0bf6c2f1713be697af14830b5ddb659936c4d13f498aa4e2ecd4646a",
       "state_size": 189682
     },
     {
@@ -18,7 +18,7 @@
       "mode": "CGB-DMG-compatibility",
       "profile": "CGB-CPU-E",
       "rom_sha256": "c87524914199e887ecfb506e80fa90fcbcf46687206e3a0fc9039f3275fc0880",
-      "state_sha256": "fcbe7219d055db8ac18225c257904424a83588e90ef279cf24f575673b29fdf9",
+      "state_sha256": "69fd65db54ba2f7f1e42d0a90668e0b6bdd9a3719605b2c0df6787aecc9f9b11",
       "state_size": 197874
     },
     {
@@ -28,7 +28,7 @@
       "mode": "CGB-native",
       "profile": "CGB-CPU-E",
       "rom_sha256": "cc255a699eab2027298709ea6aa438a6e57392c19f1b672513d291beaf56c22b",
-      "state_sha256": "d0fdabfeb620ab6165244fd6a85fdb7575699df72beae6bb1f6719789babadf1",
+      "state_sha256": "3f986123dcb468f038d15abd82d097c876c72081114df3b5c07e6ce8d8996757",
       "state_size": 197874
     }
   ],

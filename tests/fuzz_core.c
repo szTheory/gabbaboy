@@ -23,7 +23,7 @@
 #define FUZZ_STATE_RAM_BYTES 8192u
 #define FUZZ_STATE_HEADER_BYTES 64u
 #define FUZZ_STATE_FORMAT_VERSION 2u
-#define FUZZ_STATE_BEHAVIOR_VERSION 6u
+#define FUZZ_STATE_BEHAVIOR_VERSION 7u
 #define FUZZ_STATE_WIRE_LIMIT 524352u
 #define FUZZ_STATE_INSTANCE_BYTES_LIMIT (1024u * 1024u)
 #define FUZZ_STATE_OPERATION_LIMIT 16u
@@ -1244,7 +1244,7 @@ int gbb_fuzz_state_one_input(const uint8_t *data, size_t size) {
                            state_size - FUZZ_STATE_HEADER_BYTES &&
                        fuzz_state_read_u16le(snapshot + 4u) == FUZZ_STATE_FORMAT_VERSION &&
                        fuzz_state_read_u16le(snapshot + 14u) == FUZZ_STATE_BEHAVIOR_VERSION,
-                       "state semantic fixture is not the qualified format-2/2 body");
+                       "state semantic fixture is not the qualified format-2/behavior-7 body");
     const size_t body_size = state_size - FUZZ_STATE_HEADER_BYTES;
     FUZZ_STATE_REQUIRE(FUZZ_STATE_BODY_OFFSET_AUDIO_HPF_OUTPUT + 8u <= body_size &&
                        FUZZ_STATE_BODY_OFFSET_RTC_SYNC + 8u <= body_size &&
