@@ -541,3 +541,8 @@ cartridge RAM through the cartridge, so the serialized OAM and in-flight DMA
 state can follow cartridge bytes for the same guest execution. Format 2/behavior
 6 states are refused as unsupported before their body is parsed or applied.
 Battery saves remain the cross-version persistence path.
+
+Release 0.6.2 advances the release token and keeps format version 2 and behavior
+version 7. Native states load in the exact release and game that wrote them, so
+states from the v0.6.1 draft are refused. Battery saves keep their existing
+persistence format and carry over.
