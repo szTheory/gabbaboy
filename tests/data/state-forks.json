@@ -1287,7 +1287,7 @@
     },
     {
       "path": "fixtures/cgb-banking/manifest.json",
-      "sha256": "99777e6c8ea35df41c25dab2c9e68d72ba3e7255bf174373492d7c2dd5d2cb2d",
+      "sha256": "7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcc",
       "rom_rows": 2
     },
     {
