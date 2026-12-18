@@ -136,7 +136,7 @@ def identity_at_revision(repo: Path, rev: str) -> tuple[str, str]:
 RELEASE_VERSION, LEDGER = tree_identity(DEFAULT_ROOT)
 LEDGER_VERSION = LEDGER.rsplit("/v", 1)[1].removesuffix(".md")
 # The release guide preserves the reviewed v0.4 publication contract.
-RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1"} else LEDGER_VERSION
+RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2"} else LEDGER_VERSION
 ABSENCE_STATEMENT = "No CGB game-level evidence exists"
 ABSENCE_SENTENCE = "No CGB game-level evidence exists."
 
@@ -2338,6 +2338,10 @@ def check_release_notes(path: Path, root: Path = DEFAULT_ROOT, rev: str | None =
         require(support.V061_PITCH_SENTENCE in text, "release-notes-pitch-correction-missing")
         require(support.V061_UNPUBLISHED_SENTENCE in text, "release-notes-unpublished-draft-missing")
         checks += 2
+    if version == "0.6.2":
+        support = support_ledger_module()
+        require(support.V062_SPRITE_SENTENCE in text, "release-notes-sprite-correction-missing")
+        checks += 1
     require(HOST_POSIX_SENTENCE in raw and HOST_POSIX_VISIBLE in text,
             "release-notes-host-posix-missing")
     checks += 1
@@ -2724,7 +2728,36 @@ def release_notes_self_test_fixture(root: Path, repo: Path, rev: str | None,
     if version == "0.6.1":
         support = support_ledger_module()
         fixture += f"\n{support.V061_PITCH_SENTENCE}\n{support.V061_UNPUBLISHED_SENTENCE}\n"
+    if version == "0.6.2":
+        fixture += f"\n{support_ledger_module().V062_SPRITE_SENTENCE}\n"
     return fixture
+
+
+def check_release_notes_v062_control(root: Path, repo: Path = DEFAULT_ROOT) -> tuple[int, int]:
+    """Prove the v0.6.2 release-note contract accepts its sentence and rejects an omission.
+
+    This runs independently of the tree version so the control is exercised before the
+    v0.6.2 version bump, while the tree still identifies itself as 0.6.1.
+    """
+    valid = release_notes_self_test_fixture(root, repo, None, "0.6.2", "docs/support/v0.6.2.md")
+    sentence = support_ledger_module().V062_SPRITE_SENTENCE
+    require(sentence in valid, "release-notes-v062-fixture-missing-sentence")
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-v062-notes-") as temp:
+        notes = Path(temp) / "release-notes.md"
+        write_lf(notes, valid)
+        try:
+            check_release_notes(notes, root, None, repo, "0.6.2")
+        except ContractError as error:
+            raise ContractError(f"release-notes-v062-positive-refused:{error}") from error
+        write_lf(notes, valid.replace(sentence, "", 1))
+        try:
+            check_release_notes(notes, root, None, repo, "0.6.2")
+        except ContractError as error:
+            require("release-notes-sprite-correction-missing" in str(error),
+                    f"release-notes-v062-control-wrong-reason:{error}")
+        else:
+            raise ContractError("negative-control-not-rejected:release-notes-v062-sprite-omission")
+    return 1, 1
 
 
 def run_self_test_release_notes(root: Path = DEFAULT_ROOT,
@@ -3007,13 +3040,14 @@ def run_self_test_release_notes(root: Path = DEFAULT_ROOT,
     require(tuple(executed_case_ids) == expected_selected,
             "release-notes-case-shard-execution-mismatch")
 
+    _v062_positives, v062_controls = check_release_notes_v062_control(root, repo)
     if DOCS_SELF_TEST_SHARD is None:
         selected_negative_controls = sum(kind == "negative" for _case_id, kind, _reason, _content
                                          in selected_cases)
-        return selected_negative_controls, selected_negative_controls
+        return selected_negative_controls + v062_controls, selected_negative_controls + v062_controls
     selected_negative_controls = sum(kind == "negative" for _case_id, kind, _reason, _content
                                      in selected_cases)
-    return selected_negative_controls, selected_negative_controls
+    return selected_negative_controls + v062_controls, selected_negative_controls + v062_controls
 
 
 def run_self_test_release_notes_v04(root: Path = DEFAULT_ROOT,

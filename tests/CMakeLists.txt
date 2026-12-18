@@ -1786,7 +1786,7 @@ if(PROJECT_VERSION STREQUAL "0.3.0")
   set(gbb_release_disclosure_expected_ledgers 3)
 elseif(PROJECT_VERSION STREQUAL "0.4.0")
   set(gbb_release_disclosure_expected_ledgers 4)
-elseif(PROJECT_VERSION MATCHES "^0\\.(5\\.0|6\\.[01])$")
+elseif(PROJECT_VERSION MATCHES "^0\\.(5\\.0|6\\.[012])$")
   # These releases check the three retained ledgers and the current tree ledger.
   set(gbb_release_disclosure_expected_ledgers 4)
 else()
