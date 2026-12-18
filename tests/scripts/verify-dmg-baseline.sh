@@ -13,6 +13,7 @@ build_dir="$root/build"
 mode=check
 junit=""
 inventory=""
+exclude=""
 
 usage() {
   echo "Usage: $0 [--build-dir DIR] [--print-candidate | --junit FILE --inventory core|player]" >&2
@@ -25,6 +26,7 @@ while [[ $# -gt 0 ]]; do
     --print-candidate) mode=print-candidate; shift ;;
     --junit) [[ $# -ge 2 ]] || usage; mode=junit; junit=$2; shift 2 ;;
     --inventory) [[ $# -ge 2 ]] || usage; inventory=$2; shift 2 ;;
+    --exclude-regex) [[ $# -ge 2 ]] || usage; exclude=$2; shift 2 ;;
     *) usage ;;
   esac
 done
@@ -51,6 +53,7 @@ if [[ "$mode" != junit ]]; then
   args+=("-DGBB_RUNNER=$(native_path "$runner")" "-DGBB_MEASURE=$(native_path "$measure")")
 else
   args+=("-DGBB_JUNIT=$(native_path "$junit")" "-DGBB_INVENTORY=$inventory")
+  if [[ -n "$exclude" ]]; then args+=("-DGBB_JUNIT_EXCLUDE=$exclude"); fi
 fi
 
 exec "${CMAKE:-cmake}" "${args[@]}" -P "$(native_path "$root")/cmake/VerifyDmgBaseline.cmake"

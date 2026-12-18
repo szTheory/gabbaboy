@@ -1083,6 +1083,9 @@ add_test(NAME dmg_dma_source_legacy_mutant
     -DGBB_EXPECT_CODE=1
     "-DGBB_EXPECT_REGEX=assertion at line [0-9]+: events.1..value == 16u"
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
+# This negative control is expected to fail its assertion and return before freeing the instance,
+# so a sanitizer leak at exit would replace the assertion output the regex checks.
+set_tests_properties(dmg_dma_source_legacy_mutant PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
 add_test(NAME dmg_dma_source_legacy_control
   COMMAND ${CMAKE_COMMAND}
     "-DGBB_CMD=$<TARGET_FILE:test_dma_mutant>;dma_progress"
