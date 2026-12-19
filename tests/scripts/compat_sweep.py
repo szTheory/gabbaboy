@@ -450,9 +450,20 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
 
 
 def write_ledger(state_dir, ledger, date):
+    """Write a run's private ledger without overwriting an earlier run's ledger.
+
+    The corpus date names the baseline, but a second sweep on the same date must not destroy the
+    first sweep's per-cart evidence (the ratchet's previous ledger). A free `-N` suffix is chosen
+    so the prior file is byte-identical after the run.
+    """
     state_dir = pathlib.Path(state_dir)
     state_dir.mkdir(parents=True, exist_ok=True)
-    path = state_dir / ("ledger-%s.json" % date)
+    base = "ledger-%s" % date
+    path = state_dir / (base + ".json")
+    suffix = 2
+    while path.exists():
+        path = state_dir / ("%s-%d.json" % (base, suffix))
+        suffix += 1
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(temporary, path)
@@ -815,6 +826,16 @@ def self_test_sweep():
         ledger_b = json.loads((root / "state-b" / ("ledger-%s.json" % second["corpus"]["date"]))
                               .read_text())
         require(ledger_a["carts"] == ledger_b["carts"], "two runs disagreed on the bitmaps")
+
+        # A second run in the same state dir leaves the prior ledger byte-identical and writes a
+        # distinct ledger, so a same-date re-sweep cannot destroy the ratchet's baseline.
+        first_ledger = root / "state-a" / ("ledger-%s.json" % first["corpus"]["date"])
+        first_bytes = first_ledger.read_bytes()
+        run_sweep(config_for(root / "state-a"), root / "report-a2.json", core, runner, repo=repo)
+        require(first_ledger.read_bytes() == first_bytes,
+                "a second run overwrote the prior ledger")
+        require(any((root / "state-a").glob("ledger-*-2.json")),
+                "a second run did not write a distinct ledger")
 
         # 5. A runner that raises leaves no report and no new ledger.
         def broken(core_path, rom_path, work, frames, timeout, sustained_frames):
