@@ -193,6 +193,13 @@ jobs:
         run: |
           mkdir -p build/package-prefix
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$STATE_PIN_BASE"
+      - name: Check the DMG baseline name set
+        shell: bash
+        run: |
+          # A name-set mismatch answers about two seconds after Configure, before Build; the late JUnit
+          # check stays authoritative. The distinct path cannot collide with the Phase 28 capture below.
+          ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
+          bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform posix --exclude-regex "$DOCS_CONTROLS_EXCLUDE"
       - name: Resolve the per-test budget base commit
         id: budget_base
         env:
