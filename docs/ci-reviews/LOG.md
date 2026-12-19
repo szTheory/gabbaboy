@@ -31,3 +31,4 @@ controls are relevant. `--check-docs-inputs` is unchanged and still covers every
 |---|---|---|---|---|---|---|
 | 50421556897 | 2026-12-19 | 34.8 min | 33.9 min | linux-asan-ubsan-tests (33.9 min) | Run and verify nonempty test inventory shard (1939 s) | taken |
 | 50365700142 | 2026-12-19 | deferred | deferred | deferred | deferred | declined: job timestamps are null in the GitHub API response |
+| 50461242328 | 2026-12-19 | 29.6 min | 28.0 min | linux-asan-ubsan-tests (28.0 min) | Run and verify nonempty test inventory shard (1605 s) | taken |
