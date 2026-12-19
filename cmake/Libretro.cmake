@@ -53,3 +53,42 @@ if(GABBABOY_BUILD_LIBRETRO)
     SUFFIX ".so"
     OUTPUT_NAME "gabbaboy_libretro")
 endif()
+
+# The portable, test-only module. The owner's private corpus lives on macOS but the release module
+# above is a Linux-only ELF, so measurement needs a loadable module on the host running the sweep.
+# This target compiles the same adapter with the test seams and the core source directly. It is
+# never a release artifact: it carries none of the release-only linker flags, and the release
+# target and its Linux guard are unchanged.
+option(GABBABOY_BUILD_LIBRETRO_TEST "Build the portable test-only libretro module" OFF)
+
+if(GABBABOY_BUILD_LIBRETRO_TEST)
+  if(WIN32)
+    message(FATAL_ERROR "GABBABOY_BUILD_LIBRETRO_TEST is not supported on Windows")
+  endif()
+  if(APPLE)
+    set(GBB_LIBRETRO_TEST_SUFFIX ".dylib")
+  else()
+    set(GBB_LIBRETRO_TEST_SUFFIX ".so")
+  endif()
+
+  add_library(gabbaboy_libretro_test MODULE
+    "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c"
+    "${PROJECT_SOURCE_DIR}/src/player/catch_up_policy.c"
+    "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c"
+    "${PROJECT_SOURCE_DIR}/tests/libretro-lane/test_module_stubs.c")
+  target_include_directories(gabbaboy_libretro_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/include"
+    "${PROJECT_SOURCE_DIR}/src/libretro"
+    "${PROJECT_SOURCE_DIR}/src/player"
+    "${PROJECT_SOURCE_DIR}/src/core")
+  target_compile_features(gabbaboy_libretro_test PRIVATE c_std_17)
+  target_compile_definitions(gabbaboy_libretro_test PRIVATE
+    GABBABOY_LIBRETRO_TEST=1
+    GABBABOY_LIBRETRO_VERSION="${PROJECT_VERSION}")
+  set_target_properties(gabbaboy_libretro_test PROPERTIES
+    C_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON
+    PREFIX ""
+    SUFFIX "${GBB_LIBRETRO_TEST_SUFFIX}"
+    OUTPUT_NAME "gabbaboy_libretro_test")
+endif()

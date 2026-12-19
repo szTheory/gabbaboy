@@ -166,6 +166,27 @@ read -r -p 'Private backup directory: ' BACKUP_DIR
 cp -p -- "$BACKUP_DIR/es_systems.xml" "$ES_SYSTEMS"
 ```
 
+## Latency measurement
+
+The Phase 37 responsiveness harness can run once on the Deck to measure frame pacing,
+input-to-frame, input-to-audio and timer cadence against the installed core. Keep the five files
+together under `tests/scripts/` (`compat_deck.py`, `compat_sweep.py`, `compat_ladder.py`,
+`authored_carts.py`, `libretro-startup-lane.py`); the line-72 cart is generated in memory, so no
+cart file is staged.
+
+```sh
+python3 -I tests/scripts/compat_deck.py \
+  --core <path to the installed gabbaboy_libretro.so> \
+  --frames 600 \
+  --log deck-log.txt
+```
+
+The run is windowed, bounded to 600 frames, and uses a 120 s per-measurement timeout; it never
+launches RetroArch or full-screen. Before sharing the log, confirm it contains no home-directory
+path: `grep -nE '/home/|/Users/' deck-log.txt` must print nothing. The log records the core
+basename and digest, the line-72 deferred and immediate counts, the four axis values, and the
+decision under the recorded rule (`in-scope` iff deferred is 3 and every immediate is 1).
+
 ## References
 
 - [ES-DE configuration and command variables](https://docs.es-de.org/install/)

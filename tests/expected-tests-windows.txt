@@ -1,8 +1,8 @@
-# Positive Windows CTest inventory ledger (CIQ-01, Phase 36).
-# One test name per line, LC_ALL=C sorted. tests/scripts/verify-platform-ledgers.py requires
-# this ledger plus tests/posix-only-tests.txt to equal tests/expected-tests.txt exactly.
 # A name deleted here must be recorded in the POSIX-only ledger with a reason; a name in
+# One test name per line, LC_ALL=C sorted. tests/scripts/verify-platform-ledgers.py requires
+# Positive Windows CTest inventory ledger (CIQ-01, Phase 36).
 # neither ledger fails CMake configuration.
+# this ledger plus tests/posix-only-tests.txt to equal tests/expected-tests.txt exactly.
 accept_event_limit_link_control
 accept_event_limit_link_violation
 acceptance_cgb_colour_excluded_dmg
@@ -848,6 +848,16 @@ classify_changes_controls
 classify_changes_src_rejected
 closeout_dispositions_controls
 closeout_dispositions_scope_v03
+compat_deck_controls
+compat_diagnose_controls
+compat_ladder_controls
+compat_pipeline_controls
+compat_privacy_controls
+compat_ratchet_controls
+compat_report_controls
+compat_report_first_sweep
+compat_report_selftest_fixture
+compat_sweep_controls
 concurrent_independent_instances
 continuation_guest_mbc2
 continuation_guest_mbc3_rtc

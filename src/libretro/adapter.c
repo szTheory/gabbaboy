@@ -91,10 +91,24 @@ static void log_message(enum retro_log_level level, const char *format, ...)
     va_start(args, format);
     vsnprintf(message, sizeof(message), format, args);
     va_end(args);
-    if (frontend_log)
-        frontend_log(level, "[GabbaBoy] %s\n", message);
-    else
-        fprintf(stderr, "[GabbaBoy] %s\n", message);
+    /* One fully formatted line with no variadic arguments: a ctypes frontend callback cannot parse
+     * a variadic C call portably (arm64 passes them on the stack), and the text is identical. */
+    char line[400];
+    snprintf(line, sizeof(line), "[GabbaBoy] %s\n", message);
+    if (frontend_log) {
+#if defined(GABBABOY_LIBRETRO_TEST)
+        /* The ctypes test callback declares a two-argument (int, char*) signature, so it cannot
+         * parse a variadic C call portably (arm64 passes variadic arguments on the stack). Pass
+         * the fully formatted line as the only argument. */
+        frontend_log(level, line);
+#else
+        /* retro_log_printf_t is printf-style variadic: keep the runtime text out of the format
+         * position so a literal '%' in a future message cannot be read as a conversion. */
+        frontend_log(level, "%s", line);
+#endif
+    } else {
+        fputs(line, stderr);
+    }
 }
 
 /* Player messages stay up about ten seconds: 10000 ms on the extended interface, 600 frames on the basic one. */
@@ -868,6 +882,43 @@ void retro_run(void)
     if (video)
         video(game.pixels, WIDTH, HEIGHT, WIDTH * sizeof(game.pixels[0]));
 }
+
+#if defined(GABBABOY_LIBRETRO_TEST)
+/* Test-only: report the instance clock and the last completed frame's phase so the harness can
+ * prove the frame-complete boundary. The release module never compiles or exports this symbol;
+ * the portable test module builds the same source with GABBABOY_LIBRETRO_TEST and default
+ * visibility, so the measurement host can read it without a second adapter definition. */
+void gbb_libretro_test_frame_phase(uint64_t *now, uint64_t *completion, uint64_t *generation)
+{
+    if (now)
+        *now = 0;
+    if (completion)
+        *completion = 0;
+    if (generation)
+        *generation = 0;
+    if (!game.instance)
+        return;
+    if (now) {
+        gbb_input_clock clock = {0};
+        clock.struct_size = sizeof(clock);
+        if (gbb_get_input_clock(game.instance, &clock) == GBB_OK)
+            *now = clock.now_half_dots;
+    }
+    /* One static scratch frame: the core allocates nothing and the caller owns no buffer. */
+    static uint16_t scratch[WIDTH * HEIGHT];
+    gbb_frame_info info;
+    memset(&info, 0, sizeof(info));
+    const gbb_error result = game.profile == GBB_PROFILE_DMG_CPU_B
+        ? gbb_copy_frame(game.instance, (uint8_t *)scratch, sizeof(scratch), WIDTH, &info)
+        : gbb_copy_frame_rgb555(game.instance, scratch, sizeof(scratch), WIDTH * sizeof(scratch[0]), &info);
+    if (result == GBB_OK) {
+        if (completion)
+            *completion = info.completion_half_dots;
+        if (generation)
+            *generation = info.generation;
+    }
+}
+#endif
 
 void retro_reset(void)
 {
