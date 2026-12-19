@@ -62,6 +62,9 @@ V060_RELEASE_POLICY_SHA256 = "3ab9f42e86d71e451787284398d8722d93366db98db851119b
 V061_RELEASE_POLICY_SHA256 = "89a72e4947796f9e4b3b5d340aa5f9d175a1a386c138d93d4887943905fe0fce"
 # Phase 35 retargets the qualified release path to v0.6.2; accept only these exact reviewed bytes.
 V062_RELEASE_POLICY_SHA256 = "304aa1849434942cbf6ff593a1892fee201e300536038be427d8ad8126af068d"
+# Phase 36 plan 01 moves the docs-input check and pins the per-platform inventory ledgers; accept only these
+# exact reviewed bytes of the policy source committed in that plan.
+PHASE36_01_POLICY_SHA256 = "4cf609edf946eba582d1585bb12f93cc986042c52b4e4c649c14d9dae9182cdc"
 # macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
 PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
 # The docs checker self-tests leave the other lanes for one path-filtered job.
@@ -566,6 +569,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         DOCS_LANE_POLICY_SHA256,
         V061_RELEASE_POLICY_SHA256,
         V062_RELEASE_POLICY_SHA256,
+        PHASE36_01_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
