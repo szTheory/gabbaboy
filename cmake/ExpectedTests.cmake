@@ -30,8 +30,10 @@ function(gabbaboy_verify_registered_tests)
   if(WIN32)
     file(STRINGS "${PROJECT_SOURCE_DIR}/tests/expected-tests-windows.txt" expected_tests
       REGEX "^[A-Za-z0-9_-]+$")
+    set(gbb_expected_ledger "tests/expected-tests-windows.txt")
   else()
     set(expected_tests "${GABBABOY_EXPECTED_TESTS}")
+    set(gbb_expected_ledger "tests/expected-tests.txt")
   endif()
   if(NOT GBB_TEST_INSTALL_PREFIX OR NOT EXISTS "${GBB_TEST_INSTALL_PREFIX}")
     list(REMOVE_ITEM expected_tests
@@ -41,7 +43,7 @@ function(gabbaboy_verify_registered_tests)
   list(SORT expected_tests)
   if(NOT registered_tests STREQUAL expected_tests)
     message(FATAL_ERROR
-      "Registered CTest cases differ from tests/expected-tests.txt.\n"
+      "Registered CTest cases differ from ${gbb_expected_ledger}.\n"
       "Expected: ${expected_tests}\nRegistered: ${registered_tests}")
   endif()
 endfunction()

@@ -12,7 +12,9 @@ seconds before any build.
 
 Names compare by exact bytes under `LC_ALL=C`: both new ledgers must be sorted and
 `tests/expected-tests.txt` is read as a set and never re-sorted or rewritten (it is append-only and
-already unsorted).
+already unsorted). Every name must also match `[A-Za-z0-9_-]+`, the grammar the CMake Windows
+reader accepts; a name outside it would pass this equation but be silently dropped at configure
+time, so the checker rejects it as `bad-name` instead.
 
 Usage:
   verify-platform-ledgers.py --check [--repo-root DIR]
@@ -21,11 +23,13 @@ Usage:
 
 import argparse
 import os
+import re
 import sys
 
 EXPECTED_FILE = "tests/expected-tests.txt"
 WINDOWS_FILE = "tests/expected-tests-windows.txt"
 POSIX_FILE = "tests/posix-only-tests.txt"
+NAME_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def read_text(path):
@@ -83,6 +87,13 @@ def check_text(expected_text, windows_text, posix_text):
         if entries != sorted(entries):
             errors.append("unsorted: %s ledger" % label)
 
+    # The configure-time Windows reader filters with REGEX "^[A-Za-z0-9_-]+$". Enforce the same
+    # grammar here so a name it would silently drop fails the equation instead.
+    for label, entries in (("expected", expected), ("windows", windows), ("posix-only", posix)):
+        for name in entries:
+            if not NAME_RE.fullmatch(name):
+                errors.append("bad-name: %s in %s ledger" % (name, label))
+
     for label, entries in (("expected", expected), ("windows", windows), ("posix-only", posix)):
         seen = set()
         for name in entries:
@@ -123,6 +134,8 @@ MUTANTS = (
     ("overlap", GOOD_EXPECTED, GOOD_WINDOWS,
      "# header\nalpha\talso in windows\nbeta\tPOSIX-only host control\n"),
     ("unsorted", GOOD_EXPECTED, "# header\ngamma\nalpha\n", GOOD_POSIX),
+    # A name the CMake Windows reader's regex would drop must fail here, not silently configure.
+    ("bad-name", GOOD_EXPECTED + "delta.bad\n", GOOD_WINDOWS, GOOD_POSIX),
 )
 
 
