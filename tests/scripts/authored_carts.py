@@ -3,7 +3,12 @@
 
 Every generator returns bytes and writes nothing: the caller writes them into a temporary directory,
 so no cart bytes are ever committed. Each cart is a 32 KiB ROM with a valid MBC0 header and a
-computed header checksum at $014D, except `refusal_cart()`, whose checksum is deliberately wrong.
+computed header checksum at $014D, except `refusal_cart()`, whose checksum is deliberately wrong,
+and `timer_cart()`, which declares MBC1+RAM+BATTERY so it can expose an SRAM counter.
+
+The responsiveness carts are `tone_cart()` (a square wave and picture that follow A),
+`silence_cart()` (a fixed picture with no APU writes) and `timer_cart()` (one counter increment per
+VBlank, mirrored into SRAM).
 
 `fatal_cart()` returns None: this core has no reachable `IO_DEFERRED_RW` register, so an
 unsupported-bus stop cannot be authored. The fatal class is covered by the log parser control
@@ -73,6 +78,76 @@ def no_input_cart():
     ])
 
 
+def tone_cart():
+    """A square wave whose pitch and picture follow A, so input changes both frame and audio.
+
+    The APU is triggered once at boot; the loop only writes when the button state changes, so an
+    idle run keeps one continuous tone. A press mutes channel 1 and blacks the screen; a release
+    re-triggers the tone and restores white. The previous state lives in WRAM $C000.
+    """
+    return cart([
+        0x3E, 0xE4, 0xE0, 0x47,              # 0x150: BGP white
+        0x3E, 0xF3, 0xE0, 0x12,              # 0x154: NR12 envelope, volume 15
+        0x3E, 0x00, 0xE0, 0x13,              # 0x158: NR13 frequency low
+        0x3E, 0x87, 0xE0, 0x14,              # 0x15C: NR14 trigger, frequency high
+        0xAF,                                # 0x160: XOR A
+        0xEA, 0x00, 0xC0,                    # 0x161: previous state = 0
+        0x3E, 0x10, 0xE0, 0x00,              # 0x164: loop: select action buttons
+        0xF0, 0x00,                          # 0x168: read JOYP
+        0xE6, 0x01,                          # 0x16A: A button bit
+        0x47,                                # 0x16C: B = current
+        0xFA, 0x00, 0xC0,                    # 0x16D: A = previous
+        0xB8,                                # 0x170: CP B
+        0x28, 0x1D,                          # 0x171: JR Z, skip (0x190)
+        0x78,                                # 0x173: A = current
+        0xEA, 0x00, 0xC0,                    # 0x174: previous = current
+        0x78,                                # 0x177: A = current
+        0xA7,                                # 0x178: AND A
+        0x28, 0x09,                          # 0x179: JR Z, released (0x184)
+        0x3E, 0xFF, 0xE0, 0x47,              # 0x17B: pressed: BGP black
+        0xAF,                                # 0x17F: XOR A
+        0xE0, 0x12,                          # 0x180: NR12 = 0 (mute)
+        0x18, 0x0C,                          # 0x182: JR skip (0x190)
+        0x3E, 0xE4, 0xE0, 0x47,              # 0x184: released: BGP white
+        0x3E, 0xF3, 0xE0, 0x12,              # 0x188: NR12 envelope
+        0x3E, 0x87, 0xE0, 0x14,              # 0x18C: NR14 trigger
+        0x18, 0xD2,                          # 0x190: JR loop (0x164)
+    ])
+
+
+def silence_cart():
+    """LCD on and a fixed picture with no APU writes, so the audio path stays silent."""
+    return cart(_pattern_code() + [0x18, 0xFE])
+
+
+def timer_cart():
+    """Increment a 16-bit WRAM counter every VBlank and mirror both bytes into cartridge RAM.
+
+    The timer step reads the little-endian counter from SRAM, so the cart's known one-per-VBlank
+    rate pins the expected value over hundreds of frames. The header declares MBC1+RAM+BATTERY
+    with 8 KiB of cartridge RAM.
+    """
+    return cart([
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,        # 0x150: enable cartridge RAM
+        0xF0, 0x44,                          # 0x155: loop: A = LY
+        0xFE, 0x90,                          # 0x157: CP $90
+        0x20, 0xFA,                          # 0x159: JR NZ, loop
+        0xFA, 0x00, 0xC0,                    # 0x15B: A = counter low
+        0x3C,                                # 0x15E: counter low += 1
+        0xEA, 0x00, 0xC0,                    # 0x15F: WRAM low = A
+        0xEA, 0x00, 0xA0,                    # 0x162: SRAM low = A
+        0x20, 0x0A,                          # 0x165: JR NZ, done (no carry)
+        0xFA, 0x01, 0xC0,                    # 0x167: A = counter high
+        0x3C,                                # 0x16A: counter high += 1
+        0xEA, 0x01, 0xC0,                    # 0x16B: WRAM high = A
+        0xEA, 0x01, 0xA0,                    # 0x16E: SRAM high = A
+        0xF0, 0x44,                          # 0x171: done: wait for LY to leave VBlank
+        0xFE, 0x90,                          # 0x173: CP $90
+        0x28, 0xFA,                          # 0x175: JR Z, 0x171
+        0x18, 0xDC,                          # 0x177: JR loop (0x155)
+    ], mapper=0x03, ram_size_code=0x02)
+
+
 def lockup_cart(vblanks=0):
     """Execute illegal opcode $D3 at $0150, or after `vblanks` VBlank waits.
 
@@ -113,6 +188,9 @@ def self_test():
         ("uniform", uniform_cart(), True),
         ("frozen", frozen_cart(), True),
         ("no-input", no_input_cart(), True),
+        ("tone", tone_cart(), True),
+        ("silence", silence_cart(), True),
+        ("timer", timer_cart(), True),
         ("lockup", lockup_cart(), True),
         ("edge", lockup_cart(598), True),
         ("refusal", refusal_cart(), False),
@@ -127,6 +205,15 @@ def self_test():
         controls += 1
     if lockup_cart()[0x150] != 0xD3 or lockup_cart(598)[0x168] != 0xD3:
         print("authored-carts self-test FAIL lockup opcode is not at the expected offset")
+        return 1
+    controls += 1
+    if b"\xE0\x12" not in tone_cart() or b"\xE0\x47" not in tone_cart():
+        print("authored-carts self-test FAIL tone cart does not write NR12 and BGP")
+        return 1
+    controls += 1
+    if (timer_cart()[0x147] != 0x03 or timer_cart()[0x149] != 0x02
+            or b"\xEA\x00\xA0" not in timer_cart() or b"\xEA\x01\xA0" not in timer_cart()):
+        print("authored-carts self-test FAIL timer cart header or SRAM write is wrong")
         return 1
     controls += 1
     if fatal_cart() is not None:

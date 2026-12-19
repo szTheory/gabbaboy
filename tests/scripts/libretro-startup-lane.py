@@ -149,6 +149,7 @@ class Core:
         self.audio_digest = None
         self._audio_hash = None
         self._audio_hash_frames = 0
+        self.capture_frames = True
         self.format, self.frame = 0, (160, 144, bytes(160 * 144 * 3))
         self.directory = C.c_char_p(str(out.resolve()).encode())
         self.log_lines = []
@@ -249,7 +250,7 @@ class Core:
                 "coverage": round(coverage, 6)}
 
     def video(self, data, width, height, pitch):
-        if not data:
+        if not data or not self.capture_frames:
             return
         raw = C.string_at(data, pitch * height)
         rgb = bytearray()
@@ -303,7 +304,7 @@ class Core:
             remaining = self.next_deadline - time.perf_counter_ns()
             if remaining > 0:
                 time.sleep(remaining / 1_000_000_000)
-        return hashlib.sha256(self.frame[2]).hexdigest()
+        return hashlib.sha256(self.frame[2]).hexdigest() if self.capture_frames else None
 
     def save(self):
         size = self.lib.retro_serialize_size()
@@ -459,10 +460,14 @@ def play(core, steps, landmarks, out, record, config):
             frames = max(1, int(spec.get("frames", config["frames"])))
             before = core.phase()
             intervals = []
-            for _ in range(frames):
-                start_ns = time.perf_counter_ns()
-                core.step()
-                intervals.append(time.perf_counter_ns() - start_ns)
+            previous_capture, core.capture_frames = core.capture_frames, False
+            try:
+                for _ in range(frames):
+                    start_ns = time.perf_counter_ns()
+                    core.step()
+                    intervals.append(time.perf_counter_ns() - start_ns)
+            finally:
+                core.capture_frames = previous_capture
             after = core.phase()
             guest_total = guest_per_call = None
             if before is not None and after is not None:
@@ -514,16 +519,20 @@ def play(core, steps, landmarks, out, record, config):
             frames = max(1, int(spec.get("frames", config["frames"])))
             pace = max(0, int(spec.get("pace", config["pace"])))
             previous_pace, previous_deadline = core.pace_hz, core.next_deadline
+            previous_capture, core.capture_frames = core.capture_frames, False
             core.pace_hz, core.next_deadline = pace, None
             before = core.phase()
             started_ns = time.perf_counter_ns()
-            for _ in range(frames):
-                core.step()
+            try:
+                for _ in range(frames):
+                    core.step()
+            finally:
+                core.capture_frames = previous_capture
             elapsed_ns = time.perf_counter_ns() - started_ns
             after = core.phase()
             core.pace_hz, core.next_deadline = previous_pace, previous_deadline
             data, size = core.sram()
-            counter = C.string_at(data, 1)[0] if data and size else None
+            counter = int.from_bytes(C.string_at(data, 2), "little") if data and size >= 2 else None
             guest_total = guest_per_call = guest_frames = None
             if before is not None and after is not None:
                 guest_total = after["now"] - before["now"]

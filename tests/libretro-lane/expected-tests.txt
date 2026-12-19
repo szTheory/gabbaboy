@@ -1,2 +1,3 @@
+compat_latency_controls
 compat_log_controls
 libretro_lane_selftest
