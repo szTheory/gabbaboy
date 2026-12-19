@@ -290,6 +290,33 @@ def self_test():
         return 1
     controls += 1
 
+    deferred = deferred_row(50365700142, "job timestamps are null in the GitHub API response",
+                            "2026-12-19")
+    cells = split_row(deferred)
+    if (cells[0] != "50365700142" or cells[1] != "2026-12-19"
+            or cells[2:6] != ["deferred"] * 4
+            or not cells[6].startswith("declined: job timestamps are null")):
+        print("ci-review self-test FAIL deferral row shape")
+        return 1
+    text = append_line(text, deferred, 50365700142)
+    if text.splitlines()[-1] != deferred:
+        print("ci-review self-test FAIL deferral row was not appended")
+        return 1
+    controls += 1
+
+    before = text
+    try:
+        append_line(text, deferred, 50365700142)
+    except Refused:
+        pass
+    else:
+        print("ci-review self-test FAIL duplicate deferral was accepted")
+        return 1
+    if text != before:
+        print("ci-review self-test FAIL duplicate deferral refusal rewrote the log")
+        return 1
+    controls += 1
+
     print("ci-review self-test pass controls=%d" % controls)
     return 0
 
