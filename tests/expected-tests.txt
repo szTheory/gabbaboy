@@ -2139,3 +2139,4 @@ compat_diagnose_controls
 compat_pipeline_controls
 compat_report_selftest_fixture
 compat_report_first_sweep
+compat_deck_controls

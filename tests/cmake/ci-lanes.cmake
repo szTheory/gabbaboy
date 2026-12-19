@@ -251,6 +251,15 @@ gbb_add_ci_lane_test(compat_diagnose_controls 0 "compat-diagnose self-test pass 
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_diagnose.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
+# in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the
+# outside-repo allowance; the parsed minimum rejects a dropped control. It reads tests/ only, so
+# it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=25)
+gbb_add_ci_lane_test(compat_deck_controls 0 "compat-deck self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_deck.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
 # It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
 # emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,
