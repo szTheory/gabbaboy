@@ -374,8 +374,20 @@ def self_test():
         resolved, provenance = guard_log_path(outside, REPO)
         expect(resolved == outside.resolve() and provenance == "outside-repo",
                "an outside-repo log path is allowed")
-        refuses(lambda: guard_log_path(REPO / "tests" / "scripts" / "compat_deck.py", REPO),
+
+        # Build a throwaway Git checkout so the tracked-path control holds in an extracted source
+        # archive too, where REPO itself has no .git.
+        git_repo = pathlib.Path(temporary) / "git-repo"
+        git_repo.mkdir()
+        (git_repo / ".gitignore").write_text("private/\n")
+        (git_repo / "tracked.txt").write_text("tracked\n")
+        subprocess.run(["git", "-C", str(git_repo), "init", "-q"], check=True,
+                       capture_output=True)
+        refuses(lambda: guard_log_path(git_repo / "tracked.txt", git_repo),
                 "a tracked log path is refused by the privacy guard")
+        _, provenance = guard_log_path(git_repo / "private" / "deck-log.txt", git_repo)
+        expect(provenance == "ignored",
+               "an ignored log path inside a checkout is allowed as ignored")
 
         fake = pathlib.Path(temporary) / "deck-copy"
         fake.mkdir()
