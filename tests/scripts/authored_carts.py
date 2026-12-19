@@ -10,6 +10,13 @@ The responsiveness carts are `tone_cart()` (a square wave and picture that follo
 `silence_cart()` (a fixed picture with no APU writes) and `timer_cart()` (one counter increment per
 VBlank, mirrored into SRAM).
 
+`line72_cart(mode)` is the frame-alignment cart: `deferred` polls LY at line 72 and writes the visible
+change from the VBlank handler after line 144; `immediate_112`, `immediate_113` and `immediate_143`
+poll that line and write the change immediately. A bounded LCD-off delay before the LCD is enabled
+sets the fixed-tick call boundary into the mid-frame window (line ~72..112) that the diagnosed
+frame-complete defect describes, so the deferred cart presents 3 frames against the immediate cases'
+1 on the pre-fix core. The cart only measures; it never changes the core or the state format.
+
 `fatal_cart()` returns None: this core has no reachable `IO_DEFERRED_RW` register, so an
 unsupported-bus stop cannot be authored. The fatal class is covered by the log parser control
 (`compat_log_controls` prints `fatal-parser-only`), and the limitation is recorded in the phase
@@ -178,6 +185,109 @@ def fatal_cart():
     return None
 
 
+LINE72_BASE = 0x150
+# LCD-off delay iterations. The run loop consumes a fixed FRAME_TICKS per call, so a cart that keeps
+# the LCD on lands its call boundary at line ~0; holding the LCD off for part of the first call moves
+# that boundary to line ~92, the mid-frame phase the frame-complete defect describes. That window
+# (line 72..112) makes the deferred poll at 72 fall after line 144 while the immediate polls at
+# 112/113/143 stay before it, which is exactly the 3-vs-1 differential.
+LINE72_PHASE_DELAY = 1000
+
+
+def _assemble(items):
+    """Resolve a tiny label list to code bytes: ('label', name), ('bytes', [...]), ('jr', cond, name)."""
+    labels, address = {}, LINE72_BASE
+    for item in items:
+        if item[0] == "label":
+            labels[item[1]] = address
+        elif item[0] == "bytes":
+            address += len(item[1])
+        else:  # ("jr", cond, name)
+            address += 2
+    code, address = [], LINE72_BASE
+    for item in items:
+        if item[0] == "label":
+            continue
+        if item[0] == "bytes":
+            code += item[1]
+            address += len(item[1])
+        else:
+            _, condition, name = item
+            offset = labels[name] - (address + 2)
+            if not -128 <= offset <= 127:
+                raise ValueError("line72 JR out of range to %s" % name)
+            code += [{"nz": 0x20, "z": 0x28, "": 0x18}[condition], offset & 0xFF]
+            address += 2
+    return code
+
+
+def _line72_init():
+    """Hold the PPU off for a bounded delay, then enable the LCD, setting the call-boundary phase."""
+    n = LINE72_PHASE_DELAY
+    return [
+        ("bytes", [0x3E, 0x00, 0xE0, 0x40]),            # LCDC=0: freeze the PPU for the delay
+        ("bytes", [0x01, n & 0xFF, n >> 8]),            # LD BC, delay
+        ("label", "delay"),
+        ("bytes", [0x0B, 0x78, 0xB1]),                  # DEC BC; LD A,B; OR C
+        ("jr", "nz", "delay"),
+        ("bytes", [0x3E, 0x91, 0xE0, 0x40]),            # LCDC=0x91: LCD on
+    ]
+
+
+def _line72_poll(line):
+    """Poll LY ($FF44) until `line`, then read the A button into A."""
+    return [
+        ("label", "wait"),
+        ("bytes", [0xF0, 0x44, 0xFE, line]),            # A = LY; CP line
+        ("jr", "nz", "wait"),
+        ("bytes", [0x3E, 0x10, 0xE0, 0x00, 0xF0, 0x00, 0xE6, 0x01]),  # read the A button
+    ]
+
+
+def _line72_deferred_code():
+    """Poll line 72, remember the press, and write the change from the VBlank handler after line 144."""
+    return _line72_init() + _line72_poll(72) + [
+        ("bytes", [0xEA, 0x00, 0xC0]),                  # pending = A (WRAM)
+        ("label", "vblank"),
+        ("bytes", [0xF0, 0x44, 0xFE, 0x90]),            # A = LY; CP 144
+        ("jr", "nz", "vblank"),
+        ("bytes", [0xFA, 0x00, 0xC0, 0xA7]),            # A = pending; AND A
+        ("jr", "z", "white"),
+        ("bytes", [0x3E, 0xFF, 0xE0, 0x47]),            # pressed: BGP black
+        ("jr", "", "loop"),
+        ("label", "white"),
+        ("bytes", [0x3E, 0xE4, 0xE0, 0x47]),            # released: BGP white
+        ("label", "loop"),
+        ("jr", "", "wait"),
+    ]
+
+
+def _line72_immediate_code(line):
+    """Poll `line` and write the change straight after the poll."""
+    return _line72_init() + _line72_poll(line) + [
+        ("bytes", [0xA7]),                              # AND A
+        ("jr", "z", "white"),
+        ("bytes", [0x3E, 0xFF, 0xE0, 0x47]),            # pressed: BGP black
+        ("jr", "", "loop"),
+        ("label", "white"),
+        ("bytes", [0x3E, 0xE4, 0xE0, 0x47]),            # released: BGP white
+        ("label", "loop"),
+        ("jr", "", "wait"),
+    ]
+
+
+def line72_cart(mode):
+    """Build the frame-alignment cart for `deferred`, `immediate_112`, `immediate_113` or `immediate_143`."""
+    if mode == "deferred":
+        code = _line72_deferred_code()
+    elif mode.startswith("immediate_"):
+        code = _line72_immediate_code(int(mode.split("_", 1)[1]))
+    else:
+        raise ValueError("unknown line72 mode: %s" % mode)
+    return cart(_assemble(code))
+
+
+
 def header_checksum(rom):
     return (-sum(rom[0x134:0x14D]) - 25) & 0xFF
 
@@ -218,6 +328,19 @@ def self_test():
     controls += 1
     if fatal_cart() is not None:
         print("authored-carts self-test FAIL fatal_cart must be None on this core")
+        return 1
+    controls += 1
+    for mode in ("deferred", "immediate_112", "immediate_113", "immediate_143"):
+        rom = line72_cart(mode)
+        if len(rom) != ROM_BYTES:
+            print("authored-carts self-test FAIL line72 %s size=%d" % (mode, len(rom)))
+            return 1
+        if header_checksum(rom) != rom[0x14D]:
+            print("authored-carts self-test FAIL line72 %s header checksum is wrong" % mode)
+            return 1
+        controls += 1
+    if line72_cart("deferred") == line72_cart("immediate_112"):
+        print("authored-carts self-test FAIL the deferred and immediate line72 carts are identical")
         return 1
     controls += 1
     print("PASS authored carts controls=%d" % controls)
