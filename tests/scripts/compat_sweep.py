@@ -343,6 +343,11 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
     repo = pathlib.Path(repo) if repo is not None else pathlib.Path(__file__).resolve().parents[2]
     out = pathlib.Path(out)
     require_private_output(out, repo)
+    # The registry carries each cart's private filename and the ledger carries salted per-cart rows,
+    # so the private state directory gets the same guard as the public report before any write. A
+    # misconfigured GBB_PRIVATE_STATE_DIR must not put either one inside the tracked tree.
+    require_private_output(config["state_dir"] / REGISTRY_NAME, repo)
+    require_private_output(config["state_dir"] / "ledger-probe.json", repo)
 
     carts = enumerate_corpus(config["corpus_dir"], config["salt"])
     if not carts:
@@ -804,6 +809,17 @@ def self_test_sweep():
                                  core, runner, repo=repo), PrivacyError, "a tracked out path")
         require((repo / "tracked.json").read_text() == "tracked\n",
                 "a tracked out path was written")
+
+        # 1b. A tracked state directory is refused before the registry or ledger is written, so a
+        # private cart filename cannot land in the tracked tree.
+        tracked_state = repo / "state-tracked"
+        tracked_state.mkdir()
+        raises(lambda: run_sweep(config_for(tracked_state), root / "state-tracked-out.json",
+                                 core, runner, repo=repo), PrivacyError, "a tracked state dir")
+        require(not (tracked_state / REGISTRY_NAME).exists(),
+                "a tracked state dir received a registry")
+        require(not any(tracked_state.glob("ledger-*.json")),
+                "a tracked state dir received a ledger")
 
         # 2. An ignored output path is accepted.
         ignored_out = repo / "private" / "out.json"
