@@ -5,6 +5,17 @@ Run it once per core (preview, candidate, reference) with the same ROM and scrip
 Steps wait on scenes, not call numbers, so cores with different boot timing stay comparable.
 Carts, landmarks and captures belong outside Git.
 
+The child writes one canonical measurement record (`gabbaboy-lane-measurement-v1`) to
+`result.json`: schema, status, load_ok, refusal_cause, refusal_log, log, mode, frames_run,
+distinct_values, distinct_digests, samples, audio, input_response, latency_frames, wall_ratio,
+stop_reason, lockup, core_sha256 and error. A refused load is a measurement (`load_ok: false`),
+not a tool crash: `result.json` is written and the exit code is 0. The process exits 2 only when
+no record could be written.
+
+`--frames` bounds a `measure` window (default 600) and `--sample-every` sets its digest spacing
+(default 15). `--counts-only` suppresses per-step detail and prints counts. `--no-log-interface`
+skips answering command 27, the negative control that proves the log callback is the source.
+
 Script: a JSON list of steps, each one of
   {"run": N}                          advance N calls
   {"settle": N, "max": M}             wait until the picture is unchanged for N calls
@@ -14,11 +25,28 @@ Script: a JSON list of steps, each one of
   {"respond": ["right"], "frames": N} input changes the picture compared with idling from the same state
   {"restore": N}                      a save state replays N calls identically
   {"latency": {"button": "right", "frames": N}} frames from the press to the first frame that differs from idling
+  {"measure": {"frames": N, "sample_every": S}} record the ladder window signals
+  {"input_ab": {"buttons": [...], "frames": N}} first differing frame per button from the same saved state
+  {"sustained": {"frames": N}}        unpaced run, records wall_ratio and any fatal stop
 """
-import argparse, ctypes as C, hashlib, json, pathlib, struct, subprocess, sys, zlib
+import argparse, ctypes as C, hashlib, json, pathlib, struct, subprocess, sys, tempfile, time, zlib
+
+# The lane runs under `-I`, which does not put the script directory on sys.path. The pure log
+# parser lives beside this file so the child and the controls share one definition.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import compat_ladder
 
 BUTTONS = {"b": 0, "select": 2, "start": 3, "up": 4, "down": 5, "left": 6, "right": 7, "a": 8}
 MATCH = 12  # mean fingerprint difference (0-255) still counted as the same scene
+LOG = C.CFUNCTYPE(None, C.c_int, C.c_char_p)
+FRAME_HZ = 59.7275
+
+# Header facts used only to name a refusal cause. The core owns the authoritative order and
+# bounds; this mirrors it so a refused cart still yields a reason when the log is unavailable.
+SUPPORTED_TYPES = frozenset((0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x0F, 0x10, 0x11, 0x12, 0x13,
+                             0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E))
+ROM_SIZE_BYTES = {0: 0x8000, 1: 0x10000, 2: 0x20000, 3: 0x40000, 4: 0x80000,
+                  5: 0x100000, 6: 0x200000, 7: 0x400000, 8: 0x800000}
 
 
 class GameInfo(C.Structure):
@@ -27,6 +55,38 @@ class GameInfo(C.Structure):
 
 class Fail(Exception):
     pass
+
+
+class LoadRefused(Fail):
+    """The core refused the cart. The reason and the captured refusal lines are the measurement."""
+
+    def __init__(self, cause, lines):
+        super().__init__("core refused the game")
+        self.cause = cause
+        self.lines = list(lines)
+
+
+def header_mode(rom):
+    if len(rom) <= 0x143:
+        return None
+    return "cgb" if rom[0x143] & 0x80 else "dmg"
+
+
+def header_refusal_cause(rom):
+    """Best-effort cause from the header, mirroring the core's validation order."""
+    if len(rom) < 0x150:
+        return "rom-size-mismatch"
+    if rom[0x147] not in SUPPORTED_TYPES:
+        return "unsupported-cartridge"
+    expected = ROM_SIZE_BYTES.get(rom[0x148])
+    if expected is None or len(rom) != expected:
+        return "rom-size-mismatch"
+    checksum = (-sum(rom[0x134:0x14D]) - 25) & 0xFF
+    if rom[0x14D] != checksum:
+        return "invalid-rom"
+    if rom[0x143] not in (0x00, 0x80, 0xC0):
+        return "unsupported-mode"
+    return "unknown"
 
 
 def png(path, width, height, rgb):
@@ -60,15 +120,23 @@ def distance(a, b):
 
 
 class Core:
-    def __init__(self, core, rom, out, idle):
+    def __init__(self, core, rom, out, idle, sample_every=15, no_log_interface=False):
         self.lib = C.CDLL(str(pathlib.Path(core).resolve()))
         self.idle, self.held, self.calls, self.start_query = idle, frozenset(), 0, None
         self.format, self.frame = 0, (160, 144, bytes(160 * 144 * 3))
         self.directory = C.c_char_p(str(out.resolve()).encode())
+        self.log_lines = []
+        self.log_cb = LOG(self.log)
+        self.no_log_interface = no_log_interface
+        self.sample_every = max(1, int(sample_every))
+        self.samples = []
+        self.measuring = False
+        self.distinct_values = 0
+        self.reset_audio()
         env = C.CFUNCTYPE(C.c_bool, C.c_uint, C.c_void_p)(self.environment)
         video = C.CFUNCTYPE(None, C.c_void_p, C.c_uint, C.c_uint, C.c_size_t)(self.video)
-        audio = C.CFUNCTYPE(None, C.c_int16, C.c_int16)(lambda left, right: None)
-        batch = C.CFUNCTYPE(C.c_size_t, C.c_void_p, C.c_size_t)(lambda data, frames: frames)
+        audio = C.CFUNCTYPE(None, C.c_int16, C.c_int16)(self.audio_sample)
+        batch = C.CFUNCTYPE(C.c_size_t, C.c_void_p, C.c_size_t)(self.audio_batch)
         poll = C.CFUNCTYPE(None)(lambda: None)
         state = C.CFUNCTYPE(C.c_int16, C.c_uint, C.c_uint, C.c_uint, C.c_uint)(self.input)
         self.callbacks = (env, video, audio, batch, poll, state)
@@ -80,14 +148,31 @@ class Core:
         self.lib.retro_get_memory_data.restype = C.c_void_p
         self.lib.retro_load_game.restype = self.lib.retro_serialize.restype = C.c_bool
         self.lib.retro_unserialize.restype = C.c_bool
+        self.phase_function = getattr(self.lib, "gbb_libretro_test_frame_phase", None)
+        if self.phase_function is not None:
+            self.phase_function.argtypes = [C.POINTER(C.c_uint64)] * 3
+            self.phase_function.restype = None
         self.lib.retro_init()
         self.rom = pathlib.Path(rom).read_bytes()
         self.buffer = C.create_string_buffer(self.rom, len(self.rom))
         info = GameInfo(str(pathlib.Path(rom).resolve()).encode(), C.cast(self.buffer, C.c_void_p), len(self.rom), None)
         if not self.lib.retro_load_game(C.byref(info)):
-            raise Fail("core refused the game")
+            raise LoadRefused(header_refusal_cause(self.rom), self.log_lines)
+
+    def log(self, level, message):
+        if not message:
+            return
+        text = message.decode("utf-8", "replace")
+        if text.endswith("\n"):
+            text = text[:-1]
+        self.log_lines.append(text)
 
     def environment(self, command, data):
+        if command == 27:  # RETRO_ENVIRONMENT_GET_LOG_INTERFACE
+            if self.no_log_interface:
+                return False
+            C.cast(data, C.POINTER(C.c_void_p))[0] = C.cast(self.log_cb, C.c_void_p)
+            return True
         if command == 10:  # pixel format
             self.format = C.cast(data, C.POINTER(C.c_int))[0]
             return True
@@ -101,6 +186,38 @@ class Core:
             C.cast(data, C.POINTER(C.c_bool))[0] = False
             return True
         return False
+
+    def reset_audio(self):
+        self.peak_l = self.peak_r = self.changes = self.audio_frames = self.non_silent_frames = 0
+        self.prev_l = self.prev_r = None
+
+    def sample_pair(self, left, right):
+        left, right = int(left), int(right)
+        self.peak_l = max(self.peak_l, abs(left))
+        self.peak_r = max(self.peak_r, abs(right))
+        if self.prev_l is not None and abs(left - self.prev_l) >= 8:
+            self.changes += 1
+        if self.prev_r is not None and abs(right - self.prev_r) >= 8:
+            self.changes += 1
+        self.prev_l, self.prev_r = left, right
+        self.audio_frames += 1
+        if left or right:
+            self.non_silent_frames += 1
+
+    def audio_sample(self, left, right):
+        self.sample_pair(left, right)
+
+    def audio_batch(self, data, frames):
+        if data and frames:
+            samples = C.cast(data, C.POINTER(C.c_int16))
+            for index in range(frames):
+                self.sample_pair(samples[2 * index], samples[2 * index + 1])
+        return frames
+
+    def audio_summary(self):
+        coverage = self.non_silent_frames / self.audio_frames if self.audio_frames else 0.0
+        return {"peak_l": self.peak_l, "peak_r": self.peak_r, "changes": self.changes,
+                "coverage": round(coverage, 6)}
 
     def video(self, data, width, height, pitch):
         if not data:
@@ -121,6 +238,11 @@ class Core:
                     b = v & 31
                     rgb += bytes((r * 255 // 31, g * 255 // ((1 << green_bits) - 1), b * 255 // 31))
         self.frame = (width, height, bytes(rgb))
+        if self.measuring and (not self.samples or self.calls - self.samples[-1]["frame"] >= self.sample_every):
+            pixels = self.frame[2]
+            self.samples.append({"frame": self.calls, "digest": hashlib.sha256(pixels).hexdigest()})
+            distinct = len({pixels[i:i + 3] for i in range(0, len(pixels), 3)})
+            self.distinct_values = max(self.distinct_values, distinct)
 
     def input(self, port, device, index, ident):
         if port or device != 1:
@@ -150,11 +272,21 @@ class Core:
     def sram(self):
         return self.lib.retro_get_memory_data(0), self.lib.retro_get_memory_size(0)
 
+    def phase(self):
+        """The test module's clock and last completed frame, or None when it does not export them."""
+        if self.phase_function is None:
+            return None
+        now, completion, generation = C.c_uint64(0), C.c_uint64(0), C.c_uint64(0)
+        self.phase_function(C.byref(now), C.byref(completion), C.byref(generation))
+        return {"now": now.value, "completion": completion.value, "generation": generation.value}
 
-def play(core, steps, landmarks, out, record):
+
+def play(core, steps, landmarks, out, record, config):
     for number, step in enumerate(steps):
-        entry = {"step": number, "action": step}
-        record["steps"].append(entry)
+        started = time.perf_counter_ns()
+        entry = None if config["counts_only"] else {"step": number, "action": step}
+        if entry is not None:
+            record["steps"].append(entry)
         limit = step.get("max", 1800)
         if "run" in step:
             for _ in range(step["run"]):
@@ -219,9 +351,106 @@ def play(core, steps, landmarks, out, record):
             core.load(start)
             for _ in range(frames):
                 core.step(buttons)
+        elif "measure" in step:
+            spec = step["measure"]
+            window = min(int(spec.get("frames", config["frames"])), config["frames"])
+            core.sample_every = max(1, int(spec.get("sample_every", config["sample_every"])))
+            core.samples = []
+            core.distinct_values = 0
+            core.reset_audio()
+            core.measuring = True
+            before = core.calls
+            try:
+                for _ in range(window):
+                    core.step()
+            finally:
+                core.measuring = False
+            record["frames_run"] = core.calls - before
+            record["distinct_values"] = core.distinct_values
+            record["distinct_digests"] = len({sample["digest"] for sample in core.samples})
+            record["samples"] = list(core.samples)
+            record["audio"] = core.audio_summary()
+            parsed = compat_ladder.parse_log(core.log_lines)
+            record["stop_reason"], record["lockup"] = parsed["stop_reason"], parsed["lockup"]
+        elif "input_ab" in step:
+            spec = step["input_ab"]
+            buttons = spec.get("buttons", ["start", "a", "right"])
+            frames = int(spec.get("frames", 60))
+            start = core.save()
+            response = {}
+            for button in buttons:
+                pressed = [core.step([button]) for _ in range(frames)]
+                core.load(start)
+                idled = [core.step() for _ in range(frames)]
+                first = next((i for i, (a, b) in enumerate(zip(pressed, idled)) if a != b), None)
+                response[button] = None if first is None else first + 1
+                core.load(start)
+            record["input_response"] = response
+            values = [value for value in response.values() if value is not None]
+            record["latency_frames"] = min(values) if values else None
+        elif "sustained" in step:
+            frames = int(step["sustained"].get("frames", 10751))
+            if frames > 0:
+                started = time.perf_counter_ns()
+                for _ in range(frames):
+                    core.step()
+                elapsed = time.perf_counter_ns() - started
+                record["wall_ratio"] = round(elapsed / (frames * 1_000_000_000 / FRAME_HZ), 4)
+            parsed = compat_ladder.parse_log(core.log_lines)
+            record["stop_reason"], record["lockup"] = parsed["stop_reason"], parsed["lockup"]
         else:
             raise Fail(f"step {number}: unknown step")
-        entry["calls"] = core.calls
+        if entry is not None:
+            entry["calls"] = core.calls
+            entry["elapsed_ns"] = time.perf_counter_ns() - started
+
+
+def bounded_run(command, timeout):
+    """Run a child with a hard timeout. Returns {"done": process} or {"status": "timeout"}."""
+    try:
+        return {"done": subprocess.run(command, capture_output=True, text=True, timeout=timeout)}
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout"}
+
+
+def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_interface=False):
+    """Measure one cart in its own process, with a temp save directory and a hard timeout.
+
+    The child output stays in `work` (a caller-supplied directory or a TemporaryDirectory created
+    here). A record with `load_ok: false` and a `refusal_cause` is the cart's rung-0 measurement,
+    not a crash; a child that exceeds the timeout is `{"status": "timeout"}`, never a lost run.
+    """
+    temporary = None
+    if work is None:
+        temporary = tempfile.TemporaryDirectory()
+        work = pathlib.Path(temporary.name)
+    else:
+        work = pathlib.Path(work)
+        work.mkdir(parents=True, exist_ok=True)
+    try:
+        steps = [{"measure": {"frames": frames, "sample_every": 15}},
+                 {"input_ab": {"buttons": ["start", "a", "right"], "frames": 60}}]
+        if sustained_frames > 0:
+            steps.append({"sustained": {"frames": sustained_frames}})
+        script = work / "script.json"
+        script.write_text(json.dumps(steps))
+        command = [sys.executable, "-I", str(pathlib.Path(__file__).resolve()),
+                   "--core", str(core), "--rom", str(rom), "--script", str(script),
+                   "--out", str(work / "out"), "--frames", str(frames),
+                   "--sample-every", "15", "--counts-only"]
+        if no_log_interface:
+            command.append("--no-log-interface")
+        outcome = bounded_run(command, timeout)
+        if outcome.get("status") == "timeout":
+            return {"status": "timeout"}
+        done = outcome["done"]
+        result_path = work / "out" / "result.json"
+        if done.returncode != 0 or not result_path.exists():
+            return {"status": "crash", "error": (done.stderr or done.stdout).strip()[:400]}
+        return json.loads(result_path.read_text())
+    finally:
+        if temporary is not None:
+            temporary.cleanup()
 
 
 def main(argv=None):
@@ -233,16 +462,51 @@ def main(argv=None):
     parser.add_argument("--landmarks", type=pathlib.Path, help="result.json of the reference run")
     parser.add_argument("--sram-in", type=pathlib.Path, help="battery RAM to load, as a relaunch would")
     parser.add_argument("--idle", action="store_true", help="control: same script with every button released")
+    parser.add_argument("--frames", type=int, default=600, help="bound on a measure window")
+    parser.add_argument("--sample-every", type=int, default=15, help="frames between sampled digests")
+    parser.add_argument("--counts-only", action="store_true", help="suppress per-step detail")
+    parser.add_argument("--no-log-interface", action="store_true",
+                        help="negative control: do not answer RETRO_ENVIRONMENT_GET_LOG_INTERFACE")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     inside = subprocess.run(["git", "-C", str(args.out), "rev-parse", "--is-inside-work-tree"], capture_output=True)
     if inside.returncode == 0 and subprocess.run(["git", "-C", str(args.out), "check-ignore", "-q", "."]).returncode:
         parser.error("--out is tracked by Git; captures must stay out of the repository")
-    record = {"status": "fail", "idle": args.idle, "steps": [], "landmarks": {}}
+    record = {
+        "schema": "gabbaboy-lane-measurement-v1",
+        "status": "fail",
+        "load_ok": False,
+        "refusal_cause": None,
+        "refusal_log": [],
+        "log": [],
+        "mode": None,
+        "frames_run": 0,
+        "distinct_values": 0,
+        "distinct_digests": 0,
+        "samples": [],
+        "audio": {"peak_l": 0, "peak_r": 0, "changes": 0, "coverage": 0.0},
+        "input_response": None,
+        "latency_frames": None,
+        "wall_ratio": None,
+        "stop_reason": None,
+        "lockup": None,
+        "no_log": True,
+        "phase": None,
+        "core_sha256": None,
+        "error": None,
+        "idle": args.idle,
+        "steps": [],
+        "landmarks": {},
+    }
+    config = {"frames": max(1, args.frames), "sample_every": max(1, args.sample_every),
+              "counts_only": args.counts_only}
     core = None
     try:
         record["core_sha256"] = hashlib.sha256(pathlib.Path(args.core).read_bytes()).hexdigest()
-        core = Core(args.core, args.rom, args.out, args.idle)
+        rom = pathlib.Path(args.rom).read_bytes()
+        record["mode"] = header_mode(rom)
+        core = Core(args.core, args.rom, args.out, args.idle, args.sample_every, args.no_log_interface)
+        record["load_ok"] = True
         record["rom_sha256"] = hashlib.sha256(core.rom).hexdigest()
         if args.sram_in:
             data, size = core.sram()
@@ -251,20 +515,44 @@ def main(argv=None):
                 raise Fail(f"battery RAM is {len(saved)} bytes, core exposes {size}")
             C.memmove(data, saved, size)
         landmarks = json.loads(args.landmarks.read_text())["landmarks"] if args.landmarks else {}
-        play(core, json.loads(pathlib.Path(args.script).read_text()), landmarks, args.out, record)
+        play(core, json.loads(pathlib.Path(args.script).read_text()), landmarks, args.out, record, config)
         record["status"] = "pass"
+    except LoadRefused as error:
+        record["load_ok"] = False
+        record["refusal_cause"] = error.cause
+        parsed = compat_ladder.parse_log(error.lines)
+        record["refusal_log"] = parsed["refusal"] or list(error.lines)
+        record["log"] = list(error.lines)
+        record["stop_reason"], record["lockup"] = parsed["stop_reason"], parsed["lockup"]
+        record["no_log"] = parsed["no_log"]
+        record["error"] = str(error)
     except Fail as error:
         record["error"] = str(error)
         if core:
             png(args.out / "failure.png", *core.frame)
+    except OSError as error:
+        record["error"] = "tool-error: %s" % error
     if core:
         record.update(calls=core.calls, first_start_query=core.start_query)
+        record["log"] = list(core.log_lines)
+        parsed = compat_ladder.parse_log(core.log_lines)
+        record["stop_reason"], record["lockup"] = parsed["stop_reason"], parsed["lockup"]
+        record["no_log"] = parsed["no_log"]
+        record["phase"] = core.phase()
         data, size = core.sram()
         if size:
             (args.out / "battery.srm").write_bytes(C.string_at(data, size))
-    (args.out / "result.json").write_text(json.dumps(record, indent=1))
-    print(record["status"], record.get("error", ""))
-    return 0 if record["status"] == "pass" else 1
+    try:
+        (args.out / "result.json").write_text(json.dumps(record, indent=1))
+    except OSError as error:
+        print("startup lane tool-error: %s" % error, file=sys.stderr)
+        return 2
+    if args.counts_only:
+        print("%s frames=%d samples=%d log=%d" % (record["status"], record["frames_run"],
+                                                  len(record["samples"]), len(record["log"])))
+    else:
+        print(record["status"], record.get("error") or "")
+    return 0
 
 
 if __name__ == "__main__":

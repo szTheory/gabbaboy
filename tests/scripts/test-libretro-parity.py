@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Compare the portable test module and the release module on one deterministic authored cart.
 
-The final-frame 20x18 brightness landmark is compared with the startup lane's mean-distance rule.
-Both modules are built from the same adapter and core source, so a Linux run must match exactly.
-Wave 1 compares the final landmark only; sampled-digest parity is added in 37-02 once the lane
-records `samples`. `--self-test` plants a one-cell landmark mismatch and asserts the comparison
-fails.
+The default mode compares the final-frame 20x18 brightness landmark with the startup lane's
+mean-distance rule. `--digests` compares the sampled frame digest lists the lane records in a
+600-frame measurement window. Both modules are built from the same adapter and core source, so a
+Linux run must match exactly. `--self-test` plants a one-cell landmark mismatch, a full landmark
+mismatch and a one-digest mismatch, and rejects an empty digest list.
 """
 import argparse, json, pathlib, subprocess, sys, tempfile
 
@@ -45,14 +45,21 @@ def compare(a, b, match=MATCH):
     return value, value <= match
 
 
-def run_core(core, work):
+def compare_digests(a, b):
+    """Sampled digests must be the same length and equal item by item; an empty list proves nothing."""
+    if not a or not b or len(a) != len(b):
+        return False
+    return all(left == right for left, right in zip(a, b))
+
+
+def run_core(core, work, steps, key):
     work.mkdir(parents=True)
     (work / "cart.gb").write_bytes(cart())
-    (work / "script.json").write_text(json.dumps([{"run": 60}, {"capture": "final"}]))
+    (work / "script.json").write_text(json.dumps(steps))
     out = work / "out"
     done = subprocess.run(
         [sys.executable, "-I", str(LANE), "--core", core, "--rom", str(work / "cart.gb"),
-         "--script", str(work / "script.json"), "--out", str(out)],
+         "--script", str(work / "script.json"), "--out", str(out), "--frames", "600", "--sample-every", "15"],
         capture_output=True, text=True, timeout=120)
     result_path = out / "result.json"
     if not result_path.exists():
@@ -62,10 +69,10 @@ def run_core(core, work):
     if result.get("status") != "pass":
         raise RuntimeError("core %s did not complete the cart: %s"
                            % (pathlib.Path(core).name, result.get("error", "")))
-    landmark = result.get("landmarks", {}).get("final")
-    if not landmark:
-        raise RuntimeError("core %s recorded no final landmark" % pathlib.Path(core).name)
-    return landmark
+    value = result.get(key)
+    if not value:
+        raise RuntimeError("core %s recorded no %s" % (pathlib.Path(core).name, key))
+    return value
 
 
 def self_test():
@@ -89,6 +96,22 @@ def self_test():
         return 1
     controls += 1
 
+    digests = ["%064x" % index for index in range(4)]
+    if not compare_digests(digests, list(digests)):
+        print("libretro-parity self-test FAIL identical digest lists rejected")
+        return 1
+    controls += 1
+    planted = list(digests)
+    planted[2] = "f" * 64
+    if compare_digests(digests, planted):
+        print("libretro-parity self-test FAIL planted digest mismatch accepted")
+        return 1
+    controls += 1
+    if compare_digests([], []):
+        print("libretro-parity self-test FAIL empty digest lists accepted")
+        return 1
+    controls += 1
+
     print("libretro-parity self-test pass controls=%d" % controls)
     return 0
 
@@ -97,17 +120,30 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--digests", action="store_true",
+                        help="compare sampled frame digest lists instead of the final landmark")
     parser.add_argument("cores", nargs="*")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
     if len(args.cores) != 2:
         parser.error("expected two core paths")
+    steps = ([{"measure": {"frames": 60, "sample_every": 15}}] if args.digests
+             else [{"run": 60}, {"capture": "final"}])
+    key = "samples" if args.digests else "landmarks"
     with tempfile.TemporaryDirectory() as temporary:
         work = pathlib.Path(temporary)
-        test_landmark = run_core(args.cores[0], work / "test")
-        release_landmark = run_core(args.cores[1], work / "release")
-    value, matched = compare(test_landmark, release_landmark)
+        first = run_core(args.cores[0], work / "test", steps, key)
+        second = run_core(args.cores[1], work / "release", steps, key)
+    if args.digests:
+        first = [sample["digest"] for sample in first]
+        second = [sample["digest"] for sample in second]
+        if not compare_digests(first, second):
+            print("FAIL libretro parity digests samples=%d" % min(len(first), len(second)))
+            return 1
+        print("PASS libretro parity digests samples=%d" % len(first))
+        return 0
+    value, matched = compare(first, second)
     if not matched:
         print("FAIL libretro parity landmark=%.2f" % value)
         return 1

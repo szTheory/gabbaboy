@@ -8,16 +8,52 @@ incomplete measurement. `--tracer CORE` generates one authored cart, drives it t
 lane with the given module, and prints one sanitized report row (a salted id, header facts and the
 rung bitmap; never a filename, title, path or unsalted digest).
 """
-import argparse, hashlib, json, os, pathlib, secrets, subprocess, sys, tempfile
+import argparse, hashlib, json, os, pathlib, re, secrets, subprocess, sys, tempfile
 
 RUNGS = ("refused", "admitted", "picture", "changing", "audio", "input",
          "matches-reference", "sustained", "playable")
 FRAME_WINDOW = 600
 SAMPLE_EVERY = 15
 
+# The adapter builds these sentences from fixed text and numbers only (src/libretro/adapter.c).
+LOCKUP_LINE = re.compile(r"illegal opcode \$([0-9A-Fa-f]{2}) at PC \$([0-9A-Fa-f]{4})")
+FATAL_LINE = re.compile(r"reached a state it cannot continue from \[([^\],]+), code -?\d+\]")
+REFUSAL_MARKERS = ("could not start this game", "does not support")
+
 
 class LadderError(Exception):
     pass
+
+
+def parse_log(lines):
+    """Pure parser for the adapter's raw log lines.
+
+    Returns the fatal stop name, the lockup opcode and PC (uppercase hex), the refusal sentences and
+    a `no_log` marker. `no_log` is True when no refusal, fatal or lockup line is present: a cart is
+    never assumed clean from silence, so the caller classifies it from its header instead. The
+    adapter's informational "loaded ..." line is not diagnostic and does not clear `no_log`.
+    """
+    lines = list(lines or [])
+    stop = None
+    lockup = None
+    refusal = []
+    for line in lines:
+        text = line.decode("utf-8", "replace") if isinstance(line, bytes) else str(line)
+        match = LOCKUP_LINE.search(text)
+        if match:
+            lockup = {"opcode": match.group(1).upper(), "pc": match.group(2).upper()}
+            stop = "CPU lockup"
+        match = FATAL_LINE.search(text)
+        if match:
+            stop = match.group(1).strip()
+        if any(marker in text for marker in REFUSAL_MARKERS):
+            refusal.append(text)
+    return {
+        "stop_reason": stop,
+        "lockup": lockup,
+        "refusal": refusal,
+        "no_log": not (refusal or stop or lockup),
+    }
 
 
 def salted_id(salt, rom):
@@ -125,6 +161,34 @@ def self_test():
     else:
         print("compat_ladder self-test FAIL incomplete measurement was accepted")
         return 1
+
+    parsed = parse_log(["[GabbaBoy] The game's processor locked up "
+                        "[illegal opcode $D3 at PC $0150]"])
+    if parsed["lockup"] != {"opcode": "D3", "pc": "0150"} or parsed["stop_reason"] != "CPU lockup":
+        print("compat_ladder self-test FAIL lockup line parsed wrong: %r" % parsed)
+        return 1
+    controls += 1
+
+    parsed = parse_log(["[GabbaBoy] GabbaBoy stopped this game because it reached a state it cannot "
+                        "continue from [unsupported bus operation, code 3]"])
+    if parsed["stop_reason"] != "unsupported bus operation":
+        print("compat_ladder self-test FAIL fatal line parsed wrong: %r" % parsed)
+        return 1
+    controls += 1
+
+    parsed = parse_log(["[GabbaBoy] GabbaBoy could not start this game because its cartridge header "
+                        "does not check out [header checksum $00, 32768 bytes]"])
+    if not parsed["refusal"] or parsed["no_log"]:
+        print("compat_ladder self-test FAIL refusal line parsed wrong: %r" % parsed)
+        return 1
+    controls += 1
+
+    parsed = parse_log(["[GabbaBoy] loaded DMG-CPU-B; mapper header $00, 32768 ROM bytes, "
+                        "0 save bytes, 0 clock bytes"])
+    if not parsed["no_log"] or parsed["stop_reason"] or parsed["lockup"]:
+        print("compat_ladder self-test FAIL informational line was treated as diagnostic: %r" % parsed)
+        return 1
+    controls += 1
 
     print("compat_ladder self-test pass controls=%d" % controls)
     return 0

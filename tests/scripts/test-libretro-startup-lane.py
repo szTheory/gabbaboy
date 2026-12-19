@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""Self-test of the startup lane against a real core and an authored battery cart, with failing controls."""
-import json, pathlib, subprocess, sys, tempfile
+"""Self-test of the startup lane against a real core and an authored battery cart, with failing controls.
+
+`--features` proves the measurement surface (log, audio, samples, input A/B, wall ratio, phase).
+`--child-probe` proves the per-cart subprocess contract: a refused cart is a measurement with its
+log, and a child that outlives the timeout is recorded as `timeout`.
+"""
+import argparse, ctypes as C, importlib.util, json, pathlib, subprocess, sys, tempfile
 
 LANE = pathlib.Path(__file__).with_name("libretro-startup-lane.py")
 
@@ -34,23 +39,28 @@ def cart():
     return bytes(rom)
 
 
-def main(core):
+def run_lane(core, work, name, steps, *extra):
+    (work / f"{name}.json").write_text(json.dumps(steps))
+    done = subprocess.run([sys.executable, "-I", str(LANE), "--core", core, "--rom", str(work / "cart.gb"),
+                           "--script", str(work / f"{name}.json"), "--out", str(work / name), *extra],
+                          capture_output=True, text=True, timeout=600)
+    return done.returncode, json.loads((work / name / "result.json").read_text())
+
+
+def base(core):
     with tempfile.TemporaryDirectory() as temporary:
         work = pathlib.Path(temporary)
         (work / "cart.gb").write_bytes(cart())
 
         def run(name, steps, *extra):
-            (work / f"{name}.json").write_text(json.dumps(steps))
-            done = subprocess.run([sys.executable, str(LANE), "--core", core, "--rom", str(work / "cart.gb"),
-                                   "--script", str(work / f"{name}.json"), "--out", str(work / name), *extra],
-                                  capture_output=True, text=True, timeout=600)
-            return done.returncode, json.loads((work / name / "result.json").read_text())
+            return run_lane(core, work, name, steps, *extra)
 
         play = [{"settle": 10}, {"capture": "title"},
                 {"latency": {"button": "start", "frames": 30, "name": "start"}},
                 {"capture": "playing"}, {"press": ["a"], "frames": 20}, {"capture": "saved"}, {"restore": 20}]
         code, first = run("first", play)
         assert code == 0, first
+        assert first["status"] == "pass" and first["load_ok"] is True, first
         assert first["latency"]["start"] == 1, first["latency"]
         saved = (work / "first" / "battery.srm").read_bytes()
         assert saved[1] == 0xA5, "pressing A did not write the in-game save"
@@ -59,15 +69,93 @@ def main(core):
         assert code == 0, again
         resumed = (work / "again" / "battery.srm").read_bytes()[0]
         assert resumed == (saved[0] + 1) % 256, "relaunch did not resume the save"
+        # A failed script is still a measurement: result.json is written and the exit code is 0.
         code, idle = run("idle", play, "--idle")
-        assert code == 1 and "no visible response" in idle["error"], idle
+        assert code == 0 and idle["status"] == "fail" and "no visible response" in idle["error"], idle
         code, lost = run("lost", [{"until": "saved", "max": 30}], "--landmarks", str(work / "first" / "result.json"))
-        assert code == 1 and "never reached" in lost["error"], lost
+        assert code == 0 and lost["status"] == "fail" and "never reached" in lost["error"], lost
         (work / "short.srm").write_bytes(saved[:-1])
         code, short = run("short", [{"run": 1}], "--sram-in", str(work / "short.srm"))
-        assert code == 1 and "battery RAM" in short["error"], short
+        assert code == 0 and short["status"] == "fail" and "battery RAM" in short["error"], short
     print("PASS startup lane: play, respond, in-game save, restore, relaunch; idle, no-save and short-save controls refused")
 
 
+def features(core):
+    with tempfile.TemporaryDirectory() as temporary:
+        work = pathlib.Path(temporary)
+        (work / "cart.gb").write_bytes(cart())
+        steps = [{"measure": {"frames": 60, "sample_every": 15}},
+                 {"input_ab": {"buttons": ["start", "a", "right"], "frames": 60}},
+                 {"sustained": {"frames": 120}}]
+        code, record = run_lane(core, work, "features", steps, "--frames", "600", "--sample-every", "15",
+                                "--counts-only")
+    assert code == 0, record
+    checks = 0
+    lib = C.CDLL(str(pathlib.Path(core).resolve()))
+    assert hasattr(lib, "gbb_libretro_test_frame_phase"), "test module does not export the phase symbol"
+    checks += 1
+    assert record["status"] == "pass" and record["load_ok"] is True, record
+    checks += 1
+    assert isinstance(record["log"], list) and record["log"], "the log interface captured no lines"
+    checks += 1
+    assert record["samples"], "no sampled frame digests"
+    checks += 1
+    assert {"peak_l", "peak_r", "changes", "coverage"} <= set(record["audio"]), record["audio"]
+    checks += 1
+    assert isinstance(record["input_response"], dict), record["input_response"]
+    checks += 1
+    assert record["input_response"].get("start") is not None, "Start did not change the title screen"
+    checks += 1
+    assert record["input_response"].get("right") is None, "Right changed a screen that ignores it"
+    checks += 1
+    assert isinstance(record["wall_ratio"], (int, float)), record["wall_ratio"]
+    checks += 1
+    assert isinstance(record["phase"], dict) and record["phase"], record["phase"]
+    checks += 1
+    print("PASS startup lane features=%d" % checks)
+    return 0
+
+
+def child_probe(core):
+    sys.path.insert(0, str(LANE.parent))
+    spec = importlib.util.spec_from_file_location("startup_lane", LANE)
+    lane = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lane)
+    import authored_carts
+    controls = 0
+    with tempfile.TemporaryDirectory() as temporary:
+        work = pathlib.Path(temporary)
+        (work / "refusal.gb").write_bytes(authored_carts.refusal_cart())
+        record = lane.run_child(core, work / "refusal.gb", work / "refusal", 60, 60, sustained_frames=0)
+    assert record.get("load_ok") is False, record
+    controls += 1
+    assert record.get("status") == "fail", record
+    controls += 1
+    assert record.get("refusal_cause"), record
+    controls += 1
+    assert record.get("refusal_log"), record
+    controls += 1
+    assert record.get("log"), record
+    controls += 1
+    timeout = lane.bounded_run([sys.executable, "-I", "-c", "import time; time.sleep(3)"], 0.5)
+    assert timeout == {"status": "timeout"}, timeout
+    controls += 1
+    print("PASS startup lane child-probe controls=%d" % controls)
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("core")
+    parser.add_argument("--features", action="store_true")
+    parser.add_argument("--child-probe", action="store_true")
+    args = parser.parse_args(argv)
+    if args.features:
+        return features(args.core)
+    if args.child_probe:
+        return child_probe(args.core)
+    return base(args.core)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    sys.exit(main())
