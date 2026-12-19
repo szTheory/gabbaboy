@@ -126,6 +126,27 @@ The ratchet compares a previous ledger with a current one and fails with a named
 A clean comparison prints `ratchet pass carts=N`. The checker is committed; the ledger stays
 private. Run it with `compat_sweep.py --ratchet PREVIOUS --current CURRENT`.
 
+## Diagnosing one cart
+
+The histogram names a group; the diagnose script reruns one cart named by its salted id and
+prints the first-fault detail needed to plan a fix.
+
+```
+python3 -I tests/scripts/compat_diagnose.py --id <salted-id> --core <path/to/core>
+```
+
+The script resolves the id against the private registry, runs that cart through the same bounded
+one-process measurement as the sweep (600-frame window, hard per-cart timeout), classifies it on
+the ladder and prints the salted id, the rung bitmap, the highest rung, the first fault (rung,
+reason class and frame) and, when present, the stop name and the lockup opcode and PC. Pass
+`--json` for the same record as JSON, or `--out <ignored path>` to write it to a private file.
+
+Refusals are named and never expose private data: `unknown-id` when the id is not in the registry,
+`missing-corpus` when the registry or corpus is absent, `private-input` when the cart resolves
+outside the corpus, and `tracked-output` when `--out` resolves into the tracked tree. A timeout is
+recorded as `timeout`, not a lost result. The output never contains a cart filename, title, corpus
+path or unsalted digest.
+
 ## What this does not establish
 
 The ladder does not claim hardware accuracy, exact timing, or that a cart is enjoyable. Rung 6

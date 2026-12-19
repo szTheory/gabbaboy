@@ -2135,3 +2135,4 @@ compat_report_controls
 compat_privacy_controls
 compat_ratchet_controls
 compat_sweep_controls
+compat_diagnose_controls

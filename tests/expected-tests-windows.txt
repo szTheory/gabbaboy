@@ -848,6 +848,7 @@ classify_changes_controls
 classify_changes_src_rejected
 closeout_dispositions_controls
 closeout_dispositions_scope_v03
+compat_diagnose_controls
 compat_ladder_controls
 compat_privacy_controls
 compat_ratchet_controls

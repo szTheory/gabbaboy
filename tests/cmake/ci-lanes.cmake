@@ -210,6 +210,15 @@ gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass cont
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-04: the one-cart diagnostic rerun. The self-test plants a fake registry and runner and
+# proves the sanitized record, the unknown-id, missing-corpus and tracked-output refusals, the
+# timeout record and the ignored-output write; the parsed minimum rejects a dropped control. It
+# reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=11)
+gbb_add_ci_lane_test(compat_diagnose_controls 0 "compat-diagnose self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_diagnose.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
 # It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
 # emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,
