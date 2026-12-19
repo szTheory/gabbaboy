@@ -168,11 +168,12 @@ gbb_add_ci_lane_test(ci_review_controls 0 "ci-review self-test pass controls=[0-
   "${PROJECT_SOURCE_DIR}/tests/scripts/ci-review.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
-# CIQ-05: the five-part ASan shard partition. The self-test proves the union arithmetic and five
-# mutants; the live check reads the committed ledger, expected list and ci.yml from the immutable
-# configure-time revision and re-derives the declared set from the configured inventory. Both read
-# tests/ and .github/ only, so they are unlabelled and run on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=5)
+# CIQ-05: the five-part ASan shard partition. The self-test proves the union arithmetic, five
+# mutants, and the fixture-setup derivation rule; the live check reads the committed ledger,
+# expected list and ci.yml from the immutable configure-time revision and re-derives the declared
+# set from the configured inventory. Both read tests/ and .github/ only, so they are unlabelled and
+# run on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=6)
 gbb_add_ci_lane_test(asan_shard_union_controls 0 "asan-shard-union self-test pass controls=[0-9]+" 60 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-asan-shard-union.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)

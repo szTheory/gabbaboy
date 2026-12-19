@@ -4,6 +4,8 @@
 # from the configured inventory, so a new C test can never be silently declared Python-only and a
 # declared name whose command references the build directory is rejected. Both ASan shards exclude
 # these names with `-LE python-only`; the label loop in tests/CMakeLists.txt applies that label.
+# A test declared as a CTest FIXTURES_SETUP is never listed here: CTest forces a setup test to run
+# whenever a dependent test in the shard runs, so the shard cannot drop it and the union would fail.
 acceptance_cgb_progress_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 adoption_claim_boundaries_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 audio_step_table	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
@@ -98,5 +100,4 @@ state_globals_controls	Python-first self-test; no build-directory binary, so ASa
 state_inventory	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_inventory_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_pin_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
-state_pin_planning	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_revision_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage

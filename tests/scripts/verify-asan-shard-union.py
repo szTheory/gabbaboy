@@ -99,6 +99,14 @@ def _references_build(argument, build_dir):
     return False
 
 
+def _is_fixture_setup(test):
+    """Return True when CTest may force this test to run as a fixture setup."""
+    for prop in test.get("properties") or []:
+        if prop.get("name") == "FIXTURES_SETUP" and prop.get("value"):
+            return True
+    return False
+
+
 def derive_declared(tests, build_dir):
     """Return the Python-first names whose command references no build directory or artifact."""
     derived = set()
@@ -109,6 +117,10 @@ def derive_declared(tests, build_dir):
         if not os.path.basename(str(command[0])).startswith("python"):
             continue
         if any(_references_build(argument, build_dir) for argument in command[1:]):
+            continue
+        # A fixture setup cannot be dropped by -LE: CTest runs it whenever a dependent
+        # test in the shard runs, so declaring it would break the union equation.
+        if _is_fixture_setup(test):
             continue
         derived.add(test["name"])
     return derived
@@ -335,7 +347,16 @@ def self_test():
         if not any(error.startswith(token) for error in errors):
             print("asan-shard-union self-test FAIL mutant %r not rejected: %s" % (token, errors))
             return 1
-    print("asan-shard-union self-test pass controls=%d" % len(mutants))
+    fixture_tests = [
+        {"name": "setup", "command": ["python3", "-I", "setup.py"],
+         "properties": [{"name": "FIXTURES_SETUP", "value": ["fixture"]}]},
+        {"name": "plain", "command": ["python3", "-I", "plain.py"], "properties": []},
+    ]
+    derived = derive_declared(fixture_tests, "/tmp/build")
+    if derived != {"plain"}:
+        print("asan-shard-union self-test FAIL fixture-setup derivation=%s" % sorted(derived))
+        return 1
+    print("asan-shard-union self-test pass controls=%d" % (len(mutants) + 1))
     return 0
 
 
