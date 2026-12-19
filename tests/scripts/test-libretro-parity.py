@@ -40,6 +40,21 @@ def distance(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
+def final_landmark(record):
+    """Extract the `final` capture from the lane's `landmarks` mapping.
+
+    The lane records `landmarks` as a dict keyed by capture name, so the default parity mode must
+    unwrap the named capture before comparing. A missing or malformed entry is a hard error, never
+    an empty comparison that would silently pass.
+    """
+    if not isinstance(record, dict) or "final" not in record:
+        raise ValueError("landmark record has no 'final' capture")
+    value = record["final"]
+    if not isinstance(value, list) or not value:
+        raise ValueError("'final' landmark is not a non-empty list")
+    return value
+
+
 def compare(a, b, match=MATCH):
     value = distance(a, b)
     return value, value <= match
@@ -112,6 +127,27 @@ def self_test():
         return 1
     controls += 1
 
+    # The default mode unwraps the lane's named `final` capture before comparing; a mapping
+    # without it must fail rather than compare an empty list.
+    if final_landmark({"final": good}) != good:
+        print("libretro-parity self-test FAIL final landmark was not unwrapped")
+        return 1
+    controls += 1
+    try:
+        final_landmark({"start": good})
+    except ValueError:
+        controls += 1
+    else:
+        print("libretro-parity self-test FAIL landmark mapping without final was accepted")
+        return 1
+    try:
+        final_landmark({"final": []})
+    except ValueError:
+        controls += 1
+    else:
+        print("libretro-parity self-test FAIL empty final landmark was accepted")
+        return 1
+
     print("libretro-parity self-test pass controls=%d" % controls)
     return 0
 
@@ -143,6 +179,8 @@ def main(argv=None):
             return 1
         print("PASS libretro parity digests samples=%d" % len(first))
         return 0
+    first = final_landmark(first)
+    second = final_landmark(second)
     value, matched = compare(first, second)
     if not matched:
         print("FAIL libretro parity landmark=%.2f" % value)
