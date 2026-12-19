@@ -24,9 +24,44 @@ RUNG_KEYS = {str(index) for index in range(8)}
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 HEX16 = re.compile(r"[0-9a-f]{16}\Z")
 REVISION = re.compile(r"[0-9a-f]{40,64}\Z")
-WINDOWS_PATH = re.compile(r"[A-Za-z]:[\\/]")
 FORBIDDEN_KEYS = {"rom_sha256", "path", "paths", "file", "files", "filename", "filenames",
                   "title", "titles"}
+FILENAME_KEY = re.compile(r"[^\\/]+\.(?:gb|gbc)\Z", re.IGNORECASE)
+CART_ID_KEY = re.compile(r"[0-9a-f]{16}\Z")
+# Every object key the schema allows at a fixed level. A dynamic map (the first-fault histogram)
+# has no entry here: its keys are class names, validated by `_looks_like_cart_key` instead.
+SCHEMA_KEYS = {
+    "report": {"schema", "corpus", "build", "ladder", "measurements", "counts",
+               "first_fault_histogram", "phase38_gate"},
+    "report.corpus": {"date", "digest", "cart_count", "salt_id", "gb_count", "gbc_count"},
+    "report.build": {"revision", "core_sha256", "adapter", "dirty"},
+    "report.ladder": {"rungs"},
+    "report.measurements": {"frame_window", "sample_every", "sustained_frames"},
+    "report.counts": {"highest_rung", "passed_rung", "timeout", "reference_unavailable",
+                      "playable_pending"},
+    "report.counts.highest_rung": RUNG_KEYS,
+    "report.counts.passed_rung": RUNG_KEYS,
+    "report.phase38_gate": {"dominant_class", "count", "second"},
+}
+
+
+def _looks_like_cart_key(key):
+    """A mapping key that names a cart file, a salted cart id or a path is a per-cart row."""
+    return bool(FILENAME_KEY.search(key) or CART_ID_KEY.fullmatch(key)
+                or "/" in key or "\\" in key)
+
+
+def _check_keys(value, path, errors):
+    """Reject any object key not in the schema at a fixed level."""
+    if isinstance(value, dict):
+        allowed = SCHEMA_KEYS.get(path)
+        for key, item in value.items():
+            if isinstance(key, str) and allowed is not None and key not in allowed:
+                errors.append("unknown-key:%s.%s" % (path, key))
+            _check_keys(item, "%s.%s" % (path, key), errors)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _check_keys(item, "%s[%d]" % (path, index), errors)
 
 
 class ReportError(Exception):
@@ -38,7 +73,7 @@ def _is_int(value):
 
 
 def _scan(value, path, errors):
-    """Walk the whole document: reject forbidden keys, booleans and absolute paths."""
+    """Walk the whole document: reject forbidden keys, cart-shaped keys, booleans and paths."""
     if isinstance(value, dict):
         for key, item in value.items():
             if not isinstance(key, str):
@@ -47,6 +82,8 @@ def _scan(value, path, errors):
             lowered = key.lower()
             if lowered in FORBIDDEN_KEYS:
                 errors.append("forbidden-key:%s" % lowered)
+            if _looks_like_cart_key(key):
+                errors.append("forbidden-cart-key:%s" % path)
             if lowered == "passed" and isinstance(item, bool):
                 errors.append("boolean-only:passed")
             if lowered == "rungs" and not isinstance(item, (dict, list)):
@@ -56,7 +93,9 @@ def _scan(value, path, errors):
         for index, item in enumerate(value):
             _scan(item, "%s[%d]" % (path, index), errors)
     elif isinstance(value, str):
-        if value.startswith("/") or WINDOWS_PATH.match(value) or value.startswith("\\\\"):
+        # A report string never legitimately contains a path separator, so reject any embedded
+        # absolute path (POSIX, Windows drive or UNC), not only one that starts the string.
+        if "/" in value or "\\" in value:
             errors.append("absolute-path:%s" % path)
 
 
@@ -224,6 +263,7 @@ def check_report(report):
         if gate_count > 0 and not dominant:
             errors.append("invariant-phase38-dominant")
 
+    _check_keys(report, "report", errors)
     _scan(report, "report", errors)
     return errors
 
@@ -446,6 +486,24 @@ def _mutants():
     item = variant()
     item["counts"]["rungs"] = True
     yield "rungs-not-object", item
+
+    # A per-cart row can hide behind a schema-unknown key, a mapping keyed by filenames or cart
+    # ids, or an absolute path embedded inside an otherwise innocent string.
+    item = variant()
+    item["corpus"]["cart_path"] = "Private Title.gb"
+    yield "unknown-key:report.corpus.cart_path", item
+    item = variant()
+    item["carts"] = {"Tetris (World).gb": 191, "Private Title.gbc": 3}
+    yield "unknown-key:report.carts", item
+    item = variant()
+    item["phase38_gate"]["dominant_class"] = "fatal:error at /home/deck/x"
+    yield "absolute-path:report.phase38_gate.dominant_class", item
+    item = variant()
+    item["build"]["adapter"] = "prefix C:\\cores\\x.dll"
+    yield "absolute-path:report.build.adapter", item
+    item = variant()
+    item["first_fault_histogram"]["0123456789abcdef"] = 1
+    yield "forbidden-cart-key:report.first_fault_histogram", item
 
 
 def self_test():
