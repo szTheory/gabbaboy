@@ -161,6 +161,8 @@ apu_sequencer
 apu_sweep
 apu_timeline
 apu_wave
+asan_shard_union
+asan_shard_union_controls
 audio_api_edges
 audio_boundary_edges
 audio_capacity
