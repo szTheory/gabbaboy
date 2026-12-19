@@ -67,7 +67,7 @@ V062_RELEASE_POLICY_SHA256 = "304aa1849434942cbf6ff593a1892fee201e300536038be427
 PHASE36_01_POLICY_SHA256 = "4cf609edf946eba582d1585bb12f93cc986042c52b4e4c649c14d9dae9182cdc"
 # Phase 36 plan 03 moves the docs-input check into `changes` and adds the PR-only stop-on-failure pin; accept only
 # these exact reviewed bytes of the policy source committed in that plan.
-PHASE36_03_POLICY_SHA256 = "c61bc3750955655b576147b2ad92b9a4fef2e324475c2d336d13469d919a4104"
+PHASE36_03_POLICY_SHA256 = "4ae8edd984030704c4746cdb6840bf86241834314fda7b954fe90b5b4c6e10d7"
 # macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
 PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
 # The docs checker self-tests leave the other lanes for one path-filtered job.

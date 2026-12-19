@@ -2976,7 +2976,8 @@ def _check_hosted_ppu_suite(native_linux: dict) -> None:
             "continue-on-error" in attest_inventory or
             suite.get("id") != "full_ctest" or suite.get("run") !=
             'ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output --test-output-size-passed 16777216 '
-            '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or
+            '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" '
+            "${{ github.event_name == 'pull_request' && '--stop-on-failure' || '' }}" or
             str(suite.get("continue-on-error", "false")).lower() != "true" or
             verify.get("id") != "required_inventory" or
             _normalise_if(verify.get("if", "")) != "always()" or
