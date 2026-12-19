@@ -2726,6 +2726,40 @@ gbb_add_baseline_junit_test(junit_missing 1 "junit-missing" "${GBB_BASELINE_DIR}
 gbb_add_baseline_junit_test(junit_skipped 1 "junit-skipped" "${GBB_BASELINE_DIR}/junit_skipped.xml")
 gbb_add_baseline_junit_test(junit_failed 1 "junit-failed" "${GBB_BASELINE_DIR}/junit_failed.xml")
 
+# Names-mode pre-gate controls (CIQ-02): the json-v1 listing is compared as a subset of the frozen
+# ledger, so extras are informational and a missing derived name or an empty listing is refused. The
+# synthetic ledger derives alpha_test and beta_test for the core inventory; gamma_test is player.
+function(gbb_baseline_names_json name)
+  set(entries "")
+  foreach(test_name IN LISTS ARGN)
+    if(entries STREQUAL "")
+      set(entries "{\"name\":\"${test_name}\"}")
+    else()
+      string(APPEND entries ",{\"name\":\"${test_name}\"}")
+    endif()
+  endforeach()
+  file(WRITE "${GBB_BASELINE_DIR}/${name}.json" "{\"tests\":[${entries}]}\n")
+endfunction()
+
+function(gbb_add_baseline_names_test name code regex platform)
+  gbb_add_baseline_test(dmg_baseline_names_${name} ${code} "${regex}"
+    -DGBB_MODE=names
+    "-DGBB_CTEST_JSON=${GBB_BASELINE_DIR}/${name}.json"
+    "-DGBB_LEDGER=${GBB_BASELINE_SELFTEST}/ledger.txt"
+    "-DGBB_PLATFORM=${platform}")
+endfunction()
+
+gbb_baseline_names_json(pass alpha_test beta_test)
+gbb_baseline_names_json(extra alpha_test beta_test posix_only_test)
+gbb_baseline_names_json(missing alpha_test)
+gbb_baseline_names_json(empty)
+gbb_baseline_names_json(windows_extras alpha_test beta_test installed_host_smoke)
+gbb_add_baseline_names_test(pass 0 "baseline status=pass" posix)
+gbb_add_baseline_names_test(extra 0 "names-extra: 1" posix)
+gbb_add_baseline_names_test(missing 1 "names-missing:" posix)
+gbb_add_baseline_names_test(empty 1 "names-empty:" posix)
+gbb_add_baseline_names_test(windows_extras 0 "names-extra: 1" windows)
+
 # The live EVID-02 check (D-31, D-33): recomputes every observation from this build and compares it
 # with the frozen tests/baseline/dmg-cpu-b-v1.txt. One ledger serves every OS, so the same test and
 # the same expected line run on Linux, macOS and Windows.
