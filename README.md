@@ -18,6 +18,8 @@ software-model evidence, not game acceptance. Physical CGB-E remains
 UNKNOWN/POLICY. No physical or perceptual audio/color qualification is claimed.
 See the [CGB corpus contract](docs/cgb-corpus.md), [audio and playback
 contract](docs/audio-and-playback.md), and [game acceptance evidence](docs/game-acceptance.md).
+The [compatibility measurement method](docs/compat-measurement.md) defines the nine-rung ladder,
+the private corpus rules, and the aggregate report schema.
 
 ## Audio and playback evidence
 

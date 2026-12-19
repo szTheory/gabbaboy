@@ -180,6 +180,15 @@ gbb_add_ci_lane_test(compat_report_controls 0 "compat-report self-test pass cont
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compat-report.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-05: the sweep's output and input privacy guard. The self-test builds a temporary Git
+# repository and plants a tracked path, an ignored path, an outside path, a symlink into the
+# tracked tree and a `..` escape, plus the input-side refusals; the parsed minimum rejects a
+# dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=10)
+gbb_add_ci_lane_test(compat_privacy_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --privacy)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
 # It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
 # emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,

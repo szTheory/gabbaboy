@@ -849,6 +849,7 @@ classify_changes_src_rejected
 closeout_dispositions_controls
 closeout_dispositions_scope_v03
 compat_ladder_controls
+compat_privacy_controls
 compat_report_controls
 concurrent_independent_instances
 continuation_guest_mbc2

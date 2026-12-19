@@ -2132,3 +2132,4 @@ asan_shard_union
 asan_shard_union_controls
 compat_ladder_controls
 compat_report_controls
+compat_privacy_controls
