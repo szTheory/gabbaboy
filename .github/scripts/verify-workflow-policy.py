@@ -2020,25 +2020,40 @@ CI_DOCS_LANE_ENV = {
     "cmake-floor-3-25-3": ("GBB_CTEST_EXCLUDE", CI_DOCS_ALL.strip("'")),
 }
 CI_DOCS_COMMANDS = (
-    "python3 -I .github/scripts/classify-changes.py --check-docs-inputs",
     "cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=",
     'ctest --test-dir build -R "$DOCS_CONTROLS_HALF" --parallel 4 --output-on-failure --no-tests=error --output-junit docs-controls.xml',
     'grep -E "$DOCS_CONTROLS_HALF" tests/expected-tests.txt > build/expected-docs.txt',
     "bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt",
 )
+# The docs-input check runs in `changes`, the job whose filter decides whether linux-docs-controls is selected, so
+# filter drift is caught even when the docs job never runs.
+CI_CHANGES_COMMANDS = (
+    "python3 -I .github/scripts/classify-changes.py --check-docs-inputs",
+)
 _ASAN_NIGHTLY_ONLY = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
 _ASAN_SHARD_RESULT = "--output-on-failure --no-tests=error --output-junit ctest.xml"
+# CIQ-05: tests/CMakeLists.txt labels the declared Python-only tests `python-only`, so each shard
+# excludes them with -LE and subtracts their first column from its expected list.
+_ASAN_PYTHON_ONLY_CUT = "cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt"
+_ASAN_PYTHON_ONLY_EXCLUDE = "grep -vFxf build-asan/python-only.txt"
+_ASAN_SHARD_A_EXPECTED = (
+    f"grep -vE {_ASAN_NOT_TESTS} tests/expected-tests.txt | "
+    f"{_ASAN_PYTHON_ONLY_EXCLUDE} > build-asan/expected-shard.txt"
+)
 _ASAN_ACCEPTANCE_EXPECTED = (
     f"grep -E {_ASAN_ACCEPTANCE} tests/expected-tests.txt | "
-    f"grep -vE {_ASAN_NIGHTLY_ONLY} > build-asan/expected-shard.txt"
+    f"grep -vE {_ASAN_NIGHTLY_ONLY} | "
+    f"{_ASAN_PYTHON_ONLY_EXCLUDE} > build-asan/expected-shard.txt"
 )
 CI_SANITIZER_SHARDS = {
     "linux-sanitizers-tests": _ASAN_SHARD_BUILD + (
-        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_NOT_TESTS} {_ASAN_SHARD_RESULT}",
-        f"grep -vE {_ASAN_NOT_TESTS} tests/expected-tests.txt > build-asan/expected-shard.txt",
+        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_NOT_TESTS} -LE python-only {_ASAN_SHARD_RESULT}",
+        _ASAN_PYTHON_ONLY_CUT,
+        _ASAN_SHARD_A_EXPECTED,
         _ASAN_SHARD_INVENTORY),
     "linux-sanitizers-acceptance": _ASAN_SHARD_BUILD + (
-        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE} -E {_ASAN_NIGHTLY_ONLY} {_ASAN_SHARD_RESULT}",
+        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE} -E {_ASAN_NIGHTLY_ONLY} -LE python-only {_ASAN_SHARD_RESULT}",
+        _ASAN_PYTHON_ONLY_CUT,
         _ASAN_ACCEPTANCE_EXPECTED,
         _ASAN_SHARD_INVENTORY),
 }
@@ -2881,6 +2896,8 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     checkout = _checkouts(changes)
     if len(checkout) != 1 or str(checkout[0].get("with", {}).get("fetch-depth")) != "0":
         raise Reject("planning-lane", "ci.changes must check out the full history so the base commit can be read")
+    for command in CI_CHANGES_COMMANDS:
+        require_call(workflow, "changes", changes, command)
     lane = _require_job(workflow, tree, "planning-checks")
     if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != \
             "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning'":
@@ -2970,7 +2987,8 @@ def _check_hosted_ppu_suite(native_linux: dict) -> None:
             "continue-on-error" in attest_inventory or
             suite.get("id") != "full_ctest" or suite.get("run") !=
             'ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output --test-output-size-passed 16777216 '
-            '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"' or
+            '--output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" '
+            "${{ github.event_name == 'pull_request' && '--stop-on-failure' || '' }}" or
             str(suite.get("continue-on-error", "false")).lower() != "true" or
             verify.get("id") != "required_inventory" or
             _normalise_if(verify.get("if", "")) != "always()" or
@@ -3279,9 +3297,15 @@ def _check_state_pin_native_jobs(root: Path, tree: dict) -> None:
 
         require_call(workflow, job_id, job, "cmake --install build --prefix build/package-prefix")
         require_call(workflow, job_id, job, "ctest --test-dir build")
+        # Each native lane reads the ledger that names exactly what it runs: the positive Windows ledger,
+        # the append-only POSIX inventory for macOS, and the derived lane file for the full Linux stream.
+        inventory_expected = {
+            "native-linux": "build/expected-lane.txt",
+            "native-macos": "tests/expected-tests.txt",
+            "native-windows": "tests/expected-tests-windows.txt",
+        }[job_id]
         require_call(workflow, job_id, job, "bash .github/scripts/verify-test-inventory.sh",
-                     contains=("build/expected-lane.txt" if job_id == "native-linux" else "tests/expected-tests.txt",
-                               "--installed"),
+                     contains=(inventory_expected, "--installed"),
                      allow_always=(job_id == "native-linux"))
 
 
@@ -5770,7 +5794,7 @@ def _mutations():
            "needs.changes.outputs.docs_controls != 'false'", "needs.changes.outputs.docs_controls == 'true'", "docs-lane"),
         _m("docs self-tests job drops one half", "ci.yml", "  linux-docs-controls:\n",
            "half: [even, odd]", "half: [even]", "docs-lane"),
-        _m("docs self-tests job stops checking its path filter", "ci.yml", "  linux-docs-controls:\n",
+        _m("changes job stops checking its path filter", "ci.yml", "  changes:\n",
            "python3 -I .github/scripts/classify-changes.py --check-docs-inputs", "true", "required-command-not-executed"),
         _m("docs self-tests job drops its inventory check", "ci.yml", "  linux-docs-controls:\n",
            "          bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt\n", "",
@@ -5790,7 +5814,8 @@ def _mutations():
         _m("sanitizer acceptance shard keeps the full stall replay", "ci.yml", "  linux-sanitizers-acceptance:\n",
            " -E '^acceptance_stall_diagnosis(_replay_[12])?$'", "", "required-command-not-executed"),
         _m("sanitizer acceptance shard excludes the bounded stall replay", "ci.yml", "  linux-sanitizers-acceptance:\n",
-           "'^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure", "'^acceptance_stall_' --output-on-failure",
+           "'^acceptance_stall_diagnosis(_replay_[12])?$' -LE python-only --output-on-failure",
+           "'^acceptance_stall_' -LE python-only --output-on-failure",
            "required-command-not-executed"),
         # Shared unprivileged producer contract (P15-15).
         _m("rehearsal corpus re-inlines the local tag setup", "release-rehearsal.yml", "  corpus:\n", _REHEARSAL_TAG_LINE,

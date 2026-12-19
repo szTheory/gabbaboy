@@ -68,7 +68,8 @@ RECOVERY_RELEASE_DOC = "docs/release.md"
 RECOVERY_ADOPTION_SHA256 = "5187f14995080dacbb7c942e38020a95bb156e739d804fb50eeada56fd5044f2"
 # Phase 31: the claim rules moved from the tagged bytes only for the DMG $FF76/$FF77 reads, which now return
 # $FF; this digest pins the current production file the same way the adoption checker is pinned.
-RECOVERY_CLAIMS_SHA256 = "35d1d4d614bee92126c0d7538be6724d257967a91eaee64076ab7eff8152dbf8"
+# Phase 36 adds the running-receipt refusal control; the claim rules themselves are unchanged.
+RECOVERY_CLAIMS_SHA256 = "12ceff9359a041d439942d533c74dcc08e8bc3049ce3ef54a024b7831871448b"
 PLATFORM_PRODUCT_ARCHIVES = (
     "gabbaboy-core-macos-arm64.tar.gz",
     "gabbaboy-preview-macos-arm64.tar.gz",

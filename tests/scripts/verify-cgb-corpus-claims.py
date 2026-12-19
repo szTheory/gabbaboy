@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from typing import Any
 
 
@@ -729,7 +730,17 @@ def run_self_test() -> None:
         validate_product_surfaces(changed)
     assert_control("product-analog-limit-omission", product_analog_limit_omission,
                    "product-limit-missing:preview")
-    print("cgb-corpus-claims self-test pass controls=15")
+    def running_receipt() -> None:
+        with tempfile.TemporaryDirectory(prefix="cgb-claims-running-") as temp:
+            path = Path(temp) / "receipt.json"
+            path.write_text(json.dumps({
+                "schema": "gabbaboy-cgb-corpus-receipt-v1",
+                "version": 1,
+                "status": "running",
+            }), encoding="utf-8")
+            validate_receipt(path, {})
+    assert_control("running-receipt", running_receipt, "receipt-not-complete")
+    print("cgb-corpus-claims self-test pass controls=16")
 
 
 def main() -> int:

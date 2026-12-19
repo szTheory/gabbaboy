@@ -360,6 +360,9 @@ HOST-01/02 are POSIX-only in v0.3. Windows never generates SIGTERM and Terminate
 On Windows `--save-dir` mode is refused with
 `gbb-host: refused reason=windows-unsupported` and exit code 2 before any filesystem access.
 `--print-save-format` runs on every platform because it writes nothing.
+The authoritative list of tests that do not run on Windows is `tests/posix-only-tests.txt`, one
+name per row with the reason; the Windows lane proves the positive ledger
+`tests/expected-tests-windows.txt` instead of repeating either list in prose.
 
 ### Save-format ids
 

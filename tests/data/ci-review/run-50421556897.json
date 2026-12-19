@@ -1,0 +1,1053 @@
+{
+  "api_version": "2022-11-28",
+  "captured_at": "2026-12-19T00:20:00Z",
+  "jobs": [
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "success",
+      "name": "changes",
+      "started_at": "2026-12-19T00:55:09Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:10Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:10Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:13Z",
+          "conclusion": "success",
+          "name": "Check out source with full history",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:10Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:13Z",
+          "conclusion": "success",
+          "name": "Check published planning evidence before the heavy matrix",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:13Z",
+          "conclusion": "success",
+          "name": "Classify the change with the base commit's classifier",
+          "number": 4,
+          "started_at": "2026-12-19T00:55:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:13Z",
+          "conclusion": "skipped",
+          "name": "Identify the qualified release push",
+          "number": 5,
+          "started_at": "2026-12-19T00:55:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:40Z",
+          "conclusion": "success",
+          "name": "Check workflow policy, test budgets, and PPU workload before the full PR matrix",
+          "number": 6,
+          "started_at": "2026-12-19T00:55:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:40Z",
+          "conclusion": "success",
+          "name": "Post Check out source with full history",
+          "number": 12,
+          "started_at": "2026-12-19T00:55:40Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:40Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 13,
+          "started_at": "2026-12-19T00:55:40Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T01:19:18Z",
+      "conclusion": "success",
+      "name": "cmake-floor-3.25.3",
+      "started_at": "2026-12-19T00:55:48Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:49Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:48Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:51Z",
+          "conclusion": "success",
+          "name": "Check out source",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:12Z",
+          "conclusion": "success",
+          "name": "Verify CMake 3.25.3 configure/build/test/install and relocation",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:51Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:12Z",
+          "conclusion": "success",
+          "name": "Post Check out source",
+          "number": 6,
+          "started_at": "2026-12-19T01:19:12Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:12Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 7,
+          "started_at": "2026-12-19T01:19:12Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T01:01:44Z",
+      "conclusion": "success",
+      "name": "linux-asan-ubsan",
+      "started_at": "2026-12-19T00:55:44Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:47Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:45Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:53Z",
+          "conclusion": "success",
+          "name": "Check out source",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:59Z",
+          "conclusion": "success",
+          "name": "Confirm pinned Clang 18 toolchain",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:53Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:20Z",
+          "conclusion": "success",
+          "name": "Configure ASan and UBSan",
+          "number": 4,
+          "started_at": "2026-12-19T00:55:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:20Z",
+          "conclusion": "success",
+          "name": "Confirm sanitizer cache option",
+          "number": 5,
+          "started_at": "2026-12-19T00:56:20Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:13Z",
+          "conclusion": "success",
+          "name": "Build and capture compiler/link commands",
+          "number": 6,
+          "started_at": "2026-12-19T00:56:20Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:59:42Z",
+          "conclusion": "success",
+          "name": "Self-test the release gates",
+          "number": 7,
+          "started_at": "2026-12-19T00:57:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:59:42Z",
+          "conclusion": "success",
+          "name": "Confirm compiler and linker sanitizer flags",
+          "number": 8,
+          "started_at": "2026-12-19T00:59:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:59:42Z",
+          "conclusion": "success",
+          "name": "Print no-host-clock proof",
+          "number": 9,
+          "started_at": "2026-12-19T00:59:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:00:10Z",
+          "conclusion": "success",
+          "name": "Verify bounded fuzz harness and deterministic reproducers",
+          "number": 10,
+          "started_at": "2026-12-19T00:59:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:01:39Z",
+          "conclusion": "success",
+          "name": "Run and verify bounded Clang 18 campaign",
+          "number": 11,
+          "started_at": "2026-12-19T01:00:10Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:01:41Z",
+          "conclusion": "success",
+          "name": "Retain privacy-safe bounded fuzz evidence",
+          "number": 12,
+          "started_at": "2026-12-19T01:01:39Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:01:41Z",
+          "conclusion": "success",
+          "name": "Post Check out source",
+          "number": 24,
+          "started_at": "2026-12-19T01:01:41Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:01:41Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 25,
+          "started_at": "2026-12-19T01:01:41Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T01:09:48Z",
+      "conclusion": "success",
+      "name": "linux-asan-ubsan-acceptance",
+      "started_at": "2026-12-19T00:55:44Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:45Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:44Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:47Z",
+          "conclusion": "success",
+          "name": "Check out source",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:45Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:48Z",
+          "conclusion": "success",
+          "name": "Confirm pinned Clang 18 toolchain",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:10Z",
+          "conclusion": "success",
+          "name": "Configure ASan and UBSan",
+          "number": 4,
+          "started_at": "2026-12-19T00:55:48Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:10Z",
+          "conclusion": "success",
+          "name": "Confirm sanitizer cache option",
+          "number": 5,
+          "started_at": "2026-12-19T00:56:10Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:14Z",
+          "conclusion": "success",
+          "name": "Build",
+          "number": 6,
+          "started_at": "2026-12-19T00:56:10Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:09:46Z",
+          "conclusion": "success",
+          "name": "Run and verify nonempty test inventory shard",
+          "number": 7,
+          "started_at": "2026-12-19T00:57:14Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:09:46Z",
+          "conclusion": "success",
+          "name": "Post Check out source",
+          "number": 14,
+          "started_at": "2026-12-19T01:09:46Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:09:46Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 15,
+          "started_at": "2026-12-19T01:09:46Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T01:29:35Z",
+      "conclusion": "success",
+      "name": "linux-asan-ubsan-tests",
+      "started_at": "2026-12-19T00:55:44Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:47Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:45Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:54Z",
+          "conclusion": "success",
+          "name": "Check out source",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:01Z",
+          "conclusion": "success",
+          "name": "Confirm pinned Clang 18 toolchain",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:22Z",
+          "conclusion": "success",
+          "name": "Configure ASan and UBSan",
+          "number": 4,
+          "started_at": "2026-12-19T00:56:01Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:22Z",
+          "conclusion": "success",
+          "name": "Confirm sanitizer cache option",
+          "number": 5,
+          "started_at": "2026-12-19T00:56:22Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:15Z",
+          "conclusion": "success",
+          "name": "Build",
+          "number": 6,
+          "started_at": "2026-12-19T00:56:22Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:34Z",
+          "conclusion": "success",
+          "name": "Run and verify nonempty test inventory shard",
+          "number": 7,
+          "started_at": "2026-12-19T00:57:15Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:34Z",
+          "conclusion": "success",
+          "name": "Post Check out source",
+          "number": 14,
+          "started_at": "2026-12-19T01:29:34Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:34Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 15,
+          "started_at": "2026-12-19T01:29:34Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T01:11:09Z",
+      "conclusion": "success",
+      "name": "linux-docs-controls (even)",
+      "started_at": "2026-12-19T00:55:49Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:51Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:50Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:54Z",
+          "conclusion": "success",
+          "name": "Check out source with full history",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:51Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:49Z",
+          "conclusion": "success",
+          "name": "Check that the path filter covers everything the checker reads",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:14Z",
+          "conclusion": "success",
+          "name": "Configure without building",
+          "number": 4,
+          "started_at": "2026-12-19T00:56:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:11:06Z",
+          "conclusion": "success",
+          "name": "Run and verify this half of the docs checker self-tests",
+          "number": 5,
+          "started_at": "2026-12-19T00:57:14Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:11:07Z",
+          "conclusion": "success",
+          "name": "Post Check out source with full history",
+          "number": 10,
+          "started_at": "2026-12-19T01:11:06Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:11:07Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 11,
+          "started_at": "2026-12-19T01:11:07Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T01:11:44Z",
+      "conclusion": "success",
+      "name": "linux-docs-controls (odd)",
+      "started_at": "2026-12-19T00:55:49Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:51Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:50Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:53Z",
+          "conclusion": "success",
+          "name": "Check out source with full history",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:51Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:47Z",
+          "conclusion": "success",
+          "name": "Check that the path filter covers everything the checker reads",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:53Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:14Z",
+          "conclusion": "success",
+          "name": "Configure without building",
+          "number": 4,
+          "started_at": "2026-12-19T00:56:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:11:42Z",
+          "conclusion": "success",
+          "name": "Run and verify this half of the docs checker self-tests",
+          "number": 5,
+          "started_at": "2026-12-19T00:57:14Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:11:42Z",
+          "conclusion": "success",
+          "name": "Post Check out source with full history",
+          "number": 10,
+          "started_at": "2026-12-19T01:11:42Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:11:42Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 11,
+          "started_at": "2026-12-19T01:11:42Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "skipped",
+      "name": "macos-player-package",
+      "started_at": "2026-12-19T00:55:42Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-19T01:19:15Z",
+      "conclusion": "success",
+      "name": "native-linux-x64",
+      "started_at": "2026-12-19T00:55:48Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:50Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:53Z",
+          "conclusion": "success",
+          "name": "Check out source",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:50Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:53Z",
+          "conclusion": "success",
+          "name": "Self-test the exact-head CI gate",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:53Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:54Z",
+          "conclusion": "success",
+          "name": "Self-test CTest platform inventory filter",
+          "number": 4,
+          "started_at": "2026-12-19T00:55:53Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:54Z",
+          "conclusion": "success",
+          "name": "Resolve immutable state pin base",
+          "number": 5,
+          "started_at": "2026-12-19T00:55:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:16Z",
+          "conclusion": "success",
+          "name": "Configure",
+          "number": 6,
+          "started_at": "2026-12-19T00:55:54Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:16Z",
+          "conclusion": "success",
+          "name": "Resolve the per-test budget base commit",
+          "number": 7,
+          "started_at": "2026-12-19T00:56:16Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:16Z",
+          "conclusion": "success",
+          "name": "Check per-test TIMEOUT budgets against the base allowlist",
+          "number": 8,
+          "started_at": "2026-12-19T00:56:16Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:17Z",
+          "conclusion": "success",
+          "name": "Self-test the per-test TIMEOUT budget checker",
+          "number": 9,
+          "started_at": "2026-12-19T00:56:16Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:50Z",
+          "conclusion": "success",
+          "name": "Build",
+          "number": 10,
+          "started_at": "2026-12-19T00:56:17Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:50Z",
+          "conclusion": "success",
+          "name": "Run state pins against the immutable event base",
+          "number": 11,
+          "started_at": "2026-12-19T00:56:50Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:08Z",
+          "conclusion": "success",
+          "name": "Record acceptance and Mooneye observations",
+          "number": 12,
+          "started_at": "2026-12-19T00:56:50Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:08Z",
+          "conclusion": "success",
+          "name": "Install package",
+          "number": 13,
+          "started_at": "2026-12-19T00:57:08Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:08Z",
+          "conclusion": "success",
+          "name": "Begin exact CGB corpus receipt run",
+          "number": 14,
+          "started_at": "2026-12-19T00:57:08Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:57:08Z",
+          "conclusion": "skipped",
+          "name": "Capture installed CTest inventory for Phase 28",
+          "number": 15,
+          "started_at": "2026-12-19T00:57:08Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:58Z",
+          "conclusion": "success",
+          "name": "Run the full CTest stream once",
+          "number": 16,
+          "started_at": "2026-12-19T00:57:08Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:58Z",
+          "conclusion": "success",
+          "name": "Summarize the first failing tests",
+          "number": 17,
+          "started_at": "2026-12-19T01:18:58Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:58Z",
+          "conclusion": "success",
+          "name": "Build the CGB receipt from this CTest output",
+          "number": 18,
+          "started_at": "2026-12-19T01:18:58Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:59Z",
+          "conclusion": "success",
+          "name": "Verify public CGB claims against the fresh receipt",
+          "number": 19,
+          "started_at": "2026-12-19T01:18:58Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:59Z",
+          "conclusion": "success",
+          "name": "Verify required test inventory from the same CTest output",
+          "number": 20,
+          "started_at": "2026-12-19T01:18:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:59Z",
+          "conclusion": "skipped",
+          "name": "Attest installed CTest inventory outcome: skipped",
+          "number": 21,
+          "started_at": "2026-12-19T01:18:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:59Z",
+          "conclusion": "skipped",
+          "name": "Record Phase 28 native failure diagnostics",
+          "number": 22,
+          "started_at": "2026-12-19T01:18:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:59Z",
+          "conclusion": "skipped",
+          "name": "Verify privacy-safe Phase 28 failure diagnostics",
+          "number": 23,
+          "started_at": "2026-12-19T01:18:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:18:59Z",
+          "conclusion": "skipped",
+          "name": "Retain Phase 28 native failure diagnostics",
+          "number": 24,
+          "started_at": "2026-12-19T01:18:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:00Z",
+          "conclusion": "success",
+          "name": "Retain state pin receipt",
+          "number": 25,
+          "started_at": "2026-12-19T01:18:59Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:00Z",
+          "conclusion": "success",
+          "name": "Require the full CTest run to pass",
+          "number": 26,
+          "started_at": "2026-12-19T01:19:00Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:00Z",
+          "conclusion": "skipped",
+          "name": "Require Phase 28 qualification inventory capture",
+          "number": 27,
+          "started_at": "2026-12-19T01:19:00Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:00Z",
+          "conclusion": "success",
+          "name": "Verify privacy-safe corpus artifact payload",
+          "number": 28,
+          "started_at": "2026-12-19T01:19:00Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:01Z",
+          "conclusion": "success",
+          "name": "Retain privacy-safe corpus receipt and diagnostics",
+          "number": 29,
+          "started_at": "2026-12-19T01:19:00Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:01Z",
+          "conclusion": "success",
+          "name": "Print no-host-clock proof",
+          "number": 30,
+          "started_at": "2026-12-19T01:19:01Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:13Z",
+          "conclusion": "success",
+          "name": "Print DMG baseline check result",
+          "number": 31,
+          "started_at": "2026-12-19T01:19:01Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:13Z",
+          "conclusion": "success",
+          "name": "Verify DMG baseline JUnit inventory",
+          "number": 32,
+          "started_at": "2026-12-19T01:19:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:13Z",
+          "conclusion": "skipped",
+          "name": "Record the Phase 28 native suite",
+          "number": 33,
+          "started_at": "2026-12-19T01:19:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:13Z",
+          "conclusion": "skipped",
+          "name": "Retain the Phase 28 native suite",
+          "number": 34,
+          "started_at": "2026-12-19T01:19:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:14Z",
+          "conclusion": "success",
+          "name": "Post Check out source",
+          "number": 68,
+          "started_at": "2026-12-19T01:19:13Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:19:14Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 69,
+          "started_at": "2026-12-19T01:19:14Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "skipped",
+      "name": "native-macos-arm64",
+      "started_at": "2026-12-19T00:55:42Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "skipped",
+      "name": "native-windows-x64",
+      "started_at": "2026-12-19T00:55:42Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-19T00:56:59Z",
+      "conclusion": "success",
+      "name": "perf-gate",
+      "started_at": "2026-12-19T00:55:44Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T00:55:46Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T00:55:45Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:55:49Z",
+          "conclusion": "success",
+          "name": "Check out source with full history",
+          "number": 2,
+          "started_at": "2026-12-19T00:55:46Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:04Z",
+          "conclusion": "success",
+          "name": "Install valgrind",
+          "number": 3,
+          "started_at": "2026-12-19T00:55:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:22Z",
+          "conclusion": "success",
+          "name": "Collect bounded Linux PPU cost evidence",
+          "number": 4,
+          "started_at": "2026-12-19T00:56:04Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:22Z",
+          "conclusion": "success",
+          "name": "Verify privacy-safe Cachegrind logs",
+          "number": 5,
+          "started_at": "2026-12-19T00:56:22Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:24Z",
+          "conclusion": "success",
+          "name": "Retain the perf-gate receipt on pass or failure",
+          "number": 6,
+          "started_at": "2026-12-19T00:56:22Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:37Z",
+          "conclusion": "success",
+          "name": "Prove the gate rejects a seeded regression",
+          "number": 7,
+          "started_at": "2026-12-19T00:56:24Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:49Z",
+          "conclusion": "success",
+          "name": "Prove the gate accepts a no-op twin patch",
+          "number": 8,
+          "started_at": "2026-12-19T00:56:37Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:51Z",
+          "conclusion": "success",
+          "name": "Verify the perf-gate and PPU receipt readers",
+          "number": 9,
+          "started_at": "2026-12-19T00:56:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:57Z",
+          "conclusion": "success",
+          "name": "Run the release gate controls (OWNER-approved Ir exception and exact-head nightly)",
+          "number": 10,
+          "started_at": "2026-12-19T00:56:51Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:57Z",
+          "conclusion": "success",
+          "name": "Post Check out source with full history",
+          "number": 20,
+          "started_at": "2026-12-19T00:56:57Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T00:56:57Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 21,
+          "started_at": "2026-12-19T00:56:57Z",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "skipped",
+      "name": "planning-checks",
+      "started_at": "2026-12-19T00:55:42Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "skipped",
+      "name": "platform-result",
+      "started_at": "2026-12-19T00:55:43Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-19T00:55:42Z",
+      "conclusion": "skipped",
+      "name": "player-package-smoke-macos",
+      "started_at": "2026-12-19T00:55:43Z",
+      "status": "completed",
+      "steps": []
+    },
+    {
+      "completed_at": "2026-12-19T01:29:51Z",
+      "conclusion": "success",
+      "name": "required-native",
+      "started_at": "2026-12-19T01:29:45Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completed_at": "2026-12-19T01:29:47Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "started_at": "2026-12-19T01:29:46Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:49Z",
+          "conclusion": "success",
+          "name": "Check out source",
+          "number": 2,
+          "started_at": "2026-12-19T01:29:47Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:49Z",
+          "conclusion": "success",
+          "name": "Reject missing, skipped, failed, or timed-out required jobs",
+          "number": 3,
+          "started_at": "2026-12-19T01:29:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:50Z",
+          "conclusion": "success",
+          "name": "Post Check out source",
+          "number": 6,
+          "started_at": "2026-12-19T01:29:49Z",
+          "status": "completed"
+        },
+        {
+          "completed_at": "2026-12-19T01:29:50Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 7,
+          "started_at": "2026-12-19T01:29:50Z",
+          "status": "completed"
+        }
+      ]
+    }
+  ],
+  "kind": "ci-review-run",
+  "repository": "szTheory/gabbaboy",
+  "run": {
+    "conclusion": "success",
+    "created_at": "2026-12-19T00:55:04Z",
+    "event": "pull_request",
+    "id": 50421556897,
+    "name": "ci",
+    "run_started_at": "2026-12-19T00:55:04Z",
+    "status": "completed",
+    "updated_at": "2026-12-19T01:29:52Z"
+  },
+  "schema_version": 1
+}

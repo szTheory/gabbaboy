@@ -153,6 +153,39 @@ gbb_add_ci_lane_test(workflow_policy_coverage_controls 0 "PASS: workflow policy 
   "${GBB_WORKFLOW_POLICY_COVERAGE}" --self-test --root "${PROJECT_SOURCE_DIR}" --rev "${GBB_POLICY_COVERAGE_REV}")
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# CIQ-01: one positive Windows ledger and one POSIX-only reason ledger replace the three hand-maintained
+# exclusion copies. The live equation runs at configure time; this control proves each rejection token
+# (including a name the CMake Windows regex would drop), and the parsed minimum rejects a dropped
+# mutant. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=9)
+gbb_add_ci_lane_test(platform_ledger_controls 0 "platform-ledger self-test pass controls=[0-9]+" 60 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-platform-ledgers.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
+# It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
+# emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,
+# duplicate deferral, measured-cell sanitization), so dropping any one is rejected.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=7)
+gbb_add_ci_lane_test(ci_review_controls 0 "ci-review self-test pass controls=[0-9]+" 60 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/ci-review.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# CIQ-05: the five-part ASan shard partition. The self-test proves the union arithmetic, five
+# mutants, the fixture-setup derivation rule, the build-reference separator rule in both shapes,
+# and the selector parser (accepting the documented shape and rejecting a dropped -LE or a
+# mismatched selector); the live check reads the committed ledger, expected list and ci.yml from
+# the immutable configure-time revision and re-derives the declared set from the configured
+# inventory. Both read tests/ and .github/ only, so they are unlabelled and run on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=12)
+gbb_add_ci_lane_test(asan_shard_union_controls 0 "asan-shard-union self-test pass controls=[0-9]+" 60 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-asan-shard-union.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+gbb_add_ci_lane_test(asan_shard_union 0 "asan-shard-union pass expected=[0-9]+" 60 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-asan-shard-union.py" --check
+  --rev "${GBB_POLICY_COVERAGE_REV}" --build-dir "${PROJECT_BINARY_DIR}")
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # D-22 planning-label lint. It reads the configured tree's CTest listing, never a built artifact, so it runs from the
 # build directory as its working directory (a path argument under the build dir would be a planning-test-needs-build
 # violation of the very rule it enforces) and carries the planning label itself.

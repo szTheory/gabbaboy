@@ -55,6 +55,10 @@ jobs:
           [[ "$planning_revision" =~ ^[0-9a-f]{40}$ ]]
           python3 -I tests/scripts/verify-planning-hygiene.py --check plan-cap --rev "$planning_revision" --repo .
           python3 -I tests/scripts/check-published-planning.py --rev "$planning_revision" state-size
+      # The filter this job publishes decides whether linux-docs-controls runs, so the check that it still covers
+      # everything the checker reads must run here, unconditionally, or drift is invisible exactly when the job skips.
+      - name: Check that the path filter covers everything the checker reads
+        run: python3 -I .github/scripts/classify-changes.py --check-docs-inputs
       - name: Classify the change with the base commit's classifier
         id: classify
         env:
@@ -193,6 +197,13 @@ jobs:
         run: |
           mkdir -p build/package-prefix
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$STATE_PIN_BASE"
+      - name: Check the DMG baseline name set
+        shell: bash
+        run: |
+          # A name-set mismatch answers about two seconds after Configure, before Build; the late JUnit
+          # check stays authoritative. The distinct path cannot collide with the Phase 28 capture below.
+          ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
+          bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform posix --exclude-regex "$DOCS_CONTROLS_EXCLUDE"
       - name: Resolve the per-test budget base commit
         id: budget_base
         env:
@@ -247,7 +258,7 @@ jobs:
       - name: Run the full CTest stream once
         id: full_ctest
         continue-on-error: true
-        run: ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output --test-output-size-passed 16777216 --output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml"
+        run: ctest --test-dir build -E "$DOCS_CONTROLS_EXCLUDE" -T Test --no-compress-output --test-output-size-passed 16777216 --output-on-failure --no-tests=error --output-junit "cgb-corpus-ctest-${{ steps.corpus_run.outputs.run_nonce }}.xml" ${{ github.event_name == 'pull_request' && '--stop-on-failure' || '' }}
       - name: Summarize the first failing tests
         if: always()
         shell: bash
@@ -479,6 +490,12 @@ jobs:
         run: |
           mkdir -p build/package-prefix
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$STATE_PIN_BASE"
+      - name: Check the DMG baseline name set
+        shell: bash
+        run: |
+          # About two seconds after Configure, before Build; the late JUnit check stays authoritative.
+          ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
+          bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform posix
       - name: Build
         run: cmake --build --preset phase1 --verbose
       - name: Run state pins against the immutable event base
@@ -570,6 +587,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/package-prefix | Out-Null
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$env:GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$env:STATE_PIN_BASE"
+      - name: Check the DMG baseline name set
+        shell: bash
+        run: |
+          # About two seconds after Configure, before Build; the late JUnit check stays authoritative.
+          ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
+          bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform windows
       - name: Build
         run: cmake --build --preset phase1 --verbose
       - name: Run state pins against the immutable event base
@@ -605,12 +628,10 @@ jobs:
         shell: bash
         run: |
           ctest --test-dir build --stop-on-failure --output-on-failure --no-tests=error --output-junit ctest.xml
-          bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests.txt --installed
-          # The frozen DMG baseline was captured from the full (POSIX) suite. Reuse the authoritative
-          # Windows platform filter above instead of the raw ledger, and fail closed if the parse is empty.
-          baseline_exclude=$(sed -nE "s@.*-e '/\\^([A-Za-z0-9_]+)\\$/d'.*@\\1@p" .github/scripts/verify-test-inventory.sh | sort -u | paste -sd'|' -)
-          test -n "$baseline_exclude"
-          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core --exclude-regex "^($baseline_exclude)$"
+          bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests-windows.txt --installed
+          # The frozen DMG baseline was captured from the full (POSIX) suite. --platform windows makes the
+          # comparator subtract tests/posix-only-tests.txt itself, so the pre-gate and this check share one derivation.
+          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core --platform windows
       - name: Retain state pin receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -733,8 +754,9 @@ jobs:
         run: cmake --build --preset phase1-asan
       - name: Run and verify nonempty test inventory shard
         run: |
-          ctest --preset phase1-asan --parallel 4 -E '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' --output-on-failure --no-tests=error --output-junit ctest.xml
-          grep -vE '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' tests/expected-tests.txt > build-asan/expected-shard.txt
+          ctest --preset phase1-asan --parallel 4 -E '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' -LE python-only --output-on-failure --no-tests=error --output-junit ctest.xml
+          cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt
+          grep -vE '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' tests/expected-tests.txt | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt
           bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt
 
   linux-sanitizers-acceptance:
@@ -768,8 +790,9 @@ jobs:
         run: cmake --build --preset phase1-asan
       - name: Run and verify nonempty test inventory shard
         run: |
-          ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure --no-tests=error --output-junit ctest.xml
-          grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' > build-asan/expected-shard.txt
+          ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' -LE python-only --output-on-failure --no-tests=error --output-junit ctest.xml
+          cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt
+          grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt
           bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt
 
   cmake-floor-3-25-3:
@@ -815,8 +838,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check that the path filter covers everything the checker reads
-        run: python3 -I .github/scripts/classify-changes.py --check-docs-inputs
       - name: Configure without building
         run: cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=
       - name: Run and verify this half of the docs checker self-tests

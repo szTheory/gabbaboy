@@ -2121,3 +2121,12 @@ libretro_state_metadata
 libretro_state_metadata_controls
 libretro_state_notes
 libretro_state_notes_controls
+platform_ledger_controls
+dmg_baseline_names_pass
+dmg_baseline_names_extra
+dmg_baseline_names_missing
+dmg_baseline_names_empty
+dmg_baseline_names_windows_extras
+ci_review_controls
+asan_shard_union
+asan_shard_union_controls

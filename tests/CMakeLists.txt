@@ -1877,7 +1877,7 @@ gbb_add_v02_contract(v02_delivery_controls 90
 # the generated Ninja link lines and the finished binaries; its self-test feeds it duplicate-core and
 # wrong-core link lines and swapped binaries and requires the intended diagnostics. Link-line and
 # debug-record inspection is implemented for Ninja on ELF and Mach-O only, so it is not registered on
-# Windows rather than being counted as a pass there (see cmake/ExpectedTests.cmake).
+# Windows rather than being counted as a pass there (declared in tests/posix-only-tests.txt).
 if(NOT WIN32)
   set(GBB_CORE_LINKAGE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-core-linkage.py")
   add_test(NAME core_linkage_links
@@ -2726,6 +2726,40 @@ gbb_add_baseline_junit_test(junit_missing 1 "junit-missing" "${GBB_BASELINE_DIR}
 gbb_add_baseline_junit_test(junit_skipped 1 "junit-skipped" "${GBB_BASELINE_DIR}/junit_skipped.xml")
 gbb_add_baseline_junit_test(junit_failed 1 "junit-failed" "${GBB_BASELINE_DIR}/junit_failed.xml")
 
+# Names-mode pre-gate controls (CIQ-02): the json-v1 listing is compared as a subset of the frozen
+# ledger, so extras are informational and a missing derived name or an empty listing is refused. The
+# synthetic ledger derives alpha_test and beta_test for the core inventory; gamma_test is player.
+function(gbb_baseline_names_json name)
+  set(entries "")
+  foreach(test_name IN LISTS ARGN)
+    if(entries STREQUAL "")
+      set(entries "{\"name\":\"${test_name}\"}")
+    else()
+      string(APPEND entries ",{\"name\":\"${test_name}\"}")
+    endif()
+  endforeach()
+  file(WRITE "${GBB_BASELINE_DIR}/${name}.json" "{\"tests\":[${entries}]}\n")
+endfunction()
+
+function(gbb_add_baseline_names_test name code regex platform)
+  gbb_add_baseline_test(dmg_baseline_names_${name} ${code} "${regex}"
+    -DGBB_MODE=names
+    "-DGBB_CTEST_JSON=${GBB_BASELINE_DIR}/${name}.json"
+    "-DGBB_LEDGER=${GBB_BASELINE_SELFTEST}/ledger.txt"
+    "-DGBB_PLATFORM=${platform}")
+endfunction()
+
+gbb_baseline_names_json(pass alpha_test beta_test)
+gbb_baseline_names_json(extra alpha_test beta_test posix_only_test)
+gbb_baseline_names_json(missing alpha_test)
+gbb_baseline_names_json(empty)
+gbb_baseline_names_json(windows_extras alpha_test beta_test installed_host_smoke)
+gbb_add_baseline_names_test(pass 0 "baseline status=pass" posix)
+gbb_add_baseline_names_test(extra 0 "names-extra: 1" posix)
+gbb_add_baseline_names_test(missing 1 "names-missing:" posix)
+gbb_add_baseline_names_test(empty 1 "names-empty:" posix)
+gbb_add_baseline_names_test(windows_extras 0 "names-extra: 1" windows)
+
 # The live EVID-02 check (D-31, D-33): recomputes every observation from this build and compares it
 # with the frozen tests/baseline/dmg-cpu-b-v1.txt. One ledger serves every OS, so the same test and
 # the same expected line run on Linux, macOS and Windows.
@@ -3278,8 +3312,9 @@ add_test(NAME test_budget_controls
     -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=50
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 set_tests_properties(test_budget_controls PROPERTIES TIMEOUT 60 LABELS "planning")
-# Many allowlisted tests register only under if(NOT WIN32), so a Windows inventory is partial by design and
-# unregistered rows are skipped there; the native-linux CI step runs the full inventory and still rejects stale rows.
+# Many allowlisted tests register only under if(NOT WIN32) and are declared in tests/posix-only-tests.txt, so a
+# Windows inventory is partial by design and unregistered rows are skipped there; the native-linux CI step runs the
+# full inventory and still rejects stale rows.
 set(GBB_TEST_BUDGET_PARTIAL "")
 if(WIN32)
   set(GBB_TEST_BUDGET_PARTIAL ";--partial-inventory")
@@ -6203,6 +6238,28 @@ add_test(NAME state_boundary_controls
 set_tests_properties(state_boundary_controls PROPERTIES TIMEOUT 60 LABELS "planning")
 
 include("${PROJECT_SOURCE_DIR}/tests/cmake/game-evidence.cmake")
+
+# CIQ-05: label the declared Python-only tests so both ASan shard ctest lines can exclude them with
+# `-LE python-only` without editing their -E/-R selectors. The label is additive: an existing label
+# (for example `planning`) is preserved, and a declared name absent from this platform's inventory is
+# skipped so the Windows ledger still configures.
+file(STRINGS "${PROJECT_SOURCE_DIR}/tests/asan-python-only-tests.txt" gbb_asan_python_only_rows)
+foreach(gbb_asan_python_only_row IN LISTS gbb_asan_python_only_rows)
+  if(gbb_asan_python_only_row STREQUAL "" OR gbb_asan_python_only_row MATCHES "^#")
+    continue()
+  endif()
+  string(REGEX REPLACE "\t.*$" "" gbb_asan_python_only_name "${gbb_asan_python_only_row}")
+  if(TEST "${gbb_asan_python_only_name}")
+    get_test_property("${gbb_asan_python_only_name}" LABELS gbb_asan_python_only_labels)
+    if(NOT gbb_asan_python_only_labels OR gbb_asan_python_only_labels STREQUAL "NOTFOUND")
+      set(gbb_asan_python_only_labels "")
+    endif()
+    list(APPEND gbb_asan_python_only_labels python-only)
+    list(REMOVE_DUPLICATES gbb_asan_python_only_labels)
+    set_tests_properties("${gbb_asan_python_only_name}" PROPERTIES LABELS "${gbb_asan_python_only_labels}")
+  endif()
+endforeach()
+
 gabbaboy_verify_registered_tests()
 
 # Per-test TIMEOUTs are normal-build limits. Debug ASan/UBSan runs the same work several times

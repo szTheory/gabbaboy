@@ -631,6 +631,63 @@ class CorpusReportControlsTests(unittest.TestCase):
             self.assertEqual(receipt.get("status"), "incomplete")
             self.assertEqual(receipt.get("failure_codes"), ["ctest-log-incomplete"])
 
+        self.test_partial_ctest_receipt_refused()
+
+    def test_partial_ctest_receipt_refused(self):
+        """A partial CTest report is refused by the --from-ctest path and never becomes a receipt."""
+        report = REPORTER_IMPL
+        context = report.load_corpus_context()
+        expected_names = set(context["test_names"]) | {report.APU_SUITE_TEST}
+        omitted_name = sorted(expected_names)[0]
+        partial_rows = sorted(expected_names - {omitted_name})
+        partial_xml = ("<Site><Testing><TestList>" + "".join(
+            f"<Test>./tests/{name}</Test>" for name in partial_rows) + "</TestList>" + "".join(
+            f'<Test Status="passed"><Name>{name}</Name><Path>./tests</Path><Results>'
+            f'<NamedMeasurement type="numeric/double" name="Execution Time"><Value>0.01</Value>'
+            f"</NamedMeasurement><Measurement><Value>terminal=pass</Value></Measurement></Results></Test>"
+            for name in partial_rows) + "</Testing></Site>").encode("utf-8")
+        with self.assertRaises(report.ReportError) as raised:
+            report.parse_ctest_xml(partial_xml, expected_names)
+        self.assertEqual(raised.exception.code, "ctest-xml-membership")
+
+        with tempfile.TemporaryDirectory(prefix="cgb-partial-", dir=BUILD_DIR) as temp:
+            build = Path(temp)
+            nonce = "0" * 32
+            identity = {"identity_sha256": "a" * 64, "ctest_names": sorted(expected_names)}
+            stamp = build / "cgb-corpus-build-stamp.json"
+            stamp.write_bytes(b"{}\n")
+            junit = build / f"cgb-corpus-ctest-{nonce}.xml"
+            junit.write_bytes(partial_xml)
+            tag = "20261219-0000"
+            (build / "Testing" / tag).mkdir(parents=True)
+            (build / "Testing" / "TAG").write_text(tag + "\n", encoding="ascii")
+            (build / "Testing" / tag / "Test.xml").write_bytes(partial_xml)
+            report.write_receipt(build / "cgb-corpus-run.json", {
+                "schema": report.RUN_ID_SCHEMA,
+                "status": "running",
+                "ctest_exit_code": None,
+                "input_identity_sha256": identity["identity_sha256"],
+                "ctest_names": sorted(expected_names),
+                "build_stamp_sha256": report.sha256(stamp.read_bytes()),
+                "junit_path": report.repo_path(junit),
+                "started_at_ns": 0,
+                "completed_at_ns": None,
+                "run_id": "",
+                "run_nonce": nonce,
+            })
+            receipt_path = build / "cgb-corpus-receipt.json"
+            with mock.patch.object(report, "full_build_identity", return_value=identity), \
+                    mock.patch.object(report, "ctest_test_names", return_value=expected_names), \
+                    mock.patch.object(report, "verify_build_stamp", return_value={}), \
+                    mock.patch.object(report, "run_bounded", return_value=(0, b"")):
+                with self.assertRaises(report.ReportError) as raised:
+                    report.build_corpus_report(build, from_ctest=True)
+            self.assertEqual(raised.exception.code, "ctest-xml-membership")
+            self.assertFalse(receipt_path.exists())
+            self.assertEqual(
+                json.loads((build / "cgb-corpus-run.json").read_text(encoding="utf-8"))["status"],
+                "running")
+
 
 class PrivatePathFreeResult(unittest.TextTestResult):
     def _exc_info_to_string(self, err, test):

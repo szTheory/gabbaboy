@@ -3,7 +3,7 @@
 # Run through cmake -P from tests/scripts/verify-dmg-baseline.sh (the single entry point).
 #
 # Inputs (all passed with -D):
-#   GBB_MODE         check | print-candidate | junit
+#   GBB_MODE         check | print-candidate | junit | names
 #   GBB_SOURCE_DIR   repository root (required)
 #   GBB_LEDGER       frozen ledger (default tests/baseline/dmg-cpu-b-v1.txt)
 #   GBB_CHANGES      approved-change table (default tests/baseline/CHANGES.md)
@@ -11,8 +11,11 @@
 #   GBB_MEASURE      measure_core executable (live observation)
 #   GBB_OBSERVED     optional key<TAB>value file that replaces live collection (self-tests)
 #   GBB_JUNIT        JUnit report to check (junit mode)
-#   GBB_INVENTORY    core | player (junit mode)
-#   GBB_JUNIT_EXCLUDE optional regex of inventory names the lane deliberately did not run (junit mode)
+#   GBB_CTEST_JSON   ctest --show-only=json-v1 listing to check (names mode)
+#   GBB_INVENTORY    core | player (junit mode; defaults to core in names mode)
+#   GBB_PLATFORM     posix | windows (names and junit modes; defaults to posix). Windows subtracts the
+#                    POSIX-only ledger (tests/posix-only-tests.txt) from the derived name set.
+#   GBB_JUNIT_EXCLUDE optional regex of inventory names the lane deliberately did not run
 #
 # A ledger is key<TAB>value lines in LC_ALL=C byte order. The six header keys name the freeze; every
 # other line is the frozen body whose SHA-256 is frozen_body_sha256. This script never writes the
@@ -31,6 +34,10 @@ if(NOT DEFINED GBB_LEDGER OR "${GBB_LEDGER}" STREQUAL "")
 endif()
 if(NOT DEFINED GBB_CHANGES OR "${GBB_CHANGES}" STREQUAL "")
   set(GBB_CHANGES "${GBB_SOURCE_DIR}/tests/baseline/CHANGES.md")
+endif()
+# The names pre-gate covers the DMG core inventory; junit mode still receives GBB_INVENTORY explicitly.
+if(GBB_MODE STREQUAL "names" AND NOT DEFINED GBB_INVENTORY)
+  set(GBB_INVENTORY core)
 endif()
 
 string(ASCII 9 GBB_TAB)
@@ -171,6 +178,52 @@ macro(gbb_validate_ledger)
     endif()
     list(REMOVE_DUPLICATES L_ERR)
   endif()
+endmacro()
+
+# Derives the expected test-name set for a platform from the validated ledger, in one place so
+# names and junit modes cannot drift. `posix` uses every inventory.<GBB_INVENTORY> name; `windows`
+# subtracts the POSIX-only ledger's first tab-separated column. GBB_JUNIT_EXCLUDE removes further
+# names the lane deliberately did not run. The caller owns the empty-set failure so each mode can
+# name its own token (names-empty: / empty-section).
+macro(gbb_derive_inventory_names out)
+  if(NOT DEFINED GBB_INVENTORY OR NOT GBB_INVENTORY MATCHES "^(core|player)$")
+    gbb_fail("junit-invalid GBB_INVENTORY must be core or player")
+  endif()
+  if(NOT DEFINED GBB_PLATFORM OR "${GBB_PLATFORM}" STREQUAL "")
+    set(GBB_PLATFORM posix)
+  endif()
+  if(NOT GBB_PLATFORM MATCHES "^(posix|windows)$")
+    gbb_fail("platform-invalid GBB_PLATFORM must be posix or windows")
+  endif()
+  set(_gbb_excluded "")
+  if(GBB_PLATFORM STREQUAL "windows")
+    set(_gbb_posix_only "${GBB_SOURCE_DIR}/tests/posix-only-tests.txt")
+    if(NOT EXISTS "${_gbb_posix_only}")
+      gbb_fail("posix-ledger-missing ${_gbb_posix_only} does not exist")
+    endif()
+    file(READ "${_gbb_posix_only}" _gbb_posix_text)
+    string(REPLACE "\r" "" _gbb_posix_text "${_gbb_posix_text}")
+    string(REPLACE ";" "<semi>" _gbb_posix_text "${_gbb_posix_text}")
+    string(REPLACE "\n" ";" _gbb_posix_lines "${_gbb_posix_text}")
+    foreach(_gbb_line IN LISTS _gbb_posix_lines)
+      if(_gbb_line MATCHES "^([^${GBB_TAB}]+)${GBB_TAB}")
+        list(APPEND _gbb_excluded "${CMAKE_MATCH_1}")
+      endif()
+    endforeach()
+  endif()
+  set(${out} "")
+  foreach(key IN LISTS L_KEYS)
+    if(key MATCHES "^inventory\\.${GBB_INVENTORY}\\.(.+)$")
+      set(_gbb_name "${CMAKE_MATCH_1}")
+      if(_gbb_name IN_LIST _gbb_excluded)
+        continue()
+      endif()
+      if(DEFINED GBB_JUNIT_EXCLUDE AND NOT "${GBB_JUNIT_EXCLUDE}" STREQUAL "" AND _gbb_name MATCHES "${GBB_JUNIT_EXCLUDE}")
+        continue()
+      endif()
+      list(APPEND ${out} "${_gbb_name}")
+    endif()
+  endforeach()
 endmacro()
 
 # Approved-change protocol (D-34). CHANGES.md rows
@@ -470,6 +523,77 @@ elseif(GBB_MODE STREQUAL "check")
   endif()
   gbb_say("baseline status=pass")
 
+elseif(GBB_MODE STREQUAL "names")
+  # Post-Configure pre-gate: every derived name must appear in the ctest --show-only=json-v1 listing.
+  # Extras are informational, so adding a test never forces a frozen-ledger edit. The late JUnit check
+  # stays authoritative; both modes read the same derivation.
+  gbb_validate_ledger()
+  if(L_ERR)
+    gbb_fail("${L_ERR} (ledger)")
+  endif()
+  gbb_derive_inventory_names(expected_names)
+  if(NOT expected_names)
+    gbb_fail("names-empty: derived set for inventory.${GBB_INVENTORY} is empty")
+  endif()
+  if(NOT DEFINED GBB_CTEST_JSON OR NOT EXISTS "${GBB_CTEST_JSON}")
+    gbb_fail("ctest-json-missing ${GBB_CTEST_JSON} does not exist")
+  endif()
+  file(READ "${GBB_CTEST_JSON}" ctest_json)
+  string(LENGTH "${ctest_json}" ctest_json_length)
+  if(ctest_json_length GREATER 10485760)
+    gbb_fail("ctest-json-too-large ${ctest_json_length} bytes")
+  endif()
+  if(ctest_json MATCHES "<!(DOCTYPE|ENTITY)")
+    gbb_fail("ctest-json-doctype")
+  endif()
+  # string(JSON) is a bounded, strict parser: malformed input sets the error variable instead of
+  # passing vacuously, and a missing tests member is an error, not an empty list.
+  string(JSON listed_count ERROR_VARIABLE json_error LENGTH "${ctest_json}" tests)
+  if(json_error)
+    gbb_fail("ctest-json-invalid ${json_error}")
+  endif()
+  if(listed_count EQUAL 0)
+    gbb_fail("names-empty: listing contains no tests")
+  endif()
+  # Each test entry names itself before its properties (or before the closing brace in a minimal
+  # fixture); property names are followed by "value" and never match. The match count must agree with
+  # the strict JSON parser's array length, so an unexpected shape fails closed instead of shrinking
+  # the set. One regex pass keeps the gate near the measured ~2 s; per-index string(JSON) re-parses
+  # the whole listing on every element and is quadratic.
+  string(REGEX MATCHALL "\"name\"[ \t\r\n]*:[ \t\r\n]*\"([^\"]+)\"[ \t\r\n]*(,[ \t\r\n]*\"properties\"|})" name_matches "${ctest_json}")
+  list(LENGTH name_matches matched_count)
+  if(NOT matched_count EQUAL listed_count)
+    gbb_fail("ctest-json-shape names=${matched_count} tests=${listed_count}")
+  endif()
+  set(listed_names "")
+  foreach(match IN LISTS name_matches)
+    string(REGEX REPLACE "^\"name\"[ \t\r\n]*:[ \t\r\n]*\"([^\"]+)\"[ \t\r\n]*(,[ \t\r\n]*\"properties\"|})$" "\\1" listed_name "${match}")
+    list(APPEND listed_names "${listed_name}")
+  endforeach()
+  set(missing "")
+  foreach(name IN LISTS expected_names)
+    if(NOT name IN_LIST listed_names)
+      list(APPEND missing "${name}")
+    endif()
+  endforeach()
+  if(missing)
+    list(LENGTH missing missing_count)
+    list(SUBLIST missing 0 5 shown)
+    string(REPLACE ";" " " shown "${shown}")
+    gbb_fail("names-missing: ${shown} (${missing_count} total)")
+  endif()
+  set(extra 0)
+  foreach(name IN LISTS listed_names)
+    if(NOT name IN_LIST expected_names)
+      math(EXPR extra "${extra} + 1")
+    endif()
+  endforeach()
+  list(LENGTH expected_names expected_total)
+  list(LENGTH listed_names listed_total)
+  gbb_say("baseline names=ok inventory=${GBB_INVENTORY} platform=${GBB_PLATFORM} expected=${expected_total} listed=${listed_total}")
+  gbb_say("names-extra: ${extra}")
+  gbb_say("baseline status=pass")
+
 elseif(GBB_MODE STREQUAL "junit")
   # Every frozen test name of the chosen inventory must have a testcase with no skipped, failure or
   # error child. The ledger's structure is validated first so a damaged ledger cannot shrink the list.
@@ -477,19 +601,7 @@ elseif(GBB_MODE STREQUAL "junit")
   if(L_ERR)
     gbb_fail("${L_ERR} (ledger)")
   endif()
-  if(NOT DEFINED GBB_INVENTORY OR NOT GBB_INVENTORY MATCHES "^(core|player)$")
-    gbb_fail("junit-invalid GBB_INVENTORY must be core or player")
-  endif()
-  set(names "")
-  foreach(key IN LISTS L_KEYS)
-    if(key MATCHES "^inventory\\.${GBB_INVENTORY}\\.(.+)$")
-      set(name "${CMAKE_MATCH_1}")
-      if(DEFINED GBB_JUNIT_EXCLUDE AND NOT "${GBB_JUNIT_EXCLUDE}" STREQUAL "" AND name MATCHES "${GBB_JUNIT_EXCLUDE}")
-        continue()
-      endif()
-      list(APPEND names "${name}")
-    endif()
-  endforeach()
+  gbb_derive_inventory_names(names)
   if(NOT names)
     gbb_fail("empty-section inventory.${GBB_INVENTORY}")
   endif()
