@@ -34,6 +34,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 EXPECTED_FILE = "tests/expected-tests.txt"
@@ -327,6 +328,23 @@ GOOD_DOCS = ["d"]
 GOOD_NIGHTLY = ["e"]
 GOOD_DECLARED = ["f"]
 
+# Minimal two-job ci.yml shape for the selector parser: one ctest line per shard, the declared
+# first-column derivation, and the expected-list subtraction.
+GOOD_CI = """jobs:
+  linux-sanitizers-tests:
+    steps:
+      - run: |
+          ctest --preset phase1-asan --parallel 4 -E '^(a|b)$' -LE python-only --output-on-failure --no-tests=error --output-junit ctest.xml
+          cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt
+          grep -vE '^(a|b)$' tests/expected-tests.txt | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt
+  linux-sanitizers-acceptance:
+    steps:
+      - run: |
+          ctest --preset phase1-asan --parallel 4 -R '^c_' -E '^d$' -LE python-only --output-on-failure --no-tests=error --output-junit ctest.xml
+          cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt
+          grep -E '^c_' tests/expected-tests.txt | grep -vE '^d$' | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt
+"""
+
 
 def _mutants():
     """(expected token, check callable). Each mutant must be rejected with the named token."""
@@ -343,21 +361,25 @@ def _mutants():
 
 
 def self_test():
+    controls = 0
     baseline = check_union(
         GOOD_EXPECTED, GOOD_SHARD_A, GOOD_SHARD_B, GOOD_DOCS, GOOD_NIGHTLY, GOOD_DECLARED)
     if baseline or check_declared_subset(GOOD_DECLARED, GOOD_EXPECTED):
         print("asan-shard-union self-test FAIL good errors=%s" % baseline)
         return 1
+    controls += 1
     rows, parse_errors = parse_declared("f\tPython-first self-test\n")
     if parse_errors or rows != [("f", "Python-first self-test")]:
         print("asan-shard-union self-test FAIL good ledger rows=%s errors=%s" % (rows, parse_errors))
         return 1
+    controls += 1
     mutants = _mutants()
     for token, call in mutants:
         errors = call()
         if not any(error.startswith(token) for error in errors):
             print("asan-shard-union self-test FAIL mutant %r not rejected: %s" % (token, errors))
             return 1
+        controls += 1
     fixture_tests = [
         {"name": "setup", "command": ["python3", "-I", "setup.py"],
          "properties": [{"name": "FIXTURES_SETUP", "value": ["fixture"]}]},
@@ -367,7 +389,55 @@ def self_test():
     if derived != {"plain"}:
         print("asan-shard-union self-test FAIL fixture-setup derivation=%s" % sorted(derived))
         return 1
-    print("asan-shard-union self-test pass controls=%d" % (len(mutants) + 1))
+    controls += 1
+    # The build-reference rule must exclude an absolute argument in both separator shapes and the
+    # relative build-name fallback, while keeping a command that names no built artifact.
+    with tempfile.TemporaryDirectory() as root:
+        build_dir = os.path.join(root, "build-asan")
+        os.makedirs(build_dir)
+        resolved = os.path.realpath(build_dir)
+        absolute = resolved + "/tests/tool"
+        build_tests = [
+            {"name": "slash", "command": ["python3", "-I", absolute], "properties": []},
+            {"name": "backslash", "command": ["python3", "-I", absolute.replace("/", "\\")],
+             "properties": []},
+            {"name": "relative", "command": ["python3", "-I", "build-asan/tests/tool"],
+             "properties": []},
+            {"name": "clean", "command": ["python3", "-I", "tests/script.py"], "properties": []},
+        ]
+        derived = derive_declared(build_tests, build_dir)
+    if derived != {"clean"}:
+        print("asan-shard-union self-test FAIL build-reference derivation=%s" % sorted(derived))
+        return 1
+    controls += 1
+    # The selector parser must accept the documented shape and reject a dropped runtime label
+    # exclusion or an expectation/selector disagreement.
+    try:
+        _selectors(GOOD_CI)
+    except CheckError as error:
+        print("asan-shard-union self-test FAIL selector fixture rejected: %s" % error)
+        return 1
+    controls += 1
+    selector_mutants = (
+        ("missing-label-exclusion", GOOD_CI.replace(" -LE python-only", "")),
+        ("selector-disagreement", GOOD_CI.replace("-vE '^(a|b)$'", "-vE '^(a|c)$'", 1)),
+    )
+    for name, mutant in selector_mutants:
+        if mutant == GOOD_CI:
+            print("asan-shard-union self-test FAIL selector mutant unchanged: %s" % name)
+            return 1
+        try:
+            _selectors(mutant)
+        except CheckError as error:
+            if not str(error).startswith("asan-shard-union-invalid"):
+                print("asan-shard-union self-test FAIL selector mutant %r wrong diagnostic: %s"
+                      % (name, error))
+                return 1
+        else:
+            print("asan-shard-union self-test FAIL selector mutant %r not rejected" % name)
+            return 1
+        controls += 1
+    print("asan-shard-union self-test pass controls=%d" % controls)
     return 0
 
 
