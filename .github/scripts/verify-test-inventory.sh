@@ -30,7 +30,18 @@ XML
     echo 'inventory self-test accepted a genuinely missing required test' >&2
     return 1
   fi
-  echo 'CTest platform inventory self-test passed; real-ledger equation, complete-report acceptance, and missing-test rejection verified.'
+  # A partial PR run records only the tests it executed; an extra unrelated case must not mask the missing name.
+  cat > "$inventory_selftest_dir/partial.xml" <<'XML'
+<testsuites><testsuite>
+  <testcase name="age_stall_window"/>
+  <testcase name="unrelated_extra"/>
+</testsuite></testsuites>
+XML
+  if bash "$0" "$inventory_selftest_dir/partial.xml" "$inventory_selftest_dir/required" --core-only >/dev/null 2>&1; then
+    echo 'inventory self-test accepted a partial report that omits one required test' >&2
+    return 1
+  fi
+  echo 'CTest platform inventory self-test passed; real-ledger equation, complete-report acceptance, missing-test rejection, and partial-report rejection verified.'
 }
 
 self_test_inventory() {
