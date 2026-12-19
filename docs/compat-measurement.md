@@ -93,6 +93,39 @@ There is no percentage field and no top-level `passed` boolean. A second sweep i
 The planted-path control in `tests/scripts/compat_sweep.py --self-test --privacy` proves the
 tracked, ignored, outside, symlink and `..` cases.
 
+## Corpus registry and the no-lost-rung ratchet
+
+The sweep fixes the corpus before it runs. On the first run it writes a private registry
+(`corpus-v1.json`) under the ignored state directory (`private/corpus/` by default, overridable
+with `GBB_PRIVATE_STATE_DIR`). The registry records the corpus salt id, the creation time and,
+per cart, a salted id, the private relative filename, the size and the header facts. The filename
+stays private; the public report never includes it.
+
+On every later run the sweep re-enumerates the corpus and compares it to the registry. An added,
+removed or changed cart, or a changed salt, fails closed and names `--new-baseline`; passing that
+flag starts a new baseline instead of silently changing the number. The corpus date and a digest
+of the sorted salted ids are pinned in the report and in the ledger, so a later comparison can
+tell a real regression from a new corpus.
+
+A complete run also writes a private ledger (`ledger-<date>.json`) mapping each salted id to its
+rungs bitmap. The ledger is written only after every cart completes; an interrupted run leaves no
+partial report and no new ledger. The ledger is never committed.
+
+The ratchet compares a previous ledger with a current one and fails with a named outcome:
+
+| Outcome | Meaning |
+|---|---|
+| `salt-change` | the salt id differs, so every id is incomparable |
+| `corpus-date-change` | the corpus date differs |
+| `corpus-digest-change` | the sorted salted-id digest differs |
+| `cart-removed:<id>` | a cart present before is absent now |
+| `cart-added:<id>` | a cart absent before is present now |
+| `lost-rung:<id>:<from>-to-<to>` | a shared cart's highest rung fell |
+| `malformed-ledger:<token>` | the previous or current ledger is unreadable or incomplete |
+
+A clean comparison prints `ratchet pass carts=N`. The checker is committed; the ledger stays
+private. Run it with `compat_sweep.py --ratchet PREVIOUS --current CURRENT`.
+
 ## What this does not establish
 
 The ladder does not claim hardware accuracy, exact timing, or that a cart is enjoyable. Rung 6

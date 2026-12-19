@@ -189,6 +189,27 @@ gbb_add_ci_lane_test(compat_privacy_controls 0 "compat-sweep self-test pass cont
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --privacy)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-01: the env parser, corpus enumeration, private registry and the bounded sweep. The
+# self-test proves a missing or malformed variable fails closed by name, a symlink or escaping
+# cart is refused, the registry round-trips and fails closed on an added/removed/changed cart or
+# a salt change, a tracked out path is refused, two deterministic runs agree, an interrupted run
+# leaves no report or ledger, a timeout is counted and the report is aggregate-only. The parsed
+# minimum rejects a dropped control. It reads tests/ only, so it is unlabelled and runs on every
+# platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=39)
+gbb_add_ci_lane_test(compat_sweep_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --config --sweep)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-03: the no-lost-rung ratchet. The self-test passes a clean pair and rejects one mutant for
+# a lost rung, a removed cart, an added cart, a corpus date change, a salt change, a corpus digest
+# change and a malformed ledger, and proves the previous ledger is never mutated. The checker is
+# committed; the ledger is not. The parsed minimum rejects a dropped control.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=9)
+gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
 # It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
 # emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,

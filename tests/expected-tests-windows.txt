@@ -850,7 +850,9 @@ closeout_dispositions_controls
 closeout_dispositions_scope_v03
 compat_ladder_controls
 compat_privacy_controls
+compat_ratchet_controls
 compat_report_controls
+compat_sweep_controls
 concurrent_independent_instances
 continuation_guest_mbc2
 continuation_guest_mbc3_rtc
