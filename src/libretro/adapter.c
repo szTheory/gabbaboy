@@ -95,10 +95,20 @@ static void log_message(enum retro_log_level level, const char *format, ...)
      * a variadic C call portably (arm64 passes them on the stack), and the text is identical. */
     char line[400];
     snprintf(line, sizeof(line), "[GabbaBoy] %s\n", message);
-    if (frontend_log)
+    if (frontend_log) {
+#if defined(GABBABOY_LIBRETRO_TEST)
+        /* The ctypes test callback declares a two-argument (int, char*) signature, so it cannot
+         * parse a variadic C call portably (arm64 passes variadic arguments on the stack). Pass
+         * the fully formatted line as the only argument. */
         frontend_log(level, line);
-    else
+#else
+        /* retro_log_printf_t is printf-style variadic: keep the runtime text out of the format
+         * position so a literal '%' in a future message cannot be read as a conversion. */
+        frontend_log(level, "%s", line);
+#endif
+    } else {
         fputs(line, stderr);
+    }
 }
 
 /* Player messages stay up about ten seconds: 10000 ms on the extended interface, 600 frames on the basic one. */
