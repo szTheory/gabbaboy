@@ -153,6 +153,14 @@ gbb_add_ci_lane_test(workflow_policy_coverage_controls 0 "PASS: workflow policy 
   "${GBB_WORKFLOW_POLICY_COVERAGE}" --self-test --root "${PROJECT_SOURCE_DIR}" --rev "${GBB_POLICY_COVERAGE_REV}")
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# CIQ-01: one positive Windows ledger and one POSIX-only reason ledger replace the three hand-maintained
+# exclusion copies. The live equation runs at configure time; this control proves each rejection token, and the
+# parsed minimum rejects a dropped mutant. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=8)
+gbb_add_ci_lane_test(platform_ledger_controls 0 "platform-ledger self-test pass controls=[0-9]+" 60 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-platform-ledgers.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # D-22 planning-label lint. It reads the configured tree's CTest listing, never a built artifact, so it runs from the
 # build directory as its working directory (a path argument under the build dir would be a planning-test-needs-build
 # violation of the very rule it enforces) and carries the planning label itself.
