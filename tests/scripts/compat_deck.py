@@ -145,7 +145,12 @@ def guard_log_path(log, repo):
     if not (repo / ".git").exists() and _is_relative_to(resolved, repo):
         return resolved, "outside-repo"
     sweep = load_sweep()
-    sweep.require_private_output(resolved, repo)
+    try:
+        sweep.require_private_output(resolved, repo)
+    except sweep.PrivacyError as error:
+        # Convert the sibling module's exception into this script's named refusal so main() prints
+        # `compat-deck refused: ...` instead of a traceback that echoes the resolved path.
+        raise Refused(str(error))
     return resolved, ("ignored" if _is_relative_to(resolved, repo) else "outside-repo")
 
 
@@ -369,13 +374,8 @@ def self_test():
         resolved, provenance = guard_log_path(outside, REPO)
         expect(resolved == outside.resolve() and provenance == "outside-repo",
                "an outside-repo log path is allowed")
-        try:
-            guard_log_path(REPO / "tests" / "scripts" / "compat_deck.py", REPO)
-        except Exception as error:
-            expect(type(error).__name__ == "PrivacyError",
-                   "a tracked log path is refused by the privacy guard")
-        else:
-            expect(False, "a tracked log path is refused by the privacy guard")
+        refuses(lambda: guard_log_path(REPO / "tests" / "scripts" / "compat_deck.py", REPO),
+                "a tracked log path is refused by the privacy guard")
 
         fake = pathlib.Path(temporary) / "deck-copy"
         fake.mkdir()
