@@ -210,6 +210,17 @@ gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass cont
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-02/COMP-03/COMP-05: the synthetic end-to-end pipeline. A four-cart fake corpus (a refused
+# cart, a uniform picture, a silent cart and an input-capable cart) is measured through the real
+# enumerate, classify, aggregate and report path with an injected runner, and the control asserts
+# the exact per-rung counts, the first-fault histogram, the GB/GBC split and the count invariants;
+# a boolean-only measurement and a forbidden-key report are rejected. The parsed minimum rejects a
+# dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=17)
+gbb_add_ci_lane_test(compat_pipeline_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --pipeline)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # COMP-04: the one-cart diagnostic rerun. The self-test plants a fake registry and runner and
 # proves the sanitized record, the unknown-id, missing-corpus and tracked-output refusals, the
 # timeout record and the ignored-output write; the parsed minimum rejects a dropped control. It

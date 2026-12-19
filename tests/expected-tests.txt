@@ -2136,3 +2136,4 @@ compat_privacy_controls
 compat_ratchet_controls
 compat_sweep_controls
 compat_diagnose_controls
+compat_pipeline_controls

@@ -22,7 +22,7 @@ Three contracts live here:
 Usage:
   compat_sweep.py --core CORE --out OUT [--new-baseline]
   compat_sweep.py --ratchet PREVIOUS --current CURRENT
-  compat_sweep.py --self-test [--config] [--sweep] [--ratchet] [--privacy]
+  compat_sweep.py --self-test [--config] [--sweep] [--ratchet] [--privacy] [--pipeline]
 """
 import argparse, concurrent.futures, copy, datetime, hashlib, importlib.util, json, os, pathlib
 import re, subprocess, sys, tempfile
@@ -849,6 +849,151 @@ def self_test_sweep():
     return controls
 
 
+def _pipeline_measurements():
+    """Four deterministic canonical lane records keyed by synthetic cart filename.
+
+    A refused cart, a uniform picture, a silent cart and an input-capable cart exercise rungs 0, 2,
+    4 and 5-7 respectively, so the aggregate covers every bucket with a non-zero entry without a
+    core or a private byte.
+    """
+    return {
+        "refused.gb": {"status": "pass", "load_ok": False, "refusal_cause": "invalid-rom"},
+        "uniform.gb": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "dmg",
+            "frames_run": 600, "distinct_values": 1, "distinct_digests": 1,
+            "samples": [{"frame": 15, "digest": "u"}],
+            "audio": {"peak_l": 0, "peak_r": 0, "changes": 0, "coverage": 0.0},
+            "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
+            "stop_reason": None, "lockup": None,
+        },
+        "silent.gbc": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "cgb",
+            "frames_run": 600, "distinct_values": 4, "distinct_digests": 4,
+            "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
+                        {"frame": 45, "digest": "c"}, {"frame": 60, "digest": "d"}],
+            "audio": {"peak_l": 1024, "peak_r": 1024, "changes": 100, "coverage": 0.1},
+            "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
+            "stop_reason": None, "lockup": None,
+        },
+        "input.gbc": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "cgb",
+            "frames_run": 600, "distinct_values": 4, "distinct_digests": 4,
+            "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
+                        {"frame": 45, "digest": "c"}, {"frame": 60, "digest": "d"}],
+            "audio": {"peak_l": 4096, "peak_r": 4096, "changes": 9000, "coverage": 0.9},
+            "input_response": {"start": 12}, "latency_frames": 12, "wall_ratio": 0.5,
+            "stop_reason": None, "lockup": None,
+        },
+    }
+
+
+def self_test_pipeline():
+    """Drive the real sweep-to-report path over a synthetic corpus with an injected runner."""
+    controls = 0
+
+    def require(condition, message):
+        nonlocal controls
+        if not condition:
+            raise AssertionError(message)
+        controls += 1
+
+    with tempfile.TemporaryDirectory() as temporary:
+        root = pathlib.Path(temporary)
+        repo = root / "repo"
+        repo.mkdir()
+        (repo / ".gitignore").write_text("private/\n")
+        subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.com",
+                        "-c", "user.name=Test", "commit", "-qm", "init"], check=True,
+                       capture_output=True)
+
+        core = root / "gabbaboy_libretro_test.dylib"
+        core.write_bytes(b"synthetic-core")
+
+        corpus = root / "corpus"
+        corpus.mkdir()
+        cgb_flags = {"refused.gb": 0x00, "uniform.gb": 0x00,
+                     "silent.gbc": 0x80, "input.gbc": 0x80}
+        for index, (name, flag) in enumerate(sorted(cgb_flags.items())):
+            rom = bytearray(0x150)
+            rom[0x143] = flag
+            rom[0x14F] = index + 1
+            (corpus / name).write_bytes(bytes(rom))
+
+        salt = bytes(range(32))
+        measurements = _pipeline_measurements()
+
+        def runner(core_path, rom_path, work, frames, timeout, sustained_frames):
+            return copy.deepcopy(measurements[pathlib.Path(rom_path).name])
+
+        config = {"corpus_dir": corpus, "salt": salt, "salt_id": salt_id_of(salt),
+                  "state_dir": root / "state"}
+        out = root / "selftest-report.json"
+        report = run_sweep(config, out, core, runner, repo=repo)
+
+        counts = report["counts"]
+        expected_highest = {str(index): value for index, value in
+                            enumerate((1, 1, 0, 1, 0, 0, 0, 1))}
+        expected_passed = {str(index): value for index, value in
+                           enumerate((1, 3, 2, 2, 1, 1, 0, 1))}
+        expected_histogram = {"refusal:invalid-rom": 1, "silent_audio": 1, "uniform": 1}
+
+        require(counts["highest_rung"] == expected_highest,
+                "highest-rung counts %r" % counts["highest_rung"])
+        require(counts["passed_rung"] == expected_passed,
+                "passed-rung counts %r" % counts["passed_rung"])
+        require(counts["timeout"] == 0, "timeout count %r" % counts["timeout"])
+        require(counts["reference_unavailable"] == 1,
+                "reference_unavailable %r" % counts["reference_unavailable"])
+        require(counts["playable_pending"] == 4,
+                "playable_pending %r" % counts["playable_pending"])
+        require(report["corpus"]["cart_count"] == 4,
+                "cart_count %r" % report["corpus"]["cart_count"])
+        require(report["corpus"]["gb_count"] == 2,
+                "gb_count %r" % report["corpus"]["gb_count"])
+        require(report["corpus"]["gbc_count"] == 2,
+                "gbc_count %r" % report["corpus"]["gbc_count"])
+        require(report["first_fault_histogram"] == expected_histogram,
+                "histogram %r" % report["first_fault_histogram"])
+        require(sum(counts["highest_rung"].values()) + counts["timeout"]
+                == report["corpus"]["cart_count"],
+                "highest-rung counts plus timeouts do not equal the cart count")
+        require(report["corpus"]["gb_count"] + report["corpus"]["gbc_count"]
+                == report["corpus"]["cart_count"],
+                "the GB/GBC split does not equal the cart count")
+        # A cart that reaches sustained has no first fault, so the histogram covers every other
+        # cart: histogram total + sustained carts == corpus size.
+        require(sum(report["first_fault_histogram"].values()) + counts["highest_rung"]["7"]
+                == report["corpus"]["cart_count"],
+                "the histogram does not cover every non-sustained cart")
+        require(report["phase38_gate"]["dominant_class"] == "refusal:invalid-rom"
+                and report["phase38_gate"]["count"] == 1
+                and report["phase38_gate"]["second"] == "silent_audio",
+                "phase38 gate %r" % report["phase38_gate"])
+
+        ladder = _load_sibling("compat_ladder", "compat_ladder.py")
+        try:
+            ladder.classify(True)
+        except ladder.LadderError:
+            controls += 1
+        else:
+            raise AssertionError("a boolean-only measurement was accepted")
+
+        checker = _load_sibling("verify_compat_report", "verify-compat-report.py")
+        private = copy.deepcopy(report)
+        private["corpus"]["path"] = "private-cart.gb"
+        errors = checker.check_report(private)
+        require(any(error.startswith("forbidden-key:path") for error in errors),
+                "a forbidden-key report was accepted: %r" % errors)
+
+        text = out.read_text()
+        require("carts" not in report, "the report carries a per-cart map")
+        require("refused.gb" not in text and "input.gbc" not in text,
+                "the report names a cart file")
+    return controls
+
+
 def _ledger(salt_id, date, digest, carts):
     return {"schema": LEDGER_SCHEMA, "salt_id": salt_id,
             "corpus": {"date": date, "digest": digest}, "carts": dict(carts)}
@@ -914,7 +1059,7 @@ def self_test_ratchet():
     return controls
 
 
-SELF_TEST_GROUPS = ("privacy", "config", "sweep", "ratchet")
+SELF_TEST_GROUPS = ("privacy", "config", "sweep", "ratchet", "pipeline")
 
 
 def run_self_test(groups):
@@ -924,6 +1069,7 @@ def run_self_test(groups):
         "config": self_test_config,
         "sweep": self_test_sweep,
         "ratchet": self_test_ratchet,
+        "pipeline": self_test_pipeline,
     }
     try:
         for group in groups:
@@ -952,6 +1098,8 @@ def main(argv=None):
                         help="with --self-test: the bounded sweep and report controls")
     parser.add_argument("--ratchet", nargs="?", const=True, metavar="PREVIOUS",
                         help="the previous private ledger (or, with --self-test, the ratchet group)")
+    parser.add_argument("--pipeline", action="store_true",
+                        help="with --self-test: the synthetic end-to-end sweep controls")
     parser.add_argument("--current", metavar="CURRENT",
                         help="with --ratchet: the current private ledger")
     parser.add_argument("--out", type=pathlib.Path, help="the aggregate report path")
@@ -977,6 +1125,8 @@ def main(argv=None):
                 groups.append("sweep")
             if args.ratchet is True:
                 groups.append("ratchet")
+            if args.pipeline:
+                groups.append("pipeline")
             return run_self_test(groups or list(SELF_TEST_GROUPS))
 
         if args.ratchet is not None:

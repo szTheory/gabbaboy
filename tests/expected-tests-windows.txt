@@ -850,6 +850,7 @@ closeout_dispositions_controls
 closeout_dispositions_scope_v03
 compat_diagnose_controls
 compat_ladder_controls
+compat_pipeline_controls
 compat_privacy_controls
 compat_ratchet_controls
 compat_report_controls
