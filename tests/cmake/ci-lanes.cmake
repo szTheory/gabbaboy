@@ -161,6 +161,13 @@ gbb_add_ci_lane_test(platform_ledger_controls 0 "platform-ledger self-test pass 
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-platform-ledgers.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
+# It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=4)
+gbb_add_ci_lane_test(ci_review_controls 0 "ci-review self-test pass controls=[0-9]+" 60 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/ci-review.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # D-22 planning-label lint. It reads the configured tree's CTest listing, never a built artifact, so it runs from the
 # build directory as its working directory (a path argument under the build dir would be a planning-test-needs-build
 # violation of the very rule it enforces) and carries the planning label itself.
