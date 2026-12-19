@@ -42,3 +42,33 @@ path anywhere in the document, and it enforces the count invariants.
 The checker accepts a valid aggregate and rejects the malformed, private-key and inconsistent
 mutants in its self-test. This fixture proves the committed report shape stays checkable in CI; it
 does not prove any game runs, and it is never substituted for the first real sweep's aggregate.
+
+## First full sweep
+
+`first-sweep.json` is the aggregate produced by the first full sweep of the owner's fixed private
+corpus on 2026-12-19 UTC. It is a `gabbaboy-compat-report-v1` report: a dated corpus digest, the
+per-rung counts, the first-fault histogram and the Phase 38 gate. The corpus is fixed at 42
+cartridges, 21 Game Boy and 21 Game Boy Color; adding a cart later starts a new baseline rather
+than extending this report.
+
+- schema: `gabbaboy-compat-report-v1`
+- measurement date: 2026-12-19 UTC
+- corpus count: 42 (21 Game Boy, 21 Game Boy Color)
+- bytes: 1637 (bound: 4096)
+- format: UTF-8 JSON, sorted keys, two-space indent, LF line endings
+- sha256: 3facebfeb717cd1f88a19f91cb976ac2db287e34bc63a37ae0b7f8b286de62d0
+
+## Sanitization (first full sweep)
+
+The report is an aggregate only. It carries no per-cart row, filename, title, path, unsalted ROM
+digest, cartridge byte, save or capture; the per-cart registry and ledger stay under the ignored
+private state directory. The checker rejects a forbidden key and any absolute POSIX or Windows path
+anywhere in the document, and it enforces the count invariants. `build.dirty` is `true` because the
+sweep ran against the working tree at the phase branch head; the recorded `build.revision` is the
+commit the tree was on.
+
+## Phase 38 gate (first full sweep)
+
+The gate names the dominant first-fault class and its count: `silent_audio` (7 carts), with
+`no_input_response` (5 carts) second. The exact per-rung counts and the histogram are in the report
+and in `37-SWEEP-EVIDENCE.md`.

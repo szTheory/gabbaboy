@@ -1,0 +1,81 @@
+{
+  "build": {
+    "adapter": "test",
+    "core_sha256": "5f7ddc00266d279d1d10e59d16abb1e70872235e8019d1d8b83b4aa0f3b94c3b",
+    "dirty": true,
+    "revision": "80f54d1a51dd8278a9a9d7ff2d641969db93de64"
+  },
+  "corpus": {
+    "cart_count": 42,
+    "date": "2026-12-19",
+    "digest": "ef0ec51e87d69e4032c755e0bb98891b9ae57b4746c134867b366b8ee667fd9d",
+    "gb_count": 21,
+    "gbc_count": 21,
+    "salt_id": "b7e89f79199658ad"
+  },
+  "counts": {
+    "highest_rung": {
+      "0": 2,
+      "1": 0,
+      "2": 2,
+      "3": 7,
+      "4": 5,
+      "5": 10,
+      "6": 0,
+      "7": 15
+    },
+    "passed_rung": {
+      "0": 2,
+      "1": 39,
+      "2": 39,
+      "3": 37,
+      "4": 30,
+      "5": 25,
+      "6": 0,
+      "7": 15
+    },
+    "playable_pending": 42,
+    "reference_unavailable": 15,
+    "timeout": 1
+  },
+  "first_fault_histogram": {
+    "frozen": 2,
+    "no_input_response": 5,
+    "refusal:unsupported-cartridge": 2,
+    "silent_audio": 7,
+    "slow:1.0034": 1,
+    "slow:1.0071": 1,
+    "slow:1.008": 1,
+    "slow:1.0827": 1,
+    "slow:1.0957": 1,
+    "slow:1.1042": 1,
+    "slow:1.1455": 1,
+    "slow:1.1957": 1,
+    "slow:1.228": 1,
+    "slow:1.2708": 1
+  },
+  "ladder": {
+    "rungs": [
+      "refused",
+      "admitted",
+      "picture",
+      "changing",
+      "audio",
+      "input",
+      "matches-reference",
+      "sustained",
+      "playable"
+    ]
+  },
+  "measurements": {
+    "frame_window": 600,
+    "sample_every": 15,
+    "sustained_frames": 10751
+  },
+  "phase38_gate": {
+    "count": 7,
+    "dominant_class": "silent_audio",
+    "second": "no_input_response"
+  },
+  "schema": "gabbaboy-compat-report-v1"
+}
