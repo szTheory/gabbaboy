@@ -1,8 +1,8 @@
 # Phase 18: host-process contract tests for gabbaboy-runner host mode (HOST-01..03).
 #
 # Every name registered here must also be listed in tests/expected-tests.txt (append-only). Host mode is
-# POSIX-only in v0.3 (D-05), so POSIX-only names are registered inside if(NOT WIN32) and removed from the
-# Windows expectation in BOTH cmake/ExpectedTests.cmake and .github/scripts/verify-test-inventory.sh.
+# POSIX-only in v0.3 (D-05), so POSIX-only names are registered inside if(NOT WIN32) and declared with a
+# reason in tests/posix-only-tests.txt; the Windows lane reads tests/expected-tests-windows.txt.
 # Generated ROMs and save directories live under ${PROJECT_BINARY_DIR}/host-mode; nothing binary is committed.
 # New tests keep the base 60 s timeout (D-27).
 

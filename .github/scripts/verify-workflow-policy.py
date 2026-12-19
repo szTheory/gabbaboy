@@ -3279,9 +3279,15 @@ def _check_state_pin_native_jobs(root: Path, tree: dict) -> None:
 
         require_call(workflow, job_id, job, "cmake --install build --prefix build/package-prefix")
         require_call(workflow, job_id, job, "ctest --test-dir build")
+        # Each native lane reads the ledger that names exactly what it runs: the positive Windows ledger,
+        # the append-only POSIX inventory for macOS, and the derived lane file for the full Linux stream.
+        inventory_expected = {
+            "native-linux": "build/expected-lane.txt",
+            "native-macos": "tests/expected-tests.txt",
+            "native-windows": "tests/expected-tests-windows.txt",
+        }[job_id]
         require_call(workflow, job_id, job, "bash .github/scripts/verify-test-inventory.sh",
-                     contains=("build/expected-lane.txt" if job_id == "native-linux" else "tests/expected-tests.txt",
-                               "--installed"),
+                     contains=(inventory_expected, "--installed"),
                      allow_always=(job_id == "native-linux"))
 
 

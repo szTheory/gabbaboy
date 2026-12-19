@@ -3,8 +3,8 @@
 # Every name registered here must also be listed in tests/expected-tests.txt (append-only). New tests keep the
 # base 60 s timeout (D-27). test_slots uses the dir-fd writer, mkdtemp, symlink and utimensat, so the executable
 # and every variant built from it are created only inside if(NOT WIN32) (checker B-3), and each name it
-# registers is removed from the Windows expectation in BOTH cmake/ExpectedTests.cmake and
-# .github/scripts/verify-test-inventory.sh. test_slots_pure is portable and runs on Windows.
+# registers is declared with a reason in tests/posix-only-tests.txt; the Windows lane reads
+# tests/expected-tests-windows.txt. test_slots_pure is portable and runs on Windows.
 # Generated ROMs, states and pref directories live under ${PROJECT_BINARY_DIR}/slots-work; nothing binary is
 # committed, because state bytes embed the release token.
 

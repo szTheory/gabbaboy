@@ -2,8 +2,8 @@
 # (HOST-01..03, PLAY-01; D-16, D-19, D-28, D-29).
 #
 # Every name registered here must also be listed in tests/expected-tests.txt (append-only). Host mode is
-# POSIX-only in v0.3 (D-05), so installed_host_smoke is removed from the Windows expectation in BOTH
-# cmake/ExpectedTests.cmake and .github/scripts/verify-test-inventory.sh, and from the no-install-prefix
+# POSIX-only in v0.3 (D-05), so installed_host_smoke is declared with a reason in tests/posix-only-tests.txt,
+# and it is also removed from the no-install-prefix
 # expectation beside installed_runner_smoke. Generated ROMs and save directories live under
 # ${PROJECT_BINARY_DIR}/host-contract; nothing binary is committed. New tests keep the base 60 s timeout (D-27).
 #

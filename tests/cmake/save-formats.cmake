@@ -4,8 +4,8 @@
 # `git show <rev>:<path>` from the immutable commit resolved during configure. Generated ROMs and save directories live under
 # ${PROJECT_BINARY_DIR}/save-formats; nothing binary is committed. Every name registered here must also be listed
 # in tests/expected-tests.txt (append-only). The produced-file leg and the shim controls spawn POSIX processes, so
-# those names are POSIX-only and are removed from the Windows expectation in BOTH cmake/ExpectedTests.cmake and
-# .github/scripts/verify-test-inventory.sh (GB-CGB-007). New tests keep the base 60 s timeout.
+# those names are POSIX-only and are declared with a reason in tests/posix-only-tests.txt; the Windows lane reads
+# tests/expected-tests-windows.txt (GB-CGB-007). New tests keep the base 60 s timeout.
 #
 # This fragment is included before tests/CMakeLists.txt resolves GBB_STATE_SOURCE_REV, so it resolves its own.
 

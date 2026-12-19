@@ -605,10 +605,10 @@ jobs:
         shell: bash
         run: |
           ctest --test-dir build --stop-on-failure --output-on-failure --no-tests=error --output-junit ctest.xml
-          bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests.txt --installed
-          # The frozen DMG baseline was captured from the full (POSIX) suite. Reuse the authoritative
-          # Windows platform filter above instead of the raw ledger, and fail closed if the parse is empty.
-          baseline_exclude=$(sed -nE "s@.*-e '/\\^([A-Za-z0-9_]+)\\$/d'.*@\\1@p" .github/scripts/verify-test-inventory.sh | sort -u | paste -sd'|' -)
+          bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests-windows.txt --installed
+          # The frozen DMG baseline was captured from the full (POSIX) suite. The POSIX-only ledger names
+          # exactly what this lane cannot run, so its reason column is the exclusion source; fail closed if empty.
+          baseline_exclude=$(cut -f1 tests/posix-only-tests.txt | paste -sd'|' -)
           test -n "$baseline_exclude"
           bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core --exclude-regex "^($baseline_exclude)$"
       - name: Retain state pin receipt

@@ -1877,7 +1877,7 @@ gbb_add_v02_contract(v02_delivery_controls 90
 # the generated Ninja link lines and the finished binaries; its self-test feeds it duplicate-core and
 # wrong-core link lines and swapped binaries and requires the intended diagnostics. Link-line and
 # debug-record inspection is implemented for Ninja on ELF and Mach-O only, so it is not registered on
-# Windows rather than being counted as a pass there (see cmake/ExpectedTests.cmake).
+# Windows rather than being counted as a pass there (declared in tests/posix-only-tests.txt).
 if(NOT WIN32)
   set(GBB_CORE_LINKAGE_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-core-linkage.py")
   add_test(NAME core_linkage_links
@@ -3278,8 +3278,9 @@ add_test(NAME test_budget_controls
     -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=50
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 set_tests_properties(test_budget_controls PROPERTIES TIMEOUT 60 LABELS "planning")
-# Many allowlisted tests register only under if(NOT WIN32), so a Windows inventory is partial by design and
-# unregistered rows are skipped there; the native-linux CI step runs the full inventory and still rejects stale rows.
+# Many allowlisted tests register only under if(NOT WIN32) and are declared in tests/posix-only-tests.txt, so a
+# Windows inventory is partial by design and unregistered rows are skipped there; the native-linux CI step runs the
+# full inventory and still rejects stale rows.
 set(GBB_TEST_BUDGET_PARTIAL "")
 if(WIN32)
   set(GBB_TEST_BUDGET_PARTIAL ";--partial-inventory")
