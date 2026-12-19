@@ -89,7 +89,7 @@ def parse_declared(text):
 
 def _references_build(argument, build_dir):
     value = str(argument)
-    build_dir = os.path.normpath(build_dir)
+    build_dir = os.path.realpath(build_dir)
     build_name = os.path.basename(build_dir)
     if value == build_dir or value.startswith(build_dir + os.sep):
         return True
