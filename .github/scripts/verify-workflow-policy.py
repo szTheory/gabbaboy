@@ -5814,7 +5814,8 @@ def _mutations():
         _m("sanitizer acceptance shard keeps the full stall replay", "ci.yml", "  linux-sanitizers-acceptance:\n",
            " -E '^acceptance_stall_diagnosis(_replay_[12])?$'", "", "required-command-not-executed"),
         _m("sanitizer acceptance shard excludes the bounded stall replay", "ci.yml", "  linux-sanitizers-acceptance:\n",
-           "'^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure", "'^acceptance_stall_' --output-on-failure",
+           "'^acceptance_stall_diagnosis(_replay_[12])?$' -LE python-only --output-on-failure",
+           "'^acceptance_stall_' -LE python-only --output-on-failure",
            "required-command-not-executed"),
         # Shared unprivileged producer contract (P15-15).
         _m("rehearsal corpus re-inlines the local tag setup", "release-rehearsal.yml", "  corpus:\n", _REHEARSAL_TAG_LINE,

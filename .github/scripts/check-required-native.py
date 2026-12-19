@@ -117,6 +117,8 @@ def self_test() -> int:
         ("", "full, one heavy job skipped", variant(full, PERF_GATE="skipped"), False),
         ("", "full, one heavy job failed", variant(full, NATIVE_LINUX="failure"), False),
         ("", "full, one heavy job cancelled", variant(full, LINUX_SANITIZERS="cancelled"), False),
+        ("", "full, the ASan inventory shard is skipped", variant(full, LINUX_SANITIZER_TESTS="skipped"), False),
+        ("", "full, the ASan acceptance shard is failed", variant(full, LINUX_SANITIZER_ACCEPTANCE="failure"), False),
         ("", "full, a platform job ran on a pull request", variant(full, NATIVE_WINDOWS="success"), False),
         ("", "full, planning-checks ran", variant(full, PLANNING_CHECKS="success"), False),
         ("", "full, changes failed", variant(full, CHANGES="failure"), False),
