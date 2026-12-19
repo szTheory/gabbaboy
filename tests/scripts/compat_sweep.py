@@ -322,10 +322,11 @@ def _adapter_name(core):
 
 
 def _normalize_measurement(result):
-    """A timeout or a child without a boolean load_ok is a bounded no-rung record, never a loss."""
+    """A crash, a timeout or a child without a boolean load_ok is a bounded no-rung record, never a
+    loss. A crash stays distinct so it cannot be folded into the timeout count."""
     if not isinstance(result, dict):
         return {"status": "timeout"}
-    if result.get("status") == "timeout":
+    if result.get("status") in ("timeout", "crash"):
         return result
     if not isinstance(result.get("load_ok"), bool):
         return {"status": "timeout"}
@@ -369,6 +370,7 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
     ladder = _load_sibling("compat_ladder", "compat_ladder.py")
 
     results = {}
+    crashes = 0
 
     def measure(cart):
         with tempfile.TemporaryDirectory() as work:
@@ -384,7 +386,15 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
             measurement = _normalize_measurement(future.result())
             completed += 1
             print("sweep cart %d/%d" % (completed, total))
+            if measurement.get("status") == "crash":
+                crashes += 1
+                continue
             results[cart["id"]] = ladder.check_result(ladder.classify(measurement))
+
+    if crashes:
+        # A crashed child is not a timeout: fail closed rather than report a "successful"
+        # all-timeout sweep. Only the count is named, never a private filename.
+        raise SweepError("child crashed for %d cart(s); a crash is not a timeout" % crashes)
 
     ladder_results = [results[cart["id"]] for cart in carts]
     counts = ladder.aggregate(ladder_results)
@@ -863,6 +873,18 @@ def self_test_sweep():
                RuntimeError, "a raising runner")
         require(not failed_out.exists(), "a raising runner left a report")
         require(not any(failed_state.glob("ledger-*.json")), "a raising runner left a ledger")
+
+        # 5b. A crashed child fails the sweep with a named error and leaves no report or ledger; it
+        # is not silently counted as a timeout.
+        def crashing(core_path, rom_path, work, frames, timeout, sustained_frames):
+            return {"status": "crash", "error": "segfault"}
+
+        crash_state = root / "state-crash"
+        crash_out = root / "crash.json"
+        raises(lambda: run_sweep(config_for(crash_state), crash_out, core, crashing, repo=repo),
+               SweepError, "a crashing runner")
+        require(not crash_out.exists(), "a crashing runner left a report")
+        require(not any(crash_state.glob("ledger-*.json")), "a crashing runner left a ledger")
 
         # 6. A timeout cart is counted, not lost.
         require(first["counts"]["timeout"] == 1,
