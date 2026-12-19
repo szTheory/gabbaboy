@@ -232,6 +232,16 @@ gbb_add_ci_lane_test(compat_report_selftest_fixture 0 "compat-report pass carts=
   "${PROJECT_SOURCE_DIR}/tests/data/compat/selftest-report.json")
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-06: the first full sweep's committed aggregate. The checker validates the fixed dated
+# corpus report's schema, count invariants and privacy rules; the parsed minimum pins the 42-cart
+# corpus so a truncated, stale or silently extended aggregate cannot pass. It reads tests/ only,
+# so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=carts -DGBB_EXPECT_MIN_VALUE=42)
+gbb_add_ci_lane_test(compat_report_first_sweep 0 "compat-report pass carts=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compat-report.py" --check
+  "${PROJECT_SOURCE_DIR}/tests/data/compat/first-sweep.json")
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # COMP-04: the one-cart diagnostic rerun. The self-test plants a fake registry and runner and
 # proves the sanitized record, the unknown-id, missing-corpus and tracked-output refusals, the
 # timeout record and the ignored-output write; the parsed minimum rejects a dropped control. It
