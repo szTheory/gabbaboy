@@ -19,6 +19,14 @@ set_tests_properties(libretro_lane_selftest PROPERTIES
   PASS_REGULAR_EXPRESSION "PASS startup lane"
   TIMEOUT 60)
 
+add_test(NAME compat_log_controls
+  COMMAND ${Python3_EXECUTABLE} -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/test-compat-log-controls.py"
+    $<TARGET_FILE:gabbaboy_libretro_test>)
+set_tests_properties(compat_log_controls PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS compat log controls"
+  TIMEOUT 60)
+
 get_property(registered_libretro_lane_tests DIRECTORY PROPERTY TESTS)
 list(SORT registered_libretro_lane_tests)
 list(SORT GABBABOY_LIBRETRO_LANE_EXPECTED_TESTS)

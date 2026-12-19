@@ -238,7 +238,9 @@ jobs:
           python3 -I tests/scripts/test-libretro-parity.py --self-test
           python3 -I tests/scripts/test-libretro-parity.py \
             build-libretro-test/gabbaboy_libretro.so build-libretro-test/gabbaboy_libretro_test.so
-          ctest --test-dir build-libretro-test -R '^libretro_lane_selftest$' --output-on-failure --no-tests=error
+          python3 -I tests/scripts/test-libretro-parity.py --digests \
+            build-libretro-test/gabbaboy_libretro.so build-libretro-test/gabbaboy_libretro_test.so
+          ctest --test-dir build-libretro-test -R '^(libretro_lane_selftest|compat_log_controls)$' --output-on-failure --no-tests=error
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json
