@@ -15,6 +15,8 @@ no record could be written.
 `--frames` bounds a `measure` window (default 600) and `--sample-every` sets its digest spacing
 (default 15). `--counts-only` suppresses per-step detail and prints counts. `--no-log-interface`
 skips answering command 27, the negative control that proves the log callback is the source.
+`--delay-input N` samples the button state N calls after the press, and `--pace HZ` sleeps to a
+fixed wall-clock rate (0 is unpaced); neither changes guest time per call.
 
 Script: a JSON list of steps, each one of
   {"run": N}                          advance N calls
@@ -28,6 +30,9 @@ Script: a JSON list of steps, each one of
   {"measure": {"frames": N, "sample_every": S}} record the ladder window signals
   {"input_ab": {"buttons": [...], "frames": N}} first differing frame per button from the same saved state
   {"sustained": {"frames": N}}        unpaced run, records wall_ratio and any fatal stop
+  {"pacing": {"frames": N}}           wall-clock interval around each call and the guest half-dots per call
+  {"input_to_audio": {"button": [...], "frames": N}} first audio batch that differs from idling
+  {"timer": {"frames": N, "pace": HZ}} guest frames, emulated half-dots and the cart's SRAM counter
 """
 import argparse, ctypes as C, hashlib, json, pathlib, struct, subprocess, sys, tempfile, time, zlib
 
@@ -119,10 +124,31 @@ def distance(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
+def interval_stats(values):
+    """Mean, median, p95 and max of integer nanosecond intervals."""
+    ordered = sorted(values)
+    count = len(ordered)
+    if count == 0:
+        return {"mean_ns": 0, "median_ns": 0, "p95_ns": 0, "max_ns": 0}
+    median = ordered[count // 2] if count % 2 else (ordered[count // 2 - 1] + ordered[count // 2]) // 2
+    return {"mean_ns": sum(ordered) // count, "median_ns": median,
+            "p95_ns": ordered[min(count - 1, int(round(0.95 * (count - 1))))],
+            "max_ns": ordered[-1]}
+
+
 class Core:
-    def __init__(self, core, rom, out, idle, sample_every=15, no_log_interface=False):
+    def __init__(self, core, rom, out, idle, sample_every=15, no_log_interface=False,
+                 delay_input=0, pace_hz=0):
         self.lib = C.CDLL(str(pathlib.Path(core).resolve()))
         self.idle, self.held, self.calls, self.start_query = idle, frozenset(), 0, None
+        self.delay_input = max(0, int(delay_input))
+        self.pace_hz = max(0, int(pace_hz))
+        self.next_deadline = None
+        self.held_history = []
+        self.record_audio_digest = False
+        self.audio_digest = None
+        self._audio_hash = None
+        self._audio_hash_frames = 0
         self.format, self.frame = 0, (160, 144, bytes(160 * 144 * 3))
         self.directory = C.c_char_p(str(out.resolve()).encode())
         self.log_lines = []
@@ -203,6 +229,9 @@ class Core:
         self.audio_frames += 1
         if left or right:
             self.non_silent_frames += 1
+        if self.record_audio_digest:
+            self._audio_hash.update(struct.pack("<hh", left, right))
+            self._audio_hash_frames += 1
 
     def audio_sample(self, left, right):
         self.sample_pair(left, right)
@@ -249,13 +278,31 @@ class Core:
             return 0
         if ident == BUTTONS["start"] and self.start_query is None:
             self.start_query = self.calls
-        held = 0 if self.idle else sum(1 << BUTTONS[n] for n in self.held)
+        if self.idle:
+            delayed = frozenset()
+        else:
+            position = len(self.held_history) - 1 - self.delay_input
+            delayed = self.held_history[position] if position >= 0 else frozenset()
+        held = sum(1 << BUTTONS[n] for n in delayed)
         return held if ident == 256 else held >> ident & 1
 
     def step(self, held=()):
         self.held = frozenset(held)
+        self.held_history.append(self.held)
+        if self.pace_hz > 0 and self.next_deadline is None:
+            self.next_deadline = time.perf_counter_ns()
+        if self.record_audio_digest:
+            self._audio_hash = hashlib.sha256()
+            self._audio_hash_frames = 0
         self.calls += 1
         self.lib.retro_run()
+        if self.record_audio_digest:
+            self.audio_digest = self._audio_hash.hexdigest() if self._audio_hash_frames else None
+        if self.pace_hz > 0:
+            self.next_deadline += int(1_000_000_000 / self.pace_hz)
+            remaining = self.next_deadline - time.perf_counter_ns()
+            if remaining > 0:
+                time.sleep(remaining / 1_000_000_000)
         return hashlib.sha256(self.frame[2]).hexdigest()
 
     def save(self):
@@ -263,11 +310,15 @@ class Core:
         state = C.create_string_buffer(size)
         if not size or not self.lib.retro_serialize(state, C.c_size_t(size)):
             raise Fail("save state failed")
+        self.held_history = []
+        self.next_deadline = None
         return state
 
     def load(self, state):
         if not self.lib.retro_unserialize(state, C.c_size_t(len(state))):
             raise Fail("state restore was refused")
+        self.held_history = []
+        self.next_deadline = None
 
     def sram(self):
         return self.lib.retro_get_memory_data(0), self.lib.retro_get_memory_size(0)
@@ -340,14 +391,17 @@ def play(core, steps, landmarks, out, record, config):
             spec = step["latency"]
             buttons = spec["button"] if isinstance(spec["button"], list) else [spec["button"]]
             frames = spec.get("frames", 60)
+            name = spec.get("name", "+".join(buttons))
             start = core.save()
+            phase_at_save = core.phase()
             pressed = [core.step(buttons) for _ in range(frames)]
             core.load(start)
             idled = [core.step() for _ in range(frames)]
             first = next((i for i, (a, b) in enumerate(zip(pressed, idled)) if a != b), None)
             if first is None:
                 raise Fail(f"step {number}: no visible response to {buttons} within {frames} frames")
-            record.setdefault("latency", {})[spec.get("name", "+".join(buttons))] = first + 1
+            record.setdefault("latency", {})[name] = first + 1
+            record.setdefault("latency_phase", {})[name] = phase_at_save
             core.load(start)
             for _ in range(frames):
                 core.step(buttons)
@@ -398,6 +452,93 @@ def play(core, steps, landmarks, out, record, config):
                 record["wall_ratio"] = round(elapsed / (frames * 1_000_000_000 / FRAME_HZ), 4)
             parsed = compat_ladder.parse_log(core.log_lines)
             record["stop_reason"], record["lockup"] = parsed["stop_reason"], parsed["lockup"]
+        elif "pacing" in step:
+            # Wall-clock interval around each call and the guest half-dots the phase export reports.
+            # The interval includes any --pace sleep; guest time per call is independent of pacing.
+            spec = step["pacing"]
+            frames = max(1, int(spec.get("frames", config["frames"])))
+            before = core.phase()
+            intervals = []
+            for _ in range(frames):
+                start_ns = time.perf_counter_ns()
+                core.step()
+                intervals.append(time.perf_counter_ns() - start_ns)
+            after = core.phase()
+            guest_total = guest_per_call = None
+            if before is not None and after is not None:
+                guest_total = after["now"] - before["now"]
+                guest_per_call = round(guest_total / frames, 6)
+            record["pacing"] = {
+                "frames": frames,
+                "wall_ns": interval_stats(intervals),
+                "guest_half_dots_total": guest_total,
+                "guest_half_dots_per_call": guest_per_call,
+                "phase_available": before is not None and after is not None,
+            }
+        elif "input_to_audio" in step:
+            # The first call whose PCM differs from idling from the same saved state. A delayed
+            # input shifts the first changed batch by the same number of calls.
+            spec = step["input_to_audio"]
+            buttons = spec["button"] if isinstance(spec["button"], list) else [spec["button"]]
+            frames = max(1, int(spec.get("frames", 60)))
+            core.record_audio_digest = True
+            core.reset_audio()
+            start = core.save()
+            pressed = []
+            for _ in range(frames):
+                core.step(buttons)
+                pressed.append(core.audio_digest)
+            coverage = core.audio_summary()["coverage"]
+            core.load(start)
+            idled = []
+            for _ in range(frames):
+                core.step()
+                idled.append(core.audio_digest)
+            first = next((i for i, (a, b) in enumerate(zip(pressed, idled)) if a != b), None)
+            record["input_to_audio"] = {
+                "button": buttons,
+                "frames": frames,
+                "first_changed": None if first is None else first + 1,
+                "audio_coverage": coverage,
+                "samples": [{"frame": index + 1, "digest": digest}
+                            for index, digest in enumerate(pressed)],
+            }
+            core.load(start)
+            for _ in range(frames):
+                core.step(buttons)
+            core.record_audio_digest = False
+        elif "timer" in step:
+            # Guest frames, emulated half-dots and the cart's SRAM counter over a bounded run.
+            # --pace changes the wall-clock time only; the guest counter is unchanged.
+            spec = step["timer"]
+            frames = max(1, int(spec.get("frames", config["frames"])))
+            pace = max(0, int(spec.get("pace", config["pace"])))
+            previous_pace, previous_deadline = core.pace_hz, core.next_deadline
+            core.pace_hz, core.next_deadline = pace, None
+            before = core.phase()
+            started_ns = time.perf_counter_ns()
+            for _ in range(frames):
+                core.step()
+            elapsed_ns = time.perf_counter_ns() - started_ns
+            after = core.phase()
+            core.pace_hz, core.next_deadline = previous_pace, previous_deadline
+            data, size = core.sram()
+            counter = C.string_at(data, 1)[0] if data and size else None
+            guest_total = guest_per_call = guest_frames = None
+            if before is not None and after is not None:
+                guest_total = after["now"] - before["now"]
+                guest_per_call = round(guest_total / frames, 6)
+                guest_frames = after["generation"] - before["generation"]
+            record["timer"] = {
+                "frames": frames,
+                "pace": pace,
+                "wall_seconds": round(elapsed_ns / 1_000_000_000, 6),
+                "guest_half_dots_total": guest_total,
+                "guest_half_dots_per_call": guest_per_call,
+                "guest_frames": guest_frames,
+                "counter": counter,
+                "phase_available": before is not None and after is not None,
+            }
         else:
             raise Fail(f"step {number}: unknown step")
         if entry is not None:
@@ -467,6 +608,10 @@ def main(argv=None):
     parser.add_argument("--counts-only", action="store_true", help="suppress per-step detail")
     parser.add_argument("--no-log-interface", action="store_true",
                         help="negative control: do not answer RETRO_ENVIRONMENT_GET_LOG_INTERFACE")
+    parser.add_argument("--delay-input", type=int, default=0,
+                        help="sample the button state N calls after the press (default 0)")
+    parser.add_argument("--pace", type=int, default=0,
+                        help="sleep to a fixed wall-clock rate in Hz (0 is unpaced)")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     inside = subprocess.run(["git", "-C", str(args.out), "rev-parse", "--is-inside-work-tree"], capture_output=True)
@@ -492,6 +637,10 @@ def main(argv=None):
         "lockup": None,
         "no_log": True,
         "phase": None,
+        "pacing": None,
+        "input_to_audio": None,
+        "timer": None,
+        "latency_phase": {},
         "core_sha256": None,
         "error": None,
         "idle": args.idle,
@@ -499,13 +648,15 @@ def main(argv=None):
         "landmarks": {},
     }
     config = {"frames": max(1, args.frames), "sample_every": max(1, args.sample_every),
-              "counts_only": args.counts_only}
+              "counts_only": args.counts_only, "delay_input": max(0, args.delay_input),
+              "pace": max(0, args.pace)}
     core = None
     try:
         record["core_sha256"] = hashlib.sha256(pathlib.Path(args.core).read_bytes()).hexdigest()
         rom = pathlib.Path(args.rom).read_bytes()
         record["mode"] = header_mode(rom)
-        core = Core(args.core, args.rom, args.out, args.idle, args.sample_every, args.no_log_interface)
+        core = Core(args.core, args.rom, args.out, args.idle, args.sample_every,
+                    args.no_log_interface, args.delay_input, args.pace)
         record["load_ok"] = True
         record["rom_sha256"] = hashlib.sha256(core.rom).hexdigest()
         if args.sram_in:

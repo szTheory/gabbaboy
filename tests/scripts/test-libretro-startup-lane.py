@@ -144,16 +144,53 @@ def child_probe(core):
     return 0
 
 
+def smoke_latency(core):
+    """Run pacing, input_to_audio and timer on the authored cart with a delayed input and pacing.
+
+    Proves the three records exist and that --pace changes wall-clock intervals without changing
+    guest half-dots per call.
+    """
+    controls = 0
+    with tempfile.TemporaryDirectory() as temporary:
+        work = pathlib.Path(temporary)
+        (work / "cart.gb").write_bytes(cart())
+        steps = [{"pacing": {"frames": 10}},
+                 {"input_to_audio": {"button": "a", "frames": 10}},
+                 {"timer": {"frames": 10}}]
+        code, paced = run_lane(core, work, "paced", steps, "--delay-input", "1", "--pace", "50",
+                               "--counts-only")
+        assert code == 0, paced
+        for key in ("pacing", "input_to_audio", "timer"):
+            assert isinstance(paced.get(key), dict), "%s record is missing: %r" % (key, paced)
+            controls += 1
+        code, unpaced = run_lane(core, work, "unpaced", steps, "--delay-input", "1", "--counts-only")
+        assert code == 0, unpaced
+        assert (paced["pacing"]["guest_half_dots_per_call"]
+                == unpaced["pacing"]["guest_half_dots_per_call"]), (
+                    "guest half-dots per call changed with --pace: %r vs %r"
+                    % (paced["pacing"], unpaced["pacing"]))
+        controls += 1
+        assert paced["pacing"]["wall_ns"]["mean_ns"] > unpaced["pacing"]["wall_ns"]["mean_ns"], (
+            "paced wall intervals are not larger: %r vs %r"
+            % (paced["pacing"]["wall_ns"], unpaced["pacing"]["wall_ns"]))
+        controls += 1
+    print("PASS startup lane latency-smoke controls=%d" % controls)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("core")
     parser.add_argument("--features", action="store_true")
     parser.add_argument("--child-probe", action="store_true")
+    parser.add_argument("--smoke-latency", action="store_true")
     args = parser.parse_args(argv)
     if args.features:
         return features(args.core)
     if args.child_probe:
         return child_probe(args.core)
+    if args.smoke_latency:
+        return smoke_latency(args.core)
     return base(args.core)
 
 
