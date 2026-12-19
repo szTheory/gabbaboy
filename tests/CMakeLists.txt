@@ -6238,6 +6238,28 @@ add_test(NAME state_boundary_controls
 set_tests_properties(state_boundary_controls PROPERTIES TIMEOUT 60 LABELS "planning")
 
 include("${PROJECT_SOURCE_DIR}/tests/cmake/game-evidence.cmake")
+
+# CIQ-05: label the declared Python-only tests so both ASan shard ctest lines can exclude them with
+# `-LE python-only` without editing their -E/-R selectors. The label is additive: an existing label
+# (for example `planning`) is preserved, and a declared name absent from this platform's inventory is
+# skipped so the Windows ledger still configures.
+file(STRINGS "${PROJECT_SOURCE_DIR}/tests/asan-python-only-tests.txt" gbb_asan_python_only_rows)
+foreach(gbb_asan_python_only_row IN LISTS gbb_asan_python_only_rows)
+  if(gbb_asan_python_only_row STREQUAL "" OR gbb_asan_python_only_row MATCHES "^#")
+    continue()
+  endif()
+  string(REGEX REPLACE "\t.*$" "" gbb_asan_python_only_name "${gbb_asan_python_only_row}")
+  if(TEST "${gbb_asan_python_only_name}")
+    get_test_property("${gbb_asan_python_only_name}" LABELS gbb_asan_python_only_labels)
+    if(NOT gbb_asan_python_only_labels OR gbb_asan_python_only_labels STREQUAL "NOTFOUND")
+      set(gbb_asan_python_only_labels "")
+    endif()
+    list(APPEND gbb_asan_python_only_labels python-only)
+    list(REMOVE_DUPLICATES gbb_asan_python_only_labels)
+    set_tests_properties("${gbb_asan_python_only_name}" PROPERTIES LABELS "${gbb_asan_python_only_labels}")
+  endif()
+endforeach()
+
 gabbaboy_verify_registered_tests()
 
 # Per-test TIMEOUTs are normal-build limits. Debug ASan/UBSan runs the same work several times

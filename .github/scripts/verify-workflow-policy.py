@@ -2032,17 +2032,28 @@ CI_CHANGES_COMMANDS = (
 )
 _ASAN_NIGHTLY_ONLY = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
 _ASAN_SHARD_RESULT = "--output-on-failure --no-tests=error --output-junit ctest.xml"
+# CIQ-05: tests/CMakeLists.txt labels the declared Python-only tests `python-only`, so each shard
+# excludes them with -LE and subtracts their first column from its expected list.
+_ASAN_PYTHON_ONLY_CUT = "cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt"
+_ASAN_PYTHON_ONLY_EXCLUDE = "grep -vFxf build-asan/python-only.txt"
+_ASAN_SHARD_A_EXPECTED = (
+    f"grep -vE {_ASAN_NOT_TESTS} tests/expected-tests.txt | "
+    f"{_ASAN_PYTHON_ONLY_EXCLUDE} > build-asan/expected-shard.txt"
+)
 _ASAN_ACCEPTANCE_EXPECTED = (
     f"grep -E {_ASAN_ACCEPTANCE} tests/expected-tests.txt | "
-    f"grep -vE {_ASAN_NIGHTLY_ONLY} > build-asan/expected-shard.txt"
+    f"grep -vE {_ASAN_NIGHTLY_ONLY} | "
+    f"{_ASAN_PYTHON_ONLY_EXCLUDE} > build-asan/expected-shard.txt"
 )
 CI_SANITIZER_SHARDS = {
     "linux-sanitizers-tests": _ASAN_SHARD_BUILD + (
-        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_NOT_TESTS} {_ASAN_SHARD_RESULT}",
-        f"grep -vE {_ASAN_NOT_TESTS} tests/expected-tests.txt > build-asan/expected-shard.txt",
+        f"ctest --preset phase1-asan --parallel 4 -E {_ASAN_NOT_TESTS} -LE python-only {_ASAN_SHARD_RESULT}",
+        _ASAN_PYTHON_ONLY_CUT,
+        _ASAN_SHARD_A_EXPECTED,
         _ASAN_SHARD_INVENTORY),
     "linux-sanitizers-acceptance": _ASAN_SHARD_BUILD + (
-        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE} -E {_ASAN_NIGHTLY_ONLY} {_ASAN_SHARD_RESULT}",
+        f"ctest --preset phase1-asan --parallel 4 -R {_ASAN_ACCEPTANCE} -E {_ASAN_NIGHTLY_ONLY} -LE python-only {_ASAN_SHARD_RESULT}",
+        _ASAN_PYTHON_ONLY_CUT,
         _ASAN_ACCEPTANCE_EXPECTED,
         _ASAN_SHARD_INVENTORY),
 }

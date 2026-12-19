@@ -719,11 +719,18 @@ def check_ci_contract(root: Path, *, ci_text: str | None = None,
     acceptance = "'^acceptance_'"
     not_tests = "'^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)'"
     nightly_only = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
+    python_only_cut = "cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt"
+    python_only_exclude = "grep -vFxf build-asan/python-only.txt"
     ctest_command = "ctest --preset phase1-asan --parallel 4"
     ctest_result = "--output-on-failure --no-tests=error --output-junit ctest.xml"
     need(sanitizer_start >= 0 and
-         f"{ctest_command} -E {not_tests} {ctest_result}" in sanitizer and
-         f"{ctest_command} -R {acceptance} -E {nightly_only} {ctest_result}" in sanitizer and
+         f"{ctest_command} -E {not_tests} -LE python-only {ctest_result}" in sanitizer and
+         f"{ctest_command} -R {acceptance} -E {nightly_only} -LE python-only {ctest_result}" in sanitizer and
+         sanitizer.count(python_only_cut) == 2 and
+         f"grep -vE {not_tests} tests/expected-tests.txt | {python_only_exclude} > build-asan/expected-shard.txt"
+         in sanitizer and
+         f"grep -E {acceptance} tests/expected-tests.txt | grep -vE {nightly_only} | {python_only_exclude} "
+         f"> build-asan/expected-shard.txt" in sanitizer and
          sanitizer.count("verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt") == 2,
          "ci-contract-sanitizer-inventory")
     need("tests/scripts/reproduce-age.sh --compare" in repro and

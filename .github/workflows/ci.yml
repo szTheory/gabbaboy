@@ -754,8 +754,9 @@ jobs:
         run: cmake --build --preset phase1-asan
       - name: Run and verify nonempty test inventory shard
         run: |
-          ctest --preset phase1-asan --parallel 4 -E '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' --output-on-failure --no-tests=error --output-junit ctest.xml
-          grep -vE '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' tests/expected-tests.txt > build-asan/expected-shard.txt
+          ctest --preset phase1-asan --parallel 4 -E '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' -LE python-only --output-on-failure --no-tests=error --output-junit ctest.xml
+          cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt
+          grep -vE '^(acceptance_|v02_adoption_docs_controls$|phase23_docs_controls_shard_[0-9]+$)' tests/expected-tests.txt | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt
           bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt
 
   linux-sanitizers-acceptance:
@@ -789,8 +790,9 @@ jobs:
         run: cmake --build --preset phase1-asan
       - name: Run and verify nonempty test inventory shard
         run: |
-          ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' --output-on-failure --no-tests=error --output-junit ctest.xml
-          grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' > build-asan/expected-shard.txt
+          ctest --preset phase1-asan --parallel 4 -R '^acceptance_' -E '^acceptance_stall_diagnosis(_replay_[12])?$' -LE python-only --output-on-failure --no-tests=error --output-junit ctest.xml
+          cut -f1 tests/asan-python-only-tests.txt > build-asan/python-only.txt
+          grep -E '^acceptance_' tests/expected-tests.txt | grep -vE '^acceptance_stall_diagnosis(_replay_[12])?$' | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt
           bash .github/scripts/verify-test-inventory.sh build-asan/ctest.xml build-asan/expected-shard.txt
 
   cmake-floor-3-25-3:

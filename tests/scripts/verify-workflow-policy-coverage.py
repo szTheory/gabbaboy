@@ -68,6 +68,9 @@ PHASE36_01_POLICY_SHA256 = "4cf609edf946eba582d1585bb12f93cc986042c52b4e4c649c14
 # Phase 36 plan 03 moves the docs-input check into `changes` and adds the PR-only stop-on-failure pin; accept only
 # these exact reviewed bytes of the policy source committed in that plan.
 PHASE36_03_POLICY_SHA256 = "4ae8edd984030704c4746cdb6840bf86241834314fda7b954fe90b5b4c6e10d7"
+# Phase 36 plan 04 excludes the declared Python-only tests from both ASan shards and pins their union; accept only
+# these exact reviewed bytes of the policy source committed in that plan.
+PHASE36_04_POLICY_SHA256 = "8279d9671c52e1f18ee02497dc377b094c53b21b003cf2121fda5f8275458dcf"
 # macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
 PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
 # The docs checker self-tests leave the other lanes for one path-filtered job.
@@ -574,6 +577,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         V062_RELEASE_POLICY_SHA256,
         PHASE36_01_POLICY_SHA256,
         PHASE36_03_POLICY_SHA256,
+        PHASE36_04_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")
