@@ -425,6 +425,8 @@ def play(core, steps, landmarks, out, record, config):
             record["distinct_digests"] = len({sample["digest"] for sample in core.samples})
             record["samples"] = list(core.samples)
             record["audio"] = core.audio_summary()
+            # The final-frame brightness landmark is the reference rung-6 compares against.
+            record["fingerprint"] = fingerprint(*core.frame)
             parsed = compat_ladder.parse_log(core.log_lines)
             record["stop_reason"], record["lockup"] = parsed["stop_reason"], parsed["lockup"]
         elif "input_ab" in step:
@@ -655,6 +657,7 @@ def main(argv=None):
         "idle": args.idle,
         "steps": [],
         "landmarks": {},
+        "fingerprint": None,
     }
     config = {"frames": max(1, args.frames), "sample_every": max(1, args.sample_every),
               "counts_only": args.counts_only, "delay_input": max(0, args.delay_input),

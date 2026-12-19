@@ -47,6 +47,13 @@ def run_lane(core, work, name, steps, *extra):
     return done.returncode, json.loads((work / name / "result.json").read_text())
 
 
+def load_ladder():
+    spec = importlib.util.spec_from_file_location("compat_ladder", LANE.with_name("compat_ladder.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def base(core):
     with tempfile.TemporaryDirectory() as temporary:
         work = pathlib.Path(temporary)
@@ -57,11 +64,19 @@ def base(core):
 
         play = [{"settle": 10}, {"capture": "title"},
                 {"latency": {"button": "start", "frames": 30, "name": "start"}},
-                {"capture": "playing"}, {"press": ["a"], "frames": 20}, {"capture": "saved"}, {"restore": 20}]
+                {"capture": "playing"}, {"press": ["a"], "frames": 20}, {"capture": "saved"}, {"restore": 20},
+                {"measure": {"frames": 30, "sample_every": 15}}]
         code, first = run("first", play)
         assert code == 0, first
         assert first["status"] == "pass" and first["load_ok"] is True, first
         assert first["latency"]["start"] == 1, first["latency"]
+        # Rung 6 reads the measurement's final-frame fingerprint; a real lane record compared with
+        # itself must pass matches-reference, and a missing fingerprint must not pass vacuously.
+        assert isinstance(first.get("fingerprint"), list) and first["fingerprint"], \
+            "the measure step did not record the final-frame fingerprint"
+        ladder = load_ladder()
+        state, reason, frame = ladder._evaluate(6, first, first, first["samples"])
+        assert state == "pass", (state, reason, frame)
         saved = (work / "first" / "battery.srm").read_bytes()
         assert saved[1] == 0xA5, "pressing A did not write the in-game save"
         code, again = run("again", [{"until": "saved", "max": 60}], "--sram-in", str(work / "first" / "battery.srm"),
