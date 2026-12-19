@@ -42,3 +42,18 @@ sanitize-before-return rule.
 - A paced run on a shared machine is a control, not a performance claim.
 - No latency percentage and no "fixed" statement appears here. The measurement phase records the
   four axes; the fix phase owns any change.
+
+## The line-72 frame-alignment baseline
+
+`compat_line72_controls` pins the pre-fix frame-boundary baseline with the authored frame-alignment
+cart. The deferred cart polls `LY` at line 72 and writes the visible change from the VBlank handler
+after line 144; on the current core it presents the first changed frame 3 calls after the press. The
+immediate variants poll lines 112, 113 and 143 and write straight after the poll; each presents it
+after 1 call. Two runs of the deferred cart agree, so the counts are deterministic, and the test-only
+phase export records the call boundary.
+
+These are the pre-fix numbers on the current core. The post-fix target is 2-vs-2: after `retro_run`
+ends at the PPU frame-complete event, the deferred cart should present the change after 2 calls while
+the immediate cases stay at 1. That target is conditional on the Deck measurement and is not claimed
+here.
+
