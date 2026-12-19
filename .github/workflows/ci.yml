@@ -486,6 +486,12 @@ jobs:
         run: |
           mkdir -p build/package-prefix
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$STATE_PIN_BASE"
+      - name: Check the DMG baseline name set
+        shell: bash
+        run: |
+          # About two seconds after Configure, before Build; the late JUnit check stays authoritative.
+          ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
+          bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform posix
       - name: Build
         run: cmake --build --preset phase1 --verbose
       - name: Run state pins against the immutable event base
@@ -577,6 +583,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/package-prefix | Out-Null
           cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX="$env:GITHUB_WORKSPACE/build/package-prefix" -DGBB_STATE_PIN_BASE_REV="$env:STATE_PIN_BASE"
+      - name: Check the DMG baseline name set
+        shell: bash
+        run: |
+          # About two seconds after Configure, before Build; the late JUnit check stays authoritative.
+          ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
+          bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform windows
       - name: Build
         run: cmake --build --preset phase1 --verbose
       - name: Run state pins against the immutable event base
@@ -613,11 +625,9 @@ jobs:
         run: |
           ctest --test-dir build --stop-on-failure --output-on-failure --no-tests=error --output-junit ctest.xml
           bash .github/scripts/verify-test-inventory.sh build/ctest.xml tests/expected-tests-windows.txt --installed
-          # The frozen DMG baseline was captured from the full (POSIX) suite. The POSIX-only ledger names
-          # exactly what this lane cannot run, so its reason column is the exclusion source; fail closed if empty.
-          baseline_exclude=$(cut -f1 tests/posix-only-tests.txt | paste -sd'|' -)
-          test -n "$baseline_exclude"
-          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core --exclude-regex "^($baseline_exclude)$"
+          # The frozen DMG baseline was captured from the full (POSIX) suite. --platform windows makes the
+          # comparator subtract tests/posix-only-tests.txt itself, so the pre-gate and this check share one derivation.
+          bash tests/scripts/verify-dmg-baseline.sh --junit build/ctest.xml --inventory core --platform windows
       - name: Retain state pin receipt
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
