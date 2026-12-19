@@ -555,13 +555,19 @@ elseif(GBB_MODE STREQUAL "names")
   if(listed_count EQUAL 0)
     gbb_fail("names-empty: listing contains no tests")
   endif()
+  # Each test entry names itself before its properties (or before the closing brace in a minimal
+  # fixture); property names are followed by "value" and never match. The match count must agree with
+  # the strict JSON parser's array length, so an unexpected shape fails closed instead of shrinking
+  # the set. One regex pass keeps the gate near the measured ~2 s; per-index string(JSON) re-parses
+  # the whole listing on every element and is quadratic.
+  string(REGEX MATCHALL "\"name\"[ \t\r\n]*:[ \t\r\n]*\"([^\"]+)\"[ \t\r\n]*(,[ \t\r\n]*\"properties\"|})" name_matches "${ctest_json}")
+  list(LENGTH name_matches matched_count)
+  if(NOT matched_count EQUAL listed_count)
+    gbb_fail("ctest-json-shape names=${matched_count} tests=${listed_count}")
+  endif()
   set(listed_names "")
-  math(EXPR last_index "${listed_count} - 1")
-  foreach(index RANGE ${last_index})
-    string(JSON listed_name ERROR_VARIABLE json_error GET "${ctest_json}" tests ${index} name)
-    if(json_error)
-      gbb_fail("ctest-json-invalid ${json_error}")
-    endif()
+  foreach(match IN LISTS name_matches)
+    string(REGEX REPLACE "^\"name\"[ \t\r\n]*:[ \t\r\n]*\"([^\"]+)\"[ \t\r\n]*(,[ \t\r\n]*\"properties\"|})$" "\\1" listed_name "${match}")
     list(APPEND listed_names "${listed_name}")
   endforeach()
   set(missing "")
