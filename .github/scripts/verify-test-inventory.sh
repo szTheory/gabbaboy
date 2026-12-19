@@ -41,7 +41,25 @@ XML
     echo 'inventory self-test accepted a partial report that omits one required test' >&2
     return 1
   fi
-  echo 'CTest platform inventory self-test passed; real-ledger equation, complete-report acceptance, missing-test rejection, and partial-report rejection verified.'
+  # The Windows ledger is documentation plus names. A comment header (including an indented
+  # comment) must be skipped, not compared as a required test name.
+  cat > "$inventory_selftest_dir/commented-required" <<'LEDGER'
+# Positive Windows CTest inventory ledger (header comment).
+#   indented comment
+age_stall_window
+cgb_speed_fixture_digest
+LEDGER
+  bash "$0" "$inventory_selftest_dir/complete.xml" "$inventory_selftest_dir/commented-required" --core-only >/dev/null || {
+    echo 'inventory self-test rejected a commented required ledger' >&2
+    return 1
+  }
+  # A comment-only ledger contributes no names, so a nonempty passing report must be rejected.
+  printf '%s\n' '# only a header' > "$inventory_selftest_dir/comment-only"
+  if bash "$0" "$inventory_selftest_dir/complete.xml" "$inventory_selftest_dir/comment-only" --core-only >/dev/null 2>&1; then
+    echo 'inventory self-test accepted a comment-only required ledger' >&2
+    return 1
+  fi
+  echo 'CTest platform inventory self-test passed; real-ledger equation, complete-report acceptance, commented-ledger acceptance, missing-test rejection, comment-only rejection, and partial-report rejection verified.'
 }
 
 self_test_inventory() {
