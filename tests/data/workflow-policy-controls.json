@@ -1943,6 +1943,15 @@
     },
     {
       "group": "ci",
+      "id": "mutation-2aa92237aa2f0045200c",
+      "kind": "mutation",
+      "platforms": [
+        "posix",
+        "windows"
+      ]
+    },
+    {
+      "group": "ci",
       "id": "mutation-2af8c93e5bb531719c5e",
       "kind": "mutation",
       "platforms": [
@@ -3951,15 +3960,6 @@
     {
       "group": "rehearsal",
       "id": "mutation-ac09a11a039f6048f71c",
-      "kind": "mutation",
-      "platforms": [
-        "posix",
-        "windows"
-      ]
-    },
-    {
-      "group": "ci",
-      "id": "mutation-ac0ac0d6cdd28352af11",
       "kind": "mutation",
       "platforms": [
         "posix",

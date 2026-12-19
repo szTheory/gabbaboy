@@ -65,6 +65,9 @@ V062_RELEASE_POLICY_SHA256 = "304aa1849434942cbf6ff593a1892fee201e300536038be427
 # Phase 36 plan 01 moves the docs-input check and pins the per-platform inventory ledgers; accept only these
 # exact reviewed bytes of the policy source committed in that plan.
 PHASE36_01_POLICY_SHA256 = "4cf609edf946eba582d1585bb12f93cc986042c52b4e4c649c14d9dae9182cdc"
+# Phase 36 plan 03 moves the docs-input check into `changes` and adds the PR-only stop-on-failure pin; accept only
+# these exact reviewed bytes of the policy source committed in that plan.
+PHASE36_03_POLICY_SHA256 = "c61bc3750955655b576147b2ad92b9a4fef2e324475c2d336d13469d919a4104"
 # macOS and Windows leave pull requests: platform lanes replace the preview wait (CROSS-PROJECT-LESSONS item 16).
 PLATFORM_LANES_POLICY_SHA256 = "f8f5e4d4f7ed2f185354e01d2db09e68fe4085883f5bb89d255c04a85b1ab496"
 # The docs checker self-tests leave the other lanes for one path-filtered job.
@@ -193,7 +196,7 @@ PHASE28_PREFLIGHT_CONTROL_LABELS = (
 ADDED_MUTATION_CONTROLS = (
     ("docs self-tests job skips when the need is unknown", "ci.yml", "docs-lane"),
     ("docs self-tests job drops one half", "ci.yml", "docs-lane"),
-    ("docs self-tests job stops checking its path filter", "ci.yml", "required-command-not-executed"),
+    ("changes job stops checking its path filter", "ci.yml", "required-command-not-executed"),
     ("docs self-tests job drops its inventory check", "ci.yml", "required-command-not-executed"),
     ("floor lane excludes more than the docs self-tests", "ci.yml", "docs-lane"),
     ("docs classification defaults to skip", "ci.yml", "classifier-source"),
@@ -570,6 +573,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         V061_RELEASE_POLICY_SHA256,
         V062_RELEASE_POLICY_SHA256,
         PHASE36_01_POLICY_SHA256,
+        PHASE36_03_POLICY_SHA256,
     }
     if candidate != reconciled and hashlib.sha256(candidate).hexdigest() not in reviewed_policy_pins:
         reject("candidate workflow-policy source differs from the reviewed policy pins")

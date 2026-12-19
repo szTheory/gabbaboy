@@ -55,6 +55,10 @@ jobs:
           [[ "$planning_revision" =~ ^[0-9a-f]{40}$ ]]
           python3 -I tests/scripts/verify-planning-hygiene.py --check plan-cap --rev "$planning_revision" --repo .
           python3 -I tests/scripts/check-published-planning.py --rev "$planning_revision" state-size
+      # The filter this job publishes decides whether linux-docs-controls runs, so the check that it still covers
+      # everything the checker reads must run here, unconditionally, or drift is invisible exactly when the job skips.
+      - name: Check that the path filter covers everything the checker reads
+        run: python3 -I .github/scripts/classify-changes.py --check-docs-inputs
       - name: Classify the change with the base commit's classifier
         id: classify
         env:
@@ -832,8 +836,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check that the path filter covers everything the checker reads
-        run: python3 -I .github/scripts/classify-changes.py --check-docs-inputs
       - name: Configure without building
         run: cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=
       - name: Run and verify this half of the docs checker self-tests

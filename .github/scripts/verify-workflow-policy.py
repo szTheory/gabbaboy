@@ -2020,11 +2020,15 @@ CI_DOCS_LANE_ENV = {
     "cmake-floor-3-25-3": ("GBB_CTEST_EXCLUDE", CI_DOCS_ALL.strip("'")),
 }
 CI_DOCS_COMMANDS = (
-    "python3 -I .github/scripts/classify-changes.py --check-docs-inputs",
     "cmake --preset phase1 -DGBB_TEST_INSTALL_PREFIX=",
     'ctest --test-dir build -R "$DOCS_CONTROLS_HALF" --parallel 4 --output-on-failure --no-tests=error --output-junit docs-controls.xml',
     'grep -E "$DOCS_CONTROLS_HALF" tests/expected-tests.txt > build/expected-docs.txt',
     "bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt",
+)
+# The docs-input check runs in `changes`, the job whose filter decides whether linux-docs-controls is selected, so
+# filter drift is caught even when the docs job never runs.
+CI_CHANGES_COMMANDS = (
+    "python3 -I .github/scripts/classify-changes.py --check-docs-inputs",
 )
 _ASAN_NIGHTLY_ONLY = "'^acceptance_stall_diagnosis(_replay_[12])?$'"
 _ASAN_SHARD_RESULT = "--output-on-failure --no-tests=error --output-junit ctest.xml"
@@ -2881,6 +2885,8 @@ def _check_ci_planning_lane(workflow: str, tree: dict) -> None:
     checkout = _checkouts(changes)
     if len(checkout) != 1 or str(checkout[0].get("with", {}).get("fetch-depth")) != "0":
         raise Reject("planning-lane", "ci.changes must check out the full history so the base commit can be read")
+    for command in CI_CHANGES_COMMANDS:
+        require_call(workflow, "changes", changes, command)
     lane = _require_job(workflow, tree, "planning-checks")
     if _needs(lane) != {"changes"} or _normalise_if(lane.get("if", "")) != \
             "github.event_name == 'pull_request' && needs.changes.outputs.kind == 'planning'":
@@ -5776,7 +5782,7 @@ def _mutations():
            "needs.changes.outputs.docs_controls != 'false'", "needs.changes.outputs.docs_controls == 'true'", "docs-lane"),
         _m("docs self-tests job drops one half", "ci.yml", "  linux-docs-controls:\n",
            "half: [even, odd]", "half: [even]", "docs-lane"),
-        _m("docs self-tests job stops checking its path filter", "ci.yml", "  linux-docs-controls:\n",
+        _m("changes job stops checking its path filter", "ci.yml", "  changes:\n",
            "python3 -I .github/scripts/classify-changes.py --check-docs-inputs", "true", "required-command-not-executed"),
         _m("docs self-tests job drops its inventory check", "ci.yml", "  linux-docs-controls:\n",
            "          bash .github/scripts/verify-test-inventory.sh build/docs-controls.xml build/expected-docs.txt\n", "",
