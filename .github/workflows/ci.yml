@@ -229,6 +229,16 @@ jobs:
         run: python3 -I tests/scripts/verify-test-budget.py --self-test
       - name: Build
         run: cmake --build --preset phase1 --verbose
+      - name: Build the portable libretro test module and run the lane
+        timeout-minutes: 5
+        run: |
+          cmake -S . -B build-libretro-test -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+            -DGABBABOY_BUILD_LIBRETRO=ON -DGABBABOY_BUILD_LIBRETRO_TEST=ON
+          cmake --build build-libretro-test --target gabbaboy_libretro gabbaboy_libretro_test
+          python3 -I tests/scripts/test-libretro-parity.py --self-test
+          python3 -I tests/scripts/test-libretro-parity.py \
+            build-libretro-test/gabbaboy_libretro.so build-libretro-test/gabbaboy_libretro_test.so
+          ctest --test-dir build-libretro-test -R '^libretro_lane_selftest$' --output-on-failure --no-tests=error
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json
