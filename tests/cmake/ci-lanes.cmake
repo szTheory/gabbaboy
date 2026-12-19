@@ -171,6 +171,15 @@ gbb_add_ci_lane_test(compat_ladder_controls 0 "compat_ladder self-test pass cont
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_ladder.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-02/COMP-06: the committed aggregate report. The self-test accepts one good report and rejects
+# a named mutant for every required field, every count invariant, the empty corpus, each forbidden
+# private key, an absolute path, a boolean-only report and a --same mismatch; the parsed minimum
+# rejects a dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=57)
+gbb_add_ci_lane_test(compat_report_controls 0 "compat-report self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compat-report.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
 # It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
 # emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,
