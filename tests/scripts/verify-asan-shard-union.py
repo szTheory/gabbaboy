@@ -87,12 +87,23 @@ def parse_declared(text):
     return rows, errors
 
 
+def _norm(path):
+    """Normalize case and separator direction to one comparable form.
+
+    CTest's `--show-only=json-v1` command list uses forward slashes even on Windows, while
+    `os.path.realpath` returns backslashes there. `normcase` lowercases on Windows and maps
+    separators to the platform form, so replace any remaining backslashes afterwards; both
+    sides then compare as lowercase forward-slash text and `build_dir + "/"` is correct.
+    """
+    return os.path.normcase(str(path)).replace("\\", "/")
+
+
 def _references_build(argument, build_dir):
-    value = str(argument)
-    build_dir = os.path.realpath(build_dir)
-    build_name = os.path.basename(build_dir)
-    if value == build_dir or value.startswith(build_dir + os.sep):
+    value = _norm(argument)
+    build_dir = _norm(os.path.realpath(build_dir))
+    if value == build_dir or value.startswith(build_dir + "/"):
         return True
+    build_name = os.path.basename(build_dir)
     for prefix in (build_name, "./" + build_name):
         if value == prefix or value.startswith(prefix + "/"):
             return True
