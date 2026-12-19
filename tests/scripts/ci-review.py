@@ -71,6 +71,7 @@ def timing(run, jobs):
     longest = None
     slowest = None
     steps_seen = 0
+    job_seconds = {}
     for job in jobs:
         started = parse_time(job.get("started_at"))
         completed = parse_time(job.get("completed_at"))
@@ -79,6 +80,7 @@ def timing(run, jobs):
                 continue
             raise Refused("job %r has null timestamps" % (job.get("name"),))
         duration = (completed - started).total_seconds()
+        job_seconds[job.get("name")] = duration
         if longest is None or duration > longest[0]:
             longest = (duration, job.get("name"))
         for step in job.get("steps") or []:
@@ -105,6 +107,7 @@ def timing(run, jobs):
         "slowest_step_name": slowest[1],
         "slowest_step_job": slowest[2],
         "steps": steps_seen,
+        "jobs": job_seconds,
     }
 
 
@@ -253,6 +256,10 @@ def self_test():
             EXPECTED_SLOWEST_JOB, EXPECTED_SLOWEST_STEP):
         print("ci-review self-test FAIL slowest names job=%r step=%r"
               % (measured["longest_job"], measured["slowest_step_name"]))
+        return 1
+    if measured["jobs"].get("native-linux-x64") != 1407:
+        print("ci-review self-test FAIL per-job duration native-linux-x64=%r"
+              % (measured["jobs"].get("native-linux-x64"),))
         return 1
     if (format_minutes(measured["wall"]), format_minutes(measured["critical"])) != (
             "34.8 min", "33.9 min"):
