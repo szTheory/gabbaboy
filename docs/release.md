@@ -303,6 +303,14 @@ The platform-manifest step accepts the final receipts of an earlier attempt, so 
 retry that stopped after the final upload can reach the publish job, whose
 recovery decision then compares them byte for byte.
 
+The test inventory behind those receipts has two platform ledgers.
+`tests/expected-tests-windows.txt` is the positive Windows ledger: the Windows
+lane proves exactly those names, and `tests/posix-only-tests.txt` records each
+name the platform does not run together with its reason. A pull-request lane
+stops at its first failing test so the failure is reported early; qualification
+and release runs stay complete, because a receipt is assembled only from a full
+inventory.
+
 ## Owner approval of a deterministic Ir exception and the nightly replay gate
 
 Two gates live in `tests/scripts/verify-release-gates.py` (stdlib only, refuses
