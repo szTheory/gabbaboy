@@ -926,6 +926,32 @@ def self_test(root: Path, data: dict) -> None:
     else:
         raise Mismatch("self-test-control-accepted:raw-xml-artifact")
 
+    # The ASan shard wiring must be proven to reject a dropped runtime label exclusion and a
+    # dropped declared-list subtraction, not only the JUnit/artifact mutations above.
+    mutated_ci = ci_text.replace(" -LE python-only", "", 1)
+    need(mutated_ci != ci_text, "self-test-ci-mutant-anchor:python-only-label")
+    try:
+        check_ci_contract(root, ci_text=mutated_ci)
+    except Mismatch as exc:
+        need(str(exc) == "ci-contract-sanitizer-inventory",
+             f"self-test-wrong-diagnostic:missing-label-exclusion:{exc}")
+        controls.append("ci-rejects-missing-python-only-label")
+    else:
+        raise Mismatch("self-test-control-accepted:missing-python-only-label")
+
+    mutated_ci = ci_text.replace(
+        " | grep -vFxf build-asan/python-only.txt > build-asan/expected-shard.txt",
+        " > build-asan/expected-shard.txt", 1)
+    need(mutated_ci != ci_text, "self-test-ci-mutant-anchor:python-only-subtraction")
+    try:
+        check_ci_contract(root, ci_text=mutated_ci)
+    except Mismatch as exc:
+        need(str(exc) == "ci-contract-sanitizer-inventory",
+             f"self-test-wrong-diagnostic:missing-declared-subtraction:{exc}")
+        controls.append("ci-rejects-missing-declared-subtraction")
+    else:
+        raise Mismatch("self-test-control-accepted:missing-declared-subtraction")
+
     cmake_text = (root / "tests/CMakeLists.txt").read_text(encoding="utf-8")
     target_match = re.search(r"set\(GBB_CGB_BUILD_TARGETS\s+([^)]*)\)",
                              cmake_text, re.DOTALL)
