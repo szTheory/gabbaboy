@@ -51,6 +51,7 @@ changelog_first_heading	Python-first self-test; no build-directory binary, so AS
 changelog_first_heading_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 ci_floor_relocated_suite_contract	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 closeout_dispositions_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
+compat_ladder_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 doc_links_versions	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 doc_links_versions_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 doc_no_interop_claims	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
