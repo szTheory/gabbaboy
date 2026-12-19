@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/szTheory/gabbaboy/compare/v0.6.2...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* **36:** tune-up CI to fail early and truthfully ([#204](https://github.com/szTheory/gabbaboy/issues/204)) ([5255159](https://github.com/szTheory/gabbaboy/commit/5255159367466cf43ef863688410e8400cd43c27))
+
 ## [0.6.2](https://github.com/szTheory/gabbaboy/compare/v0.6.1...v0.6.2) (2026-12-18)
 
 GabbaBoy v0.6.2 corrects DMG sprite rendering and re-qualifies the Linux x86-64 libretro package for Game Boy and Game Boy Color. The archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.6.2/docs/steam-deck.md).
