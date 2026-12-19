@@ -118,15 +118,23 @@ def row_date(run):
     return created.date().isoformat()
 
 
+def sanitized_cell(value, label):
+    """Collapse whitespace and refuse a cell that would add Markdown table columns."""
+    text = " ".join(str(value).split())
+    if "|" in text:
+        raise Refused("%s must not contain '|'" % label)
+    return text
+
+
 def measured_row(run, measured):
     return "| %s | %s | %s | %s | %s (%s) | %s (%d s) | taken |" % (
         run["id"],
         row_date(run),
         format_minutes(measured["wall"]),
         format_minutes(measured["critical"]),
-        measured["longest_job"],
+        sanitized_cell(measured["longest_job"], "a measured job name"),
         format_minutes(measured["critical"]),
-        measured["slowest_step_name"],
+        sanitized_cell(measured["slowest_step_name"], "a measured step name"),
         int(measured["slowest_step"]),
     )
 
@@ -321,6 +329,16 @@ def self_test():
         return 1
     if text != before:
         print("ci-review self-test FAIL duplicate deferral refusal rewrote the log")
+        return 1
+    controls += 1
+
+    piped = dict(measured, slowest_step_name="Run | report")
+    try:
+        measured_row(fixture["run"], piped)
+    except Refused:
+        pass
+    else:
+        print("ci-review self-test FAIL a '|' in a measured step name was accepted")
         return 1
     controls += 1
 
