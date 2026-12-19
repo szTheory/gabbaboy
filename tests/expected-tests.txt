@@ -2137,3 +2137,4 @@ compat_ratchet_controls
 compat_sweep_controls
 compat_diagnose_controls
 compat_pipeline_controls
+compat_report_selftest_fixture

@@ -854,6 +854,7 @@ compat_pipeline_controls
 compat_privacy_controls
 compat_ratchet_controls
 compat_report_controls
+compat_report_selftest_fixture
 compat_sweep_controls
 concurrent_independent_instances
 continuation_guest_mbc2
