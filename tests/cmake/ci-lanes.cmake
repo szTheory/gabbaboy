@@ -162,6 +162,104 @@ gbb_add_ci_lane_test(platform_ledger_controls 0 "platform-ledger self-test pass 
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-platform-ledgers.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# COMP-02: the nine-rung compatibility ladder classifier. The self-test proves every rung, each
+# numeric threshold at its exact pass and one below, the fixed first-fault precedence, the empty
+# sample case and the aggregate arithmetic; the parsed minimum rejects a dropped control. It reads
+# tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=46)
+gbb_add_ci_lane_test(compat_ladder_controls 0 "compat_ladder self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_ladder.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-02/COMP-06: the committed aggregate report. The self-test accepts one good report and rejects
+# a named mutant for every required field, every count invariant, the empty corpus, each forbidden
+# private key, an absolute path, a boolean-only report and a --same mismatch; the parsed minimum
+# rejects a dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=57)
+gbb_add_ci_lane_test(compat_report_controls 0 "compat-report self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compat-report.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-05: the sweep's output and input privacy guard. The self-test builds a temporary Git
+# repository and plants a tracked path, an ignored path, an outside path, a symlink into the
+# tracked tree and a `..` escape, plus the input-side refusals; the parsed minimum rejects a
+# dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=10)
+gbb_add_ci_lane_test(compat_privacy_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --privacy)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-01: the env parser, corpus enumeration, private registry and the bounded sweep. The
+# self-test proves a missing or malformed variable fails closed by name, a symlink or escaping
+# cart is refused, the registry round-trips and fails closed on an added/removed/changed cart or
+# a salt change, a tracked out path is refused, two deterministic runs agree, an interrupted run
+# leaves no report or ledger, a timeout is counted and the report is aggregate-only. The parsed
+# minimum rejects a dropped control. It reads tests/ only, so it is unlabelled and runs on every
+# platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=39)
+gbb_add_ci_lane_test(compat_sweep_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --config --sweep)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-03: the no-lost-rung ratchet. The self-test passes a clean pair and rejects one mutant for
+# a lost rung, a removed cart, an added cart, a corpus date change, a salt change, a corpus digest
+# change and a malformed ledger, and proves the previous ledger is never mutated. The checker is
+# committed; the ledger is not. The parsed minimum rejects a dropped control.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=9)
+gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-02/COMP-03/COMP-05: the synthetic end-to-end pipeline. A four-cart fake corpus (a refused
+# cart, a uniform picture, a silent cart and an input-capable cart) is measured through the real
+# enumerate, classify, aggregate and report path with an injected runner, and the control asserts
+# the exact per-rung counts, the first-fault histogram, the GB/GBC split and the count invariants;
+# a boolean-only measurement and a forbidden-key report are rejected. The parsed minimum rejects a
+# dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=17)
+gbb_add_ci_lane_test(compat_pipeline_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --pipeline)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-02/COMP-06: the committed synthetic aggregate. The fixture is a four-cart
+# gabbaboy-compat-report-v1 report with no per-cart row, filename, title, path or unsalted digest;
+# the checker validates its schema, count invariants and privacy rules. The parsed minimum pins the
+# cart count so a truncated fixture cannot pass. It reads tests/ only, so it is unlabelled and runs
+# on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=carts -DGBB_EXPECT_MIN_VALUE=4)
+gbb_add_ci_lane_test(compat_report_selftest_fixture 0 "compat-report pass carts=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compat-report.py" --check
+  "${PROJECT_SOURCE_DIR}/tests/data/compat/selftest-report.json")
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-06: the first full sweep's committed aggregate. The checker validates the fixed dated
+# corpus report's schema, count invariants and privacy rules; the parsed minimum pins the 42-cart
+# corpus so a truncated, stale or silently extended aggregate cannot pass. It reads tests/ only,
+# so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=carts -DGBB_EXPECT_MIN_VALUE=42)
+gbb_add_ci_lane_test(compat_report_first_sweep 0 "compat-report pass carts=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compat-report.py" --check
+  "${PROJECT_SOURCE_DIR}/tests/data/compat/first-sweep.json")
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# COMP-04: the one-cart diagnostic rerun. The self-test plants a fake registry and runner and
+# proves the sanitized record, the unknown-id, missing-corpus and tracked-output refusals, the
+# timeout record and the ignored-output write; the parsed minimum rejects a dropped control. It
+# reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=11)
+gbb_add_ci_lane_test(compat_diagnose_controls 0 "compat-diagnose self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_diagnose.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
+# in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the
+# outside-repo allowance; the parsed minimum rejects a dropped control. It reads tests/ only, so
+# it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=25)
+gbb_add_ci_lane_test(compat_deck_controls 0 "compat-deck self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/compat_deck.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # CIQ-06: the critical-path review self-test replays a bounded, sanitized run fixture with no network.
 # It reads tests/ only, so it is unlabelled and runs on every platform. The floor equals the seven
 # emitted controls (fixture digest, timing, append ordering, duplicate refusal, deferral append,

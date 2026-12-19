@@ -2245,6 +2245,10 @@ if(GABBABOY_BUILD_PLAYER)
   add_subdirectory(player)
 endif()
 
+if(GABBABOY_BUILD_LIBRETRO_TEST)
+  add_subdirectory(libretro-lane)
+endif()
+
 if(GBB_TEST_INSTALL_PREFIX AND EXISTS "${GBB_TEST_INSTALL_PREFIX}")
   get_filename_component(GBB_TEST_INSTALL_PREFIX_ABSOLUTE
     "${GBB_TEST_INSTALL_PREFIX}" ABSOLUTE BASE_DIR "${PROJECT_BINARY_DIR}")
