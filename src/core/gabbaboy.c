@@ -833,7 +833,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
 #define GBB_STATE_FORMAT_VERSION 2u
-#define GBB_STATE_BEHAVIOR_VERSION 8u
+#define GBB_STATE_BEHAVIOR_VERSION 9u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
@@ -1249,7 +1249,7 @@ static uint8_t apu_wave_current_sample(const gbb_instance *m, const apu_wave_cha
 #else
         packed = wave->sample_buffer;
 #endif
-    } else packed = wave->ram[wave->position >> 1];
+    } else packed = wave->sample_buffer;
     return (wave->position & 1u) == 0u ? (uint8_t)(packed >> 4) : (uint8_t)(packed & 0x0Fu);
 }
 
@@ -2384,7 +2384,9 @@ static uint32_t apu_noise_period(const apu_noise_channel *noise) {
 /* MODEL: BOTH GATE-00 basis="shared channel length-counter helper" */
 static void apu_length_enable_write(gbb_instance *m, uint8_t previous_control,
                                     uint8_t control, uint16_t *length, int *enabled) {
-    if (!model_is_cgb(m) || (m->apu_sequencer_step & 1u) == 0u ||
+    /* Pan Docs: extra length clocking is not CGB-only. Writing the length-enable
+     * edge while the next sequencer step does not clock length decrements once. */
+    if ((m->apu_sequencer_step & 1u) == 0u ||
         (previous_control & 0x40u) != 0u || (control & 0x40u) == 0u || *length == 0u)
         return;
     --*length;
@@ -2417,6 +2419,22 @@ static void apu_noise_dac_on(apu_noise_channel *noise) {
     noise->envelope_timer = (uint8_t)((noise->envelope & 7u) == 0u ? 8u : noise->envelope & 7u);
     if (noise->timer != 0u && ((noise->control & 0x40u) == 0u || noise->length != 0u))
         noise->enabled = 1;
+}
+
+/* Pan Docs' consistent manual envelope rule for a playing channel: with the old
+ * envelope in increase mode and period zero, writing NRx2 with period zero
+ * increments the volume by one. Returns 1 when this rule handled the write, so
+ * the DAC-on reset is skipped. */
+/* MODEL: BOTH GATE-00 basis=model-neutral */
+static int apu_envelope_zombie_write(int enabled, uint8_t previous_envelope,
+                                     uint8_t value, uint8_t *volume,
+                                     uint8_t *envelope_timer) {
+    if (!enabled || (previous_envelope & 7u) != 0u ||
+        (previous_envelope & 8u) == 0u || (value & 7u) != 0u || (value & 8u) == 0u)
+        return 0;
+    if (*volume < 15u) ++*volume;
+    *envelope_timer = 8u;
+    return 1;
 }
 
 /* MODEL: BOTH GATE-00 basis=model-neutral */
@@ -3164,9 +3182,12 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->apu_pulse[0].length = (uint16_t)(64u - (value & 0x3Fu));
     }
     else if (m->apu_power && address == 0xFF12) {
+        const int zombie = apu_envelope_zombie_write(
+            m->apu_pulse[0].enabled, m->apu_pulse[0].envelope, value,
+            &m->apu_pulse[0].volume, &m->apu_pulse[0].envelope_timer);
         m->apu_pulse[0].envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_pulse[0].enabled = 0;
-        else apu_pulse_dac_on(&m->apu_pulse[0]);
+        else if (!zombie) apu_pulse_dac_on(&m->apu_pulse[0]);
     }
     else if (m->apu_power && address == 0xFF13) m->apu_pulse[0].frequency_low = value;
     else if (m->apu_power && address == 0xFF14) {
@@ -3181,9 +3202,12 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->apu_pulse[1].length = (uint16_t)(64u - (value & 0x3Fu));
     }
     else if (m->apu_power && address == 0xFF17) {
+        const int zombie = apu_envelope_zombie_write(
+            m->apu_pulse[1].enabled, m->apu_pulse[1].envelope, value,
+            &m->apu_pulse[1].volume, &m->apu_pulse[1].envelope_timer);
         m->apu_pulse[1].envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_pulse[1].enabled = 0;
-        else apu_pulse_dac_on(&m->apu_pulse[1]);
+        else if (!zombie) apu_pulse_dac_on(&m->apu_pulse[1]);
     }
     else if (m->apu_power && address == 0xFF18) m->apu_pulse[1].frequency_low = value;
     else if (m->apu_power && address == 0xFF19) {
@@ -3226,9 +3250,12 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->apu_noise.length = (uint16_t)(64u - m->apu_noise.length_reg);
     }
     else if (m->apu_power && address == 0xFF21) {
+        const int zombie = apu_envelope_zombie_write(
+            m->apu_noise.enabled, m->apu_noise.envelope, value,
+            &m->apu_noise.volume, &m->apu_noise.envelope_timer);
         m->apu_noise.envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_noise.enabled = 0;
-        else apu_noise_dac_on(&m->apu_noise);
+        else if (!zombie) apu_noise_dac_on(&m->apu_noise);
     }
     else if (m->apu_power && address == 0xFF22) m->apu_noise.polynomial = value;
     else if (m->apu_power && address == 0xFF23) {
@@ -4535,21 +4562,25 @@ static void advance_devices_to(gbb_instance *m, uint64_t target) {
                                                 ((m->apu_wave.control & 7u) << 8));
                 m->apu_wave.timer = (uint16_t)((2048u - frequency) * GBB_APU_WAVE_HALF_DOTS);
                 m->apu_wave.position = (uint8_t)((m->apu_wave.position + 1u) & 31u);
-                if (model_is_cgb(m))
-                    m->apu_wave.sample_buffer = m->apu_wave.ram[m->apu_wave.position >> 1];
+                /* Pan Docs: every model latches the fetched byte into the sample
+                 * buffer and emits the last fetched sample until the next fetch. */
+                m->apu_wave.sample_buffer = m->apu_wave.ram[m->apu_wave.position >> 1];
             }
         }
         if (m->apu_noise.enabled) {
             if (m->apu_noise.timer > 1u) --m->apu_noise.timer;
             else {
                 m->apu_noise.timer = apu_noise_period(&m->apu_noise);
-                uint16_t feedback = (uint16_t)((m->apu_noise.lfsr ^
-                                                (m->apu_noise.lfsr >> 1)) & 1u);
-                m->apu_noise.lfsr = (uint16_t)((m->apu_noise.lfsr >> 1) |
-                                               (feedback << 14));
-                if ((m->apu_noise.polynomial & 8u) != 0u)
-                    m->apu_noise.lfsr = (uint16_t)((m->apu_noise.lfsr & ~(uint16_t)0x40u) |
-                                                   (feedback << 6));
+                /* Pan Docs: a clock shift of 14 or 15 leaves the LFSR unclocked. */
+                if ((m->apu_noise.polynomial >> 4) < 14u) {
+                    uint16_t feedback = (uint16_t)((m->apu_noise.lfsr ^
+                                                    (m->apu_noise.lfsr >> 1)) & 1u);
+                    m->apu_noise.lfsr = (uint16_t)((m->apu_noise.lfsr >> 1) |
+                                                   (feedback << 14));
+                    if ((m->apu_noise.polynomial & 8u) != 0u)
+                        m->apu_noise.lfsr = (uint16_t)((m->apu_noise.lfsr & ~(uint16_t)0x40u) |
+                                                       (feedback << 6));
+                }
             }
         }
         /* STATE_AUDIO_EDGE_BOUND_BEGIN: one mix evaluation per half-dot; at most

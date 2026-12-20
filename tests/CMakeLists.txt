@@ -687,21 +687,78 @@ foreach(case tracer capacity signal fractional_edges boundary_edges partition fi
              rounding saturation api_edges volume full_mix_state
              pitch_pulse1 pitch_pulse2 pitch_wave pitch_noise pitch_rewrite pitch_sweep
              trigger_phase sweep_period sweep_zero_shift model_highpass post_boot_routing
-             late_dac_state_same_time late_dac_enable deferred_state_same_time)
+             late_dac_state_same_time late_dac_enable deferred_state_same_time
+             dmg_length_clock wave_first_sample noise_shift_14_15 envelope_zombie)
   add_test(NAME audio_${case} COMMAND test_audio audio_${case})
-endforeach()
-
-# Plan 38-06 Task 1: the four deferred-defect cases must fail on the unmodified core.
-# WILL_FAIL is removed in Task 2 once the fixes land; audio_deferred_state_same_time
-# must pass with its pre-fix pins and is therefore not inverted.
-foreach(case dmg_length_clock wave_first_sample noise_shift_14_15 envelope_zombie)
-  add_test(NAME audio_${case} COMMAND test_audio audio_${case})
-  set_tests_properties(audio_${case} PROPERTIES WILL_FAIL TRUE)
 endforeach()
 
 add_test(NAME audio_step_table COMMAND "${Python3_EXECUTABLE}" -I
   "${PROJECT_SOURCE_DIR}/tests/scripts/generate-audio-step.py" --check "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
 set_tests_properties(audio_step_table PROPERTIES TIMEOUT 30)
+
+# Plan 38-06: one planted mutant per deferred APU fix. Each is a configure-time copy
+# of the core with exactly one rule reverted, linked into test_audio; the named case
+# must fail at its intended assertion (exit 1) while an unrelated case still passes
+# in the same mutant (exit 0), so a merely broken mutant cannot pass.
+set(GBB_AUDIO_MUTANT_CORE ${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GBB_AUDIO_MUTANT_CORE})
+file(READ ${GBB_AUDIO_MUTANT_CORE} gbb_audio_core_text)
+
+# gbb_audio_mutant(<name> <failing-case> <failing-regex> <control-case> <anchor> <replacement>)
+function(gbb_audio_mutant name failing_case failing_regex control_case anchor replacement)
+  string(FIND "${gbb_audio_core_text}" "${anchor}" first)
+  string(FIND "${gbb_audio_core_text}" "${anchor}" final REVERSE)
+  if(first EQUAL -1 OR NOT first EQUAL final)
+    message(FATAL_ERROR "audio mutant ${name}: anchor '${anchor}' must occur exactly once in "
+      "${GBB_AUDIO_MUTANT_CORE} (first=${first} last=${final})")
+  endif()
+  string(REPLACE "${anchor}" "${replacement}" text "${gbb_audio_core_text}")
+  set(source ${CMAKE_CURRENT_BINARY_DIR}/audio_mutant_${name}.c)
+  file(WRITE ${source} "${text}")
+  set(library gabbaboy_core_audio_mutant_${name})
+  add_library(${library} STATIC ${source})
+  target_include_directories(${library} PUBLIC "${PROJECT_SOURCE_DIR}/include")
+  target_compile_features(${library} PUBLIC c_std_17)
+  target_compile_definitions(${library} PRIVATE
+    GBB_BUILD_REVISION="audio-mutant-${name}" GBB_BUILD_QUALIFIED=0)
+  set_target_properties(${library} PROPERTIES C_EXTENSIONS OFF)
+  set(target test_audio_mutant_${name})
+  add_executable(${target} test_audio.c)
+  target_link_libraries(${target} PRIVATE ${library})
+  target_compile_features(${target} PRIVATE c_std_17)
+  set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
+  add_test(NAME audio_mutant_${name}
+    COMMAND ${CMAKE_COMMAND}
+      "-DGBB_CMD=$<TARGET_FILE:${target}>;${failing_case}"
+      -DGBB_EXPECT_CODE=1
+      "-DGBB_EXPECT_REGEX=${failing_regex}"
+      -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
+  add_test(NAME audio_mutant_${name}_control
+    COMMAND ${CMAKE_COMMAND}
+      "-DGBB_CMD=$<TARGET_FILE:${target}>;${control_case}"
+      -DGBB_EXPECT_CODE=0
+      "-DGBB_EXPECT_REGEX=.*"
+      -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
+endfunction()
+
+gbb_audio_mutant(length_clock audio_dmg_length_clock "window_swing.extra, 700u"
+  audio_envelope_zombie
+  "if ((m->apu_sequencer_step & 1u) == 0u ||"
+  "if (!model_is_cgb(m) || (m->apu_sequencer_step & 1u) == 0u ||")
+gbb_audio_mutant(wave_first_sample audio_wave_first_sample "low < -2000"
+  audio_pitch_wave
+  "} else packed = wave->sample_buffer;"
+  "} else packed = wave->ram[wave->position >> 1];")
+gbb_audio_mutant(noise_shift_gate audio_noise_shift_14_15 "rising_hz"
+  audio_pitch_noise
+  "if ((m->apu_noise.polynomial >> 4) < 14u) {"
+  "if (1) {")
+gbb_audio_mutant(envelope_zombie audio_envelope_zombie "after > before"
+  audio_late_dac_enable
+  "        const int zombie = apu_envelope_zombie_write(
+            m->apu_pulse[0].enabled, m->apu_pulse[0].envelope, value,
+            &m->apu_pulse[0].volume, &m->apu_pulse[0].envelope_timer);"
+  "        const int zombie = 0;")
 
 add_library(gabbaboy_core_alloc_probe OBJECT "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
 target_include_directories(gabbaboy_core_alloc_probe PRIVATE "${PROJECT_SOURCE_DIR}/include")

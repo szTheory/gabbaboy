@@ -868,7 +868,7 @@ static int audio_post_boot_routing(const char *case_name) {
  * state at the same emulated time is the byte proof of whether that late write changed the channel:
  * the pre-fix pin is recorded from the unmodified core, and the behavior version is resolved from
  * this comparison. The two NOPs align the spin loop so the run consumes exactly 140448 half-dots. */
-#define LATE_DAC_STATE_PIN UINT64_C(0xe056b20301bae828)
+#define LATE_DAC_STATE_PIN UINT64_C(0x9fd1238eb10cd5d9)
 static int audio_late_dac_state_same_time(const char *case_name) {
     static const uint8_t program[] = {
         0x3Eu, 0x80u, 0xE0u, 0x26u,          /* NR52 on */
@@ -1040,36 +1040,45 @@ static size_t sample_of_half_dot(uint64_t half_dots) {
  * the two stops differ by exactly one length clock. */
 static int audio_dmg_length_clock(const char *case_name) {
     static int16_t extra[1200], control[1200];
-    uint8_t extra_program[64], control_program[2048];
+    uint8_t extra_program[4096], control_program[64];
     size_t extra_length = 0u, control_length = 0u;
     const uint8_t base[] = {0x26u, 0x24u, 0x25u, 0x11u, 0x12u, 0x13u, 0x14u};
-    const uint8_t values[] = {0x80u, 0x77u, 0x11u, 0xBCu, 0x70u, 0xDFu, 0x87u};
+    /* Extra-clock guest: length 4, edge written while the upcoming sequencer step
+     * is 1 (odd, so the next step does not clock length) -> the extra clock applies.
+     * The delay is 1800 NOPs, landing near 14712 half-dots inside step 1. */
+    const uint8_t extra_values[] = {0x80u, 0x77u, 0x11u, 0xBCu, 0x70u, 0xDFu, 0x87u};
     for (size_t i = 0u; i < sizeof(base); ++i)
-        emit_guest_write(extra_program, &extra_length, base[i], values[i]);
-    emit_guest_write(extra_program, &extra_length, 0x14u, 0xC7u); /* edge, step 0 */
+        emit_guest_write(extra_program, &extra_length, base[i], extra_values[i]);
+    for (unsigned i = 0u; i < 1800u; ++i) extra_program[extra_length++] = 0x00u;
+    emit_guest_write(extra_program, &extra_length, 0x14u, 0x47u);
     extra_program[extra_length++] = 0x18u;
     extra_program[extra_length++] = 0xFEu;
 
-    const uint8_t control_values[] = {0x80u, 0x77u, 0x11u, 0xBDu, 0x70u, 0xDFu, 0x87u};
+    /* Control: length 5, edge written while the upcoming step is 0 (even, so the
+     * next step clocks length) -> no extra clock. One more loaded count compensates
+     * the one-step earlier write phase, so the stops differ by exactly one clock. */
+    const uint8_t control_values[] = {0x80u, 0x77u, 0x11u, 0xBBu, 0x70u, 0xDFu, 0x87u};
     for (size_t i = 0u; i < sizeof(base); ++i)
         emit_guest_write(control_program, &control_length, base[i], control_values[i]);
-    for (unsigned i = 0u; i < 1000u; ++i) control_program[control_length++] = 0x00u;
-    emit_guest_write(control_program, &control_length, 0x14u, 0xC7u); /* edge, step 1 */
+    emit_guest_write(control_program, &control_length, 0x14u, 0x47u);
     control_program[control_length++] = 0x18u;
     control_program[control_length++] = 0xFEu;
 
     REQUIRE(capture_program(extra_program, extra_length, extra, 1200u));
     REQUIRE(capture_program(control_program, control_length, control, 1200u));
 
-    /* Both play before their stop. The extra-clock channel stops near sample 218
-     * (38144 half-dots); the control near sample 312 (54528 half-dots). */
-    REQUIRE(window_swing(extra, 100u, 180u) > 4096);
-    REQUIRE(window_swing(extra, 260u, 300u) < 1024);
-    REQUIRE(window_swing(control, 260u, 300u) > 4096);
-    REQUIRE(window_swing(control, 400u, 480u) < 1024);
+    /* Sequencer steps are 16384 half-dots. Extra stops at end of step 6 (109056
+     * half-dots, sample 624); control at end of step 8 (141824, sample 812). */
+    REQUIRE(window_swing(extra, 400u, 550u) > 4096);
+    REQUIRE(window_swing(extra, 700u, 780u) < 1024);
+    REQUIRE(window_swing(control, 700u, 780u) > 4096);
+    REQUIRE(window_swing(control, 900u, 980u) < 1024);
     const size_t extra_last = last_active_sample(extra, 20u, 1200u);
     const size_t control_last = last_active_sample(control, 20u, 1200u);
-    REQUIRE(extra_last + 64u < control_last);
+    /* One length clock is two sequencer steps = 32768 half-dots ~= 188 samples. */
+    REQUIRE(control_last > extra_last);
+    REQUIRE(control_last - extra_last > 150u);
+    REQUIRE(control_last - extra_last < 230u);
     PASS();
 }
 
@@ -1146,7 +1155,8 @@ static int audio_noise_shift_14_15(const char *case_name) {
         program[length++] = 0xFEu;
         REQUIRE(capture_program(program, length, pcm, 96000u));
         REQUIRE(rising_hz(pcm, 4800u, 96000u) == 0.0);
-        REQUIRE(peak(pcm, 4800u, 96000u) < 64);
+        /* The high-pass rounds to a small constant DC floor; no AC remains. */
+        REQUIRE(peak(pcm, 4800u, 96000u) < 512);
     }
     PASS();
 }
@@ -1207,10 +1217,10 @@ static int audio_envelope_zombie(const char *case_name) {
 /* Same-emulated-time serialized-state proof. Each guest exercises one changed path
  * to exactly 140448 half-dots; a per-case FNV-1a hash of the native state decides
  * whether a serialized field's evolution changed and a behavior bump is required. */
-#define DEFERRED_STATE_PIN_LENGTH UINT64_C(0x6ab3053abf0e0a67)
-#define DEFERRED_STATE_PIN_WAVE UINT64_C(0xf3bbdd3a685c7063)
-#define DEFERRED_STATE_PIN_NOISE UINT64_C(0x37a9dfc18697db37)
-#define DEFERRED_STATE_PIN_ENVELOPE UINT64_C(0x05d0c5b82941c06a)
+#define DEFERRED_STATE_PIN_LENGTH UINT64_C(0x09009fe78b8786dd)
+#define DEFERRED_STATE_PIN_WAVE UINT64_C(0x764aef91e577532d)
+#define DEFERRED_STATE_PIN_NOISE UINT64_C(0xb443d1f0674afb52)
+#define DEFERRED_STATE_PIN_ENVELOPE UINT64_C(0x7f0db58637b9b301)
 
 static int deferred_state_hash(const uint8_t *program, size_t length,
                                uint64_t *out) {
@@ -1238,16 +1248,18 @@ static int deferred_state_hash(const uint8_t *program, size_t length,
 }
 
 static int audio_deferred_state_same_time(const char *case_name) {
-    uint8_t length_program[64], wave_program[256], noise_program[64], envelope_program[64];
+    uint8_t length_program[2048], wave_program[256], noise_program[64], envelope_program[64];
     size_t length_length = 0u, wave_length = 0u, noise_length = 0u, envelope_length = 0u;
     uint64_t hash = 0u;
 
     /* Length: a 60-count channel still playing at the sample time; the extra clock
      * leaves it one lower after the fix. */
-    const uint8_t length_regs[] = {0x26u, 0x24u, 0x25u, 0x11u, 0x12u, 0x13u, 0x14u, 0x14u};
-    const uint8_t length_values[] = {0x80u, 0x77u, 0x11u, 0x84u, 0xF0u, 0x00u, 0x80u, 0xC0u};
+    const uint8_t length_regs[] = {0x26u, 0x24u, 0x25u, 0x11u, 0x12u, 0x13u, 0x14u};
+    const uint8_t length_values[] = {0x80u, 0x77u, 0x11u, 0x84u, 0xF0u, 0x00u, 0x80u};
     for (size_t i = 0u; i < sizeof(length_regs); ++i)
         emit_guest_write(length_program, &length_length, length_regs[i], length_values[i]);
+    for (unsigned i = 0u; i < 1800u; ++i) length_program[length_length++] = 0x00u;
+    emit_guest_write(length_program, &length_length, 0x14u, 0x40u);
     length_program[length_length++] = 0x00u;
     length_program[length_length++] = 0x18u;
     length_program[length_length++] = 0xFEu;

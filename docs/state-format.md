@@ -25,7 +25,7 @@ signed. The header is exactly 64 bytes:
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `8` |
+| 14 | 2 | Behavior version | `9` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -553,3 +553,16 @@ without re-triggering it, so the serialized channel volume, envelope timer,
 timer, duty phase and enabled bytes follow that model at the same emulated time.
 Format 2/behavior 7 states are refused as unsupported before their body is
 parsed or applied. Battery saves remain the cross-version persistence path.
+
+The deferred APU fixes advance the behavior version from 8 to 9 and keep format
+version 2. Three serialized paths change at the same emulated time. DMG extra
+length clocking decrements `apu_pulse[].length` on the length-enable NRx4 write,
+so a channel's serialized length counter follows the hardware rule. The wave
+channel latches the fetched byte into `apu_wave.sample_buffer` on DMG as it
+already did on CGB, so the buffer no longer stays zero there. The documented
+manual increase-mode envelope write changes `apu_pulse[].volume` while a channel
+plays. The noise shift 14/15 rule changes no serialized byte at the
+140448-half-dot comparison time because the LFSR receives no clock in that window
+either way; the same-time proof records it as an unchanged control. Format
+2/behavior 8 states are refused as unsupported before their body is parsed or
+applied. Battery saves remain the cross-version persistence path.
