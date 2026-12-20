@@ -901,6 +901,12 @@ speed record, inventory and mirror rows are unchanged. This is a measured park, 
 `cgb_age_assertion_identity` and `cgb_research14_dispositions` pass, so their pinned counts stay at
 13 cases / 142 rows / 105 mode-0 semantic rows / 19 age identities and 31 gates / 27 unknown.
 
+The guards pass unchanged after the revert: `verify-dmg-baseline.sh` reports 2231 inventory keys,
+15 Mooneye keys, 20 acceptance keys, 2 bench keys and 1939 change rows, and the three canned
+`perf_gate_canned_*` controls pass. The hosted `perf-gate` job is not claimed, because the named
+rows did not flip and no hosted gate is due for a reverted change. No DMG digest and no perf
+control regressed; the park reason is the no-flip row masks above.
+
 ## External CGB PPU suites not run in Phase 11
 
 Phase 11 did not run two external CGB PPU suites. Phase 14 later ran the six admitted AGE cases
