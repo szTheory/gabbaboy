@@ -1892,7 +1892,7 @@ gbb_add_v02_contract(release_notes_v04_controls 90
   verify-v02-adoption.py --self-test-release-notes-v04 --rev "${GBB_V04_RELEASE_TEST_REV}" --repo "${PROJECT_SOURCE_DIR}")
 # Phase 39 REL-01/REL-03: the v0.7.0 release-notes branch requires the compatibility statement link
 # and its four labels, and the control rejects each omission.
-gbb_add_v02_contract(release_notes_v070_controls 90
+gbb_add_v02_contract(release_notes_v070_controls 60
   [=[release-notes-v070 controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
   verify-v02-adoption.py --self-test-release-notes-v070 --repo "${PROJECT_SOURCE_DIR}")
 # Phase 17 RM-028 / D-19 (17-08): the version-PR content window. The contract test checks the tracked record is a
