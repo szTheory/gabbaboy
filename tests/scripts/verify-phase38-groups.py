@@ -303,8 +303,13 @@ def main(argv=None):
                 args.sweep = str(sweep)
         gate = None
         if args.sweep:
-            with open(args.sweep, "r", encoding="utf-8") as handle:
-                gate = json.load(handle).get("phase38_gate")
+            try:
+                with open(args.sweep, "r", encoding="utf-8") as handle:
+                    gate = json.load(handle).get("phase38_gate")
+            except ValueError as error:
+                print("phase38-groups-invalid: the sweep is not valid JSON: %s" % error,
+                      file=sys.stderr)
+                return 2
             if not isinstance(gate, dict):
                 print("phase38-groups-invalid: the sweep has no phase38_gate record", file=sys.stderr)
                 return 2

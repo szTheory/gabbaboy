@@ -260,7 +260,7 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 # private-corpus path, a .gb filename and a fixed row with no evidence), plus a document with no
 # table; the parsed minimum rejects a dropped control. It reads tests/ only, so it is unlabelled
 # and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=13)
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=15)
 gbb_add_ci_lane_test(phase38_groups_controls 0 "phase38-groups self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
