@@ -759,6 +759,17 @@ gbb_audio_mutant(envelope_zombie audio_envelope_zombie "after > before"
             m->apu_pulse[0].enabled, m->apu_pulse[0].envelope, value,
             &m->apu_pulse[0].volume, &m->apu_pulse[0].envelope_timer);"
   "        const int zombie = 0;")
+# Plan 38-02: the late-DAC re-enable is its own rule, so it gets its own mutant. Removing the pulse
+# and wave re-enable makes audio_late_dac_enable fail at its first (pulse) and second (wave) peak
+# assertion on the pre-fix core.
+gbb_audio_mutant(late_dac audio_late_dac_enable "4800u, PITCH_FRAMES"
+  audio_dmg_length_clock
+  "    if (dac_was_off && pulse->timer != 0u &&"
+  "    if (0 && pulse->timer != 0u &&")
+gbb_audio_mutant(late_dac_wave audio_late_dac_enable "4800u, PITCH_FRAMES"
+  audio_dmg_length_clock
+  "        else if (previous_dac == 0u && m->apu_wave.timer != 0u &&"
+  "        else if (0 && m->apu_wave.timer != 0u &&")
 
 add_library(gabbaboy_core_alloc_probe OBJECT "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
 target_include_directories(gabbaboy_core_alloc_probe PRIVATE "${PROJECT_SOURCE_DIR}/include")
