@@ -39,6 +39,27 @@ records the serialized channel bytes at one emulated time: the fix changes them,
 behavior version advances with this model. The whole-range property is that an idle channel and a
 DAC-off channel add exactly zero to the mix.
 
+## Deferred APU rules
+
+These rules follow the pinned [Pan Docs Audio details
+reference](https://github.com/gbdev/pandocs/blob/0191af06ac49661587dcde3d57a241a626b8df75/src/Audio_details.md).
+Each measurement is a hardware formula or an emulated cycle count, never a
+comparison with an earlier build.
+
+| Rule | Pan Docs statement | Measurement | Evidence class |
+|---|---|---|---|
+| DMG extra length clock | Writing NRx4 with the length-enable edge while the upcoming frame-sequencer step does not clock length decrements the counter once. | `audio_dmg_length_clock`: the extra clock removes exactly one length clock (two sequencer steps, 32768 half-dots) from the channel's stop time. | Authored register/timing test |
+| Wave first sample | (Re)triggering CH3 does not refresh the sample buffer; the last fetched sample is emitted first, and wave nibble 0 waits for the waveform to loop. | `audio_wave_first_sample`: the held power-on buffer is digital 0 (negative output), and the first positive nibble arrives two sample periods (16384 half-dots) after the trigger. | Authored register/channel test |
+| Noise shifts 14/15 | A clock shift of 14 or 15 leaves the LFSR unclocked. | `audio_noise_shift_14_15`: zero rising crossings after the high-pass settles across a two-second capture. | Authored channel test |
+| Envelope write while playing | The consistent manual rule: with the old envelope in increase mode and period zero, writing NRx2 with period zero increments the volume by one. | `audio_envelope_zombie`: the swing increases by one volume step, and a DAC-off write disables the channel. | Authored register/channel test |
+
+Whole-range properties bound the fixes: an idle channel and a DAC-off channel add
+exactly zero to the mix; loudness is monotonic in the channel volume
+(`audio_volume`); and no sustained clipping occurs (`audio_saturation` and the
+`max_mag < INT16_MAX` check in `audio_envelope_zombie`). The noise case's settled
+peak is the high-pass quantization floor, a constant DC offset with no AC, so it
+is checked for zero crossings rather than exactly zero samples.
+
 <!-- cgb-apu-audio-claims-begin -->
 ## CGB digital PCM registers
 
@@ -59,7 +80,9 @@ retains the previous sample until the next timer fetch. Host mixing and FF77
 readback share that sample source. A compile-time direct-wave-RAM mutant is
 rejected by the retained-sample guest predicate. These tests establish the
 authored model transition only; they make no physical CGB-E timing or waveform
-measurement claim. The DMG output path keeps its prior direct Wave RAM behavior.
+measurement claim. The DMG output path now shares the held-sample-buffer rule:
+it latches the fetched byte into the sample buffer and emits the last fetched
+sample until the next timer fetch, so a trigger does not refresh the buffer.
 The SameSuite source expectations and model results are distinct; SameBoy
 comparisons are differential evidence, not the author oracle. Current completion
 and changing result totals are read from a fresh complete
