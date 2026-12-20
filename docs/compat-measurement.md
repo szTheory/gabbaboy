@@ -29,8 +29,10 @@ Rung 5 presses all eight buttons — B, Select, Start, Up, Down, Left, Right and
 each from the same saved state, and the pass threshold is unchanged: a cart that responds to any
 one of them passes. The probe cart's first three cartridge-RAM bytes record both P1 nibbles and IF,
 which is the evidence that the core delivered the press rather than the cart ignoring it. The
-60-frame start/a/right measurement is superseded; the committed first-sweep aggregate is not
-rewritten by this phase.
+authored-cart CTest `compat_input_controls` proves the probe record and the three-button versus
+eight-button B-only difference; its evidence class is a synthetic in-memory cart, not a private
+cart. The 60-frame start/a/right measurement is superseded; the committed first-sweep aggregate is
+not rewritten by this phase.
 
 The first fault is the lowest failing rung plus a reason class and the frame where it happened.
 When several reasons apply at that rung, the fixed precedence is `timeout`, `refusal`, `fatal`,
@@ -136,9 +138,10 @@ private. Run it with `compat_sweep.py --ratchet PREVIOUS --current CURRENT`.
 ## Deferred real-corpus re-sweep
 
 The ledger's optional per-cart measurements map and the no-lost-rung ratchet are proven by the
-authored pipeline control (`compat_sweep.py --self-test --pipeline`) and the planted ratchet
-controls. That proof uses synthetic carts; it claims no real-corpus pass. The real second sweep
-stays an owner-directed task, resumed before Phase 39 publishes a number.
+authored pipeline control (`compat_sweep.py --self-test --pipeline`, CTest
+`compat_pipeline_controls`) and the planted ratchet controls (CTest `compat_ratchet_controls`).
+That proof uses synthetic carts; it claims no real-corpus pass. The real second sweep stays an
+owner-directed task, resumed before Phase 39 publishes a number.
 
 The owner runs one sweep when the host's one-minute load average stays below 4.0 for three
 consecutive one-minute samples, then compares the previous and current private ledgers and checks

@@ -45,8 +45,8 @@ sanitize-before-return rule.
 
 ## The line-72 frame-alignment baseline
 
-`compat_line72_controls` pins the frame-boundary baseline with the authored frame-alignment
-cart. The deferred cart polls `LY` at line 72 and writes the visible change from the VBlank handler
+The authored-cart CTest `compat_line72_controls` pins the frame-boundary baseline with the authored
+frame-alignment cart. The deferred cart polls `LY` at line 72 and writes the visible change from the VBlank handler
 after line 144; on the current core it presents the first changed frame 2 calls after the press. The
 immediate variants poll lines 112, 113 and 143 and write straight after the poll; each presents it
 after 1 call. Two runs of the deferred cart agree, so the counts are deterministic, and the test-only

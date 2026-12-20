@@ -74,8 +74,10 @@ support this cartridge wiring" is the special-wiring variant class
 (`GBB_UNSUPPORTED_CARTRIDGE_VARIANT`, which also covers recognized MBC1M and MBC30 candidates).
 Adding a `cart_type_row` is not a speculative change: it requires a real cartridge that moves a
 compatibility rung before and after the change. The histogram's `refusal:unsupported-cartridge`
-class is therefore group three, parked until that evidence exists. The deferred owner diagnosis
-command is:
+class is therefore group three, parked until that evidence exists. The authored self-test CTest
+`compat_ladder_controls` asserts one exact adapter sentence per refusal cause, and
+`loader_type_byte_sweep` asserts every out-of-matrix family byte; both are software-model controls,
+not a real-cart result. The deferred owner diagnosis command is:
 
 ```bash
 python3 -I tests/scripts/compat_diagnose.py --id <salted> --core <core> --json

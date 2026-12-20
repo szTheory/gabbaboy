@@ -64,7 +64,11 @@ envelope version 2, which stores the signed frame debt as a little-endian int32 
 unsigned debt in `0..48`, unchanged. The version byte disambiguates the two
 encodings, so a version-1 byte is never silently reinterpreted as a signed value;
 any other version, or a debt outside its version's range, is refused before the
-native payload is parsed or applied.
+native payload is parsed or applied. The adapter CTest `libretro_adapter_state_envelope`
+reads a version-1 envelope, round-trips a version-2 save and refuses an unknown
+version or an out-of-range debt; `libretro_adapter_state_live_refusal` covers the
+live refusal path. This envelope version is independent of the native format and
+behavior tokens above.
 
 ## Body order and scalar encoding
 
@@ -564,6 +568,8 @@ The APU late DAC enable fix advances the behavior version from 7 to 8 and keeps
 format version 2. A DAC-on write after a trigger enables the triggered channel
 without re-triggering it, so the serialized channel volume, envelope timer,
 timer, duty phase and enabled bytes follow that model at the same emulated time.
+`audio_late_dac_state_same_time` pins those bytes at one emulated time, and the
+`behavior-8-apu-late-dac-enable` disposition records the regenerated golden.
 Format 2/behavior 7 states are refused as unsupported before their body is
 parsed or applied. Battery saves remain the cross-version persistence path.
 
@@ -576,6 +582,8 @@ already did on CGB, so the buffer no longer stays zero there. The documented
 manual increase-mode envelope write changes `apu_pulse[].volume` while a channel
 plays. The noise shift 14/15 rule changes no serialized byte at the
 140448-half-dot comparison time because the LFSR receives no clock in that window
-either way; the same-time proof records it as an unchanged control. Format
-2/behavior 8 states are refused as unsupported before their body is parsed or
-applied. Battery saves remain the cross-version persistence path.
+either way; the same-time proof records it as an unchanged control.
+`audio_deferred_state_same_time` pins the changed bytes, and the
+`behavior-9-deferred-apu-fixes` disposition records the regenerated goldens.
+Format 2/behavior 8 states are refused as unsupported before their body is
+parsed or applied. Battery saves remain the cross-version persistence path.
