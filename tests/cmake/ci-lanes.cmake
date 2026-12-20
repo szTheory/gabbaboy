@@ -265,6 +265,13 @@ gbb_add_ci_lane_test(phase38_groups_controls 0 "phase38-groups self-test pass co
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
+# FIX-02 local gate: run --check on the live 38-GROUPS.md when the planning submodule is present. The
+# path arrives in GBB_PHASE38_GROUPS, so no tracked file names the live phases directory (D-06/D-07).
+# CI does not check out the submodule, so the test prints a skip and passes there; a developer or the
+# phase workflow that sets the variable runs the real group/cap/privacy check on the actual document.
+gbb_add_ci_lane_test(phase38_groups_live 0 "phase38-groups (pass|live skip)" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --check-live)
+
 # LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
 # in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the
 # outside-repo allowance; the parsed minimum rejects a dropped control. It reads tests/ only, so

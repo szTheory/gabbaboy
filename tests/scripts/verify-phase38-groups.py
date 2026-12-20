@@ -12,9 +12,17 @@ and rejects one mutant per rule.
 
 Usage:
   verify-phase38-groups.py --check PATH [--sweep tests/data/compat/first-sweep.json]
+  verify-phase38-groups.py --check-live
   verify-phase38-groups.py --self-test
+
+`--check-live` runs `--check` on the live `38-GROUPS.md` named by the `GBB_PHASE38_GROUPS`
+environment variable, using the committed sweep as the rank-order gate. The path is supplied from
+outside so no tracked file names the live phases directory (D-06/D-07); with the variable unset or
+the file absent (CI does not check out the planning submodule) it prints a skip and passes.
 """
-import argparse, json, re, sys
+import argparse, json, os, pathlib, re, sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 COLUMNS = ("group", "histogram count", "plan(s)", "outcome", "evidence", "dated reason")
 PLAN_RE = re.compile(r"\b38-\d{2}\b")
@@ -272,6 +280,8 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--check", metavar="PATH")
+    modes.add_argument("--check-live", action="store_true",
+                       help="check the live 38-GROUPS.md named by GBB_PHASE38_GROUPS (skips when unset)")
     modes.add_argument("--self-test", action="store_true")
     parser.add_argument("--sweep", metavar="PATH",
                         help="committed first-sweep.json whose phase38_gate pins the rank order")
@@ -279,6 +289,18 @@ def main(argv=None):
     try:
         if args.self_test:
             return self_test()
+        if args.check_live:
+            doc = os.environ.get("GBB_PHASE38_GROUPS")
+            if not doc:
+                print("phase38-groups live skip (GBB_PHASE38_GROUPS unset)")
+                return 0
+            if not os.path.isfile(doc):
+                print("phase38-groups live skip (missing %s)" % doc)
+                return 0
+            args.check = doc
+            sweep = ROOT / "tests" / "data" / "compat" / "first-sweep.json"
+            if args.sweep is None and sweep.is_file():
+                args.sweep = str(sweep)
         gate = None
         if args.sweep:
             with open(args.sweep, "r", encoding="utf-8") as handle:
