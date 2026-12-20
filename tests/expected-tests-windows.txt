@@ -1633,6 +1633,7 @@ release_nightly_controls
 release_nightly_gate
 release_notes_v04
 release_notes_v04_controls
+release_notes_v070_controls
 release_review_approval
 release_review_controls
 release_version_v04_controls

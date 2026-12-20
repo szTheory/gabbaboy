@@ -2169,3 +2169,4 @@ compatibility_statement
 compatibility_statement_controls
 owner_spot_check_controls
 owner_spot_check_live
+release_notes_v070_controls
