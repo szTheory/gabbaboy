@@ -133,6 +133,27 @@ The ratchet compares a previous ledger with a current one and fails with a named
 A clean comparison prints `ratchet pass carts=N`. The checker is committed; the ledger stays
 private. Run it with `compat_sweep.py --ratchet PREVIOUS --current CURRENT`.
 
+## Deferred real-corpus re-sweep
+
+The ledger's optional per-cart measurements map and the no-lost-rung ratchet are proven by the
+authored pipeline control (`compat_sweep.py --self-test --pipeline`) and the planted ratchet
+controls. That proof uses synthetic carts; it claims no real-corpus pass. The real second sweep
+stays an owner-directed task, resumed before Phase 39 publishes a number.
+
+The owner runs one sweep when the host's one-minute load average stays below 4.0 for three
+consecutive one-minute samples, then compares the previous and current private ledgers and checks
+the report:
+
+```bash
+python3 -I tests/scripts/compat_sweep.py --ratchet PREVIOUS --current CURRENT
+python3 -I tests/scripts/verify-compat-report.py --same tests/data/compat/first-sweep.json <temp>
+```
+
+The sweep regenerates the private ledger; the ledger is never committed. Rungs 0-5 are
+wall-clock independent and may be compared from any run. Rung 7 (`sustained`) needs the quiet host
+and is never claimed from a loaded run. Until the deferred sweep runs, Phase 38 closes on the
+authored pipeline evidence and the ratchet controls, never on a claimed real no-lost-rung pass.
+
 ## Diagnosing one cart
 
 The histogram names a group; the diagnose script reruns one cart named by its salted id and
