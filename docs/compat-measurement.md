@@ -2,7 +2,8 @@
 
 This page defines how GabbaBoy measures a private cartridge corpus. It is a method, not a
 compatibility claim: the committed result is an aggregate ladder bitmap and a first-fault
-histogram, never a single pass/fail and never a percentage from a rung below `input`.
+histogram, never a single pass/fail and never a percentage from a rung below `input`. The published
+statement is [the compatibility statement](compatibility.md).
 
 The corpus is fixed at measurement time and stays outside Git. Only salted identifiers, sizes,
 header fields, measurements and aggregates may be committed.
@@ -140,8 +141,11 @@ private. Run it with `compat_sweep.py --ratchet PREVIOUS --current CURRENT`.
 The ledger's optional per-cart measurements map and the no-lost-rung ratchet are proven by the
 authored pipeline control (`compat_sweep.py --self-test --pipeline`, CTest
 `compat_pipeline_controls`) and the planted ratchet controls (CTest `compat_ratchet_controls`).
-That proof uses synthetic carts; it claims no real-corpus pass. The real second sweep stays an
-owner-directed task, resumed before Phase 39 publishes a number.
+That proof uses synthetic carts; it claims no real-corpus pass. The v0.7.0 compatibility statement
+publishes the committed 2026-12-19 aggregate (`tests/data/compat/first-sweep.json`, 42 carts, build
+revision `80f54d1a…`, core sha256 `5f7ddc00…`), labelled as measured before the Phase 38 APU and
+frame-boundary fixes. The owner decided on 2026-12-20 to defer the final real-corpus sweep at the
+final head rather than hold the release for a quiet host.
 
 The owner runs one sweep when the host's one-minute load average stays below 4.0 for three
 consecutive one-minute samples, then compares the previous and current private ledgers and checks
@@ -156,6 +160,8 @@ The sweep regenerates the private ledger; the ledger is never committed. Rungs 0
 wall-clock independent and may be compared from any run. Rung 7 (`sustained`) needs the quiet host
 and is never claimed from a loaded run. Until the deferred sweep runs, Phase 38 closes on the
 authored pipeline evidence and the ratchet controls, never on a claimed real no-lost-rung pass.
+When the sweep runs, the statement is regenerated from the new aggregate and the pre-fix label
+changes; no final-head count is claimed before then.
 
 ## Diagnosing one cart
 

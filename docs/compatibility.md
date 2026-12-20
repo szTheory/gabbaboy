@@ -66,7 +66,9 @@ aggregate schema. The committed aggregate is `tests/data/compat/first-sweep.json
 
 ## Deferred final sweep
 
-The final real-corpus sweep at the final head is deferred. It runs when the host's
+The final real-corpus sweep at the final head is deferred. The owner decided on 2026-12-20 to
+publish the committed 2026-12-19 aggregate labelled pre-fix and carry this sweep as a deferred item
+rather than hold the release for a quiet host. It runs when the host's
 one-minute load average stays below 4.0 for three consecutive one-minute samples, then compares the
 committed aggregate with the new one:
 
