@@ -33,8 +33,8 @@ The authored `late_dac_pulse`, `late_dac_wave` and `late_dac_noise` carts trigge
 write and measure the resulting tone. `compat_audio_controls` records the rung-4 failure on the
 unmodified core and the rung-4 pass after the fix, while `stereo_pan` and `wave_only` keep one side
 silent so a routing artifact is never counted as a fix. `audio_late_dac_enable` checks the pulse
-formula `131072 / (2048 - f)` Hz, the wave formula `65536 / (2048 - f)` Hz, and the noise
-relationship `lfsr_hz * 32 / 127`, where `lfsr_hz` is the LFSR clock. `audio_late_dac_state_same_time`
+formula `131072 / (2048 - f)` Hz and the wave formula `65536 / (2048 - f)` Hz, and `audio_pitch_noise`
+checks the noise relationship `lfsr_hz * 32 / 127`, where `lfsr_hz` is the LFSR clock. `audio_late_dac_state_same_time`
 records the serialized channel bytes at one emulated time: the fix changes them, so the native state
 behavior version advances with this model. The whole-range property is that an idle channel and a
 DAC-off channel add exactly zero to the mix.
