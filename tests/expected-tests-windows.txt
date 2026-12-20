@@ -169,6 +169,7 @@ audio_capacity
 audio_filter
 audio_fractional_edges
 audio_full_mix_state
+audio_late_dac_state_same_time
 audio_model_highpass
 audio_no_alloc
 audio_partition

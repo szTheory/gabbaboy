@@ -864,6 +864,49 @@ static int audio_post_boot_routing(const char *case_name) {
     PASS();
 }
 
+/* The late-DAC guest triggers channel 1 while NR12 is 0, then writes NR12 = $F3. The serialized
+ * state at the same emulated time is the byte proof of whether that late write changed the channel:
+ * the pre-fix pin is recorded from the unmodified core, and the behavior version is resolved from
+ * this comparison. The two NOPs align the spin loop so the run consumes exactly 140448 half-dots. */
+#define LATE_DAC_STATE_PIN UINT64_C(0x8de663fd120aab64)
+static int audio_late_dac_state_same_time(const char *case_name) {
+    static const uint8_t program[] = {
+        0x3Eu, 0x80u, 0xE0u, 0x26u,          /* NR52 on */
+        0x3Eu, 0x77u, 0xE0u, 0x24u,          /* NR50 $77 */
+        0x3Eu, 0xFFu, 0xE0u, 0x25u,          /* NR51 $FF */
+        0x3Eu, 0x00u, 0xE0u, 0x13u,          /* NR13 = 0 */
+        0xAFu, 0xE0u, 0x12u,                 /* NR12 = 0 (DAC off) */
+        0x3Eu, 0x87u, 0xE0u, 0x14u,          /* NR14 trigger */
+        0x3Eu, 0xF3u, 0xE0u, 0x12u,          /* NR12 = $F3 (DAC on after the trigger) */
+        0x00u, 0x00u,                        /* align the spin loop to the exact budget */
+        0x18u, 0xFEu
+    };
+    gbb_instance *machine = load_program(program, sizeof(program));
+    REQUIRE(machine != NULL);
+    static gbb_audio_frame frames[804];
+    size_t count = 0u;
+    const uint64_t elapsed = UINT64_C(140448);
+    const gbb_run_result result = gbb_run_audio(machine, elapsed, frames, 804u, &count);
+    REQUIRE(result.reason == GBB_STOP_BUDGET);
+    REQUIRE(result.consumed_half_dots == elapsed);
+    size_t size = 0u;
+    REQUIRE(gbb_state_size(machine, &size) == GBB_OK);
+    uint8_t *state = malloc(size);
+    REQUIRE(state != NULL);
+    REQUIRE(gbb_save_state(machine, state, size) == GBB_OK);
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (size_t i = 0u; i < size; ++i) {
+        hash ^= state[i];
+        hash *= UINT64_C(1099511628211);
+    }
+    free(state);
+    gbb_destroy(machine);
+    printf("# late-DAC serialized state digest (FNV-1a 64): %016llx\n",
+           (unsigned long long)hash);
+    REQUIRE(hash == LATE_DAC_STATE_PIN);
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -885,6 +928,8 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_sweep_zero_shift") == 0) return audio_sweep_zero_shift(case_name);
     if (strcmp(case_name, "audio_model_highpass") == 0) return audio_model_highpass(case_name);
     if (strcmp(case_name, "audio_post_boot_routing") == 0) return audio_post_boot_routing(case_name);
+    if (strcmp(case_name, "audio_late_dac_state_same_time") == 0)
+        return audio_late_dac_state_same_time(case_name);
     if (strcmp(case_name, "audio_pitch_pulse1") == 0) return pitch_pulse(case_name, 0u);
     if (strcmp(case_name, "audio_pitch_pulse2") == 0) return pitch_pulse(case_name, 1u);
     if (strcmp(case_name, "audio_pitch_wave") == 0) return audio_pitch_wave(case_name);
