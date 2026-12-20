@@ -201,11 +201,13 @@ gbb_add_ci_lane_test(compat_sweep_controls 0 "compat-sweep self-test pass contro
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --config --sweep)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
-# COMP-03: the no-lost-rung ratchet. The self-test passes a clean pair and rejects one mutant for
-# a lost rung, a removed cart, an added cart, a corpus date change, a salt change, a corpus digest
-# change and a malformed ledger, and proves the previous ledger is never mutated. The checker is
-# committed; the ledger is not. The parsed minimum rejects a dropped control.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=9)
+# COMP-03: the no-lost-rung ratchet. The self-test passes a clean pair and a pair that carries the
+# optional per-cart measurements map, rejects one mutant for a lost rung (with and without
+# measurements), a removed cart, an added cart, a corpus date change, a salt change, a corpus digest
+# change and a malformed ledger or measurements map, and proves the previous ledger is never
+# mutated or rewritten. The checker is committed; the ledger is not. The parsed minimum rejects a
+# dropped control.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=15)
 gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
 set(GBB_CI_LANE_EXTRA_ARGS)

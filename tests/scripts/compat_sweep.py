@@ -370,6 +370,7 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
     ladder = _load_sibling("compat_ladder", "compat_ladder.py")
 
     results = {}
+    normalized = {}
     crashes = 0
 
     def measure(cart):
@@ -389,6 +390,7 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
             if measurement.get("status") == "crash":
                 crashes += 1
                 continue
+            normalized[cart["id"]] = measurement
             results[cart["id"]] = ladder.check_result(ladder.classify(measurement))
 
     if crashes:
@@ -459,20 +461,54 @@ def run_sweep(config, out, core, runner=None, max_workers=None, frames=600,
         "corpus": {"date": date, "digest": digest},
         "carts": {cart["id"]: results[cart["id"]]["rungs_bitmap"] for cart in carts},
     }
-    write_ledger(config["state_dir"], ledger, date)
+    write_ledger(config["state_dir"], ledger, date,
+                 measurements=ledger_measurements(normalized))
     print("compat-sweep pass carts=%d timeout=%d" % (len(carts), counts["timeout"]))
     return report
 
 
-def write_ledger(state_dir, ledger, date):
+MEASUREMENT_FIELDS = ("peak_l", "peak_r", "changes", "coverage", "input_response",
+                      "latency_frames", "wall_ratio", "distinct_values", "distinct_digests")
+
+
+def ledger_measurements(measurements):
+    """Per-cart evidence keyed by salted id, taken from the already-normalized measurement.
+
+    The map is evidence only: `compare_ledgers` never reads it, so it can never change a verdict.
+    A timeout record carries no measurement, so every field stays None rather than a fabricated
+    zero. The keys are salted ids; no filename, title, path or unsalted digest enters the map.
+    """
+    evidence = {}
+    for cart_id, measurement in measurements.items():
+        audio = measurement.get("audio") if isinstance(measurement.get("audio"), dict) else {}
+        evidence[cart_id] = {
+            "peak_l": audio.get("peak_l"),
+            "peak_r": audio.get("peak_r"),
+            "changes": audio.get("changes"),
+            "coverage": audio.get("coverage"),
+            "input_response": measurement.get("input_response"),
+            "latency_frames": measurement.get("latency_frames"),
+            "wall_ratio": measurement.get("wall_ratio"),
+            "distinct_values": measurement.get("distinct_values"),
+            "distinct_digests": measurement.get("distinct_digests"),
+        }
+    return evidence
+
+
+def write_ledger(state_dir, ledger, date, measurements=None):
     """Write a run's private ledger without overwriting an earlier run's ledger.
 
     The corpus date names the baseline, but a second sweep on the same date must not destroy the
     first sweep's per-cart evidence (the ratchet's previous ledger). A free `-N` suffix is chosen
-    so the prior file is byte-identical after the run.
+    so the prior file is byte-identical after the run. The optional `measurements` map is written
+    beside the bitmap as per-cart evidence; an older ledger without it still validates and
+    ratchets exactly as before.
     """
     state_dir = pathlib.Path(state_dir)
     state_dir.mkdir(parents=True, exist_ok=True)
+    ledger = dict(ledger)
+    if measurements is not None:
+        ledger["measurements"] = measurements
     base = "ledger-%s" % date
     path = state_dir / (base + ".json")
     suffix = 2
@@ -503,6 +539,14 @@ def _validate_ledger(ledger, label):
             not isinstance(key, str) or not isinstance(value, int) or isinstance(value, bool)
             or value < 0 for key, value in carts.items()):
         raise RatchetError("malformed-ledger:%s-carts" % label)
+    # The measurements map is optional evidence. An older ledger without it is valid; when present
+    # it must be a mapping of salted ids to mappings. It is never consulted by the verdict.
+    measurements = ledger.get("measurements")
+    if measurements is not None:
+        if not isinstance(measurements, dict) or any(
+                not isinstance(key, str) or not isinstance(value, dict)
+                for key, value in measurements.items()):
+            raise RatchetError("malformed-ledger:%s-measurements" % label)
     return ledger
 
 
@@ -1115,6 +1159,52 @@ def self_test_ratchet():
     malformed = copy.deepcopy(base)
     malformed["schema"] = "wrong"
     rejects(base, malformed, "malformed-ledger:", "a malformed ledger")
+
+    # The measurements map is retained evidence, never a verdict input. A pair with measurements
+    # passes exactly like a pair without one, and a changed map changes nothing.
+    with_evidence = copy.deepcopy(base)
+    with_evidence["measurements"] = {
+        "cart-one": {"peak_l": 4096, "peak_r": 4096, "changes": 9000, "coverage": 0.9,
+                     "input_response": {"start": 12}, "latency_frames": 12, "wall_ratio": 0.5,
+                     "distinct_values": 4, "distinct_digests": 4},
+        "cart-two": {"peak_l": 1024, "peak_r": 1024, "changes": 100, "coverage": 0.1,
+                     "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
+                     "distinct_values": 4, "distinct_digests": 4},
+    }
+    clean_evidence = copy.deepcopy(with_evidence)
+    require(compare_ledgers(with_evidence, clean_evidence) is None,
+            "a pair with measurements did not pass")
+
+    changed_evidence = copy.deepcopy(with_evidence)
+    changed_evidence["measurements"]["cart-one"]["peak_l"] = 1
+    require(compare_ledgers(with_evidence, changed_evidence) is None,
+            "a changed measurements map changed the verdict")
+
+    lost_with_evidence = copy.deepcopy(with_evidence)
+    lost_with_evidence["carts"]["cart-one"] = 0b00000110
+    rejects(with_evidence, lost_with_evidence, "lost-rung:cart-one:7-to-2",
+            "a lost rung with measurements")
+
+    malformed_evidence = copy.deepcopy(base)
+    malformed_evidence["measurements"] = ["not-a-mapping"]
+    rejects(base, malformed_evidence, "malformed-ledger:current-measurements",
+            "a non-mapping measurements key")
+
+    malformed_value = copy.deepcopy(base)
+    malformed_value["measurements"] = {"cart-one": "not-a-mapping"}
+    rejects(base, malformed_value, "malformed-ledger:current-measurements",
+            "a non-mapping measurements value")
+
+    # A comparison never rewrites the previous ledger on disk.
+    with tempfile.TemporaryDirectory() as temporary:
+        previous_path = pathlib.Path(temporary) / "previous.json"
+        previous_path.write_text(json.dumps(with_evidence, indent=2, sort_keys=True) + "\n",
+                                 encoding="utf-8")
+        before_bytes = previous_path.read_bytes()
+        compare_ledgers(json.loads(previous_path.read_text(encoding="utf-8")),
+                        copy.deepcopy(clean_evidence))
+        require(previous_path.read_bytes() == before_bytes,
+                "a comparison rewrote the previous ledger")
     return controls
 
 
