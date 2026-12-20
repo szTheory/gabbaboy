@@ -1764,6 +1764,7 @@ state_fork_mutants_shard_7
 state_fork_mutants_shard_8
 state_fork_mutants_shard_9
 state_format_contract
+state_frame_complete_same_time
 state_fuzz_controls
 state_globals
 state_globals_controls

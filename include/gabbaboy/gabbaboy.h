@@ -58,6 +58,7 @@ typedef enum {
     GBB_STOP_HALTED_IDLE,    /* eligible idle ticks advanced; machine remains halted */
     GBB_STOP_STOPPED,        /* STOP entered; oscillator remains paused until modeled wake */
     GBB_STOP_NO_PROGRESS,
+    GBB_STOP_FRAME_COMPLETE = 9, /* a frame-bounded run stopped at a completed PPU frame */
     GBB_STOP_OUTPUT_FULL = GBB_STOP_TRACE_FULL
 } gbb_stop_reason;
 
@@ -340,6 +341,20 @@ gbb_run_result gbb_run_ex(gbb_instance *instance, uint64_t budget_half_dots,
 gbb_run_result gbb_run_audio(gbb_instance *instance, uint64_t budget_half_dots,
                              gbb_audio_frame *frames, size_t frame_capacity,
                              size_t *out_frame_count);
+/* Frame-bounded audio-aware run. Same caller-owned buffer, capacity and count
+ * contract as gbb_run_audio, but returns GBB_STOP_FRAME_COMPLETE as soon as a
+ * PPU frame completes, with consumed_half_dots covering the whole instructions
+ * that reached the boundary. The completion is detected after every device
+ * advance, including the HALT, STOP, lockup and CPU-stall branches, and the
+ * overshoot past the exact PPU boundary is bounded by one instruction (48
+ * half-dots). The ordinary reasons still win when the budget ends or the
+ * machine halts, stops, locks up or cannot make progress first; a machine that
+ * never completes a frame is bounded by the caller's budget, so the caller
+ * must still supply a finite one. Legacy gbb_run, gbb_run_ex and gbb_run_audio
+ * never return GBB_STOP_FRAME_COMPLETE. */
+gbb_run_result gbb_run_audio_frame(gbb_instance *instance, uint64_t budget_half_dots,
+                                   gbb_audio_frame *frames, size_t frame_capacity,
+                                   size_t *out_frame_count);
 /* Side-effect-free debug read of WRAM (C000-DFFF and its E000-FDFF echo) or
  * HRAM (FF80-FFFE). D000-DFFF (and its echo) follows the selected WRAM bank,
  * the same bank a guest access sees. Other addresses and a null instance

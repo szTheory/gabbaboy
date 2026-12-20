@@ -2156,3 +2156,4 @@ audio_mutant_noise_shift_gate
 audio_mutant_noise_shift_gate_control
 audio_mutant_envelope_zombie
 audio_mutant_envelope_zombie_control
+state_frame_complete_same_time

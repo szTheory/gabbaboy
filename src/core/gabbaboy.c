@@ -604,6 +604,7 @@ struct gbb_instance {
     size_t audio_frame_capacity;
     size_t audio_frame_count;
     int audio_run_active;
+    int run_frame_complete_mode; /* host-side frame-boundary run mode; never serialized */
     int timer_signal;
     int timer_reload_pending;
     uint8_t timer_reload_remaining;
@@ -816,6 +817,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
     { "audio_frame_capacity", STATE_TREAT_EXCLUDE, "Caller output capacity is host-side run bookkeeping." },
     { "audio_frame_count", STATE_TREAT_EXCLUDE, "Caller output cursor is host-side run bookkeeping." },
     { "audio_run_active", STATE_TREAT_RESET, "A public save call cannot overlap a run; the adapter flag is inactive at return." },
+    { "run_frame_complete_mode", STATE_TREAT_EXCLUDE, "Frame-boundary run mode is host-side run bookkeeping, like the audio output pointer." },
     { "test_*", STATE_TREAT_EXCLUDE, "Test observer storage and counters are not machine state." },
     { "loaded", STATE_TREAT_DERIVE, "Loaded status is derived from the validated ROM identity." },
     { "profile", STATE_TREAT_DERIVE, "Destination profile is checked as header identity and retained locally." },
@@ -5254,7 +5256,8 @@ static int state_mapper_registers_valid(const gbb_instance *instance,
 static int state_validate_relations(const gbb_instance *instance,
                                     const uint8_t *body, size_t body_size) {
     if (instance == NULL || !instance->loaded || instance->accept_input_span != NULL ||
-        instance->audio_run_active || instance->cartridge_ram_size > GBB_STATE_MAX_CARTRIDGE_RAM_BYTES ||
+        instance->audio_run_active || instance->run_frame_complete_mode ||
+        instance->cartridge_ram_size > GBB_STATE_MAX_CARTRIDGE_RAM_BYTES ||
         (instance->cartridge_ram_size != 0u && instance->cartridge_ram == NULL)) return 0;
     uint64_t time = 0u, instruction_start = 0u, frame_time = 0u;
     uint64_t rtc_anchor = 0u, timer_anchor = 0u, input_count = 0u;
@@ -7164,7 +7167,19 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
     if (GBB_P13_MUT(53) && instance->hdma.active)
         instance->hdma.byte_phase = 0u; /* P13-05-M14: run boundary drops byte remainder */
     if (budget_half_dots != 0) apply_input_events_now(instance);
+    /* The frame-bounded wrapper captures the generation at entry and returns as
+     * soon as it changes. The check sits at the top of the loop and after the
+     * loop, so it observes every device advance without interrupting an
+     * instruction's post-processing or the state a plain gbb_run leaves at the
+     * same emulated time. */
+    const int frame_complete_mode = instance->run_frame_complete_mode != 0;
+    const uint64_t frame_generation_at_entry = instance->frame_generation;
     while (result.consumed_half_dots < budget_half_dots) {
+        if (frame_complete_mode &&
+            instance->frame_generation != frame_generation_at_entry) {
+            result.reason = GBB_STOP_FRAME_COMPLETE;
+            return result;
+        }
         if (instance->locked) {
             /* The CPU stays locked and ignores interrupts; time, picture, sound
              * and timers keep advancing one machine cycle at a time. */
@@ -7464,7 +7479,9 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
         /* MODEL: BOTH GATE-65 basis="DIV and the divider phase reset at STOP on both models; shared divider_reset, D-02/D-39" */
         if (instance->stopped) {
             divider_reset(instance, 0); /* P12-M30 */
-            result.reason=GBB_STOP_STOPPED;
+            result.reason = frame_complete_mode &&
+                instance->frame_generation != frame_generation_at_entry
+                ? GBB_STOP_FRAME_COMPLETE : GBB_STOP_STOPPED;
             return result;
         }
         if (instance->bus_unsupported) {
@@ -7472,8 +7489,16 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
             result.reason = GBB_STOP_UNSUPPORTED_BUS;
             return result;
         }
-        if (instance->halted) { result.reason=GBB_STOP_HALTED_IDLE; return result; }
+        if (instance->halted) {
+            result.reason = frame_complete_mode &&
+                instance->frame_generation != frame_generation_at_entry
+                ? GBB_STOP_FRAME_COMPLETE : GBB_STOP_HALTED_IDLE;
+            return result;
+        }
     }
+    if (frame_complete_mode &&
+        instance->frame_generation != frame_generation_at_entry)
+        result.reason = GBB_STOP_FRAME_COMPLETE;
     return result;
 }
 
@@ -7542,7 +7567,7 @@ gbb_run_result gbb_run(gbb_instance *instance, uint64_t budget_half_dots,
 static gbb_run_result gbb_run_audio_common(gbb_instance *instance, uint64_t budget_half_dots,
                                            const gbb_accept_input_span *span,
                                            gbb_audio_frame *frames, size_t frame_capacity,
-                                           size_t *out_frame_count) {
+                                           size_t *out_frame_count, int frame_complete) {
     gbb_run_result invalid = {0, GBB_STOP_INVALID_STATE, 0, 0, 0, 0};
     if (out_frame_count == NULL) return invalid;
     /* A rejected call must never write caller input. The count is zeroed only once its storage is proven
@@ -7559,7 +7584,8 @@ static gbb_run_result gbb_run_audio_common(gbb_instance *instance, uint64_t budg
             return invalid;
     }
     if ((frames == NULL && frame_capacity != 0u) || instance == NULL ||
-        instance->audio_run_active || instance->diagnostic_output != NULL ||
+        instance->audio_run_active || instance->run_frame_complete_mode ||
+        instance->diagnostic_output != NULL ||
         instance->accept_input_span != NULL)
         return invalid;
     if (frames != NULL && frame_capacity != 0u) {
@@ -7579,8 +7605,10 @@ static gbb_run_result gbb_run_audio_common(gbb_instance *instance, uint64_t budg
     instance->audio_frame_capacity = frame_capacity;
     instance->audio_frame_count = 0u;
     instance->audio_run_active = 1;
+    instance->run_frame_complete_mode = frame_complete;
     gbb_run_result result = gbb_run_internal(instance, budget_half_dots, NULL, 0u);
     *out_frame_count = instance->audio_frame_count;
+    instance->run_frame_complete_mode = 0;
     instance->audio_frames = NULL;
     instance->audio_frame_capacity = 0u;
     instance->audio_frame_count = 0u;
@@ -7594,7 +7622,15 @@ gbb_run_result gbb_run_audio(gbb_instance *instance, uint64_t budget_half_dots,
                              gbb_audio_frame *frames, size_t frame_capacity,
                              size_t *out_frame_count) {
     return gbb_run_audio_common(instance, budget_half_dots, NULL, frames, frame_capacity,
-                                out_frame_count);
+                                out_frame_count, 0);
+}
+
+/* MODEL: BOTH GATE-00 basis=host-api */
+gbb_run_result gbb_run_audio_frame(gbb_instance *instance, uint64_t budget_half_dots,
+                                   gbb_audio_frame *frames, size_t frame_capacity,
+                                   size_t *out_frame_count) {
+    return gbb_run_audio_common(instance, budget_half_dots, NULL, frames, frame_capacity,
+                                out_frame_count, 1);
 }
 
 /* MODEL: BOTH GATE-00 basis="model-neutral acceptance wrapper" */
@@ -7603,7 +7639,7 @@ gbb_run_result gbb_accept_run_audio(gbb_instance *instance, uint64_t budget_half
                                     gbb_audio_frame *frames, size_t frame_capacity,
                                     size_t *out_frame_count) {
     return gbb_run_audio_common(instance, budget_half_dots, span, frames, frame_capacity,
-                                out_frame_count);
+                                out_frame_count, 0);
 }
 
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
