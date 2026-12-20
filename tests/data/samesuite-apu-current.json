@@ -45,6 +45,16 @@
       "signature_sha256": "798b17c864e423bbeb479f5c5c2e507c86fad776e3c8644562106bad38ea081e",
       "status": "xfail"
     },
+    "apu/channel_1/channel_1_nrx2_glitch": {
+      "mismatched_bytes": 8,
+      "signature_sha256": "f968815fbc51d131c5abde950cea36e2699e73c3483086f1c63e3033ec4aed39",
+      "status": "xfail"
+    },
+    "apu/channel_1/channel_1_nrx2_speed_change": {
+      "mismatched_bytes": 59,
+      "signature_sha256": "44dfebec16a1c4bb1639454a3a202b37b1ee1c154f76a7f6a5afa0974ba1c56d",
+      "status": "xfail"
+    },
     "apu/channel_1/channel_1_restart": {
       "mismatched_bytes": 47,
       "signature_sha256": "67d7912a662a0febf7090c08ccd925876628c9176bda4ce91445d6c38dd87cfd",
@@ -61,8 +71,8 @@
       "status": "xfail"
     },
     "apu/channel_1/channel_1_stop_restart": {
-      "mismatched_bytes": 38,
-      "signature_sha256": "67351d887d7a9aa6899210512dccad3a489c132119d4701449169f1374b6c924",
+      "mismatched_bytes": 18,
+      "signature_sha256": "e9ed207b56f13ff836814c772e516df1c5c88a94509be9f21426ddd6c61d0d17",
       "status": "xfail"
     },
     "apu/channel_1/channel_1_sweep": {
@@ -81,8 +91,8 @@
       "status": "xfail"
     },
     "apu/channel_1/channel_1_volume": {
-      "mismatched_bytes": 73,
-      "signature_sha256": "9bb1f886359f24139c7ef6c7d3a4e0e38b66cb04ab3b42d14c08f59600b6d002",
+      "mismatched_bytes": 109,
+      "signature_sha256": "9ac1b943051c4cc7345e9a949593beff44bd9d235bcedaebf13fc0e4f9e697df",
       "status": "xfail"
     },
     "apu/channel_2/channel_2_align": {
@@ -115,6 +125,16 @@
       "signature_sha256": "5444665f56c882885f15524e2157e0c1afb7dfa95806f36013e0ff25f1913f3c",
       "status": "xfail"
     },
+    "apu/channel_2/channel_2_nrx2_glitch": {
+      "mismatched_bytes": 8,
+      "signature_sha256": "51711fbed9c15c61e863667759746dd46ae61393677b4d6a1120d876819843fb",
+      "status": "xfail"
+    },
+    "apu/channel_2/channel_2_nrx2_speed_change": {
+      "mismatched_bytes": 59,
+      "signature_sha256": "2c00a0a6048f14c5e471282d884652f35d1f18c9cd566a3d1612087cbb0fa6a5",
+      "status": "xfail"
+    },
     "apu/channel_2/channel_2_restart": {
       "mismatched_bytes": 47,
       "signature_sha256": "bf23c3eafb140322f4fe53fb81d3b5a99e59ccedf2f41d431127e782ae80a51b",
@@ -131,13 +151,13 @@
       "status": "xfail"
     },
     "apu/channel_2/channel_2_stop_restart": {
-      "mismatched_bytes": 38,
-      "signature_sha256": "63361af6a66bb65d468bff1196b6661f243ee50d6750ea88a4fb92e4fdee524f",
+      "mismatched_bytes": 18,
+      "signature_sha256": "dbb3e58484efe564b819dc2946e92b8c87a2ae9299f39312b59a0d62cb15c214",
       "status": "xfail"
     },
     "apu/channel_2/channel_2_volume": {
-      "mismatched_bytes": 4,
-      "signature_sha256": "89c72a19055a40820308e3fac75b817ae4759347d80bfab574cfa3a3aa8d04a0",
+      "mismatched_bytes": 8,
+      "signature_sha256": "da4d6ae6ac458d9894a5bd4f0e00e7dd93e6026b61c1d0b6614274e5a02beeb6",
       "status": "xfail"
     },
     "apu/channel_3/channel_3_and_glitch": {
