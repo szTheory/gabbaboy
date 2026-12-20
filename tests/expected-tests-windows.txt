@@ -197,6 +197,7 @@ audio_rounding
 audio_saturation
 audio_signal
 audio_step_table
+audio_sweep_overflow_dac_on
 audio_sweep_period
 audio_sweep_zero_shift
 audio_tracer

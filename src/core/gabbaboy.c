@@ -2405,21 +2405,25 @@ static void apu_length_reload_on_trigger(gbb_instance *m, uint16_t *length,
         --*length;
 }
 
-/* A DAC-on envelope write after a trigger re-enables a triggered, unexpired channel. It does not
+/* A DAC-on envelope write after a trigger re-enables a triggered, unexpired channel, but only on the
+ * 0->1 DAC edge this write turns on. A channel disabled by a sweep overflow or an expired length
+ * keeps its DAC on, so a later envelope write is not that edge and must not restart it. It does not
  * re-trigger: the frequency, duty phase and sweep shadow keep the values the trigger set. */
 /* MODEL: BOTH GATE-00 basis=model-neutral */
-static void apu_pulse_dac_on(apu_pulse_channel *pulse) {
+static void apu_pulse_dac_on(apu_pulse_channel *pulse, int dac_was_off) {
     pulse->volume = (uint8_t)(pulse->envelope >> 4);
     pulse->envelope_timer = (uint8_t)((pulse->envelope & 7u) == 0u ? 8u : pulse->envelope & 7u);
-    if (pulse->timer != 0u && ((pulse->control & 0x40u) == 0u || pulse->length != 0u))
+    if (dac_was_off && pulse->timer != 0u &&
+        ((pulse->control & 0x40u) == 0u || pulse->length != 0u))
         pulse->enabled = 1;
 }
 
 /* MODEL: BOTH GATE-00 basis=model-neutral */
-static void apu_noise_dac_on(apu_noise_channel *noise) {
+static void apu_noise_dac_on(apu_noise_channel *noise, int dac_was_off) {
     noise->volume = (uint8_t)(noise->envelope >> 4);
     noise->envelope_timer = (uint8_t)((noise->envelope & 7u) == 0u ? 8u : noise->envelope & 7u);
-    if (noise->timer != 0u && ((noise->control & 0x40u) == 0u || noise->length != 0u))
+    if (dac_was_off && noise->timer != 0u &&
+        ((noise->control & 0x40u) == 0u || noise->length != 0u))
         noise->enabled = 1;
 }
 
@@ -3184,12 +3188,14 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->apu_pulse[0].length = (uint16_t)(64u - (value & 0x3Fu));
     }
     else if (m->apu_power && address == 0xFF12) {
+        const uint8_t previous_envelope = m->apu_pulse[0].envelope;
         const int zombie = apu_envelope_zombie_write(
             m->apu_pulse[0].enabled, m->apu_pulse[0].envelope, value,
             &m->apu_pulse[0].volume, &m->apu_pulse[0].envelope_timer);
         m->apu_pulse[0].envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_pulse[0].enabled = 0;
-        else if (!zombie) apu_pulse_dac_on(&m->apu_pulse[0]);
+        else if (!zombie)
+            apu_pulse_dac_on(&m->apu_pulse[0], (previous_envelope & 0xF8u) == 0u);
     }
     else if (m->apu_power && address == 0xFF13) m->apu_pulse[0].frequency_low = value;
     else if (m->apu_power && address == 0xFF14) {
@@ -3204,12 +3210,14 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->apu_pulse[1].length = (uint16_t)(64u - (value & 0x3Fu));
     }
     else if (m->apu_power && address == 0xFF17) {
+        const uint8_t previous_envelope = m->apu_pulse[1].envelope;
         const int zombie = apu_envelope_zombie_write(
             m->apu_pulse[1].enabled, m->apu_pulse[1].envelope, value,
             &m->apu_pulse[1].volume, &m->apu_pulse[1].envelope_timer);
         m->apu_pulse[1].envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_pulse[1].enabled = 0;
-        else if (!zombie) apu_pulse_dac_on(&m->apu_pulse[1]);
+        else if (!zombie)
+            apu_pulse_dac_on(&m->apu_pulse[1], (previous_envelope & 0xF8u) == 0u);
     }
     else if (m->apu_power && address == 0xFF18) m->apu_pulse[1].frequency_low = value;
     else if (m->apu_power && address == 0xFF19) {
@@ -3220,9 +3228,10 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         if ((value & 0x80u) != 0u) apu_pulse_trigger(m, 1u);
     }
     else if (m->apu_power && address == 0xFF1A) {
+        const uint8_t previous_dac = m->apu_wave.dac;
         m->apu_wave.dac = (uint8_t)(value & 0x80u);
         if (m->apu_wave.dac == 0u) m->apu_wave.enabled = 0;
-        else if (m->apu_wave.timer != 0u &&
+        else if (previous_dac == 0u && m->apu_wave.timer != 0u &&
                  ((m->apu_wave.control & 0x40u) == 0u || m->apu_wave.length != 0u))
             m->apu_wave.enabled = 1;
     }
@@ -3252,12 +3261,14 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
         m->apu_noise.length = (uint16_t)(64u - m->apu_noise.length_reg);
     }
     else if (m->apu_power && address == 0xFF21) {
+        const uint8_t previous_envelope = m->apu_noise.envelope;
         const int zombie = apu_envelope_zombie_write(
             m->apu_noise.enabled, m->apu_noise.envelope, value,
             &m->apu_noise.volume, &m->apu_noise.envelope_timer);
         m->apu_noise.envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_noise.enabled = 0;
-        else if (!zombie) apu_noise_dac_on(&m->apu_noise);
+        else if (!zombie)
+            apu_noise_dac_on(&m->apu_noise, (previous_envelope & 0xF8u) == 0u);
     }
     else if (m->apu_power && address == 0xFF22) m->apu_noise.polynomial = value;
     else if (m->apu_power && address == 0xFF23) {

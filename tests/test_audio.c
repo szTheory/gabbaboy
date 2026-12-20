@@ -1032,6 +1032,40 @@ static size_t sample_of_half_dot(uint64_t half_dots) {
     return (size_t)((half_dots * UINT64_C(48000)) / UINT64_C(8388608));
 }
 
+/* A sweep overflow disables channel 1 while its DAC stays on. A later NR12 DAC-on write is not a
+ * 0->1 DAC edge, so it must not restart the channel: the output stays silent after the overflow.
+ * The pre-fix predicate (timer != 0 and length not expired) restarted it, producing a short blip.
+ * The channel does play between the trigger and the first sweep tick, so the silence is not
+ * trivially true. Frequency 1024 with shift 1 overflows on the first tick: 1024 -> 1536, then
+ * 1536 + 768 > 2047. The delay loop keeps the late write well past the step-2 and step-6 ticks. */
+static int audio_sweep_overflow_dac_on(const char *case_name) {
+    static int16_t pcm[1200];
+    uint8_t program[96];
+    size_t length = 0u;
+    const uint8_t setup[] = {0x26u, 0x24u, 0x25u, 0x10u, 0x11u, 0x13u, 0x12u, 0x14u};
+    const uint8_t values[] = {0x80u, 0x77u, 0x11u, 0x11u, 0x80u, 0x00u, 0xF3u, 0x84u};
+    for (size_t i = 0u; i < sizeof(setup); ++i)
+        emit_guest_write(program, &length, setup[i], values[i]);
+    /* Delay about 112000 half-dots, past the step-2 (~32768) and step-6 (~98304) sweep ticks. */
+    program[length++] = 0x01u; /* LD BC,$07D0 */
+    program[length++] = 0xD0u;
+    program[length++] = 0x07u;
+    program[length++] = 0x0Bu; /* DEC BC */
+    program[length++] = 0x78u; /* LD A,B */
+    program[length++] = 0xB1u; /* OR C */
+    program[length++] = 0x20u; /* JR NZ,-5 */
+    program[length++] = 0xFBu;
+    emit_guest_write(program, &length, 0x12u, 0xF3u); /* late DAC-on write: not a 0->1 edge */
+    program[length++] = 0x18u;
+    program[length++] = 0xFEu;
+    REQUIRE(capture_program(program, length, pcm, 1200u));
+    /* The triggered channel is audible before the overflow... */
+    REQUIRE(window_swing(pcm, 20u, 150u) > 1024);
+    /* ...and silent after the late DAC-on write restarted nothing. */
+    REQUIRE(window_swing(pcm, 700u, 1100u) < 1024);
+    PASS();
+}
+
 /* Pan Docs: extra length clocking decrements the counter when NRx4 is written with
  * the length-enable edge while the frame sequencer's next step does not clock length.
  * One length clock is two sequencer steps = 16384 half-dots. The extra-clock guest
@@ -1343,6 +1377,8 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_late_dac_state_same_time") == 0)
         return audio_late_dac_state_same_time(case_name);
     if (strcmp(case_name, "audio_late_dac_enable") == 0) return audio_late_dac_enable(case_name);
+    if (strcmp(case_name, "audio_sweep_overflow_dac_on") == 0)
+        return audio_sweep_overflow_dac_on(case_name);
     if (strcmp(case_name, "audio_dmg_length_clock") == 0) return audio_dmg_length_clock(case_name);
     if (strcmp(case_name, "audio_wave_first_sample") == 0) return audio_wave_first_sample(case_name);
     if (strcmp(case_name, "audio_noise_shift_14_15") == 0) return audio_noise_shift_14_15(case_name);
