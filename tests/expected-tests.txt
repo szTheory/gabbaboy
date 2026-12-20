@@ -2142,3 +2142,4 @@ compat_report_first_sweep
 compat_deck_controls
 phase38_groups_controls
 audio_late_dac_state_same_time
+audio_late_dac_enable

@@ -907,6 +907,45 @@ static int audio_late_dac_state_same_time(const char *case_name) {
     PASS();
 }
 
+/* A DAC-on write after a trigger enables the triggered channel without re-triggering it. The
+ * programs write the DAC-off envelope, trigger, then the DAC-on envelope; the measured pitch is
+ * the formula the trigger left in place, so the late write cannot have reset the frequency. */
+static int audio_late_dac_enable(const char *case_name) {
+    static int16_t pcm[PITCH_FRAMES];
+    static const apu_write pulse[] = {
+        {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x11u, 0x80u}, {0x13u, 0x00u},
+        {0x12u, 0x00u}, {0x14u, 0x87u}, {0x12u, 0xF3u}
+    };
+    static const apu_write noise[] = {
+        {0x24u, 0x77u}, {0x25u, 0xFFu}, {0x21u, 0x00u}, {0x22u, 0x69u},
+        {0x23u, 0x80u}, {0x21u, 0xF3u}
+    };
+    for (unsigned mode = 0u; mode < PITCH_MODES; ++mode) {
+        REQUIRE(capture((pitch_mode)mode, pulse, sizeof(pulse) / sizeof(pulse[0]), pcm));        REQUIRE(peak(pcm, 4800u, PITCH_FRAMES) > 2048);
+        REQUIRE(near_hz("late pulse", (pitch_mode)mode, 1792u,
+                        rising_hz(pcm, 4800u, PITCH_FRAMES), 131072.0 / (2048u - 1792u)));
+
+        apu_write wave[32] = {{0x24u, 0x77u}, {0x25u, 0xFFu}};
+        size_t count = 2u;
+        /* One square period per 32 samples, so the pitch is visible in the wave output. */
+        for (unsigned at = 0u; at < 16u; ++at)
+            wave[count++] = (apu_write){(uint8_t)(0x30u + at), at < 8u ? 0xFFu : 0x00u};
+        wave[count++] = (apu_write){0x1Au, 0x00u};
+        wave[count++] = (apu_write){0x1Du, 0x00u};
+        wave[count++] = (apu_write){0x1Eu, 0x87u};
+        wave[count++] = (apu_write){0x1Au, 0x80u};
+        wave[count++] = (apu_write){0x1Cu, 0x20u};
+        REQUIRE(capture((pitch_mode)mode, wave, count, pcm));
+        REQUIRE(peak(pcm, 4800u, PITCH_FRAMES) > 2048);
+        REQUIRE(near_hz("late wave", (pitch_mode)mode, 1792u,
+                        rising_hz(pcm, 4800u, PITCH_FRAMES), 65536.0 / (2048u - 1792u)));
+
+        REQUIRE(capture((pitch_mode)mode, noise, sizeof(noise) / sizeof(noise[0]), pcm));
+        REQUIRE(peak(pcm, 4800u, PITCH_FRAMES) > 2048);
+    }
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -930,6 +969,7 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_post_boot_routing") == 0) return audio_post_boot_routing(case_name);
     if (strcmp(case_name, "audio_late_dac_state_same_time") == 0)
         return audio_late_dac_state_same_time(case_name);
+    if (strcmp(case_name, "audio_late_dac_enable") == 0) return audio_late_dac_enable(case_name);
     if (strcmp(case_name, "audio_pitch_pulse1") == 0) return pitch_pulse(case_name, 0u);
     if (strcmp(case_name, "audio_pitch_pulse2") == 0) return pitch_pulse(case_name, 1u);
     if (strcmp(case_name, "audio_pitch_wave") == 0) return audio_pitch_wave(case_name);

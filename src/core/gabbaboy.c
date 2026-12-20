@@ -2401,6 +2401,24 @@ static void apu_length_reload_on_trigger(gbb_instance *m, uint16_t *length,
         --*length;
 }
 
+/* A DAC-on envelope write after a trigger re-enables a triggered, unexpired channel. It does not
+ * re-trigger: the frequency, duty phase and sweep shadow keep the values the trigger set. */
+/* MODEL: BOTH GATE-00 basis=model-neutral */
+static void apu_pulse_dac_on(apu_pulse_channel *pulse) {
+    pulse->volume = (uint8_t)(pulse->envelope >> 4);
+    pulse->envelope_timer = (uint8_t)((pulse->envelope & 7u) == 0u ? 8u : pulse->envelope & 7u);
+    if (pulse->timer != 0u && ((pulse->control & 0x40u) == 0u || pulse->length != 0u))
+        pulse->enabled = 1;
+}
+
+/* MODEL: BOTH GATE-00 basis=model-neutral */
+static void apu_noise_dac_on(apu_noise_channel *noise) {
+    noise->volume = (uint8_t)(noise->envelope >> 4);
+    noise->envelope_timer = (uint8_t)((noise->envelope & 7u) == 0u ? 8u : noise->envelope & 7u);
+    if (noise->timer != 0u && ((noise->control & 0x40u) == 0u || noise->length != 0u))
+        noise->enabled = 1;
+}
+
 /* MODEL: BOTH GATE-00 basis=model-neutral */
 static void apu_pulse_trigger(gbb_instance *m, unsigned index) {
     apu_pulse_channel *pulse = &m->apu_pulse[index];
@@ -3148,6 +3166,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
     else if (m->apu_power && address == 0xFF12) {
         m->apu_pulse[0].envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_pulse[0].enabled = 0;
+        else apu_pulse_dac_on(&m->apu_pulse[0]);
     }
     else if (m->apu_power && address == 0xFF13) m->apu_pulse[0].frequency_low = value;
     else if (m->apu_power && address == 0xFF14) {
@@ -3164,6 +3183,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
     else if (m->apu_power && address == 0xFF17) {
         m->apu_pulse[1].envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_pulse[1].enabled = 0;
+        else apu_pulse_dac_on(&m->apu_pulse[1]);
     }
     else if (m->apu_power && address == 0xFF18) m->apu_pulse[1].frequency_low = value;
     else if (m->apu_power && address == 0xFF19) {
@@ -3176,6 +3196,9 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
     else if (m->apu_power && address == 0xFF1A) {
         m->apu_wave.dac = (uint8_t)(value & 0x80u);
         if (m->apu_wave.dac == 0u) m->apu_wave.enabled = 0;
+        else if (m->apu_wave.timer != 0u &&
+                 ((m->apu_wave.control & 0x40u) == 0u || m->apu_wave.length != 0u))
+            m->apu_wave.enabled = 1;
     }
     else if (m->apu_power && address == 0xFF1B) {
         m->apu_wave.length_reg = value;
@@ -3205,6 +3228,7 @@ static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
     else if (m->apu_power && address == 0xFF21) {
         m->apu_noise.envelope = value;
         if ((value & 0xF8u) == 0u) m->apu_noise.enabled = 0;
+        else apu_noise_dac_on(&m->apu_noise);
     }
     else if (m->apu_power && address == 0xFF22) m->apu_noise.polynomial = value;
     else if (m->apu_power && address == 0xFF23) {
