@@ -40,6 +40,26 @@ COMMAND = ("python3 -I tests/scripts/verify-compat-report.py --same "
            "tests/data/compat/first-sweep.json <temp>")
 METHOD_TARGET = "docs/compat-measurement.md"
 
+# The nine-rung pass conditions, quoted verbatim from docs/compat-measurement.md.
+PASS_CONDITIONS = (
+    "`retro_load_game` false; the cause comes from the header and the refusal log",
+    "load ok and the execution mode is known",
+    "a sampled frame in the 600-frame window has at least 2 distinct RGB triples",
+    "at least 3 distinct frame digests and the last sample differs from the first",
+    "each channel peaks at 2048 or more and at least 4800 adjacent samples change by 8 LSB or more",
+    "a button pressed from the saved state changes the picture against idling from the same state",
+    "the 20x18 fingerprint distance to a reference core is at most 12; no reference means `skip`",
+    "10,751 further unpaced frames (three minutes), no fatal stop, wall ratio at most 1.0",
+    "owner spot-check on a sample; never automated",
+)
+# A fixed group must carry the authored-cart control named here.
+FIXED_GROUPS = {
+    "silent_audio": "compat_audio_controls",
+    "no_input_response": "compat_input_controls",
+}
+PARKED_GROUPS = ("refusal:unsupported-cartridge", "frozen", "slow", "timeout")
+PARKED_DATE = "2026-12-19"
+
 LINK = re.compile(r"!?\[([^\]]*)\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\)")
 HEX64 = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 CART_FILE_RE = re.compile(r"[^\s/\\|]+\.(?:gb|gbc)\b", re.IGNORECASE)
@@ -127,6 +147,75 @@ def _rung_errors(text, aggregate, errors):
     for index in range(8):
         if str(index) not in seen:
             errors.append("count-mismatch:missing-rung:%d" % index)
+
+
+def _ladder_errors(text, aggregate, errors):
+    rows = _table(text, ("Rung", "Name", "Pass condition"))
+    if rows is None:
+        errors.append("ladder-missing")
+        return
+    rungs = aggregate["ladder"]["rungs"]
+    seen = set()
+    for row in rows:
+        key = row["Rung"].strip()
+        if not key.isdigit() or int(key) > 8:
+            errors.append("ladder-rung:%s" % key)
+            continue
+        index = int(key)
+        seen.add(index)
+        if row["Name"].strip().strip("`") != rungs[index]:
+            errors.append("ladder-name:%d" % index)
+        if row["Pass condition"].strip() != PASS_CONDITIONS[index]:
+            errors.append("ladder-pass-condition:%d" % index)
+    for index in range(9):
+        if index not in seen:
+            errors.append("ladder-missing-rung:%d" % index)
+
+
+def _group_errors(text, aggregate, errors):
+    rows = _table(text, ("Group", "Histogram count", "Outcome", "Evidence", "Dated reason"))
+    if rows is None:
+        errors.append("group-missing")
+        return
+    histogram = aggregate["first_fault_histogram"]
+    slow_total = sum(count for name, count in histogram.items() if name.startswith("slow:"))
+    timeout = aggregate["counts"]["timeout"]
+    by_group = {row["Group"].strip().strip("`"): row for row in rows}
+    for group, control in FIXED_GROUPS.items():
+        row = by_group.get(group)
+        if row is None:
+            errors.append("group-fixed-missing:%s" % group)
+            continue
+        if row["Outcome"].strip().lower() not in ("fix", "fixed"):
+            errors.append("group-outcome:%s" % group)
+        if control not in row["Evidence"]:
+            errors.append("group-fixed-evidence:%s" % group)
+    for group in PARKED_GROUPS:
+        row = by_group.get(group)
+        if row is None:
+            errors.append("group-parked-missing:%s" % group)
+            continue
+        if row["Outcome"].strip().lower() != "parked":
+            errors.append("group-outcome:%s" % group)
+        if not row["Dated reason"].strip().startswith(PARKED_DATE):
+            errors.append("group-parked-reason:%s" % group)
+    for group, row in by_group.items():
+        if group == "slow":
+            expected = slow_total
+        elif group == "timeout":
+            expected = timeout
+        else:
+            expected = histogram.get(group)
+        if expected is None:
+            errors.append("group-unknown:%s" % group)
+            continue
+        try:
+            actual = int(row["Histogram count"])
+        except ValueError:
+            errors.append("group-count:%s" % group)
+            continue
+        if actual != expected:
+            errors.append("group-count:%s" % group)
 
 
 def _histogram_errors(text, aggregate, errors):
@@ -247,8 +336,10 @@ def check_statement(text, aggregate, source="docs/compatibility.md"):
     """Return a list of typed error tokens; an empty list means the statement is honest."""
     errors = []
     _identity_errors(text, aggregate, errors)
+    _ladder_errors(text, aggregate, errors)
     _rung_errors(text, aggregate, errors)
     _histogram_errors(text, aggregate, errors)
+    _group_errors(text, aggregate, errors)
     _label_errors(text, errors)
     _method_link_errors(text, source, errors)
     _deferred_errors(text, errors)
@@ -266,6 +357,37 @@ def _good_statement(aggregate):
         for index in range(8))
     histogram = aggregate["first_fault_histogram"]
     hist_rows = "\n".join("| %s | %d |" % (name, count) for name, count in histogram.items())
+    ladder_rows = "\n".join(
+        "| %d | %s | %s |" % (index, rungs[index], PASS_CONDITIONS[index])
+        for index in range(9))
+    slow_total = sum(count for name, count in histogram.items() if name.startswith("slow:"))
+    group_counts = {
+        "silent_audio": histogram.get("silent_audio", 0),
+        "no_input_response": histogram.get("no_input_response", 0),
+        "refusal:unsupported-cartridge": histogram.get("refusal:unsupported-cartridge", 0),
+        "frozen": histogram.get("frozen", 0),
+        "slow": slow_total,
+        "timeout": aggregate["counts"]["timeout"],
+    }
+    group_rows = "\n".join((
+        "| silent_audio | %d | fix | `compat_audio_controls` (authored late-DAC pulse, wave and "
+        "noise carts fail rung 4 before the fix and pass after) plus `audio_late_dac_enable` | - |"
+        % group_counts["silent_audio"],
+        "| no_input_response | %d | fix | `compat_input_controls` (an authored eight-button probe "
+        "cart records the press in SRAM; an authored B-only cart fails the three-button list and "
+        "passes the eight-button list) | - |" % group_counts["no_input_response"],
+        "| refusal:unsupported-cartridge | %d | parked | - | %s: no real cart has been shown to "
+        "move a rung, so the mapper row stays out |"
+        % (group_counts["refusal:unsupported-cartridge"], PARKED_DATE),
+        "| frozen | %d | parked | - | %s: no root cause is named by the histogram; the picture "
+        "stops changing, so this is parked rather than fixed speculatively |"
+        % (group_counts["frozen"], PARKED_DATE),
+        "| slow | %d | parked | - | %s: waits on the owner-directed quiet-window rerun; the first "
+        "sweep ran on an oversubscribed host, so the ten slow singleton entries may be "
+        "environmental |" % (group_counts["slow"], PARKED_DATE),
+        "| timeout | %d | parked | - | %s: re-observe the timeout on the next valid sweep rather "
+        "than fix it speculatively |" % (group_counts["timeout"], PARKED_DATE),
+    ))
     total = sum(histogram.values())
     corpus = aggregate["corpus"]
     build = aggregate["build"]
@@ -281,6 +403,9 @@ def _good_statement(aggregate):
         "These counts were measured before the Phase 38 APU and frame-boundary fixes. The current\n"
         "core is expected to do better on the two fixed groups, but that improvement is not yet\n"
         "measured on the private corpus.\n\n"
+        "## The ladder\n\n"
+        "| Rung | Name | Pass condition |\n"
+        "|---:|---|---|\n%s\n\n"
         "## Rung counts\n\n"
         "| Rung | Name | Highest rung | Passed rung |\n"
         "|---:|---|---:|---:|\n%s\n\n"
@@ -290,6 +415,9 @@ def _good_statement(aggregate):
         "| First-fault class | Carts |\n|---|---:|\n%s\n\n"
         "The histogram has %d carts with a first fault; %d carts reached `sustained` with no\n"
         "reference core (rung 6 skipped) and %d timed out, so %d + %d + %d = %d.\n\n"
+        "## Fixed and parked groups\n\n"
+        "| Group | Histogram count | Outcome | Evidence | Dated reason |\n"
+        "|---|---:|---|---|---|\n%s\n\n"
         "## What this does not establish\n\n"
         "- This is not a hardware-accuracy claim.\n"
         "- This is not an equivalence with any other emulator, including Gambatte.\n"
@@ -307,10 +435,10 @@ def _good_statement(aggregate):
         "When the sweep runs, this statement is regenerated from the new aggregate and the pre-fix\n"
         "label changes. No final-head count is claimed before then.\n"
     ) % (corpus["date"], corpus["cart_count"], corpus["gb_count"], corpus["gbc_count"],
-         build["revision"][:8], build["core_sha256"][:8], rows, hist_rows, total,
+         build["revision"], build["core_sha256"], ladder_rows, rows, hist_rows, total,
          aggregate["counts"]["reference_unavailable"], aggregate["counts"]["timeout"],
          total, aggregate["counts"]["reference_unavailable"],
-         aggregate["counts"]["timeout"], corpus["cart_count"])
+         aggregate["counts"]["timeout"], corpus["cart_count"], group_rows)
 
 
 def self_test(aggregate):
@@ -384,6 +512,24 @@ def self_test(aggregate):
         rejects(good + "\ntitle: Private\n", "privacy-title", "a title key")
         rejects(good + "\n" + "a" * 64 + "\n", "privacy-digest", "an unsalted 64-hex digest")
         rejects(good + "\n" + aggregate["corpus"]["salt_id"] + "\n", "privacy-salt", "the salt")
+
+        rejects(good.replace("| Rung | Name | Pass condition |",
+                             "| Rung | Name | Description |"),
+                "ladder-missing", "the ladder table header removed")
+        rejects(good.replace(PASS_CONDITIONS[4], "audible output"),
+                "ladder-pass-condition:4", "a changed ladder pass condition")
+        rejects(good.replace("| Group | Histogram count | Outcome | Evidence | Dated reason |",
+                             "| Group | Count | Outcome | Evidence | Dated reason |"),
+                "group-missing", "the group table header removed")
+        rejects(good.replace("compat_audio_controls", "an authored control"),
+                "group-fixed-evidence:silent_audio", "a fixed group's evidence removed")
+        rejects(good.replace("2026-12-19: no root cause is named by the histogram",
+                             "no root cause is named by the histogram"),
+                "group-parked-reason:frozen", "a parked group's dated reason removed")
+        rejects(good.replace("| silent_audio | 7 |", "| silent_audio | 6 |"),
+                "group-count:silent_audio", "a changed group histogram count")
+        rejects(good.replace("| silent_audio | 7 | fix |", "| silent_audio | 7 | parked |"),
+                "group-outcome:silent_audio", "a fixed group marked parked")
     except AssertionError as error:
         print("compatibility-statement self-test FAIL %s" % error)
         return 1

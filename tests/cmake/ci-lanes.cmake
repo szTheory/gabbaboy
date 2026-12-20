@@ -276,9 +276,10 @@ gbb_add_ci_lane_test(phase38_groups_live 0 "phase38-groups (pass|live skip)" 30 
 # one mutant per rule (a changed rung count, a missing corpus date or core digest, each required
 # honesty label removed, a percentage, a hardware-parity, Gambatte-equivalence, all-resolved or
 # fully-compatible claim, a boolean pass claim, a sustained-playable claim, the deferred trigger or
-# command removed, the method link removed, and every privacy field); the parsed minimum rejects a
-# dropped control. It reads tests/ and docs/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=26)
+# command removed, the method link removed, every privacy field, and each new ladder/group section
+# removed or changed); the parsed minimum rejects a dropped control. It reads tests/ and docs/ only,
+# so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=33)
 gbb_add_ci_lane_test(compatibility_statement_controls 0 "compatibility-statement self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compatibility-statement.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
