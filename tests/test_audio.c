@@ -946,6 +946,367 @@ static int audio_late_dac_enable(const char *case_name) {
     PASS();
 }
 
+/* ---------- Deferred APU defect cases (Plan 38-06) ----------
+ * Each defect is measured against the Pan Docs rule (pinned at
+ * gbdev/pandocs 0191af06ac49661587dcde3d57a241a626b8df75) in Hz or in emulated
+ * half-dots, never against the previous build's output. */
+
+static void emit_guest_write(uint8_t *program, size_t *length, uint8_t reg,
+                             uint8_t value) {
+    program[(*length)++] = 0x3Eu;
+    program[(*length)++] = value;
+    program[(*length)++] = 0xE0u;
+    program[(*length)++] = reg;
+}
+
+/* Place a long guest program after the cartridge header so its bytes never become
+ * header fields. The jump costs 32 half-dots and is part of the alignment budget. */
+static gbb_instance *load_guest_program(const uint8_t *program, size_t length) {
+    uint8_t *rom = calloc(1u, 32768u);
+    if (rom == NULL || length > 32768u - 0x150u) { free(rom); return NULL; }
+    rom[0x100u] = 0xC3u;
+    rom[0x101u] = 0x50u;
+    rom[0x102u] = 0x01u;
+    memcpy(rom + 0x150u, program, length);
+    fix_checksum(rom);
+    gbb_instance *machine = NULL;
+    if (gbb_create(GBB_PROFILE_DMG_CPU_B, &machine) != GBB_OK ||
+        gbb_load_rom(machine, rom, 32768u) != GBB_OK) {
+        gbb_destroy(machine);
+        machine = NULL;
+    }
+    free(rom);
+    return machine;
+}
+
+static gbb_instance *load_program_observed(const uint8_t *program, size_t length,
+                                           gbb_test_bus_event *events,
+                                           size_t capacity) {
+    gbb_instance *machine = load_guest_program(program, length);
+    if (machine != NULL) gbb_test_observer_set(machine, events, capacity);
+    return machine;
+}
+
+static int capture_machine(gbb_instance *machine, int16_t *pcm, size_t want) {
+    static gbb_audio_frame frames[1024];
+    size_t have = 0u;
+    while (have < want) {
+        size_t emitted = 0u;
+        (void)gbb_run_audio(machine, UINT64_C(100000), frames, 1024u, &emitted);
+        if (emitted == 0u) break;
+        for (size_t i = 0u; i < emitted && have < want; ++i) pcm[have++] = frames[i].left;
+    }
+    return have == want;
+}
+
+static int capture_program(const uint8_t *program, size_t length, int16_t *pcm,
+                           size_t want) {
+    gbb_instance *machine = load_guest_program(program, length);
+    if (machine == NULL) return 0;
+    const int ok = capture_machine(machine, pcm, want);
+    gbb_destroy(machine);
+    return ok;
+}
+
+static int window_swing(const int16_t *pcm, size_t from, size_t to) {
+    int low = 0, high = 0;
+    for (size_t i = from; i < to; ++i) {
+        if (pcm[i] < low) low = pcm[i];
+        if (pcm[i] > high) high = pcm[i];
+    }
+    return high - low;
+}
+
+/* Last index whose preceding 32 samples still carry audible AC content. A stopped
+ * channel's high-pass tail is nearly constant across 32 samples, so this is the
+ * last non-zero AC sample rather than the last non-zero DC residue. */
+static size_t last_active_sample(const int16_t *pcm, size_t from, size_t to) {
+    const size_t span = 32u;
+    size_t last = from;
+    for (size_t i = from; i + span <= to; ++i)
+        if (window_swing(pcm, i, i + span) > 1024) last = i + span;
+    return last;
+}
+
+static size_t sample_of_half_dot(uint64_t half_dots) {
+    return (size_t)((half_dots * UINT64_C(48000)) / UINT64_C(8388608));
+}
+
+/* Pan Docs: extra length clocking decrements the counter when NRx4 is written with
+ * the length-enable edge while the frame sequencer's next step does not clock length.
+ * One length clock is two sequencer steps = 16384 half-dots. The extra-clock guest
+ * writes the edge during step 0 (next step 1 does not clock length); the control
+ * writes during step 1 (next step 2 clocks length) with one fewer loaded length, so
+ * the two stops differ by exactly one length clock. */
+static int audio_dmg_length_clock(const char *case_name) {
+    static int16_t extra[1200], control[1200];
+    uint8_t extra_program[64], control_program[2048];
+    size_t extra_length = 0u, control_length = 0u;
+    const uint8_t base[] = {0x26u, 0x24u, 0x25u, 0x11u, 0x12u, 0x13u, 0x14u};
+    const uint8_t values[] = {0x80u, 0x77u, 0x11u, 0xBCu, 0x70u, 0xDFu, 0x87u};
+    for (size_t i = 0u; i < sizeof(base); ++i)
+        emit_guest_write(extra_program, &extra_length, base[i], values[i]);
+    emit_guest_write(extra_program, &extra_length, 0x14u, 0xC7u); /* edge, step 0 */
+    extra_program[extra_length++] = 0x18u;
+    extra_program[extra_length++] = 0xFEu;
+
+    const uint8_t control_values[] = {0x80u, 0x77u, 0x11u, 0xBDu, 0x70u, 0xDFu, 0x87u};
+    for (size_t i = 0u; i < sizeof(base); ++i)
+        emit_guest_write(control_program, &control_length, base[i], control_values[i]);
+    for (unsigned i = 0u; i < 1000u; ++i) control_program[control_length++] = 0x00u;
+    emit_guest_write(control_program, &control_length, 0x14u, 0xC7u); /* edge, step 1 */
+    control_program[control_length++] = 0x18u;
+    control_program[control_length++] = 0xFEu;
+
+    REQUIRE(capture_program(extra_program, extra_length, extra, 1200u));
+    REQUIRE(capture_program(control_program, control_length, control, 1200u));
+
+    /* Both play before their stop. The extra-clock channel stops near sample 218
+     * (38144 half-dots); the control near sample 312 (54528 half-dots). */
+    REQUIRE(window_swing(extra, 100u, 180u) > 4096);
+    REQUIRE(window_swing(extra, 260u, 300u) < 1024);
+    REQUIRE(window_swing(control, 260u, 300u) > 4096);
+    REQUIRE(window_swing(control, 400u, 480u) < 1024);
+    const size_t extra_last = last_active_sample(extra, 20u, 1200u);
+    const size_t control_last = last_active_sample(control, 20u, 1200u);
+    REQUIRE(extra_last + 64u < control_last);
+    PASS();
+}
+
+/* Pan Docs: (re)triggering CH3 does not refresh the sample buffer, so the previous
+ * sample is emitted first and the first wave-table nibble waits for the waveform to
+ * loop. At power-on the buffer is a digital 0, which maps to a negative wave sample;
+ * the first nibble (15) maps positive. */
+static int audio_wave_first_sample(const char *case_name) {
+    uint8_t program[256];
+    size_t length = 0u;
+    emit_guest_write(program, &length, 0x26u, 0x80u);
+    emit_guest_write(program, &length, 0x24u, 0x77u);
+    emit_guest_write(program, &length, 0x25u, 0x44u); /* wave on both sides */
+    for (uint8_t i = 0u; i < 16u; ++i)
+        emit_guest_write(program, &length, (uint8_t)(0x30u + i),
+                         i < 2u ? 0xF0u : 0x00u); /* nibble 0 and 2 are 15 */
+    emit_guest_write(program, &length, 0x1Au, 0x80u);
+    emit_guest_write(program, &length, 0x1Bu, 0x00u);
+    emit_guest_write(program, &length, 0x1Cu, 0x20u);
+    emit_guest_write(program, &length, 0x1Du, 0x00u);
+    emit_guest_write(program, &length, 0x1Eu, 0x80u);
+    program[length++] = 0x18u;
+    program[length++] = 0xFEu;
+
+    static gbb_test_bus_event events[64];
+    gbb_instance *machine = load_program_observed(program, length, events, 64u);
+    REQUIRE(machine != NULL);
+    static int16_t pcm[800];
+    REQUIRE(capture_machine(machine, pcm, 800u));
+    uint64_t trigger_time = UINT64_MAX;
+    for (size_t i = 0u; i < gbb_test_observer_count(machine); ++i)
+        if (events[i].address == 0xFF1Eu && events[i].access == 2u &&
+            events[i].value == 0x80u)
+            trigger_time = events[i].time_half_dots;
+    gbb_destroy(machine);
+    REQUIRE(trigger_time != UINT64_MAX);
+    const size_t trigger = sample_of_half_dot(trigger_time);
+    REQUIRE(trigger + 200u < 800u);
+
+    int low = 0, high = 0;
+    for (size_t i = trigger + 1u; i < trigger + 40u; ++i) {
+        if (pcm[i] < low) low = pcm[i];
+        if (pcm[i] > high) high = pcm[i];
+    }
+    /* The held digital 0 is a negative step; sample 0 (nibble 0 = 15) would be positive. */
+    REQUIRE(low < -2000);
+    REQUIRE(high < 1000);
+    size_t first_positive = 0u;
+    for (size_t i = trigger; i < trigger + 200u; ++i)
+        if (pcm[i] > 1000) { first_positive = i; break; }
+    /* Nibble 2 arrives after two sample periods (2 * 8192 half-dots ~= 94 samples). */
+    REQUIRE(first_positive >= trigger + 80u);
+    REQUIRE(first_positive <= trigger + 130u);
+    PASS();
+}
+
+/* Pan Docs: a noise clock shift of 14 or 15 leaves the LFSR unclocked. With a
+ * constant LFSR the output is a DC level that the high-pass removes, so there are
+ * no rising crossings after settling. A shift-14/15 core that still clocks the LFSR
+ * toggles at 32 Hz / 16 Hz and produces crossings within a two-second capture. */
+static int audio_noise_shift_14_15(const char *case_name) {
+    static int16_t pcm[96000];
+    static const uint8_t shifts[] = {0xE0u, 0xF0u}; /* shift 14, 15; divisor 0 */
+    for (size_t i = 0u; i < sizeof(shifts); ++i) {
+        uint8_t program[64];
+        size_t length = 0u;
+        emit_guest_write(program, &length, 0x26u, 0x80u);
+        emit_guest_write(program, &length, 0x24u, 0x77u);
+        emit_guest_write(program, &length, 0x25u, 0x88u);
+        emit_guest_write(program, &length, 0x21u, 0xF0u);
+        emit_guest_write(program, &length, 0x22u, shifts[i]);
+        emit_guest_write(program, &length, 0x23u, 0x80u);
+        program[length++] = 0x18u;
+        program[length++] = 0xFEu;
+        REQUIRE(capture_program(program, length, pcm, 96000u));
+        REQUIRE(rising_hz(pcm, 4800u, 96000u) == 0.0);
+        REQUIRE(peak(pcm, 4800u, 96000u) < 64);
+    }
+    PASS();
+}
+
+/* Pan Docs' consistent manual envelope rule: with the envelope in increase mode and
+ * period zero, writing NRx2 with period zero increments the volume by one. A DAC-off
+ * write disables the channel immediately. */
+static int audio_envelope_zombie(const char *case_name) {
+    uint8_t program[8192];
+    size_t length = 0u;
+    emit_guest_write(program, &length, 0x26u, 0x80u);
+    emit_guest_write(program, &length, 0x24u, 0x77u);
+    emit_guest_write(program, &length, 0x25u, 0x11u);
+    emit_guest_write(program, &length, 0x11u, 0x80u);
+    emit_guest_write(program, &length, 0x12u, 0x88u); /* volume 8, increase, period 0 */
+    emit_guest_write(program, &length, 0x13u, 0xDFu);
+    emit_guest_write(program, &length, 0x14u, 0x87u); /* trigger, 2015 */
+    for (unsigned i = 0u; i < 2000u; ++i) program[length++] = 0x00u;
+    emit_guest_write(program, &length, 0x12u, 0x08u); /* manual increment */
+    for (unsigned i = 0u; i < 6000u; ++i) program[length++] = 0x00u;
+    emit_guest_write(program, &length, 0x12u, 0x00u); /* DAC off */
+    program[length++] = 0x18u;
+    program[length++] = 0xFEu;
+
+    static gbb_test_bus_event events[64];
+    gbb_instance *machine = load_program_observed(program, length, events, 64u);
+    REQUIRE(machine != NULL);
+    static int16_t pcm[2400];
+    REQUIRE(capture_machine(machine, pcm, 2400u));
+    uint64_t increment_time = UINT64_MAX, disable_time = UINT64_MAX;
+    for (size_t i = 0u; i < gbb_test_observer_count(machine); ++i) {
+        if (events[i].address != 0xFF12u || events[i].access != 2u) continue;
+        if (events[i].value == 0x08u) increment_time = events[i].time_half_dots;
+        if (events[i].value == 0x00u) disable_time = events[i].time_half_dots;
+    }
+    gbb_destroy(machine);
+    REQUIRE(increment_time != UINT64_MAX && disable_time != UINT64_MAX);
+    const size_t inc = sample_of_half_dot(increment_time);
+    const size_t off = sample_of_half_dot(disable_time);
+    REQUIRE(inc > 40u && inc + 250u < off && off + 1600u < 2400u);
+    const int before = window_swing(pcm, inc - 40u, inc - 5u);
+    const int after = window_swing(pcm, inc + 20u, inc + 160u);
+    printf("# zombie envelope swing before=%d after=%d\n", before, after);
+    REQUIRE(before > 6000);
+    REQUIRE(after > before);   /* one volume step louder */
+    REQUIRE(after > 7000);
+    const int silent = window_swing(pcm, off + 1200u, off + 1500u);
+    REQUIRE(silent < 500);     /* a DAC-off channel adds exactly zero */
+    int max_mag = 0;
+    for (size_t i = 0u; i < 2400u; ++i) {
+        const int mag = pcm[i] < 0 ? -pcm[i] : pcm[i];
+        if (mag > max_mag) max_mag = mag;
+    }
+    REQUIRE(max_mag < INT16_MAX); /* no sustained clipping */
+    PASS();
+}
+
+/* Same-emulated-time serialized-state proof. Each guest exercises one changed path
+ * to exactly 140448 half-dots; a per-case FNV-1a hash of the native state decides
+ * whether a serialized field's evolution changed and a behavior bump is required. */
+#define DEFERRED_STATE_PIN_LENGTH UINT64_C(0x6ab3053abf0e0a67)
+#define DEFERRED_STATE_PIN_WAVE UINT64_C(0xf3bbdd3a685c7063)
+#define DEFERRED_STATE_PIN_NOISE UINT64_C(0x37a9dfc18697db37)
+#define DEFERRED_STATE_PIN_ENVELOPE UINT64_C(0x05d0c5b82941c06a)
+
+static int deferred_state_hash(const uint8_t *program, size_t length,
+                               uint64_t *out) {
+    gbb_instance *machine = load_guest_program(program, length);
+    if (machine == NULL) return 0;
+    static gbb_audio_frame frames[804];
+    size_t count = 0u;
+    const uint64_t elapsed = UINT64_C(140448);
+    const gbb_run_result result = gbb_run_audio(machine, elapsed, frames, 804u, &count);
+    int ok = result.reason == GBB_STOP_BUDGET && result.consumed_half_dots == elapsed;
+    size_t size = 0u;
+    if (ok) ok = gbb_state_size(machine, &size) == GBB_OK;
+    uint8_t *state = ok ? malloc(size) : NULL;
+    if (ok) ok = state != NULL && gbb_save_state(machine, state, size) == GBB_OK;
+    uint64_t hash = UINT64_C(14695981039346656037);
+    if (ok)
+        for (size_t i = 0u; i < size; ++i) {
+            hash ^= state[i];
+            hash *= UINT64_C(1099511628211);
+        }
+    free(state);
+    gbb_destroy(machine);
+    if (ok) *out = hash;
+    return ok;
+}
+
+static int audio_deferred_state_same_time(const char *case_name) {
+    uint8_t length_program[64], wave_program[256], noise_program[64], envelope_program[64];
+    size_t length_length = 0u, wave_length = 0u, noise_length = 0u, envelope_length = 0u;
+    uint64_t hash = 0u;
+
+    /* Length: a 60-count channel still playing at the sample time; the extra clock
+     * leaves it one lower after the fix. */
+    const uint8_t length_regs[] = {0x26u, 0x24u, 0x25u, 0x11u, 0x12u, 0x13u, 0x14u, 0x14u};
+    const uint8_t length_values[] = {0x80u, 0x77u, 0x11u, 0x84u, 0xF0u, 0x00u, 0x80u, 0xC0u};
+    for (size_t i = 0u; i < sizeof(length_regs); ++i)
+        emit_guest_write(length_program, &length_length, length_regs[i], length_values[i]);
+    length_program[length_length++] = 0x00u;
+    length_program[length_length++] = 0x18u;
+    length_program[length_length++] = 0xFEu;
+    REQUIRE(deferred_state_hash(length_program, length_length, &hash));
+    printf("# deferred state length: %016llx\n", (unsigned long long)hash);
+    REQUIRE(hash == DEFERRED_STATE_PIN_LENGTH);
+
+    /* Wave: the held sample buffer is serialized; a DMG direct-RAM core leaves it 0. */
+    emit_guest_write(wave_program, &wave_length, 0x26u, 0x80u);
+    emit_guest_write(wave_program, &wave_length, 0x24u, 0x77u);
+    emit_guest_write(wave_program, &wave_length, 0x25u, 0x44u);
+    for (uint8_t i = 0u; i < 16u; ++i)
+        emit_guest_write(wave_program, &wave_length, (uint8_t)(0x30u + i), 0xFFu);
+    emit_guest_write(wave_program, &wave_length, 0x1Au, 0x80u);
+    emit_guest_write(wave_program, &wave_length, 0x1Bu, 0x00u);
+    emit_guest_write(wave_program, &wave_length, 0x1Cu, 0x20u);
+    emit_guest_write(wave_program, &wave_length, 0x1Du, 0x00u);
+    emit_guest_write(wave_program, &wave_length, 0x1Eu, 0x80u);
+    wave_program[wave_length++] = 0x00u;
+    wave_program[wave_length++] = 0x00u;
+    wave_program[wave_length++] = 0x18u;
+    wave_program[wave_length++] = 0xFEu;
+    REQUIRE(deferred_state_hash(wave_program, wave_length, &hash));
+    printf("# deferred state wave: %016llx\n", (unsigned long long)hash);
+    REQUIRE(hash == DEFERRED_STATE_PIN_WAVE);
+
+    /* Noise: shift 15, so the LFSR receives no clocks after the fix. */
+    emit_guest_write(noise_program, &noise_length, 0x26u, 0x80u);
+    emit_guest_write(noise_program, &noise_length, 0x24u, 0x77u);
+    emit_guest_write(noise_program, &noise_length, 0x25u, 0x88u);
+    emit_guest_write(noise_program, &noise_length, 0x21u, 0xF0u);
+    emit_guest_write(noise_program, &noise_length, 0x22u, 0xF0u);
+    emit_guest_write(noise_program, &noise_length, 0x23u, 0x80u);
+    noise_program[noise_length++] = 0x00u;
+    noise_program[noise_length++] = 0x00u;
+    noise_program[noise_length++] = 0x18u;
+    noise_program[noise_length++] = 0xFEu;
+    REQUIRE(deferred_state_hash(noise_program, noise_length, &hash));
+    printf("# deferred state noise: %016llx\n", (unsigned long long)hash);
+    REQUIRE(hash == DEFERRED_STATE_PIN_NOISE);
+
+    /* Envelope: the manual increment changes the serialized volume at this time. */
+    emit_guest_write(envelope_program, &envelope_length, 0x26u, 0x80u);
+    emit_guest_write(envelope_program, &envelope_length, 0x24u, 0x77u);
+    emit_guest_write(envelope_program, &envelope_length, 0x25u, 0x11u);
+    emit_guest_write(envelope_program, &envelope_length, 0x11u, 0x80u);
+    emit_guest_write(envelope_program, &envelope_length, 0x12u, 0x88u);
+    emit_guest_write(envelope_program, &envelope_length, 0x13u, 0x00u);
+    emit_guest_write(envelope_program, &envelope_length, 0x14u, 0x87u);
+    emit_guest_write(envelope_program, &envelope_length, 0x12u, 0x08u);
+    envelope_program[envelope_length++] = 0x00u;
+    envelope_program[envelope_length++] = 0x18u;
+    envelope_program[envelope_length++] = 0xFEu;
+    REQUIRE(deferred_state_hash(envelope_program, envelope_length, &hash));
+    printf("# deferred state envelope: %016llx\n", (unsigned long long)hash);
+    REQUIRE(hash == DEFERRED_STATE_PIN_ENVELOPE);
+    PASS();
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     const char *case_name = argv[1];
@@ -970,6 +1331,12 @@ int main(int argc, char **argv) {
     if (strcmp(case_name, "audio_late_dac_state_same_time") == 0)
         return audio_late_dac_state_same_time(case_name);
     if (strcmp(case_name, "audio_late_dac_enable") == 0) return audio_late_dac_enable(case_name);
+    if (strcmp(case_name, "audio_dmg_length_clock") == 0) return audio_dmg_length_clock(case_name);
+    if (strcmp(case_name, "audio_wave_first_sample") == 0) return audio_wave_first_sample(case_name);
+    if (strcmp(case_name, "audio_noise_shift_14_15") == 0) return audio_noise_shift_14_15(case_name);
+    if (strcmp(case_name, "audio_envelope_zombie") == 0) return audio_envelope_zombie(case_name);
+    if (strcmp(case_name, "audio_deferred_state_same_time") == 0)
+        return audio_deferred_state_same_time(case_name);
     if (strcmp(case_name, "audio_pitch_pulse1") == 0) return pitch_pulse(case_name, 0u);
     if (strcmp(case_name, "audio_pitch_pulse2") == 0) return pitch_pulse(case_name, 1u);
     if (strcmp(case_name, "audio_pitch_wave") == 0) return audio_pitch_wave(case_name);

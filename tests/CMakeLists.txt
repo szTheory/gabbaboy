@@ -687,8 +687,16 @@ foreach(case tracer capacity signal fractional_edges boundary_edges partition fi
              rounding saturation api_edges volume full_mix_state
              pitch_pulse1 pitch_pulse2 pitch_wave pitch_noise pitch_rewrite pitch_sweep
              trigger_phase sweep_period sweep_zero_shift model_highpass post_boot_routing
-             late_dac_state_same_time late_dac_enable)
+             late_dac_state_same_time late_dac_enable deferred_state_same_time)
   add_test(NAME audio_${case} COMMAND test_audio audio_${case})
+endforeach()
+
+# Plan 38-06 Task 1: the four deferred-defect cases must fail on the unmodified core.
+# WILL_FAIL is removed in Task 2 once the fixes land; audio_deferred_state_same_time
+# must pass with its pre-fix pins and is therefore not inverted.
+foreach(case dmg_length_clock wave_first_sample noise_shift_14_15 envelope_zombie)
+  add_test(NAME audio_${case} COMMAND test_audio audio_${case})
+  set_tests_properties(audio_${case} PROPERTIES WILL_FAIL TRUE)
 endforeach()
 
 add_test(NAME audio_step_table COMMAND "${Python3_EXECUTABLE}" -I

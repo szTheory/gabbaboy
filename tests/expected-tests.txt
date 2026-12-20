@@ -2143,3 +2143,8 @@ compat_deck_controls
 phase38_groups_controls
 audio_late_dac_state_same_time
 audio_late_dac_enable
+audio_dmg_length_clock
+audio_wave_first_sample
+audio_noise_shift_14_15
+audio_envelope_zombie
+audio_deferred_state_same_time

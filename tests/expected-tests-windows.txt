@@ -166,6 +166,9 @@ asan_shard_union_controls
 audio_api_edges
 audio_boundary_edges
 audio_capacity
+audio_deferred_state_same_time
+audio_dmg_length_clock
+audio_envelope_zombie
 audio_filter
 audio_fractional_edges
 audio_full_mix_state
@@ -173,6 +176,7 @@ audio_late_dac_enable
 audio_late_dac_state_same_time
 audio_model_highpass
 audio_no_alloc
+audio_noise_shift_14_15
 audio_partition
 audio_pitch_noise
 audio_pitch_pulse1
@@ -190,6 +194,7 @@ audio_sweep_zero_shift
 audio_tracer
 audio_trigger_phase
 audio_volume
+audio_wave_first_sample
 banking_bus_conflict_cgb_pin
 banking_cgb_diverges_from_flat
 banking_dma_cart_ram
