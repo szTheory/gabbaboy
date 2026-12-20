@@ -4,14 +4,17 @@
 `38-GROUPS.md` names at most three fix groups, each with at most two plan ids, and parks the
 remaining first-fault classes with a dated reason. This pure checker parses the group table and
 returns named errors; it also enforces the privacy vocabulary (no cart filename, home path,
-rom_sha256 key, title field or private-corpus path). The self-test accepts one good fixture and
-rejects one mutant per rule.
+rom_sha256 key, title field or private-corpus path). With `--sweep` it also requires the fixed
+groups to be the sweep's dominant classes in rank order. The `--check` output reports the addressed
+groups (rows that name a plan, fixed or diagnosed-parked) separately from the fixed groups, so the
+"three addressed, two fixed" evidence matches the document. The self-test accepts one good fixture
+and rejects one mutant per rule.
 
 Usage:
-  verify-phase38-groups.py --check PATH
+  verify-phase38-groups.py --check PATH [--sweep tests/data/compat/first-sweep.json]
   verify-phase38-groups.py --self-test
 """
-import argparse, re, sys
+import argparse, json, re, sys
 
 COLUMNS = ("group", "histogram count", "plan(s)", "outcome", "evidence", "dated reason")
 PLAN_RE = re.compile(r"\b38-\d{2}\b")
@@ -67,12 +70,46 @@ def parse_table(text):
     raise GroupsError("no group table with the required columns")
 
 
-def check_groups(text):
-    """Return (errors, fixed_group_count); an empty error list means the document is valid."""
+def _rank_order_errors(fixed, gate):
+    """The fixed groups are the histogram's dominant classes, in rank order.
+
+    `gate` is the `phase38_gate` record from the committed sweep (`dominant_class` and `second`).
+    When it is absent only the non-increasing histogram count order is checked.
+    """
+    errors = []
+    if not fixed:
+        return errors
+    names = [row["group"] for row in fixed]
+    if gate:
+        dominant = gate.get("dominant_class")
+        second = gate.get("second")
+        if dominant and names[0] != dominant:
+            errors.append("rank-order:first:%s!=%s" % (names[0], dominant))
+        if second and len(names) > 1 and names[1] != second:
+            errors.append("rank-order:second:%s!=%s" % (names[1], second))
+    counts = []
+    for row in fixed:
+        try:
+            counts.append(int(row["histogram count"]))
+        except ValueError:
+            errors.append("bad-histogram-count:%s" % row["group"])
+    for index in range(1, len(counts)):
+        if counts[index] > counts[index - 1]:
+            errors.append("rank-order:count:%s>%s" % (fixed[index]["group"], fixed[index - 1]["group"]))
+    return errors
+
+
+def check_groups(text, gate=None):
+    """Return (errors, addressed_count, fixed_count); an empty error list means the document is valid.
+
+    `addressed_count` counts rows that name a plan (fixed or parked-with-diagnosis); `fixed_count`
+    counts the fixed rows. The two differ because a diagnosed refusal group is parked, not fixed.
+    """
     rows = parse_table(text)
     errors = []
     fixed = [row for row in rows if row["outcome"].lower() == "fix"]
     parked = [row for row in rows if row["outcome"].lower() == "parked"]
+    addressed = [row for row in rows if PLAN_RE.search(row["plan(s)"])]
     for row in rows:
         if row["outcome"].lower() not in ("fix", "parked"):
             errors.append("unknown-outcome:%s" % row["group"])
@@ -103,6 +140,7 @@ def check_groups(text):
             errors.append("group3-missing-salted-id")
         if not RUNG_MOVE_RE.search(row["evidence"]):
             errors.append("group3-missing-rung-move")
+    errors.extend(_rank_order_errors(fixed, gate))
     # Privacy vocabulary over the whole document.
     if CART_FILE_RE.search(text):
         errors.append("cart-filename")
@@ -114,7 +152,7 @@ def check_groups(text):
         errors.append("title-field")
     if CORPUS_PATH_RE.search(text) or CORPUS_KEY_RE.search(text):
         errors.append("private-corpus-path")
-    return errors, len(fixed)
+    return errors, len(addressed), len(fixed)
 
 
 GOOD = """# Phase 38 groups
@@ -128,6 +166,9 @@ GOOD = """# Phase 38 groups
 | slow | 10 | - | parked | - | 2026-12-19: waits on the quiet-window rerun |
 | timeout | 1 | - | parked | - | 2026-12-19: re-observe on the next valid sweep |
 """
+
+# The `phase38_gate` record from the committed first-sweep.json names the dominant classes.
+GOOD_GATE = {"dominant_class": "silent_audio", "second": "no_input_response"}
 
 
 def _mutant(old, new):
@@ -143,17 +184,18 @@ def self_test():
             raise AssertionError(message)
         controls += 1
 
-    def rejects(text, expected, label):
+    def rejects(text, expected, label, gate=None):
         nonlocal controls
-        errors, _ = check_groups(text)
+        errors, _, _ = check_groups(text, gate)
         if not any(error.startswith(expected) for error in errors):
             raise AssertionError("%s not rejected: %s" % (label, errors))
         controls += 1
 
     try:
-        errors, groups = check_groups(GOOD)
+        errors, addressed, fixed = check_groups(GOOD, GOOD_GATE)
         require(not errors, "the good fixture was rejected: %s" % errors)
-        require(groups == 2, "the good fixture reported groups=%r" % groups)
+        require(addressed == 3 and fixed == 2,
+                "the good fixture reported addressed=%r fixed=%r" % (addressed, fixed))
 
         fourth = GOOD + ("| extra_one | 1 | 38-05 | fix | `compat_x_controls` | - |\n"
                          "| extra_two | 1 | 38-06 | fix | `compat_y_controls` | - |\n")
@@ -201,6 +243,17 @@ def self_test():
         rejects(group3_undated, "undated-park:refusal:unsupported-cartridge",
                 "a parked group three with no date")
 
+        # Rank order: the fixed groups must be the gate's dominant classes, in rank order.
+        swapped = _mutant(
+            "| silent_audio | 7 | 38-02 | fix | `compat_audio_controls` | - |\n"
+            "| no_input_response | 5 | 38-03 | fix | `compat_input_controls` | - |",
+            "| no_input_response | 5 | 38-03 | fix | `compat_input_controls` | - |\n"
+            "| silent_audio | 7 | 38-02 | fix | `compat_audio_controls` | - |")
+        rejects(swapped, "rank-order:first", "a fixed group out of dominant rank", GOOD_GATE)
+        out_of_order = _mutant("| silent_audio | 7 | 38-02 |",
+                               "| silent_audio | 4 | 38-02 |")
+        rejects(out_of_order, "rank-order:count", "a fixed group with an out-of-order count", GOOD_GATE)
+
         try:
             check_groups("no table here\n")
         except GroupsError:
@@ -220,18 +273,27 @@ def main(argv=None):
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--check", metavar="PATH")
     modes.add_argument("--self-test", action="store_true")
+    parser.add_argument("--sweep", metavar="PATH",
+                        help="committed first-sweep.json whose phase38_gate pins the rank order")
     args = parser.parse_args(argv)
     try:
         if args.self_test:
             return self_test()
+        gate = None
+        if args.sweep:
+            with open(args.sweep, "r", encoding="utf-8") as handle:
+                gate = json.load(handle).get("phase38_gate")
+            if not isinstance(gate, dict):
+                print("phase38-groups-invalid: the sweep has no phase38_gate record", file=sys.stderr)
+                return 2
         with open(args.check, "r", encoding="utf-8") as handle:
             text = handle.read()
-        errors, groups = check_groups(text)
+        errors, addressed, fixed = check_groups(text, gate)
         for error in errors:
             print("phase38-groups-invalid: %s" % error)
         if errors:
             return 1
-        print("phase38-groups pass groups=%d" % groups)
+        print("phase38-groups pass groups=%d fixed=%d" % (addressed, fixed))
         return 0
     except GroupsError as error:
         print("phase38-groups-malformed: %s" % error, file=sys.stderr)
