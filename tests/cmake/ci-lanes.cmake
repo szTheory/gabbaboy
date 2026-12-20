@@ -272,6 +272,27 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 gbb_add_ci_lane_test(phase38_groups_live 0 "phase38-groups (pass|live skip)" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --check-live)
 
+# REL-01: the published compatibility statement. The self-test accepts one positive twin and rejects
+# one mutant per rule (a changed rung count, a missing corpus date or core digest, each required
+# honesty label removed, a percentage, a hardware-parity, Gambatte-equivalence, all-resolved or
+# fully-compatible claim, a boolean pass claim, a sustained-playable claim, the deferred trigger or
+# command removed, the method link removed, and every privacy field); the parsed minimum rejects a
+# dropped control. It reads tests/ and docs/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=26)
+gbb_add_ci_lane_test(compatibility_statement_controls 0 "compatibility-statement self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compatibility-statement.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# REL-01: the statement is a projection of the committed aggregate. The checker requires every
+# highest/passed rung count, the corpus date and size, the build and core digest prefixes and the
+# histogram invariant to match tests/data/compat/first-sweep.json; the parsed minimum pins the
+# 42-cart corpus so a truncated or stale aggregate cannot pass.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=carts -DGBB_EXPECT_MIN_VALUE=42)
+gbb_add_ci_lane_test(compatibility_statement 0 "compatibility-statement pass carts=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compatibility-statement.py" --check
+  "${PROJECT_SOURCE_DIR}/docs/compatibility.md")
+set(GBB_CI_LANE_EXTRA_ARGS)
+
 # LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
 # in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the
 # outside-repo allowance; the parsed minimum rejects a dropped control. It reads tests/ only, so

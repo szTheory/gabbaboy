@@ -878,6 +878,8 @@ compat_report_controls
 compat_report_first_sweep
 compat_report_selftest_fixture
 compat_sweep_controls
+compatibility_statement
+compatibility_statement_controls
 concurrent_independent_instances
 continuation_guest_mbc2
 continuation_guest_mbc3_rtc
