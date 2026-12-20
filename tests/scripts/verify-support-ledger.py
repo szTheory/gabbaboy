@@ -587,7 +587,7 @@ def _count_receipt_cases(observations: list[dict]) -> dict:
 def validate_data_v2(data: dict, expected_version: str, expected_case_count: int = V2_REQUIRED_CASES) -> None:
     if type(data) is not dict or type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         fail("unsupported ledger schema")
-    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.[012])", expected_version) or
+    if (not re.fullmatch(r"(?:0\.[2345]\.[0-9]+|0\.6\.[012]|0\.7\.0)", expected_version) or
             data.get("version") != expected_version):
         fail("v0.2/v0.3/v0.4/v0.5/v0.6 ledger version/profile identity is missing or unstable")
     game = data.get("game_evidence")
@@ -1499,6 +1499,29 @@ def render_v062_ledger(data: dict, disclosure: dict | None = None) -> str:
                                           "\n".join(V05_SCOPE_PARAGRAPHS) + "\n\n" + "\n".join(V062_SCOPE_PARAGRAPHS))
 
 
+# v0.7.0 keeps the v0.6.2 package and correction scope and states the measured playability qualification basis.
+V070_COMPATIBILITY_SENTENCE = ("The v0.7.0 compatibility statement at docs/compatibility.md is a labelled sample of "
+                               "the committed 2026-12-19 corpus, measured before the Phase 38 APU and frame-boundary "
+                               "fixes.")
+V070_SCOPE_PARAGRAPHS = V062_SCOPE_PARAGRAPHS + (
+    "## v0.7.0 playability qualification",
+    "",
+    V070_COMPATIBILITY_SENTENCE,
+    "",
+)
+
+
+def render_v070_ledger(data: dict, disclosure: dict | None = None) -> str:
+    """Render the inherited v0.6.2 scope and the v0.7.0 playability qualification."""
+    if data.get("version") != "0.7.0":
+        fail("v0.7.0 renderer requires the exact v0.7.0 ledger")
+    if disclosure is None:
+        disclosure = load_disclosure(ROOT)
+    rendered = render_v2_ledger(data, disclosure)
+    return insert_scope_before_disclosure(rendered, data["version"], disclosure,
+                                          "\n".join(V05_SCOPE_PARAGRAPHS) + "\n\n" + "\n".join(V070_SCOPE_PARAGRAPHS))
+
+
 def self_test_v06_renderer() -> None:
     """Exercise the v0.6 renderers in memory, preserving exact historical output and refusing nearby claim mutations."""
     disclosure = load_disclosure(ROOT)
@@ -1554,9 +1577,17 @@ def self_test_v06_renderer() -> None:
     reject("omitted-sprite-correction",
            corrected062.replace(V062_SPRITE_SENTENCE.encode("utf-8"), b"", 1),
            "ledger-not-generated", "0.6.2")
-    if controls != 4:
-        fail("v0.6 renderer controls did not run all four rejection cases")
-    print("support ledger v0.6 renderer self-test passed: positive=" + str(3 + historical) +
+    successor070 = copy.deepcopy(v05_data)
+    successor070["version"] = "0.7.0"
+    validate_data_v2(successor070, "0.7.0")
+    corrected070 = render_v070_ledger(successor070, disclosure).encode("utf-8")
+    require_generated(corrected070, "synthetic in-memory v0.7.0 ledger", "0.7.0", disclosure)
+    reject("omitted-compatibility-scope",
+           corrected070.replace(V070_COMPATIBILITY_SENTENCE.encode("utf-8"), b"", 1),
+           "ledger-not-generated", "0.7.0")
+    if controls != 5:
+        fail("v0.6 renderer controls did not run all five rejection cases")
+    print("support ledger v0.6 renderer self-test passed: positive=" + str(4 + historical) +
           " rejected_controls=" + str(controls))
 
 
@@ -1613,6 +1644,8 @@ def write_generated_ledger(data: dict, root: pathlib.Path, output: pathlib.Path 
         target.write_bytes(render_v061_ledger(data, load_disclosure(root)).encode("utf-8"))
     elif data["version"] == "0.6.2":
         target.write_bytes(render_v062_ledger(data, load_disclosure(root)).encode("utf-8"))
+    elif data["version"] == "0.7.0":
+        target.write_bytes(render_v070_ledger(data, load_disclosure(root)).encode("utf-8"))
     else:
         target.write_bytes(render_v2_ledger(data).encode("utf-8"))
     return target
@@ -4045,6 +4078,9 @@ def require_generated(raw: bytes, label: str, version: str, disclosure: dict,
     elif version == "0.6.2":
         validate_v05_visible_disclosures(raw)
         generated = render_v062_ledger(data, disclosure).encode("utf-8")
+    elif version == "0.7.0":
+        validate_v05_visible_disclosures(raw)
+        generated = render_v070_ledger(data, disclosure).encode("utf-8")
     else:
         generated = render_v2_ledger(data, disclosure).encode("utf-8")
     if generated != raw:
