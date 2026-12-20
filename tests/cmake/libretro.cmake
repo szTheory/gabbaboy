@@ -193,9 +193,16 @@ gbb_libretro_adapter_mutant(drop_state_stop
   [=[game.stopped = false;]=]
   state_stop_timing wake state_stop_timing_first_restored_edge_wakes)
 gbb_libretro_adapter_mutant(drop_state_frame_debt
-  [=[game.frame_debt = state_read_u32_le(bytes + 8u);]=]
-  [=[game.frame_debt = 0;]=]
+  [=[    game.frame_debt = bytes[4] == 1u
+        ? (int64_t)state_read_u32_le(bytes + 8u)
+        : (int64_t)state_read_i32_le(bytes + 8u);]=]
+  [=[    game.frame_debt = 0;]=]
   state_stop_timing debt state_stop_timing_frame_debt_applied)
+# A signed version-2 debt clamped at zero must lose the negative repayment on the next run.
+gbb_libretro_adapter_mutant(debt_signed
+  [=[    const uint64_t budget = (uint64_t)((int64_t)FRAME_TICKS + game.frame_debt + LONGEST_STEP_TICKS);]=]
+  [=[    const uint64_t budget = (uint64_t)((int64_t)FRAME_TICKS + (game.frame_debt < 0 ? 0 : game.frame_debt) + LONGEST_STEP_TICKS);]=]
+  state_stop_timing debt_signed state_stop_timing_frame_debt_applied)
 gbb_libretro_adapter_mutant(keep_state_fatal
   [=[game.force_input_resend = true;
     game.fatal = false;]=]
@@ -215,8 +222,9 @@ gbb_libretro_adapter_mutant(allow_long_state
 
 # The CRC-valid debt boundary must be checked before native load or rendering.
 gbb_libretro_adapter_mutant(allow_invalid_wrapper_debt
-  [=[state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT]=]
-  [=[false]=]
+  [=[    } else if (state_read_i32_le(bytes + 8u) < -STATE_DEBT_LIMIT ||
+               state_read_i32_le(bytes + 8u) > STATE_DEBT_LIMIT) {]=]
+  [=[    } else if (false) {]=]
   state_live_refusal "" state_live_refusal_wrapper_debt_rejected)
 
 # A refusal must leave the frontend's deferred .srm/.rtc import pending, while a success cancels it.

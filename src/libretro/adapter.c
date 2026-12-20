@@ -14,7 +14,7 @@
 /* LONGEST_STEP_TICKS: CALL, the longest SM83 instruction, takes six machine cycles of 8 half-dots. */
 enum { WIDTH = 160, HEIGHT = 144, FRAME_TICKS = 140448, LONGEST_STEP_TICKS = 48, AUDIO_CAPACITY = 1024 };
 enum { RTC_STAMP_SIZE = 8, RTC_REGION_SIZE = GBB_RTC_BLOCK_SIZE + RTC_STAMP_SIZE };
-enum { STATE_ENVELOPE_SIZE = 20, STATE_ENVELOPE_VERSION = 1, STATE_DEBT_LIMIT = LONGEST_STEP_TICKS };
+enum { STATE_ENVELOPE_SIZE = 20, STATE_ENVELOPE_VERSION = 2, STATE_DEBT_LIMIT = LONGEST_STEP_TICKS };
 static const uint64_t STATE_SILENCE_CARRY_LIMIT = UINT64_C(8388608);
 static const int64_t EARLIEST_RTC_STAMP = INT64_C(946684800);
 
@@ -52,8 +52,8 @@ static struct {
     bool lockup_reported;
     bool force_input_resend;
     unsigned buttons;
-    uint64_t frame_debt;
     uint64_t silence_carry;
+    int64_t frame_debt;
     uint32_t pixels[WIDTH * HEIGHT];
 } game;
 static bool joypad_enabled = true;
@@ -203,6 +203,15 @@ static uint32_t state_read_u32_le(const uint8_t bytes[4])
            ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
+/* Two's-complement little-endian int32 without an implementation-defined uint32 cast. */
+static int32_t state_read_i32_le(const uint8_t bytes[4])
+{
+    const uint32_t raw = state_read_u32_le(bytes);
+    if (raw <= (uint32_t)INT32_MAX)
+        return (int32_t)raw;
+    return -(int32_t)(UINT32_MAX - raw) - 1;
+}
+
 static void state_write_u32_le(uint8_t bytes[4], uint32_t value)
 {
     for (unsigned i = 0; i < 4u; ++i)
@@ -219,10 +228,20 @@ static bool state_lifetime_ready(void)
 static bool state_header_valid(const uint8_t bytes[STATE_ENVELOPE_SIZE])
 {
     static const uint8_t magic[4] = {'G', 'B', 'L', 'R'};
-    if (memcmp(bytes, magic, sizeof(magic)) != 0 || bytes[4] != STATE_ENVELOPE_VERSION ||
-        (bytes[5] & 0xFCu) != 0u || bytes[7] != 0u ||
-        state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT ||
-        state_read_u32_le(bytes + 12u) >= STATE_SILENCE_CARRY_LIMIT)
+    if (memcmp(bytes, magic, sizeof(magic)) != 0 ||
+        (bytes[4] != 1u && bytes[4] != 2u) ||
+        (bytes[5] & 0xFCu) != 0u || bytes[7] != 0u)
+        return false;
+    /* Version 1 stored an unsigned 0..48 debt; version 2 stores a signed int32 in [-48, 48].
+     * The version byte is the only thing that says which encoding the bytes use. */
+    if (bytes[4] == 1u) {
+        if (state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT)
+            return false;
+    } else if (state_read_i32_le(bytes + 8u) < -STATE_DEBT_LIMIT ||
+               state_read_i32_le(bytes + 8u) > STATE_DEBT_LIMIT) {
+        return false;
+    }
+    if (state_read_u32_le(bytes + 12u) >= STATE_SILENCE_CARRY_LIMIT)
         return false;
     return state_read_u32_le(bytes + 16u) == state_crc32_iso_hdlc_header(bytes);
 }
@@ -825,7 +844,7 @@ static bool fatal_reason(const gbb_run_result *result, size_t frames)
 static void run_frame(void)
 {
     gbb_audio_frame frames[AUDIO_CAPACITY];
-    const uint64_t budget = FRAME_TICKS + game.frame_debt + LONGEST_STEP_TICKS;
+    const uint64_t budget = (uint64_t)((int64_t)FRAME_TICKS + game.frame_debt + LONGEST_STEP_TICKS);
     uint64_t used = 0;
     unsigned idle_passes = 0;
 
@@ -865,10 +884,15 @@ static void run_frame(void)
     }
 
     /* The debt is measured against the frame target without the instruction slack: a completed frame
-     * that overshot carries a short repayment into the next call. Only one instruction's tail is
-     * carried; a larger shortfall is dropped, not accumulated. */
-    const int64_t left = (int64_t)FRAME_TICKS + (int64_t)game.frame_debt - (int64_t)used;
-    game.frame_debt = left >= 0 && left <= LONGEST_STEP_TICKS ? (uint64_t)left : 0;
+     * that overshot carries a short repayment into the next call. A shortfall larger than one
+     * instruction is dropped; an overshoot larger than one instruction is clamped to the bound. */
+    const int64_t left = (int64_t)FRAME_TICKS + game.frame_debt - (int64_t)used;
+    if (left < -LONGEST_STEP_TICKS)
+        game.frame_debt = -LONGEST_STEP_TICKS;
+    else if (left > LONGEST_STEP_TICKS)
+        game.frame_debt = 0;
+    else
+        game.frame_debt = left;
 }
 
 void retro_run(void)
@@ -970,8 +994,8 @@ size_t retro_serialize_size(void)
 bool retro_serialize(void *data, size_t len)
 {
     if (!state_lifetime_ready() || data == NULL || len < game.state_size ||
-        game.frame_debt > STATE_DEBT_LIMIT || game.silence_carry >= STATE_SILENCE_CARRY_LIMIT ||
-        game.buttons > UINT8_MAX)
+        game.frame_debt < -STATE_DEBT_LIMIT || game.frame_debt > STATE_DEBT_LIMIT ||
+        game.silence_carry >= STATE_SILENCE_CARRY_LIMIT || game.buttons > UINT8_MAX)
         return false;
 
     reconcile_state_writeback();
@@ -990,7 +1014,7 @@ bool retro_serialize(void *data, size_t len)
     header[4] = STATE_ENVELOPE_VERSION;
     header[5] = (uint8_t)((game.stopped ? 1u : 0u) | (game.lockup_reported ? 2u : 0u));
     header[6] = (uint8_t)game.buttons;
-    state_write_u32_le(header + 8u, (uint32_t)game.frame_debt);
+    state_write_u32_le(header + 8u, (uint32_t)(int32_t)game.frame_debt);
     state_write_u32_le(header + 12u, (uint32_t)game.silence_carry);
     state_write_u32_le(header + 16u, state_crc32_iso_hdlc_header(header));
     memcpy(output, header, sizeof(header));
@@ -1022,7 +1046,9 @@ bool retro_unserialize(const void *data, size_t len)
     game.stopped = (bytes[5] & 1u) != 0u;
     game.lockup_reported = (bytes[5] & 2u) != 0u;
     game.buttons = bytes[6];
-    game.frame_debt = state_read_u32_le(bytes + 8u);
+    game.frame_debt = bytes[4] == 1u
+        ? (int64_t)state_read_u32_le(bytes + 8u)
+        : (int64_t)state_read_i32_le(bytes + 8u);
     game.silence_carry = state_read_u32_le(bytes + 12u);
     game.force_input_resend = true;
     game.fatal = false;
