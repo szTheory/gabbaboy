@@ -20,10 +20,6 @@ Contract:
   that platform never builds. That lane passes the flag and unregistered rows are counted as
   partial_rows_skipped instead of stale. Every other rule (budget, ceiling, expiry, ratchet, refs) still applies,
   and the authoritative lane (the native-linux CI step, which runs without the flag) still rejects stale rows.
-* tests/ci/test-budget-conditional names tests registered only when a build option is enabled. A row for one
-  of them is validated against the inventory that registers it; in a build without that option it is counted
-  as conditional_rows_skipped instead of stale, so the main and `changes` inventories do not reject the
-  libretro-lane rows. Any unregistered row not on that list is still stale. ``--conditional PATH`` overrides.
 * ``--base REV`` also reads the allowlist at REV (absent there means first seeding), rejects a raised
   ceiling, and resolves every row's ref at REV only: a LESSONS heading token, a DECISIONS D-NNN id or a
   plan id whose PLAN.md path exists at REV. A ref added only in the head commit does not resolve, so a PR
@@ -56,9 +52,6 @@ if not __debug__ or sys.flags.optimize:
 
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWLIST_REL = "tests/ci/test-budget-allowlist"
-# Tests registered only when a build option is enabled. A row for one of these is validated against the
-# inventory that registers it and skipped (counted, never silently dropped) in a build that does not.
-CONDITIONAL_REL = "tests/ci/test-budget-conditional"
 BASE_LIMIT_SECONDS = 60
 SANITIZER_SCALE = 3
 SLOWEST_COUNT = 10
@@ -171,26 +164,14 @@ class BaseView:
         return re.search(rf"^### {re.escape(ref)} /", self._lessons, re.MULTILINE) is not None
 
 
-def read_conditional(path: Path) -> set[str]:
-    """Read the build-option-only test names: one per line, ``#`` comments allowed."""
-    names: set[str] = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        name = line.split("#", 1)[0].strip()
-        if name:
-            names.add(name)
-    return names
-
-
 def evaluate(tests: dict[str, float | None], rows: dict[str, Row], *, player_on: bool,
              project_minor: tuple[int, int], base: BaseView | None,
-             base_rows: dict[str, Row] | None, partial: bool = False,
-             conditional: frozenset[str] = frozenset()) -> tuple[list[str], int, int, int]:
-    """Return (findings, player_rows_skipped, partial_rows_skipped, conditional_rows_skipped). ``tests`` maps
-    name to effective base TIMEOUT or None."""
+             base_rows: dict[str, Row] | None, partial: bool = False) -> tuple[list[str], int, int]:
+    """Return (findings, player_rows_skipped, partial_rows_skipped). ``tests`` maps name to effective base
+    TIMEOUT or None."""
     findings: list[str] = []
     skipped = 0
     partial_skipped = 0
-    conditional_skipped = 0
     for name in sorted(tests):
         timeout = tests[name]
         row = rows.get(name)
@@ -206,8 +187,6 @@ def evaluate(tests: dict[str, float | None], rows: dict[str, Row], *, player_on:
         if name not in tests:
             if name.startswith("player_") and not player_on:
                 skipped += 1
-            elif name in conditional:
-                conditional_skipped += 1
             elif partial:
                 partial_skipped += 1
             else:
@@ -227,7 +206,7 @@ def evaluate(tests: dict[str, float | None], rows: dict[str, Row], *, player_on:
             if any(row.ref == other.ref for other in base_rows.values()):
                 findings.append(f"REJECT new-row-ref-reused: {name} is new relative to the base and cites {row.ref}, "
                                 "which already backs a base row; a new row cites its own reference")
-    return findings, skipped, partial_skipped, conditional_skipped
+    return findings, skipped, partial_skipped
 
 
 def read_cache(build_dir: Path) -> dict[str, str]:
@@ -272,7 +251,7 @@ def load_tests(json_text: str, scale: int) -> dict[str, float | None]:
 
 
 def run_check(build_dir: Path, base_rev: str | None, repo: Path, allowlist_path: Path, ctest: str,
-              partial: bool = False, conditional_path: Path | None = None) -> int:
+              partial: bool = False) -> int:
     cache = read_cache(build_dir)
     scale = SANITIZER_SCALE if truthy(cache.get("GABBABOY_ENABLE_SANITIZERS")) else 1
     listed = subprocess.run([ctest, "--test-dir", str(build_dir), "--show-only=json-v1"],
@@ -294,14 +273,8 @@ def run_check(build_dir: Path, base_rev: str | None, repo: Path, allowlist_path:
         base = BaseView(repo, base_rev)
         base_text = base.allowlist()
         base_rows = parse_allowlist(base_text, []) if base_text is not None else None
-    conditional: set[str] = set()
-    conditional_file = conditional_path or (repo / CONDITIONAL_REL)
-    if conditional_file.is_file():
-        conditional = read_conditional(conditional_file)
-    more, skipped, partial_skipped, conditional_skipped = evaluate(
-        tests, rows, player_on=truthy(cache.get("GABBABOY_BUILD_PLAYER")),
-        project_minor=project_minor_from(repo), base=base, base_rows=base_rows, partial=partial,
-        conditional=frozenset(conditional))
+    more, skipped, partial_skipped = evaluate(tests, rows, player_on=truthy(cache.get("GABBABOY_BUILD_PLAYER")),
+                             project_minor=project_minor_from(repo), base=base, base_rows=base_rows, partial=partial)
     findings.extend(more)
     slowest = sorted(((t, n) for n, t in tests.items() if t is not None), key=lambda p: (-p[0], p[1]))
     print("slowest:")
@@ -313,7 +286,6 @@ def run_check(build_dir: Path, base_rev: str | None, repo: Path, allowlist_path:
         return 1
     extra = f" player_rows_skipped={skipped}" if skipped else ""
     extra += f" partial_rows_skipped={partial_skipped}" if partial_skipped else ""
-    extra += f" conditional_rows_skipped={conditional_skipped}" if conditional_skipped else ""
     print(f"test-budget pass tests={len(tests)} allowlisted={len(rows)}{extra}")
     return 0
 
@@ -335,10 +307,9 @@ def self_test() -> int:
         assert match
         return Row(name, ceiling, (int(match.group(1)), int(match.group(2))), ref, "shrink when split")
 
-    def judge(tests, rows, *, player_on=False, base=None, base_rows=None, minor=(0, 2), partial=False,
-              conditional=frozenset()):
+    def judge(tests, rows, *, player_on=False, base=None, base_rows=None, minor=(0, 2), partial=False):
         return evaluate(tests, {r.name: r for r in rows}, player_on=player_on, project_minor=minor,
-                        base=base, base_rows=base_rows, partial=partial, conditional=conditional)
+                        base=base, base_rows=base_rows, partial=partial)
 
     # Budget boundary: exactly 60 passes, 61 without a row fails.
     expect("clean", judge({"a": 30.0, "b": 60.0}, [])[0], None)
@@ -355,32 +326,19 @@ def self_test() -> int:
     expect("not expired", judge({"a": 120.0}, [row("a", expires="0.3")])[0], None)
     expect("expired below version", judge({"a": 120.0}, [row("a", expires="0.1")])[0], "row-expired")
     # Player scope: skipped when OFF, stale when ON.
-    findings, skipped, _, _ = judge({"a": 30.0}, [row("player_x")], player_on=False)
+    findings, skipped, _ = judge({"a": 30.0}, [row("player_x")], player_on=False)
     expect("player off", findings, None)
     assert skipped == 1
     expect("player on", judge({"a": 30.0}, [row("player_x")], player_on=True)[0], "stale-row")
     # Partial inventory (Windows lane): an unregistered row is skipped and counted, not stale; the flag off keeps
     # the authoritative rejection (negative control), and every other rule still fires on a partial inventory.
-    findings, _, partial_skipped, _ = judge({"a": 30.0}, [row("gone")], partial=True)
+    findings, _, partial_skipped = judge({"a": 30.0}, [row("gone")], partial=True)
     expect("partial skips unregistered", findings, None)
     assert partial_skipped == 1
     expect("authoritative still stale", judge({"a": 30.0}, [row("gone")], partial=False)[0], "stale-row")
     expect("partial still over ceiling", judge({"a": 121.0}, [row("a", 120)], partial=True)[0], "over-ceiling")
     expect("partial still expires", judge({"a": 30.0}, [row("gone", expires="0.2")], partial=True)[0],
            "row-expired")
-    # Conditional inventory: a row for a build-option-only test is skipped and counted in a build that does not
-    # register it, while an ordinary unregistered row stays stale (negative control), and the conditional rule
-    # never suppresses a ceiling, expiry or ratchet finding.
-    findings, _, _, conditional_skipped = judge({"a": 30.0}, [row("lane_x")],
-                                                conditional=frozenset({"lane_x"}))
-    expect("conditional skips unregistered", findings, None)
-    assert conditional_skipped == 1
-    expect("conditional does not hide an ordinary stale row",
-           judge({"a": 30.0}, [row("gone")], conditional=frozenset({"lane_x"}))[0], "stale-row")
-    expect("conditional still expires", judge({"a": 30.0}, [row("lane_x", expires="0.2")],
-                                              conditional=frozenset({"lane_x"}))[0], "row-expired")
-    expect("conditional still over ceiling", judge({"a": 121.0}, [row("a", 120)],
-                                                   conditional=frozenset({"a"}))[0], "over-ceiling")
     # Ratchet against the base allowlist.
     expect("raised", judge({"a": 120.0}, [row("a", 180)], base_rows={"a": row("a", 120)})[0], "ceiling-raised")
     expect("lowered", judge({"a": 120.0}, [row("a", 120)], base_rows={"a": row("a", 180)})[0], None)
@@ -540,8 +498,6 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--ctest", default="ctest", help="ctest executable (CTest passes CMAKE_CTEST_COMMAND)")
     parser.add_argument("--partial-inventory", action="store_true",
                         help="the build registers only part of the inventory (Windows): skip, do not fail, stale rows")
-    parser.add_argument("--conditional", type=Path,
-                        help="file naming tests registered only under a build option (default: tests/ci/test-budget-conditional)")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -552,8 +508,7 @@ def main(argv: list[str]) -> int:
         if args.base is not None and not FULL_COMMIT.match(args.base):
             parser.error("--base must be a full 40-hex commit id, not a name")
         allowlist = args.allowlist or args.repo / ALLOWLIST_REL
-        return run_check(args.build_dir, args.base, args.repo, allowlist, args.ctest,
-                         args.partial_inventory, args.conditional)
+        return run_check(args.build_dir, args.base, args.repo, allowlist, args.ctest, args.partial_inventory)
     except BudgetError as exc:
         print(exc, file=sys.stderr)
         return 1
