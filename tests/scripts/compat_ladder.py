@@ -51,6 +51,32 @@ REFUSAL_CAUSES = (
     ("ran out of memory", "out-of-memory"),
 )
 
+# One exact adapter sentence per REFUSAL_CAUSES row (describe_refusal in src/libretro/adapter.c).
+# The self-test maps each sentence through refusal_cause() so a sentence can never drift away from
+# its documented histogram class.
+REFUSAL_SENTENCES = (
+    ("GabbaBoy does not support this cartridge wiring yet [cartridge type $1B, unsupported wiring]",
+     "unsupported-variant"),
+    ("GabbaBoy does not support this cartridge memory size yet [RAM size code $05]",
+     "unsupported-ram-size"),
+    ("GabbaBoy does not support this cartridge's console mode yet [mode flag $84 at $0143]",
+     "unsupported-mode"),
+    ("GabbaBoy does not support this cartridge size yet [ROM size code $09]",
+     "unsupported-rom-size"),
+    ("GabbaBoy does not support this kind of cartridge yet [cartridge type $FC]",
+     "unsupported-cartridge"),
+    ("GabbaBoy does not support a cartridge this large yet [4194304 bytes, type $13]",
+     "too-large"),
+    ("GabbaBoy could not start this game because its size does not match its header "
+     "[65536 bytes, size code $00]", "size-mismatch"),
+    ("GabbaBoy could not start this game because it has less cartridge data than its header "
+     "declares [16384 bytes]", "truncated"),
+    ("GabbaBoy could not start this game because its cartridge header does not check out "
+     "[header checksum $00, 32768 bytes]", "invalid-rom"),
+    ("GabbaBoy ran out of memory while starting this game [allocation failed]",
+     "out-of-memory"),
+)
+
 
 class LadderError(Exception):
     pass
@@ -644,6 +670,28 @@ def self_test():
                             "0 save bytes, 0 clock bytes"])
         require(parsed["no_log"] and parsed["fault"] == "no-log",
                 "informational line was treated as diagnostic: %r" % parsed)
+
+        # One control per REFUSAL_CAUSES row: the exact adapter sentence must map to its cause.
+        require(len(REFUSAL_SENTENCES) == len(REFUSAL_CAUSES),
+                "REFUSAL_SENTENCES does not cover every REFUSAL_CAUSES row")
+        for sentence, cause in REFUSAL_SENTENCES:
+            got = refusal_cause(sentence)
+            require(got == cause, "refusal sentence mapped to %r, expected %r: %s"
+                    % (got, cause, sentence))
+        # The two refusal classes must stay distinct: an out-of-matrix type is a cartridge refusal,
+        # never the MBC30/MBC1M variant path.
+        require(refusal_cause("GabbaBoy does not support this kind of cartridge yet "
+                              "[cartridge type $FC]") == "unsupported-cartridge",
+                "the unknown-type sentence did not map to unsupported-cartridge")
+        require(refusal_cause("GabbaBoy does not support this cartridge wiring yet "
+                              "[cartridge type $1B, unsupported wiring]")
+                == "unsupported-variant",
+                "the special-wiring sentence did not map to unsupported-variant")
+        # A refusal log line is diagnostic: it sets the unsupported-cartridge fault, not no_log.
+        parsed = parse_log(["[GabbaBoy] GabbaBoy does not support this kind of cartridge yet "
+                            "[cartridge type $FC]"])
+        require(parsed["fault"] == "refusal:unsupported-cartridge" and parsed["no_log"] is False,
+                "a cartridge refusal line parsed wrong: %r" % parsed)
     except AssertionError as error:
         print("compat_ladder self-test FAIL %s" % error)
         return 1

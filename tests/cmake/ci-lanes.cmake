@@ -166,7 +166,7 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 # numeric threshold at its exact pass and one below, the fixed first-fault precedence, the empty
 # sample case and the aggregate arithmetic; the parsed minimum rejects a dropped control. It reads
 # tests/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=46)
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=60)
 gbb_add_ci_lane_test(compat_ladder_controls 0 "compat_ladder self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_ladder.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
