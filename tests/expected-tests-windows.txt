@@ -1293,6 +1293,8 @@ no_host_clock_signal_selftest
 no_host_clock_symbol_selftest
 no_phase_paths
 no_phase_paths_controls
+owner_spot_check_controls
+owner_spot_check_live
 palette_compat_api_default
 palette_compat_api_get_reject
 palette_compat_api_larger
