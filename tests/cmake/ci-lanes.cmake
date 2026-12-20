@@ -212,13 +212,15 @@ gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass cont
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
-# COMP-02/COMP-03/COMP-05: the synthetic end-to-end pipeline. A four-cart fake corpus (a refused
-# cart, a uniform picture, a silent cart and an input-capable cart) is measured through the real
-# enumerate, classify, aggregate and report path with an injected runner, and the control asserts
-# the exact per-rung counts, the first-fault histogram, the GB/GBC split and the count invariants;
-# a boolean-only measurement and a forbidden-key report are rejected. The parsed minimum rejects a
-# dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=17)
+# COMP-02/COMP-03/COMP-05: the synthetic end-to-end pipeline. A seven-cart fake corpus (a refused
+# cart, a uniform picture, a frozen picture, a silent cart, a tone-only cart, a B-only input cart
+# and a late-DAC pulse cart) is measured through the real enumerate, classify, aggregate, report and
+# ledger path with an injected runner, and the control asserts the exact per-rung counts, the
+# first-fault histogram, the GB/GBC split, the count invariants and a measurements entry per salted
+# id; a boolean-only measurement and a forbidden-key report are rejected, the run ratchets against
+# itself and a mutated lost-rung ledger fails. The parsed minimum rejects a dropped control. It
+# reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=25)
 gbb_add_ci_lane_test(compat_pipeline_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --pipeline)
 set(GBB_CI_LANE_EXTRA_ARGS)

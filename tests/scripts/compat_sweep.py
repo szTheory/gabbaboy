@@ -953,12 +953,19 @@ def self_test_sweep():
 
 
 def _pipeline_measurements():
-    """Four deterministic canonical lane records keyed by synthetic cart filename.
+    """Seven deterministic canonical lane records keyed by synthetic cart filename.
 
-    A refused cart, a uniform picture, a silent cart and an input-capable cart exercise rungs 0, 2,
-    4 and 5-7 respectively, so the aggregate covers every bucket with a non-zero entry without a
-    core or a private byte.
+    A refused cart, a uniform picture, a frozen picture, a silent cart, a tone-only cart, a
+    B-only input cart and a late-DAC pulse cart exercise rungs 0, 1, 2, 3, 4 and 7 respectively,
+    so the aggregate, the histogram and the per-cart measurements map are covered without a core
+    or a private byte.
     """
+    picture = {
+        "distinct_values": 4, "distinct_digests": 4,
+        "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
+                    {"frame": 45, "digest": "c"}, {"frame": 60, "digest": "d"}],
+    }
+    tone_audio = {"peak_l": 4096, "peak_r": 4096, "changes": 9000, "coverage": 0.9}
     return {
         "refused.gb": {"status": "pass", "load_ok": False, "refusal_cause": "invalid-rom"},
         "uniform.gb": {
@@ -969,21 +976,37 @@ def _pipeline_measurements():
             "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
             "stop_reason": None, "lockup": None,
         },
+        "frozen.gb": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "dmg",
+            "frames_run": 600, "distinct_values": 4, "distinct_digests": 2,
+            "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
+                        {"frame": 45, "digest": "a"}],
+            "audio": {"peak_l": 0, "peak_r": 0, "changes": 0, "coverage": 0.0},
+            "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
+            "stop_reason": None, "lockup": None,
+        },
         "silent.gbc": {
             "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "cgb",
-            "frames_run": 600, "distinct_values": 4, "distinct_digests": 4,
-            "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
-                        {"frame": 45, "digest": "c"}, {"frame": 60, "digest": "d"}],
+            "frames_run": 600, **picture,
             "audio": {"peak_l": 1024, "peak_r": 1024, "changes": 100, "coverage": 0.1},
             "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
             "stop_reason": None, "lockup": None,
         },
-        "input.gbc": {
-            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "cgb",
-            "frames_run": 600, "distinct_values": 4, "distinct_digests": 4,
-            "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
-                        {"frame": 45, "digest": "c"}, {"frame": 60, "digest": "d"}],
-            "audio": {"peak_l": 4096, "peak_r": 4096, "changes": 9000, "coverage": 0.9},
+        "tone.gb": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "dmg",
+            "frames_run": 600, **picture, "audio": dict(tone_audio),
+            "input_response": None, "latency_frames": None, "wall_ratio": 0.5,
+            "stop_reason": None, "lockup": None,
+        },
+        "b_only.gb": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "dmg",
+            "frames_run": 600, **picture, "audio": dict(tone_audio),
+            "input_response": {"b": 12}, "latency_frames": 12, "wall_ratio": 0.5,
+            "stop_reason": None, "lockup": None,
+        },
+        "late_dac.gb": {
+            "status": "pass", "load_ok": True, "refusal_cause": None, "mode": "dmg",
+            "frames_run": 600, **picture, "audio": dict(tone_audio),
             "input_response": {"start": 12}, "latency_frames": 12, "wall_ratio": 0.5,
             "stop_reason": None, "lockup": None,
         },
@@ -991,7 +1014,12 @@ def _pipeline_measurements():
 
 
 def self_test_pipeline():
-    """Drive the real sweep-to-report path over a synthetic corpus with an injected runner."""
+    """Drive the real sweep-to-report path over a synthetic corpus with an injected runner.
+
+    Seven authored carts exercise every non-reference rung. The control asserts the aggregate and
+    histogram, then proves the written ledger's per-cart measurements map and the ratchet over it:
+    the run against itself passes, a mutated lost-rung ledger fails, and no private field appears.
+    """
     controls = 0
 
     def require(condition, message):
@@ -1014,10 +1042,12 @@ def self_test_pipeline():
         core = root / "gabbaboy_libretro_test.dylib"
         core.write_bytes(b"synthetic-core")
 
+        measurements = _pipeline_measurements()
         corpus = root / "corpus"
         corpus.mkdir()
-        cgb_flags = {"refused.gb": 0x00, "uniform.gb": 0x00,
-                     "silent.gbc": 0x80, "input.gbc": 0x80}
+        cgb_flags = {"b_only.gb": 0x00, "frozen.gb": 0x00, "late_dac.gb": 0x00,
+                     "refused.gb": 0x00, "silent.gbc": 0x80, "tone.gb": 0x00,
+                     "uniform.gb": 0x00}
         for index, (name, flag) in enumerate(sorted(cgb_flags.items())):
             rom = bytearray(0x150)
             rom[0x143] = flag
@@ -1025,7 +1055,6 @@ def self_test_pipeline():
             (corpus / name).write_bytes(bytes(rom))
 
         salt = bytes(range(32))
-        measurements = _pipeline_measurements()
 
         def runner(core_path, rom_path, work, frames, timeout, sustained_frames):
             return copy.deepcopy(measurements[pathlib.Path(rom_path).name])
@@ -1036,26 +1065,27 @@ def self_test_pipeline():
         report = run_sweep(config, out, core, runner, repo=repo)
 
         counts = report["counts"]
-        expected_highest = {str(index): value for index, value in
-                            enumerate((1, 1, 0, 1, 0, 0, 0, 1))}
-        expected_passed = {str(index): value for index, value in
-                           enumerate((1, 3, 2, 2, 1, 1, 0, 1))}
-        expected_histogram = {"refusal:invalid-rom": 1, "silent_audio": 1, "uniform": 1}
+        expected_highest = {"0": 1, "1": 1, "2": 1, "3": 1, "4": 1,
+                            "5": 0, "6": 0, "7": 2}
+        expected_passed = {"0": 1, "1": 6, "2": 5, "3": 4, "4": 3,
+                           "5": 2, "6": 0, "7": 2}
+        expected_histogram = {"refusal:invalid-rom": 1, "uniform": 1, "frozen": 1,
+                              "silent_audio": 1, "no_input_response": 1}
 
         require(counts["highest_rung"] == expected_highest,
                 "highest-rung counts %r" % counts["highest_rung"])
         require(counts["passed_rung"] == expected_passed,
                 "passed-rung counts %r" % counts["passed_rung"])
         require(counts["timeout"] == 0, "timeout count %r" % counts["timeout"])
-        require(counts["reference_unavailable"] == 1,
+        require(counts["reference_unavailable"] == 2,
                 "reference_unavailable %r" % counts["reference_unavailable"])
-        require(counts["playable_pending"] == 4,
+        require(counts["playable_pending"] == 7,
                 "playable_pending %r" % counts["playable_pending"])
-        require(report["corpus"]["cart_count"] == 4,
+        require(report["corpus"]["cart_count"] == 7,
                 "cart_count %r" % report["corpus"]["cart_count"])
-        require(report["corpus"]["gb_count"] == 2,
+        require(report["corpus"]["gb_count"] == 6,
                 "gb_count %r" % report["corpus"]["gb_count"])
-        require(report["corpus"]["gbc_count"] == 2,
+        require(report["corpus"]["gbc_count"] == 1,
                 "gbc_count %r" % report["corpus"]["gbc_count"])
         require(report["first_fault_histogram"] == expected_histogram,
                 "histogram %r" % report["first_fault_histogram"])
@@ -1070,9 +1100,9 @@ def self_test_pipeline():
         require(sum(report["first_fault_histogram"].values()) + counts["highest_rung"]["7"]
                 == report["corpus"]["cart_count"],
                 "the histogram does not cover every non-sustained cart")
-        require(report["phase38_gate"]["dominant_class"] == "refusal:invalid-rom"
+        require(report["phase38_gate"]["dominant_class"] == "frozen"
                 and report["phase38_gate"]["count"] == 1
-                and report["phase38_gate"]["second"] == "silent_audio",
+                and report["phase38_gate"]["second"] == "no_input_response",
                 "phase38 gate %r" % report["phase38_gate"])
 
         ladder = _load_sibling("compat_ladder", "compat_ladder.py")
@@ -1090,10 +1120,47 @@ def self_test_pipeline():
         require(any(error.startswith("forbidden-key:path") for error in errors),
                 "a forbidden-key report was accepted: %r" % errors)
 
-        text = out.read_text()
+        text = out.read_text(encoding="utf-8")
         require("carts" not in report, "the report carries a per-cart map")
-        require("refused.gb" not in text and "input.gbc" not in text,
+        require("b_only.gb" not in text and "late_dac.gb" not in text,
                 "the report names a cart file")
+
+        # The written ledger carries one measurements entry per salted id, taken from the
+        # normalized measurement, and the ratchet still reads only the bitmap.
+        ledger_path = root / "state" / ("ledger-%s.json" % report["corpus"]["date"])
+        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+        expected_ids = {salted_id(salt, (corpus / name).read_bytes()) for name in measurements}
+        require(set(ledger["measurements"]) == expected_ids,
+                "the measurements map does not cover every salted id")
+        require(len(ledger["measurements"]) == len(measurements) == 7,
+                "the measurements map has %d entries" % len(ledger["measurements"]))
+        require(all(set(entry) == set(MEASUREMENT_FIELDS)
+                    for entry in ledger["measurements"].values()),
+                "a measurements entry is missing a field")
+        tone_id = salted_id(salt, (corpus / "tone.gb").read_bytes())
+        require(ledger["measurements"][tone_id]["peak_l"] == 4096
+                and ledger["measurements"][tone_id]["distinct_digests"] == 4,
+                "the tone measurement was not carried")
+        refused_id = salted_id(salt, (corpus / "refused.gb").read_bytes())
+        require(all(value is None for value in ledger["measurements"][refused_id].values()),
+                "a refused cart fabricated a measurement")
+        require(compare_ledgers(ledger, copy.deepcopy(ledger)) is None,
+                "the run did not ratchet against itself")
+
+        mutated = copy.deepcopy(ledger)
+        b_only_id = salted_id(salt, (corpus / "b_only.gb").read_bytes())
+        mutated["carts"][b_only_id] = 0b00000010
+        try:
+            compare_ledgers(ledger, mutated)
+        except RatchetError as error:
+            require(str(error).startswith("lost-rung:"),
+                    "a mutated ledger raised %r" % str(error))
+        else:
+            raise AssertionError("a mutated lost-rung ledger passed")
+
+        ledger_text = ledger_path.read_text(encoding="utf-8")
+        require("b_only.gb" not in ledger_text and "refused.gb" not in ledger_text,
+                "the ledger names a cart file")
     return controls
 
 
