@@ -18,6 +18,10 @@ PLAN_RE = re.compile(r"\b38-\d{2}\b")
 DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 # A fixed row cites an authored-cart control, a `*_cart` generator or a salted-id evidence line.
 EVIDENCE_RE = re.compile(r"(?:[A-Za-z0-9_]+_controls\b|salted[- ]id\b|[a-z0-9_]+_cart\b)")
+# Group three can only be fixed with a salted real-cart id and a before/after rung move.
+GROUP_THREE = "refusal:unsupported-cartridge"
+SALTED_ID_RE = re.compile(r"\bsalted[- ]id\b", re.IGNORECASE)
+RUNG_MOVE_RE = re.compile(r"\bbefore\s*/\s*after\s+rung\b", re.IGNORECASE)
 CART_FILE_RE = re.compile(r"[^\s/\\|]+\.(?:gb|gbc)\b", re.IGNORECASE)
 HOME_PATH_RE = re.compile(r"(?:^|[\s(`|])/(?:Users|home)/")
 CORPUS_PATH_RE = re.compile(r"[/\\]corpus\b", re.IGNORECASE)
@@ -90,6 +94,15 @@ def check_groups(text):
         reason = DATE_RE.sub("", dated).strip(" :-—")
         if not reason:
             errors.append("empty-reason:%s" % row["group"])
+    # Group three is parked unless a salted real cart moves a rung. A non-parked row must cite the
+    # salted id and a before/after rung move; a parked row is already covered by the date/reason rule.
+    for row in rows:
+        if row["group"] != GROUP_THREE or row["outcome"].lower() == "parked":
+            continue
+        if not SALTED_ID_RE.search(row["evidence"]):
+            errors.append("group3-missing-salted-id")
+        if not RUNG_MOVE_RE.search(row["evidence"]):
+            errors.append("group3-missing-rung-move")
     # Privacy vocabulary over the whole document.
     if CART_FILE_RE.search(text):
         errors.append("cart-filename")
@@ -110,7 +123,7 @@ GOOD = """# Phase 38 groups
 |---|---|---|---|---|---|
 | silent_audio | 7 | 38-02 | fix | `compat_audio_controls` | - |
 | no_input_response | 5 | 38-03 | fix | `compat_input_controls` | - |
-| refusal:unsupported-cartridge | 2 | 38-04 | fix | salted-id diagnosis | - |
+| refusal:unsupported-cartridge | 2 | 38-04 | parked | unknown type row; no cart_type_row added | 2026-12-19: no real cart has been shown to move a rung |
 | frozen | 2 | - | parked | - | 2026-12-19: no root cause named by the histogram |
 | slow | 10 | - | parked | - | 2026-12-19: waits on the quiet-window rerun |
 | timeout | 1 | - | parked | - | 2026-12-19: re-observe on the next valid sweep |
@@ -140,12 +153,10 @@ def self_test():
     try:
         errors, groups = check_groups(GOOD)
         require(not errors, "the good fixture was rejected: %s" % errors)
-        require(groups == 3, "the good fixture reported groups=%r" % groups)
+        require(groups == 2, "the good fixture reported groups=%r" % groups)
 
-        fourth = GOOD.replace(
-            "| timeout | 1 | - | parked | - | 2026-12-19: re-observe on the next valid sweep |\n",
-            "| timeout | 1 | - | parked | - | 2026-12-19: re-observe on the next valid sweep |\n"
-            "| extra | 1 | 38-05 | fix | `compat_x_controls` | - |\n")
+        fourth = GOOD + ("| extra_one | 1 | 38-05 | fix | `compat_x_controls` | - |\n"
+                         "| extra_two | 1 | 38-06 | fix | `compat_y_controls` | - |\n")
         rejects(fourth, "too-many-groups", "a fourth fix group")
 
         third_plan = _mutant("| silent_audio | 7 | 38-02 |",
@@ -165,9 +176,30 @@ def self_test():
         gb_name = GOOD + "\nSee Tetris.gb for the reference.\n"
         rejects(gb_name, "cart-filename", "a .gb filename")
 
-        missing = _mutant("| refusal:unsupported-cartridge | 2 | 38-04 | fix | salted-id diagnosis |",
-                          "| refusal:unsupported-cartridge | 2 | 38-04 | fix | - |")
-        rejects(missing, "missing-evidence:refusal:unsupported-cartridge", "a fixed row with no evidence")
+        missing = _mutant("| silent_audio | 7 | 38-02 | fix | `compat_audio_controls` |",
+                          "| silent_audio | 7 | 38-02 | fix | - |")
+        rejects(missing, "missing-evidence:silent_audio", "a fixed row with no evidence")
+
+        # Group three: a non-parked row needs a salted id and a before/after rung move.
+        group3_no_rung = _mutant(
+            "| refusal:unsupported-cartridge | 2 | 38-04 | parked | unknown type row; "
+            "no cart_type_row added | 2026-12-19: no real cart has been shown to move a rung |",
+            "| refusal:unsupported-cartridge | 2 | 38-04 | fix | salted-id diagnosis | - |")
+        rejects(group3_no_rung, "group3-missing-rung-move",
+                "a fixed group three without a before/after rung move")
+        group3_no_salted = _mutant(
+            "| refusal:unsupported-cartridge | 2 | 38-04 | parked | unknown type row; "
+            "no cart_type_row added | 2026-12-19: no real cart has been shown to move a rung |",
+            "| refusal:unsupported-cartridge | 2 | 38-04 | fix | before/after rung move | - |")
+        rejects(group3_no_salted, "group3-missing-salted-id",
+                "a fixed group three without a salted id")
+        group3_undated = _mutant(
+            "| refusal:unsupported-cartridge | 2 | 38-04 | parked | unknown type row; "
+            "no cart_type_row added | 2026-12-19: no real cart has been shown to move a rung |",
+            "| refusal:unsupported-cartridge | 2 | 38-04 | parked | unknown type row; "
+            "no cart_type_row added | no real cart has been shown to move a rung |")
+        rejects(group3_undated, "undated-park:refusal:unsupported-cartridge",
+                "a parked group three with no date")
 
         try:
             check_groups("no table here\n")
