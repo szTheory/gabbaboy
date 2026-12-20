@@ -16,6 +16,14 @@ artifacts; broader OS compatibility remains untested. This describes those quali
 artifacts; it does not promise support on older macOS releases. The C core itself has
 no SDL runtime dependency.
 
+## v0.7.0 preparation
+
+GabbaBoy v0.7.0 is the release being prepared in this tree. This page is preparation guidance; it
+makes no publication claim for v0.7.0. The release notes link the
+[compatibility statement](compatibility.md) and repeat its four labels. The compatibility statement
+is a sample of a fixed private corpus, measured before the Phase 38 fixes, not a compatibility
+percentage. The v0.4.0 preparation and evidence contract below remains the record for that release.
+
 ## v0.4.0 preparation and evidence contract
 
 The last qualified release is v0.3.0. Phase 23 prepares v0.4.0 through the
