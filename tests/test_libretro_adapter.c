@@ -1015,7 +1015,8 @@ static int halt_frames(void)
         retro_run();
         REQUIRE(seen.video_calls == video_before + 1u);
         /* The first call completes the 144-line frame (751.4 samples); later calls 803.6. */
-        REQUIRE(seen.audio_frames - audio_before >= 750u && seen.audio_frames - audio_before <= 806u);
+        const uint64_t lower = frame == 0u ? 750u : 802u;
+        REQUIRE(seen.audio_frames - audio_before >= lower && seen.audio_frames - audio_before <= 806u);
     }
     REQUIRE(seen.video_calls == 600u);
     const uint64_t expected = audio_expected_calls(600u);
@@ -1606,7 +1607,9 @@ static int run_checked(unsigned frames)
         const uint64_t audio_before = seen.audio_frames;
         retro_run();
         REQUIRE(seen.video_calls == video_before + 1u);
-        REQUIRE(seen.audio_frames - audio_before >= 750u && seen.audio_frames - audio_before <= 806u);
+        /* Only the first call may deliver the shorter 144-line frame. */
+        const uint64_t lower = frame == 0u ? 750u : 802u;
+        REQUIRE(seen.audio_frames - audio_before >= lower && seen.audio_frames - audio_before <= 806u);
     }
     return 0;
 }
@@ -1883,6 +1886,10 @@ static int state_replay(void)
         return 1;
     if (run_checked(2u) != 0)
         goto state_replay_fail;
+    /* The per-call bound cannot catch a one-frame shortfall that another frame over-delivers, so
+     * pin the two-frame total as well. */
+    STATE_REPLAY_REQUIRE(seen.audio_frames + 1u >= audio_expected_calls(2u) &&
+                         seen.audio_frames <= audio_expected_calls(2u) + 1u);
 
     STATE_REPLAY_REQUIRE(state_image_available());
     const size_t state_size = retro_serialize_size();
