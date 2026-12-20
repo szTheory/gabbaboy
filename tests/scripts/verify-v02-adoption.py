@@ -136,7 +136,7 @@ def identity_at_revision(repo: Path, rev: str) -> tuple[str, str]:
 RELEASE_VERSION, LEDGER = tree_identity(DEFAULT_ROOT)
 LEDGER_VERSION = LEDGER.rsplit("/v", 1)[1].removesuffix(".md")
 # The release guide preserves the reviewed v0.4 publication contract.
-RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2"} else LEDGER_VERSION
+RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2", "0.7.0"} else LEDGER_VERSION
 ABSENCE_STATEMENT = "No CGB game-level evidence exists"
 ABSENCE_SENTENCE = "No CGB game-level evidence exists."
 
