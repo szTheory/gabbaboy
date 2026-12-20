@@ -206,6 +206,10 @@ jobs:
           # check stays authoritative. The distinct path cannot collide with the Phase 28 capture below.
           ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
           bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform posix --exclude-regex "$DOCS_CONTROLS_EXCLUDE"
+      - name: Check the state-pin disposition before Build
+        run: |
+          # Source-only and about a second: a missing behavior-change disposition fails here, not after the build.
+          ctest --test-dir build -R '^state_pin_planning$' --output-on-failure --no-tests=error
       - name: Resolve the per-test budget base commit
         id: budget_base
         env:

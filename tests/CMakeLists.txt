@@ -3394,10 +3394,12 @@ add_test(NAME test_budget_controls
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 set_tests_properties(test_budget_controls PROPERTIES TIMEOUT 60 LABELS "planning")
 # Many allowlisted tests register only under if(NOT WIN32) and are declared in tests/posix-only-tests.txt, so a
-# Windows inventory is partial by design and unregistered rows are skipped there; the native-linux CI step runs the
-# full inventory and still rejects stale rows.
+# Windows inventory is partial by design. This build is also partial whenever the libretro-lane tests are not
+# registered (GABBABOY_BUILD_LIBRETRO_TEST off), because their allowlist rows name tests this inventory omits.
+# The native-linux lane step runs the checker against build-libretro-test, which registers every test and is the
+# authoritative full inventory.
 set(GBB_TEST_BUDGET_PARTIAL "")
-if(WIN32)
+if(WIN32 OR NOT GABBABOY_BUILD_LIBRETRO_TEST)
   set(GBB_TEST_BUDGET_PARTIAL ";--partial-inventory")
 endif()
 add_test(NAME test_budget
