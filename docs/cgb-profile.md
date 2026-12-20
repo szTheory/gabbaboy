@@ -897,6 +897,9 @@ the remaining `LY` differences are the separate `ds-lcd-cpu-alignment` family, n
 
 The CGB change was therefore reverted in the same task. No speculative constant is kept, and the
 speed record, inventory and mirror rows are unchanged. This is a measured park, not a claimed fix.
+`verify-cgb-speed-dispositions.py` passes with the unchanged record (34 rows), and
+`cgb_age_assertion_identity` and `cgb_research14_dispositions` pass, so their pinned counts stay at
+13 cases / 142 rows / 105 mode-0 semantic rows / 19 age identities and 31 gates / 27 unknown.
 
 ## External CGB PPU suites not run in Phase 11
 
