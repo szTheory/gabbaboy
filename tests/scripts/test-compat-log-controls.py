@@ -51,7 +51,7 @@ def main(argv=None):
                 path = work / (name + ".gb")
                 path.write_bytes(rom)
                 return lane.run_child(args.core, path, work / name, 600, 60,
-                                      sustained_frames=0, **kwargs)
+                                      sustained_frames=0, probe_input=False, **kwargs)
 
             refusal = run("refusal", authored_carts.refusal_cart())
             require(refusal.get("load_ok") is False, "refusal cart reported load_ok true: %r" % refusal)

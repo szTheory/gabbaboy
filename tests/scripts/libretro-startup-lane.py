@@ -586,7 +586,8 @@ def bounded_run(command, timeout):
         return {"status": "timeout"}
 
 
-def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_interface=False):
+def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_interface=False,
+              probe_input=True):
     """Measure one cart in its own process, with a temp save directory and a hard timeout.
 
     The child output stays in `work` (a caller-supplied directory or a TemporaryDirectory created
@@ -601,9 +602,12 @@ def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_i
         work = pathlib.Path(work)
         work.mkdir(parents=True, exist_ok=True)
     try:
-        steps = [{"measure": {"frames": frames, "sample_every": 15}},
-                 {"input_ab": {"buttons": ["b", "select", "start", "up", "down", "left", "right", "a"],
-                               "frames": 60}}]
+        steps = [{"measure": {"frames": frames, "sample_every": 15}}]
+        if probe_input:
+            # The eight-button probe is the expensive step (480 press/release events). Controls that
+            # judge only the log or the picture pass probe_input=False rather than paying for it.
+            steps.append({"input_ab": {"buttons": ["b", "select", "start", "up", "down", "left", "right", "a"],
+                                       "frames": 60}})
         if sustained_frames > 0:
             steps.append({"sustained": {"frames": sustained_frames}})
         script = work / "script.json"
