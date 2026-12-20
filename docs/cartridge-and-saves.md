@@ -65,6 +65,25 @@ core allocates at most 8 MiB of ROM plus 128 KiB of cartridge RAM. The header's
 CGB flag at `$143` is ignored; an MBC5 image with `$143 = $C0` loads on the
 DMG-CPU-B profile, which does not change.
 
+## Refusal classes and group three
+
+The supported matrix above is the complete acceptance list. A type byte outside it is refused with
+`GBB_UNSUPPORTED_CARTRIDGE`. The two refusal sentences stay distinct in the compatibility
+histogram: "does not support this kind of cartridge" is an unknown type row, while "does not
+support this cartridge wiring" is the special-wiring variant class
+(`GBB_UNSUPPORTED_CARTRIDGE_VARIANT`, which also covers recognized MBC1M and MBC30 candidates).
+Adding a `cart_type_row` is not a speculative change: it requires a real cartridge that moves a
+compatibility rung before and after the change. The histogram's `refusal:unsupported-cartridge`
+class is therefore group three, parked until that evidence exists. The deferred owner diagnosis
+command is:
+
+```bash
+python3 -I tests/scripts/compat_diagnose.py --id <salted> --core <core> --json
+```
+
+The owner reports only the salted id and the `mapper_type` byte; no filename, title, path or
+unsalted digest enters the repository.
+
 MBC5 keeps the ROM bank as two independent registers: writes to
 `$2000`–`$2FFF` set the low eight bits and writes to `$3000`–`$3FFF` set bit 8
 from value bit 0 only, so write order does not matter and neither write clears
