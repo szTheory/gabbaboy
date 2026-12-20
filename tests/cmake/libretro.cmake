@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback state_writeback_lifecycle)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected stop_wake_at_frame_boundary battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback state_writeback_lifecycle)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${GBB_LIBRETRO_INFO_PATH}")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default

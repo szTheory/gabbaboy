@@ -361,6 +361,15 @@ gbb_run_result gbb_run_audio_frame(gbb_instance *instance, uint64_t budget_half_
  * return 0xFF. No pointer into instance storage is exposed. */
 uint8_t gbb_peek_ram(const gbb_instance *instance, uint16_t address);
 
+/* Reports whether the machine is waiting in STOP for a modeled wake: 1 while
+ * stopped, 0 otherwise. A NULL instance returns 0. This is the machine's own
+ * state, not the last run's stop reason, so a host can tell that the next
+ * input should be delivered as a STOP wake even when the run that entered STOP
+ * also completed a PPU frame and returned GBB_STOP_FRAME_COMPLETE. It changes
+ * only across a run or an accepted wake event; it reads no caller buffer and
+ * mutates nothing. */
+int gbb_is_stopped(const gbb_instance *instance);
+
 /* Execution mode of a ROM on a profile: the profile plus $143, never a host toggle. */
 typedef enum {
     GBB_MODE_NONE = 0,

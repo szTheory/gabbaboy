@@ -1690,6 +1690,54 @@ static int stop_wake_unselected(void)
     return stop_wake_with(0x30, RETRO_DEVICE_ID_JOYPAD_A);
 }
 
+/* STOP that crosses the PPU frame boundary returns GBB_STOP_FRAME_COMPLETE while the machine is stopped.
+ * The adapter must record the machine's own STOP state, not the reason, so a press on the next call still
+ * queues a STOP wake. The guest delays so STOP starts four half-dots before the first frame boundary
+ * (131328) and ends on it, and leaves both joypad lines unselected, so only the adapter's wake event can
+ * end the stop. With the pre-fix reason-derived flag the press is delivered as a normal press and the
+ * guest never wakes. */
+static int stop_wake_at_frame_boundary(void)
+{
+    static const uint8_t head[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,  /* LD A,$0A; LD ($0000),A   enable cartridge RAM */
+        0x3E, 0x30, 0xE0, 0x00,        /* LD A,$30; LDH (P1),A     select no joypad line */
+    };
+    static const uint8_t tail[] = {
+        0x01, 0xD1, 0x07,              /* LD BC,$07D1              2001 delay iterations */
+        0x0B, 0x78, 0xB1, 0x20, 0xFB,  /* DEC BC; LD A,B; OR C; JR NZ,-5 */
+        0x10, 0x00,                    /* STOP starts at 131320 and ends on the 131328 boundary */
+        0x3E, 0x42, 0xEA, 0x00, 0xA0,  /* LD A,$42; LD ($A000),A   wake proof */
+        0x18, 0xFE,                    /* JR -2 */
+    };
+    uint8_t *rom = make_rom(0x03, 0x02); /* MBC1, 8 KiB of battery RAM */
+    REQUIRE(rom != NULL);
+    size_t at = 0x150u;
+    memcpy(rom + at, head, sizeof(head));
+    at += sizeof(head);
+    memset(rom + at, 0x00, 2390u); /* NOP sled: 2390 * 8 half-dots */
+    at += 2390u;
+    memcpy(rom + at, tail, sizeof(tail));
+    g_pressed = -1;
+    REQUIRE(start(rom) == 0);
+    const uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(save != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) >= 1u);
+
+    /* The first call completes the 144-line frame during STOP, so its reason is FRAME_COMPLETE while the
+     * machine is stopped. */
+    const unsigned video_before = seen.video_calls;
+    retro_run();
+    REQUIRE(seen.video_calls == video_before + 1u);
+    REQUIRE(save[0] == 0xFFu); /* the guest has not woken */
+
+    /* A press on an unselected line must still wake it through the adapter's STOP wake event. */
+    g_pressed = RETRO_DEVICE_ID_JOYPAD_A;
+    REQUIRE(run_checked(10u) == 0);
+    REQUIRE(save[0] == 0x42u);
+    g_pressed = -1;
+    retro_deinit();
+    return 0;
+}
+
 /* The quoted value of `key = "value"` in the core information file. */
 static int info_value(const char *key, char *out, size_t capacity)
 {
@@ -4324,6 +4372,7 @@ int main(int argc, char **argv)
         {"lockup_continue", lockup_continue},
         {"stop_wake", stop_wake},
         {"stop_wake_unselected", stop_wake_unselected},
+        {"stop_wake_at_frame_boundary", stop_wake_at_frame_boundary},
         {"battery_relaunch", battery_relaunch},
         {"rtc_elapsed", rtc_elapsed},
         {"battery_reset", battery_reset},

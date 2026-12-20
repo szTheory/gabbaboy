@@ -2159,3 +2159,4 @@ audio_mutant_envelope_zombie
 audio_mutant_envelope_zombie_control
 state_frame_complete_same_time
 audio_sweep_overflow_dac_on
+libretro_adapter_stop_wake_at_frame_boundary

@@ -7661,3 +7661,8 @@ uint8_t gbb_peek_ram(const gbb_instance *instance, uint16_t address) {
     if (address >= 0xFF80 && address <= 0xFFFE) return instance->hram[address - 0xFF80];
     return 0xFF;
 }
+
+/* MODEL: BOTH GATE-00 basis=host-api */
+int gbb_is_stopped(const gbb_instance *instance) {
+    return instance != NULL && instance->stopped != 0;
+}

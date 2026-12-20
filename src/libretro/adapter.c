@@ -861,7 +861,9 @@ static void run_frame(void)
         if (result.reason == GBB_STOP_STOPPED)
             pad_silence(result.consumed_half_dots, count);
         idle_passes = result.consumed_half_dots == 0 && count == 0 ? idle_passes + 1u : 0u;
-        game.stopped = result.reason == GBB_STOP_STOPPED;
+        /* The machine's own STOP state, not the reason: a STOP that also completed the frame returns
+         * GBB_STOP_FRAME_COMPLETE while the machine stays stopped, so the next input must still wake it. */
+        game.stopped = gbb_is_stopped(game.instance) != 0;
 
         /* A completed frame ends the video frame; it is never a fatal condition. */
         if (result.reason == GBB_STOP_FRAME_COMPLETE)
