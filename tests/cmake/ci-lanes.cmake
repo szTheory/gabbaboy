@@ -310,10 +310,10 @@ gbb_add_ci_lane_test(owner_spot_check_live 0 "owner-spot-check (pass|live skip)"
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-owner-spot-check.py" --check-live)
 
 # LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
-# in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the
-# outside-repo allowance; the parsed minimum rejects a dropped control. It reads tests/ only, so
-# it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=25)
+# pre-fix and post-fix in-scope/out-of-scope boundaries, the sanitized-log check under both rules,
+# the ratio tie-break, the tracked-log refusal and the outside-repo allowance; the parsed minimum
+# rejects a dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=37)
 gbb_add_ci_lane_test(compat_deck_controls 0 "compat-deck self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_deck.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)

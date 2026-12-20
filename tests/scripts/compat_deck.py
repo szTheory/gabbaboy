@@ -22,16 +22,23 @@ Privacy contract (T-37-33, T-37-36):
   redacted before anything is written.
 * No cartridge title, filename, corpus path, ROM digest or per-cart row is recorded.
 
-The decision is a pure function of the line-72 counts:
+The decision is a pure function of the line-72 counts. Two rules are kept: the pre-fix rule is
+history (the Phase 37 measurement), and the post-fix rule judges the v0.7.0 candidate:
 
-  in-scope  iff line72_deferred == 3 and every line72_immediate == 1
-  out-of-scope otherwise; a missing count is `out-of-scope` with an `inconclusive` reason
+  pre-fix   in-scope iff line72_deferred == 3 and every line72_immediate == 1   (default)
+  post-fix  in-scope iff line72_deferred == 2 and every line72_immediate == 1   (--post-fix)
+
+Both are `out-of-scope` otherwise; a missing count is `out-of-scope` with an `inconclusive` reason.
+`--post-fix` also selects the post-fix rule for `--check`, which re-judges a sanitized log. A
+pre-fix log (deferred 3) therefore fails the post-fix check, so old bytes cannot be presented as
+post-fix evidence.
 
 `within_budget(ratio, precision=2)` rounds a wall ratio to the stated precision and treats exactly
 1.0 as within budget, so a ratio that displays as 1.00 is not reported as over budget.
 
 Usage:
-  compat_deck.py --core CORE --log LOG [--cart CART] [--frames N]
+  compat_deck.py --core CORE --log LOG [--cart CART] [--frames N] [--post-fix]
+  compat_deck.py --check LOG [--post-fix]
   compat_deck.py --self-test
 """
 import argparse
@@ -57,6 +64,8 @@ LINE72_MODES = ("deferred", "immediate_112", "immediate_113", "immediate_143")
 IMMEDIATE_MODES = LINE72_MODES[1:]
 LOG_SCHEMA = "gabbaboy-compat-deck-log-v1"
 DECISION_RULE = "in-scope iff line72_deferred == 3 and every line72_immediate == 1"
+POST_FIX_DECISION_RULE = (
+    "post-fix in-scope iff line72_deferred == 2 and every line72_immediate == 1")
 
 sys.path.insert(0, str(HERE))
 import authored_carts  # noqa: E402  (the lane's fixture generators)
@@ -111,6 +120,75 @@ def decision_detail(deferred, immediates):
         return result, "deferred %d is at most 2" % deferred
     return result, "inconclusive: deferred %d, immediates %s" % (
         deferred, ",".join(str(value) for value in immediates))
+
+
+def post_fix_decision(deferred, immediates):
+    """Return `in-scope` only for post-fix deferred 2 with immediates 1,1,1.
+
+    The Phase 37 pre-fix rule accepted deferred 3; after the frame-boundary fix the authored control
+    reads 2. This rule is deliberately separate from `decision` so the historical rule stays
+    reproducible and a pre-fix log cannot satisfy the post-fix check. A missing or malformed field
+    raises `Refused` rather than guessing.
+    """
+    if deferred is None:
+        raise Refused("missing deferred")
+    if immediates is None:
+        raise Refused("missing immediates")
+    if not isinstance(immediates, (list, tuple)) or len(immediates) != 3:
+        raise Refused("immediates must be three counts")
+    deferred = _count(deferred, "deferred")
+    immediates = [_count(value, "immediates") for value in immediates]
+    if deferred == 2 and all(value == 1 for value in immediates):
+        return "in-scope"
+    return "out-of-scope"
+
+
+def post_fix_decision_detail(deferred, immediates):
+    """Return the post-fix decision and a reason that names the deciding numbers."""
+    result = post_fix_decision(deferred, immediates)
+    if result == "in-scope":
+        return result, "post-fix deferred 2 and immediates 1,1,1"
+    if deferred == 3:
+        return result, "deferred 3 is the pre-fix measurement"
+    if deferred <= 1:
+        return result, "deferred %d is at most 1" % deferred
+    return result, "inconclusive: deferred %d, immediates %s" % (
+        deferred, ",".join(str(value) for value in immediates))
+
+
+def parse_log_counts(text):
+    """Read the line-72 counts from a sanitized `key: value` log; raise `Refused` if absent."""
+    fields = {}
+    for line in str(text).splitlines():
+        key, separator, value = line.partition(":")
+        if not separator:
+            continue
+        key = key.strip()
+        if key.startswith("line72_"):
+            fields[key] = value.strip()
+
+    def count(name):
+        raw = fields.get(name)
+        if raw is None:
+            raise Refused("missing %s" % name)
+        if raw == "blocked":
+            raise Refused("%s is blocked" % name)
+        try:
+            return int(raw)
+        except ValueError:
+            raise Refused("%s is not an integer count" % name)
+
+    deferred = count("line72_deferred")
+    immediates = [count("line72_" + mode) for mode in IMMEDIATE_MODES]
+    return deferred, immediates
+
+
+def check_text(text, post_fix):
+    """Return `(decision, reason)` for a sanitized log under the selected rule."""
+    deferred, immediates = parse_log_counts(text)
+    if post_fix:
+        return post_fix_decision_detail(deferred, immediates)
+    return decision_detail(deferred, immediates)
 
 
 def within_budget(ratio, precision=2):
@@ -267,14 +345,17 @@ def measure(core, cart, frames, work, replacements):
     return fields
 
 
-def render_log(core, frames, cart_supplied, fields, provenance):
+def render_log(core, frames, cart_supplied, fields, provenance, post_fix=False):
     """Build the sanitized `key: value` log text. No absolute path, title or ROM digest."""
     core_path = pathlib.Path(core)
     digest = hashlib.sha256(core_path.read_bytes()).hexdigest()
     immediates = [fields.get("line72_" + mode) for mode in IMMEDIATE_MODES]
+    rule_text = POST_FIX_DECISION_RULE if post_fix else DECISION_RULE
     if any(value is None for value in immediates) or fields.get("line72_deferred") is None:
         value, reason = "out-of-scope", "inconclusive; missing line-72 counts: %s" % (
             "; ".join(fields["blocked"]) or "unrecorded")
+    elif post_fix:
+        value, reason = post_fix_decision_detail(fields["line72_deferred"], immediates)
     else:
         value, reason = decision_detail(fields["line72_deferred"], immediates)
 
@@ -297,7 +378,7 @@ def render_log(core, frames, cart_supplied, fields, provenance):
     for blocked in fields["blocked"]:
         lines.append("blocked: %s" % blocked)
     lines.extend([
-        "decision_rule: %s" % DECISION_RULE,
+        "decision_rule: %s" % rule_text,
         "decision: %s" % value,
         "decision_reason: %s" % reason,
         "log_provenance: %s" % provenance,
@@ -313,7 +394,7 @@ def _show(value):
     return str(value)
 
 
-def measurement(core, cart, frames, log):
+def measurement(core, cart, frames, log, post_fix=False):
     resolved, provenance = guard_log_path(log, REPO)
     with tempfile.TemporaryDirectory() as temporary:
         work = pathlib.Path(temporary)
@@ -321,12 +402,25 @@ def measurement(core, cart, frames, log):
                         (str(pathlib.Path(core).resolve().parent), "<core-dir>"),
                         (str(REPO), "<repo>")]
         fields = measure(core, cart, frames, work, replacements)
-        text, value = render_log(core, frames, bool(cart), fields, provenance)
+        text, value = render_log(core, frames, bool(cart), fields, provenance, post_fix)
     resolved.parent.mkdir(parents=True, exist_ok=True)
     resolved.write_text(redact(text, replacements), encoding="utf-8")
     shown = redact(str(resolved), [(str(REPO), "<repo>")])
     print("compat-deck measurement log=%s decision=%s" % (shown, value))
     return 0 if not fields["blocked"] else 1
+
+
+def check_log(path, post_fix=False):
+    """Re-judge a sanitized log under the selected rule; return 0 only for `in-scope`."""
+    try:
+        text = pathlib.Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        print("compat-deck tool-error: %s" % error, file=sys.stderr)
+        return 2
+    value, reason = check_text(text, post_fix)
+    rule = "post-fix" if post_fix else "pre-fix"
+    print("compat-deck check rule=%s decision=%s reason=%s" % (rule, value, reason))
+    return 0 if value == "in-scope" else 1
 
 
 def self_test():
@@ -368,6 +462,37 @@ def self_test():
     expect(within_budget(0.998) is True, "0.998 rounds to 1.00 and is within budget")
     refuses(lambda: within_budget(None), "missing ratio")
     refuses(lambda: within_budget("1.0"), "a string ratio")
+
+    # Post-fix rule: deferred 2 with immediates 1,1,1 is in scope; the pre-fix deferred 3 is not.
+    expect(post_fix_decision(2, [1, 1, 1]) == "in-scope",
+           "post-fix deferred 2 with 1,1,1 must be in scope")
+    expect(post_fix_decision(3, [1, 1, 1]) == "out-of-scope",
+           "post-fix must refuse the pre-fix deferred 3")
+    expect(post_fix_decision(2, [1, 1, 0]) == "out-of-scope",
+           "post-fix must refuse an immediate other than 1")
+    expect(post_fix_decision(1, [1, 1, 1]) == "out-of-scope",
+           "post-fix must refuse deferred 1")
+    refuses(lambda: post_fix_decision(2, [1, None, 1]), "post-fix with a missing immediate")
+    refuses(lambda: post_fix_decision(-1, [1, 1, 1]), "post-fix with a negative count")
+    expect(post_fix_decision_detail(2, [1, 1, 1])[0] == "in-scope",
+           "post-fix detail agrees with the decision")
+
+    post_fix_log = "\n".join([
+        LOG_SCHEMA,
+        "line72_deferred: 2",
+        "line72_immediate_112: 1",
+        "line72_immediate_113: 1",
+        "line72_immediate_143: 1",
+        "decision: in-scope",
+    ]) + "\n"
+    pre_fix_log = post_fix_log.replace("line72_deferred: 2", "line72_deferred: 3")
+    expect(check_text(post_fix_log, True)[0] == "in-scope",
+           "the post-fix check accepts a 2/1,1,1 log")
+    expect(check_text(pre_fix_log, True)[0] == "out-of-scope",
+           "the post-fix check refuses a pre-fix 3/1,1,1 log")
+    expect(check_text(post_fix_log, False)[0] == "out-of-scope",
+           "the default pre-fix check keeps the historical rule")
+    refuses(lambda: check_text(LOG_SCHEMA + "\n", True), "a log with no line-72 counts")
 
     with tempfile.TemporaryDirectory() as temporary:
         outside = pathlib.Path(temporary) / "deck-log.txt"
@@ -413,11 +538,17 @@ def main(argv=None):
     parser.add_argument("--frames", type=int, default=DEFAULT_FRAMES,
                         help="fixed frame budget (default %d, at most %d)" % (DEFAULT_FRAMES, MAX_FRAMES))
     parser.add_argument("--log", help="log path; inside the checkout it must be git-ignored")
+    parser.add_argument("--check", metavar="LOG",
+                        help="re-judge a sanitized log under the selected rule")
+    parser.add_argument("--post-fix", action="store_true",
+                        help="use the post-fix rule (deferred 2) for the measurement or --check")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.self_test:
             return self_test()
+        if args.check:
+            return check_log(args.check, args.post_fix)
         if not args.core or not args.log:
             parser.error("--core and --log are required for a measurement")
         if args.frames < 1 or args.frames > MAX_FRAMES:
@@ -427,7 +558,7 @@ def main(argv=None):
             raise Refused("core path is not a file")
         if args.cart and not pathlib.Path(args.cart).is_file():
             raise Refused("cart path is not a file")
-        return measurement(core, args.cart, args.frames, args.log)
+        return measurement(core, args.cart, args.frames, args.log, args.post_fix)
     except Refused as error:
         print("compat-deck refused: %s" % error, file=sys.stderr)
         return 1
