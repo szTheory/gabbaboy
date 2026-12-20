@@ -12,7 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { WIDTH = 160, HEIGHT = 144, ROM_BYTES = 32768, FRAME_HALF_DOTS = 140448 };
+enum { WIDTH = 160, HEIGHT = 144, ROM_BYTES = 32768, FRAME_HALF_DOTS = 140448,
+       FIRST_FRAME_HALF_DOTS = 131328, LONGEST_STEP_TICKS = 48 };
 enum { STATE_REPLAY_FRAMES = 6, STATE_REPLAY_AUDIO_LIMIT = 1024 };
 
 static const char *g_case = "?";
@@ -958,6 +959,18 @@ static int unmapped_read(void)
     return 0;
 }
 
+static uint64_t audio_expected_calls(unsigned frames);
+
+/* The adapter's own clock is the authority for how much audio a sequence should have delivered. */
+extern void gbb_libretro_test_frame_phase(uint64_t *now, uint64_t *completion, uint64_t *generation);
+
+static uint64_t guest_audio_expected(void)
+{
+    uint64_t now = 0, completion = 0, generation = 0;
+    gbb_libretro_test_frame_phase(&now, &completion, &generation);
+    return now * 48000u / 8388608u;
+}
+
 /* About eighteen HALTs per frame. The guest counts VBlanks in cartridge RAM, so its own clock shows whether
  * each retro_run advanced one whole frame. */
 static int halt_frames(void)
@@ -1001,11 +1014,12 @@ static int halt_frames(void)
         const uint64_t audio_before = seen.audio_frames;
         retro_run();
         REQUIRE(seen.video_calls == video_before + 1u);
-        /* 48000 Hz over one frame is 803.6 samples. */
-        REQUIRE(seen.audio_frames - audio_before >= 802u && seen.audio_frames - audio_before <= 806u);
+        /* The first call completes the 144-line frame (751.4 samples); later calls 803.6. */
+        const uint64_t lower = frame == 0u ? 750u : 802u;
+        REQUIRE(seen.audio_frames - audio_before >= lower && seen.audio_frames - audio_before <= 806u);
     }
     REQUIRE(seen.video_calls == 600u);
-    const uint64_t expected = UINT64_C(600) * 48000u * FRAME_HALF_DOTS / 8388608u;
+    const uint64_t expected = audio_expected_calls(600u);
     REQUIRE(seen.audio_frames + 1u >= expected && seen.audio_frames <= expected + 1u);
 
     const uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
@@ -1573,13 +1587,19 @@ static int message_fallback(void)
     return 0;
 }
 
-/* After this many frames, count the 48 kHz audio that one frame of guest time should have produced. */
-static uint64_t audio_expected(unsigned frames)
+/* The first completion after boot or reset is the 144-line visible frame (131328 half-dots); later
+ * calls complete the full 154-line frame (140448). Count the audio those calls should deliver. */
+static uint64_t audio_expected_calls(unsigned frames)
 {
-    return UINT64_C(1) * frames * 48000u * FRAME_HALF_DOTS / 8388608u;
+    if (frames == 0)
+        return 0;
+    const uint64_t half_dots = (uint64_t)FIRST_FRAME_HALF_DOTS +
+        (uint64_t)(frames - 1u) * FRAME_HALF_DOTS;
+    return half_dots * 48000u / 8388608u;
 }
 
-/* Every call shows one video frame and delivers the frame's audio: 803.6 samples at 48000 Hz. */
+/* Every call shows one video frame and delivers its audio: the first call after boot or reset
+ * completes the 144-line frame (751.4 samples), later calls the 154-line frame (803.6 samples). */
 static int run_checked(unsigned frames)
 {
     for (unsigned frame = 0; frame < frames; ++frame) {
@@ -1587,7 +1607,9 @@ static int run_checked(unsigned frames)
         const uint64_t audio_before = seen.audio_frames;
         retro_run();
         REQUIRE(seen.video_calls == video_before + 1u);
-        REQUIRE(seen.audio_frames - audio_before >= 802u && seen.audio_frames - audio_before <= 806u);
+        /* Only the first call may deliver the shorter 144-line frame. */
+        const uint64_t lower = frame == 0u ? 750u : 802u;
+        REQUIRE(seen.audio_frames - audio_before >= lower && seen.audio_frames - audio_before <= 806u);
     }
     return 0;
 }
@@ -1604,7 +1626,7 @@ static int lockup_continue(void)
 
     REQUIRE(run_checked(600u) == 0);
     REQUIRE(seen.video_calls == 600u);
-    REQUIRE(seen.audio_frames + 1u >= audio_expected(600u) && seen.audio_frames <= audio_expected(600u) + 1u);
+    REQUIRE(seen.audio_frames + 1u >= audio_expected_calls(600u) && seen.audio_frames <= audio_expected_calls(600u) + 1u);
     if (seen.messages != 1u || strcmp(seen.message, expect) != 0)
         printf("got %u [%s]\n", seen.messages, seen.message);
     REQUIRE(seen.messages == 1u);
@@ -1645,13 +1667,13 @@ static int stop_wake_with(uint8_t select, int button)
     REQUIRE(save[0] == 0xFFu); /* fresh cartridge RAM: the guest has not woken */
     REQUIRE(seen.audio_loud == 0u);
     REQUIRE(seen.messages == 0u);
-    REQUIRE(seen.audio_frames + 1u >= audio_expected(300u) && seen.audio_frames <= audio_expected(300u) + 1u);
+    REQUIRE(seen.audio_frames + 1u >= guest_audio_expected() && seen.audio_frames <= guest_audio_expected() + 1u);
 
     g_pressed = button;
     REQUIRE(run_checked(10u) == 0);
     REQUIRE(save[0] == 0x42u);
     REQUIRE(seen.messages == 0u);
-    REQUIRE(seen.audio_frames + 1u >= audio_expected(310u) && seen.audio_frames <= audio_expected(310u) + 1u);
+    REQUIRE(seen.audio_frames + 1u >= guest_audio_expected() && seen.audio_frames <= guest_audio_expected() + 1u);
     g_pressed = -1;
     retro_deinit();
     return 0;
@@ -1669,6 +1691,54 @@ static int stop_wake(void)
 static int stop_wake_unselected(void)
 {
     return stop_wake_with(0x30, RETRO_DEVICE_ID_JOYPAD_A);
+}
+
+/* STOP that crosses the PPU frame boundary returns GBB_STOP_FRAME_COMPLETE while the machine is stopped.
+ * The adapter must record the machine's own STOP state, not the reason, so a press on the next call still
+ * queues a STOP wake. The guest delays so STOP starts four half-dots before the first frame boundary
+ * (131328) and ends on it, and leaves both joypad lines unselected, so only the adapter's wake event can
+ * end the stop. With the pre-fix reason-derived flag the press is delivered as a normal press and the
+ * guest never wakes. */
+static int stop_wake_at_frame_boundary(void)
+{
+    static const uint8_t head[] = {
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,  /* LD A,$0A; LD ($0000),A   enable cartridge RAM */
+        0x3E, 0x30, 0xE0, 0x00,        /* LD A,$30; LDH (P1),A     select no joypad line */
+    };
+    static const uint8_t tail[] = {
+        0x01, 0xD1, 0x07,              /* LD BC,$07D1              2001 delay iterations */
+        0x0B, 0x78, 0xB1, 0x20, 0xFB,  /* DEC BC; LD A,B; OR C; JR NZ,-5 */
+        0x10, 0x00,                    /* STOP starts at 131320 and ends on the 131328 boundary */
+        0x3E, 0x42, 0xEA, 0x00, 0xA0,  /* LD A,$42; LD ($A000),A   wake proof */
+        0x18, 0xFE,                    /* JR -2 */
+    };
+    uint8_t *rom = make_rom(0x03, 0x02); /* MBC1, 8 KiB of battery RAM */
+    REQUIRE(rom != NULL);
+    size_t at = 0x150u;
+    memcpy(rom + at, head, sizeof(head));
+    at += sizeof(head);
+    memset(rom + at, 0x00, 2390u); /* NOP sled: 2390 * 8 half-dots */
+    at += 2390u;
+    memcpy(rom + at, tail, sizeof(tail));
+    g_pressed = -1;
+    REQUIRE(start(rom) == 0);
+    const uint8_t *save = retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    REQUIRE(save != NULL && retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) >= 1u);
+
+    /* The first call completes the 144-line frame during STOP, so its reason is FRAME_COMPLETE while the
+     * machine is stopped. */
+    const unsigned video_before = seen.video_calls;
+    retro_run();
+    REQUIRE(seen.video_calls == video_before + 1u);
+    REQUIRE(save[0] == 0xFFu); /* the guest has not woken */
+
+    /* A press on an unselected line must still wake it through the adapter's STOP wake event. */
+    g_pressed = RETRO_DEVICE_ID_JOYPAD_A;
+    REQUIRE(run_checked(10u) == 0);
+    REQUIRE(save[0] == 0x42u);
+    g_pressed = -1;
+    retro_deinit();
+    return 0;
 }
 
 /* The quoted value of `key = "value"` in the core information file. */
@@ -1816,6 +1886,10 @@ static int state_replay(void)
         return 1;
     if (run_checked(2u) != 0)
         goto state_replay_fail;
+    /* The per-call bound cannot catch a one-frame shortfall that another frame over-delivers, so
+     * pin the two-frame total as well. */
+    STATE_REPLAY_REQUIRE(seen.audio_frames + 1u >= audio_expected_calls(2u) &&
+                         seen.audio_frames <= audio_expected_calls(2u) + 1u);
 
     STATE_REPLAY_REQUIRE(state_image_available());
     const size_t state_size = retro_serialize_size();
@@ -1851,6 +1925,14 @@ static uint32_t state_test_read_u32_le(const uint8_t bytes[4])
            ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
+static int32_t state_test_read_i32_le(const uint8_t bytes[4])
+{
+    const uint32_t raw = state_test_read_u32_le(bytes);
+    if (raw <= (uint32_t)INT32_MAX)
+        return (int32_t)raw;
+    return -(int32_t)(UINT32_MAX - raw) - 1;
+}
+
 static uint32_t state_test_crc32_update(uint32_t crc, const uint8_t *bytes, size_t size)
 {
     for (size_t i = 0; i < size; ++i) {
@@ -1866,6 +1948,9 @@ static uint32_t state_test_crc32(const uint8_t *bytes, size_t size)
 {
     return state_test_crc32_update(UINT32_C(0xFFFFFFFF), bytes, size) ^ UINT32_C(0xFFFFFFFF);
 }
+
+static void state_test_store_u32_le(uint8_t bytes[4], uint32_t value);
+static void state_test_repair_wrapper_crc(uint8_t *state);
 
 static int state_test_all_bytes(const uint8_t *bytes, size_t size, uint8_t value)
 {
@@ -1889,6 +1974,7 @@ static int state_envelope(void)
     uint8_t *state = NULL;
     uint8_t *long_output = NULL;
     uint8_t *overlong_input = NULL;
+    uint8_t *v1_state = NULL;
     uint8_t *cgb_state = NULL;
     uint8_t *rom = make_rom(0x03, 0x02); /* MBC1 RAM + battery gives a distinct native size and pending import. */
     if (rom == NULL)
@@ -1910,7 +1996,8 @@ static int state_envelope(void)
 
     state = malloc(dmg_size);
     long_output = malloc(dmg_size + 11u);
-    STATE_ENVELOPE_REQUIRE(state != NULL && long_output != NULL);
+    v1_state = malloc(dmg_size);
+    STATE_ENVELOPE_REQUIRE(state != NULL && long_output != NULL && v1_state != NULL);
     memset(state, 0x5Au, dmg_size);
     STATE_ENVELOPE_REQUIRE(!retro_serialize(NULL, dmg_size));
     STATE_ENVELOPE_REQUIRE(!retro_serialize(state, dmg_size - 1u));
@@ -1926,11 +2013,12 @@ static int state_envelope(void)
     memcpy(state, long_output, dmg_size);
     STATE_ENVELOPE_REQUIRE(state_test_crc32((const uint8_t *)"123456789", 9u) == UINT32_C(0xCBF43926));
     STATE_ENVELOPE_REQUIRE(memcmp(state, "GBLR", 4u) == 0);
-    STATE_ENVELOPE_REQUIRE(state[4] == 1u);
+    STATE_ENVELOPE_REQUIRE(state[4] == 2u);
     STATE_ENVELOPE_REQUIRE(state[5] == 0u);
     STATE_ENVELOPE_REQUIRE(state[6] == 0u);
     STATE_ENVELOPE_REQUIRE(state[7] == 0u);
-    STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 8u) <= 48u);
+    STATE_ENVELOPE_REQUIRE(state_test_read_i32_le(state + 8u) >= -48 &&
+                           state_test_read_i32_le(state + 8u) <= 48);
     STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 12u) < 8388608u);
     STATE_ENVELOPE_REQUIRE(state_test_read_u32_le(state + 16u) == state_test_crc32(state, 16u));
     STATE_ENVELOPE_REQUIRE(memcmp(state + 20u, "GBBS", 4u) == 0);
@@ -1966,6 +2054,18 @@ static int state_envelope(void)
     STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 2u);
     STATE_ENVELOPE_REQUIRE(retro_unserialize(state, dmg_size));
     STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 2u);
+
+    /* A version-1 envelope keeps its unsigned 0..48 debt meaning; a version-2 save follows it. */
+    memcpy(v1_state, state, dmg_size);
+    v1_state[4] = 1u;
+    state_test_store_u32_le(v1_state + 8u, 48u);
+    state_test_repair_wrapper_crc(v1_state);
+    STATE_ENVELOPE_REQUIRE(retro_unserialize(v1_state, dmg_size));
+    STATE_ENVELOPE_REQUIRE(retro_serialize(v1_state, dmg_size));
+    STATE_ENVELOPE_REQUIRE(v1_state[4] == 2u);
+    STATE_ENVELOPE_REQUIRE(state_test_read_i32_le(v1_state + 8u) == 48);
+    STATE_ENVELOPE_REQUIRE(g_battery_import_calls == 2u);
+
     STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
     retro_reset();
     STATE_ENVELOPE_REQUIRE(retro_serialize_size() == dmg_size);
@@ -2016,6 +2116,7 @@ static int state_envelope(void)
     free(state);
     free(long_output);
     free(overlong_input);
+    free(v1_state);
     free(cgb_state);
     return 0;
 
@@ -2024,6 +2125,7 @@ state_envelope_fail:
     free(state);
     free(long_output);
     free(overlong_input);
+    free(v1_state);
     free(cgb_state);
     retro_deinit();
     return 1;
@@ -2354,11 +2456,12 @@ state_input_fail:
 
 static int state_stop_capture_has_silence_schedule(const struct state_output_capture *capture,
                                                    size_t expected_frames, uint32_t carry,
-                                                   uint32_t debt)
+                                                   int64_t debt)
 {
     if (capture == NULL || capture->overflow || capture->frame_count != expected_frames)
         return 0;
-    uint64_t frame_ticks = (uint64_t)FRAME_HALF_DOTS + debt;
+    /* The restored stopped frame spends the whole budget, including the instruction slack. */
+    uint64_t frame_ticks = (uint64_t)((int64_t)FRAME_HALF_DOTS + debt + LONGEST_STEP_TICKS);
     for (size_t frame = 0; frame < expected_frames; ++frame) {
         const uint64_t total = (uint64_t)carry + frame_ticks * 48000u;
         const uint64_t expected_samples = total / UINT64_C(8388608);
@@ -2476,6 +2579,7 @@ static int state_stop_timing(void)
     uint8_t *rom = make_rom(0x03, 0x02);
     uint8_t *clone_rom = NULL;
     uint8_t *state = NULL;
+    uint8_t *stopped_state = NULL;
     uint8_t *candidate = NULL;
     uint8_t *after = NULL;
     uint8_t *lockup_rom = NULL;
@@ -2509,18 +2613,28 @@ static int state_stop_timing(void)
                      "state_stop_timing_guest_stops_before_wake_marker");
     state_size = retro_serialize_size();
     state = malloc(state_size);
+    stopped_state = malloc(state_size);
     candidate = malloc(state_size);
     after = malloc(state_size);
     STATE_STOP_CHECK(state_size > TEST_STATE_ENVELOPE_BYTES + TEST_NATIVE_HEADER_BYTES &&
-                     state != NULL && candidate != NULL && after != NULL,
+                     state != NULL && stopped_state != NULL && candidate != NULL && after != NULL,
                      "state_stop_timing_state_buffers_available");
     STATE_STOP_CHECK(retro_serialize(state, state_size), "state_stop_timing_stop_state_serializes");
+    memcpy(stopped_state, state, state_size);
+    /* Start the stopped baseline at zero debt so the replay schedule does not depend on the
+     * signed read; the debt cases below plant their own values. */
+    state_test_store_u32_le(stopped_state + 8u, 0u);
+    state_test_repair_wrapper_crc(stopped_state);
+    memcpy(state, stopped_state, state_size);
     const uint32_t natural_carry = state_test_read_u32_le(state + 12u);
-    const uint32_t natural_debt = state_test_read_u32_le(state + 8u);
+    const int64_t natural_debt = state_test_read_i32_le(state + 8u);
     STATE_STOP_CHECK((state[5] & 1u) != 0u && natural_carry != 0u &&
-                     natural_carry < UINT32_C(8388608) && natural_debt <= 48u,
+                     natural_carry < UINT32_C(8388608) &&
+                     natural_debt >= -48 && natural_debt <= 48,
                      "state_stop_timing_stored_stop_carry_is_nonzero_and_bounded");
 
+    STATE_STOP_CHECK(retro_unserialize(state, state_size),
+                     "state_stop_timing_natural_stop_baseline_restore");
     capture_state_sequence(&state_output_captures[0], quiet_buttons,
                            sizeof(quiet_buttons) / sizeof(quiet_buttons[0]));
     STATE_STOP_CHECK(state_stop_capture_has_silence_schedule(&state_output_captures[0],
@@ -2586,9 +2700,12 @@ static int state_stop_timing(void)
                      seen.audio_loud > wake_loud_before,
                      "state_stop_timing_distinct_edge_wakes_and_resumes_output");
 
-    /* Compare a valid 48-half-dot restored debt with the same native state and zero debt. */
+    /* Compare restored debts of +48, 0 and -48 on the same stopped native state. With no wake
+     * button the guest spends the whole budget, so a signed debt shifts the consumed time by
+     * exactly its value. */
+    g_pressed_mask = 0u;
     STATE_STOP_CHECK(retro_serialize(state, state_size), "state_stop_timing_running_state_serializes");
-    memcpy(candidate, state, state_size);
+    memcpy(candidate, stopped_state, state_size);
     state_test_store_u32_le(candidate + 8u, 48u);
     state_test_repair_wrapper_crc(candidate);
     gbb_input_clock before_clock = {.struct_size = sizeof(before_clock)};
@@ -2600,9 +2717,9 @@ static int state_stop_timing(void)
     STATE_STOP_CHECK(retro_serialize(after, state_size) &&
                      state_input_native_clock(clone_rom, after, state_size, &after_clock),
                      "state_stop_timing_debt_clock_after_available");
-    const uint64_t debt_delta = after_clock.now_half_dots - before_clock.now_half_dots;
+    const uint64_t plus48_delta = after_clock.now_half_dots - before_clock.now_half_dots;
 
-    memcpy(candidate, state, state_size);
+    memcpy(candidate, stopped_state, state_size);
     state_test_store_u32_le(candidate + 8u, 0u);
     state_test_repair_wrapper_crc(candidate);
     STATE_STOP_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before_clock),
@@ -2613,8 +2730,21 @@ static int state_stop_timing(void)
                      state_input_native_clock(clone_rom, after, state_size, &after_clock),
                      "state_stop_timing_zero_debt_clock_after_available");
     const uint64_t zero_debt_delta = after_clock.now_half_dots - before_clock.now_half_dots;
-    STATE_STOP_CHECK(debt_delta > zero_debt_delta,
+
+    memcpy(candidate, stopped_state, state_size);
+    state_test_store_u32_le(candidate + 8u, (uint32_t)INT32_C(-48));
+    state_test_repair_wrapper_crc(candidate);
+    STATE_STOP_CHECK(state_input_native_clock(clone_rom, candidate, state_size, &before_clock),
+                     "state_stop_timing_minus48_debt_clock_before_available");
+    STATE_STOP_CHECK(retro_unserialize(candidate, state_size), "state_stop_timing_minus48_debt_restore");
+    retro_run();
+    STATE_STOP_CHECK(retro_serialize(after, state_size) &&
+                     state_input_native_clock(clone_rom, after, state_size, &after_clock),
+                     "state_stop_timing_minus48_debt_clock_after_available");
+    const uint64_t minus48_delta = after_clock.now_half_dots - before_clock.now_half_dots;
+    STATE_STOP_CHECK(plus48_delta > zero_debt_delta && zero_debt_delta > minus48_delta,
                      "state_stop_timing_frame_debt_applied");
+    g_pressed_mask = held_b;
 
     /* Capture a real active frame, inject one fatal core result, refuse a malformed restore, then
      * prove a valid restore resumes the exact callback output. */
@@ -2663,9 +2793,11 @@ static int state_stop_timing(void)
                      "state_stop_timing_early_restore_does_not_reuse_stale_video");
 
     free(state);
+    free(stopped_state);
     free(candidate);
     free(after);
     state = NULL;
+    stopped_state = NULL;
     candidate = NULL;
     after = NULL;
     retro_deinit();
@@ -2712,6 +2844,11 @@ static int state_stop_timing(void)
     started = 1;
     STATE_STOP_CHECK(retro_unserialize(lockup_state, state_size),
                      "state_stop_timing_lockup_history_restores");
+    /* The frame-complete boundary no longer returns LOCKUP for an already-locked CPU, so the
+     * restored history bit is observed directly: re-serializing must still carry it. */
+    STATE_STOP_CHECK(retro_serialize(lockup_state, state_size) &&
+                     (lockup_state[5] & 2u) != 0u,
+                     "state_stop_timing_lockup_history_survives_restore");
     retro_run();
     STATE_STOP_CHECK(seen.messages == 0u && seen.video_calls == 1u && seen.audio_frames != 0u,
                      "state_stop_timing_lockup_restored_once");
@@ -2729,6 +2866,7 @@ state_stop_timing_fail:
     free(lockup_clone);
     free(lockup_state);
     free(state);
+    free(stopped_state);
     free(candidate);
     free(after);
     free(clone_rom);
@@ -2982,7 +3120,7 @@ static int state_live_refusal(void)
                              "state_live_refusal_wrapper_magic_refused");
 
     memcpy(candidate, baseline, state_size);
-    candidate[4] = 2u;
+    candidate[4] = 3u;
     state_test_repair_wrapper_crc(candidate);
     STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 0u,
                                                     "state_live_refusal_wrapper_version_reason"),
@@ -3008,6 +3146,13 @@ static int state_live_refusal(void)
     STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 1u,
                                                     "state_live_refusal_wrapper_debt_rejected"),
                              "state_live_refusal_wrapper_debt_refused");
+
+    memcpy(candidate, baseline, state_size);
+    state_test_store_u32_le(candidate + 8u, (uint32_t)INT32_C(-49));
+    state_test_repair_wrapper_crc(candidate);
+    STATE_LIVE_REFUSAL_CHECK(state_live_refusal_one(baseline, state_size, candidate, malformed_message, 0u,
+                                                    "state_live_refusal_wrapper_negative_debt_reason"),
+                             "state_live_refusal_wrapper_negative_debt_refused");
 
     memcpy(candidate, baseline, state_size);
     state_test_store_u32_le(candidate + 12u, 8388608u);
@@ -4234,6 +4379,7 @@ int main(int argc, char **argv)
         {"lockup_continue", lockup_continue},
         {"stop_wake", stop_wake},
         {"stop_wake_unselected", stop_wake_unselected},
+        {"stop_wake_at_frame_boundary", stop_wake_at_frame_boundary},
         {"battery_relaunch", battery_relaunch},
         {"rtc_elapsed", rtc_elapsed},
         {"battery_reset", battery_reset},

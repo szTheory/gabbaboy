@@ -328,6 +328,14 @@ static int loader_type_byte_sweep(void) {
             return 1;
         }
     }
+    /* Every out-of-matrix family is refused with the documented cartridge error. */
+    static const uint8_t refused_family[] = {0xFFu, 0x0Bu, 0x0Cu, 0x0Du, 0x20u, 0x22u, 0xFCu, 0xFDu, 0xFEu};
+    for (size_t i = 0u; i < sizeof(refused_family); ++i)
+        REQUIRE(expect_load(refused_family[i], 0u, 0u, 32u * KIB, 1,
+                            GBB_UNSUPPORTED_CARTRIDGE) == 0);
+    /* The already-supported MBC2 types remain accepted. */
+    REQUIRE(expect_load(0x05u, 0u, 0u, 32u * KIB, 1, GBB_OK) == 0);
+    REQUIRE(expect_load(0x06u, 0u, 0u, 32u * KIB, 1, GBB_OK) == 0);
     return 0;
 }
 
@@ -340,6 +348,8 @@ static int loader_bad_checksum(void) {
     /* Higher-precedence errors win over a bad checksum. */
     REQUIRE(expect_load(0x13u, 1u, 3u, 64u * KIB - 1u, 0, GBB_ROM_TRUNCATED) == 0);
     REQUIRE(expect_load(0x13u, 1u, 3u, 64u * KIB + 1u, 0, GBB_ROM_SIZE_MISMATCH) == 0);
+    /* A padded dump: the header declares 32 KiB but the image carries 64 KiB. */
+    REQUIRE(expect_load(0x00u, 0u, 0u, 64u * KIB, 1, GBB_ROM_SIZE_MISMATCH) == 0);
     REQUIRE(expect_load(0x13u, 1u, 6u, 64u * KIB, 0, GBB_UNSUPPORTED_RAM_SIZE) == 0);
     REQUIRE(expect_load(0x13u, 9u, 3u, 32u * KIB, 0, GBB_UNSUPPORTED_ROM_SIZE) == 0);
 

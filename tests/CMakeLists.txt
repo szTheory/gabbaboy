@@ -686,13 +686,90 @@ set_target_properties(test_audio PROPERTIES C_EXTENSIONS OFF)
 foreach(case tracer capacity signal fractional_edges boundary_edges partition filter
              rounding saturation api_edges volume full_mix_state
              pitch_pulse1 pitch_pulse2 pitch_wave pitch_noise pitch_rewrite pitch_sweep
-             trigger_phase sweep_period sweep_zero_shift model_highpass post_boot_routing)
+             trigger_phase sweep_period sweep_zero_shift model_highpass post_boot_routing
+             late_dac_state_same_time late_dac_enable sweep_overflow_dac_on deferred_state_same_time
+             dmg_length_clock wave_first_sample noise_shift_14_15 envelope_zombie)
   add_test(NAME audio_${case} COMMAND test_audio audio_${case})
 endforeach()
 
 add_test(NAME audio_step_table COMMAND "${Python3_EXECUTABLE}" -I
   "${PROJECT_SOURCE_DIR}/tests/scripts/generate-audio-step.py" --check "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
 set_tests_properties(audio_step_table PROPERTIES TIMEOUT 30)
+
+# Plan 38-06: one planted mutant per deferred APU fix. Each is a configure-time copy
+# of the core with exactly one rule reverted, linked into test_audio; the named case
+# must fail at its intended assertion (exit 1) while an unrelated case still passes
+# in the same mutant (exit 0), so a merely broken mutant cannot pass.
+set(GBB_AUDIO_MUTANT_CORE ${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GBB_AUDIO_MUTANT_CORE})
+file(READ ${GBB_AUDIO_MUTANT_CORE} gbb_audio_core_text)
+
+# gbb_audio_mutant(<name> <failing-case> <failing-regex> <control-case> <anchor> <replacement>)
+function(gbb_audio_mutant name failing_case failing_regex control_case anchor replacement)
+  string(FIND "${gbb_audio_core_text}" "${anchor}" first)
+  string(FIND "${gbb_audio_core_text}" "${anchor}" final REVERSE)
+  if(first EQUAL -1 OR NOT first EQUAL final)
+    message(FATAL_ERROR "audio mutant ${name}: anchor '${anchor}' must occur exactly once in "
+      "${GBB_AUDIO_MUTANT_CORE} (first=${first} last=${final})")
+  endif()
+  string(REPLACE "${anchor}" "${replacement}" text "${gbb_audio_core_text}")
+  set(source ${CMAKE_CURRENT_BINARY_DIR}/audio_mutant_${name}.c)
+  file(WRITE ${source} "${text}")
+  set(library gabbaboy_core_audio_mutant_${name})
+  add_library(${library} STATIC ${source})
+  target_include_directories(${library} PUBLIC "${PROJECT_SOURCE_DIR}/include")
+  target_compile_features(${library} PUBLIC c_std_17)
+  target_compile_definitions(${library} PRIVATE
+    GBB_BUILD_REVISION="audio-mutant-${name}" GBB_BUILD_QUALIFIED=0)
+  set_target_properties(${library} PROPERTIES C_EXTENSIONS OFF)
+  set(target test_audio_mutant_${name})
+  add_executable(${target} test_audio.c)
+  target_link_libraries(${target} PRIVATE ${library})
+  target_compile_features(${target} PRIVATE c_std_17)
+  set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
+  add_test(NAME audio_mutant_${name}
+    COMMAND ${CMAKE_COMMAND}
+      "-DGBB_CMD=$<TARGET_FILE:${target}>;${failing_case}"
+      -DGBB_EXPECT_CODE=1
+      "-DGBB_EXPECT_REGEX=${failing_regex}"
+      -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
+  add_test(NAME audio_mutant_${name}_control
+    COMMAND ${CMAKE_COMMAND}
+      "-DGBB_CMD=$<TARGET_FILE:${target}>;${control_case}"
+      -DGBB_EXPECT_CODE=0
+      "-DGBB_EXPECT_REGEX=.*"
+      -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
+endfunction()
+
+gbb_audio_mutant(length_clock audio_dmg_length_clock "window_swing.extra, 700u"
+  audio_envelope_zombie
+  "if ((m->apu_sequencer_step & 1u) == 0u ||"
+  "if (!model_is_cgb(m) || (m->apu_sequencer_step & 1u) == 0u ||")
+gbb_audio_mutant(wave_first_sample audio_wave_first_sample "low < -2000"
+  audio_envelope_zombie
+  "} else packed = wave->sample_buffer;"
+  "} else packed = wave->ram[wave->position >> 1];")
+gbb_audio_mutant(noise_shift_gate audio_noise_shift_14_15 "rising_hz"
+  audio_envelope_zombie
+  "if ((m->apu_noise.polynomial >> 4) < 14u) {"
+  "if (1) {")
+gbb_audio_mutant(envelope_zombie audio_envelope_zombie "after > before"
+  audio_dmg_length_clock
+  "        const int zombie = apu_envelope_zombie_write(
+            m->apu_pulse[0].enabled, m->apu_pulse[0].envelope, value,
+            &m->apu_pulse[0].volume, &m->apu_pulse[0].envelope_timer);"
+  "        const int zombie = 0;")
+# Plan 38-02: the late-DAC re-enable is its own rule, so it gets its own mutant. Removing the pulse
+# and wave re-enable makes audio_late_dac_enable fail at its first (pulse) and second (wave) peak
+# assertion on the pre-fix core.
+gbb_audio_mutant(late_dac audio_late_dac_enable "4800u, PITCH_FRAMES"
+  audio_dmg_length_clock
+  "    if (dac_was_off && pulse->timer != 0u &&"
+  "    if (0 && pulse->timer != 0u &&")
+gbb_audio_mutant(late_dac_wave audio_late_dac_enable "4800u, PITCH_FRAMES"
+  audio_dmg_length_clock
+  "        else if (previous_dac == 0u && m->apu_wave.timer != 0u &&"
+  "        else if (0 && m->apu_wave.timer != 0u &&")
 
 add_library(gabbaboy_core_alloc_probe OBJECT "${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c")
 target_include_directories(gabbaboy_core_alloc_probe PRIVATE "${PROJECT_SOURCE_DIR}/include")
@@ -3317,10 +3394,12 @@ add_test(NAME test_budget_controls
     -P ${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake)
 set_tests_properties(test_budget_controls PROPERTIES TIMEOUT 60 LABELS "planning")
 # Many allowlisted tests register only under if(NOT WIN32) and are declared in tests/posix-only-tests.txt, so a
-# Windows inventory is partial by design and unregistered rows are skipped there; the native-linux CI step runs the
-# full inventory and still rejects stale rows.
+# Windows inventory is partial by design. This build is also partial whenever the libretro-lane tests are not
+# registered (GABBABOY_BUILD_LIBRETRO_TEST off), because their allowlist rows name tests this inventory omits.
+# The native-linux lane step runs the checker against build-libretro-test, which registers every test and is the
+# authoritative full inventory.
 set(GBB_TEST_BUDGET_PARTIAL "")
-if(WIN32)
+if(WIN32 OR NOT GABBABOY_BUILD_LIBRETRO_TEST)
   set(GBB_TEST_BUDGET_PARTIAL ";--partial-inventory")
 endif()
 add_test(NAME test_budget
@@ -5714,6 +5793,9 @@ target_compile_features(test_state_fork PRIVATE c_std_17)
 set_target_properties(test_state_fork PROPERTIES C_EXTENSIONS OFF)
 add_test(NAME state_slice_invariance COMMAND test_state_fork state_slice_invariance)
 set_tests_properties(state_slice_invariance PROPERTIES TIMEOUT 60)
+add_test(NAME state_frame_complete_same_time
+  COMMAND test_state_fork state_frame_complete_same_time)
+set_tests_properties(state_frame_complete_same_time PROPERTIES TIMEOUT 60)
 set(GBB_STATE_FORK_CHECKER "${PROJECT_SOURCE_DIR}/tests/scripts/verify-state-forks.py")
 set(GBB_STATE_FORK_REPORT "${PROJECT_BINARY_DIR}/state-fork-matrix.json")
 set(GBB_STATE_FORK_SHARDS 16)

@@ -141,6 +141,30 @@ static void build_generated_stop_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
                          0x00u, 0x00u, program, sizeof(program));
 }
 
+/* LCD off for the whole run, so no PPU frame can ever complete. */
+static void build_generated_lcd_off_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
+    static const uint8_t program[] = {
+        0xAFu,                     /* XOR A */
+        0xE0u, 0x40u,              /* LDH (LCDC), A: LCD off */
+        0x18u, 0xFEu               /* JR -2 */
+    };
+    finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x80u, 0x00u,
+                         0x00u, 0x00u, program, sizeof(program));
+}
+
+/* HALT with IE and IF clear, so the CPU stays halted and no frame-complete
+ * reason can be returned. */
+static void build_generated_halt_idle_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
+    static const uint8_t program[] = {
+        0xAFu,                     /* XOR A */
+        0xE0u, 0x0Fu,              /* LDH (IF), A: clear pending flags */
+        0x76u,                     /* HALT */
+        0x18u, 0xFEu               /* JR -2 (unreachable while halted) */
+    };
+    finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x80u, 0x00u,
+                         0x00u, 0x00u, program, sizeof(program));
+}
+
 static void build_generated_key1_switch_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
     static const uint8_t program[] = {
         0x3Eu, 0x01u, 0xE0u, 0x4Du, /* Arm CGB speed switch. */
@@ -2305,9 +2329,176 @@ static int state_slice_invariance(void) {
     return ok ? 0 : 1;
 }
 
+/* A frame-bounded run must reach the same serialized native state at the same
+ * emulated time as one plain gbb_run. The planted control advances past the
+ * boundary and must change the bytes; the smallest advance the public run API
+ * can express is one instruction, because runs stop only at instruction
+ * boundaries (a half-dot is below that granularity). */
+
+static int create_loaded_instance(gbb_profile profile, const uint8_t *rom, size_t rom_size,
+                                  gbb_instance **out_instance) {
+    *out_instance = NULL;
+    if (gbb_create(profile, out_instance) != GBB_OK) return 0;
+    if (gbb_load_rom(*out_instance, rom, rom_size) != GBB_OK) {
+        gbb_destroy(*out_instance);
+        *out_instance = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int run_frames_to_time(gbb_instance *instance, uint64_t target,
+                              int *out_saw_frame_complete) {
+    gbb_audio_frame frames[FORK_AUDIO_CAPACITY];
+    uint64_t now = 0u;
+    *out_saw_frame_complete = 0;
+    while (now < target) {
+        size_t count = 0u;
+        const gbb_run_result result = gbb_run_audio_frame(instance, target - now,
+            frames, FORK_AUDIO_CAPACITY, &count);
+        if (result.reason == GBB_STOP_FRAME_COMPLETE) *out_saw_frame_complete = 1;
+        if (result.reason != GBB_STOP_FRAME_COMPLETE &&
+            result.reason != GBB_STOP_BUDGET) return 0;
+        if (result.consumed_half_dots == 0u) return 0;
+        now += result.consumed_half_dots;
+    }
+    return now == target;
+}
+
+static int save_instance_state(gbb_instance *instance, uint8_t **out_bytes,
+                               size_t *out_size) {
+    *out_bytes = NULL;
+    *out_size = 0u;
+    if (gbb_state_size(instance, out_size) != GBB_OK || *out_size == 0u) return 0;
+    *out_bytes = (uint8_t *)malloc(*out_size);
+    if (*out_bytes == NULL) return 0;
+    if (gbb_save_state(instance, *out_bytes, *out_size) != GBB_OK) {
+        free(*out_bytes);
+        *out_bytes = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+static int state_frame_complete_same_time(void) {
+    uint8_t rom[GENERATED_APU_ROM_SIZE];
+    build_generated_apu_rom(rom);
+    gbb_instance *probe = NULL, *reference = NULL, *framed = NULL, *ahead = NULL;
+    gbb_audio_frame frames[FORK_AUDIO_CAPACITY];
+    uint8_t *reference_bytes = NULL, *framed_bytes = NULL, *ahead_bytes = NULL;
+    size_t reference_size = 0u, framed_size = 0u, ahead_size = 0u;
+    uint64_t boundary = 0u;
+    int saw_frame_complete = 0;
+    int ok = 0;
+    if (!create_loaded_instance(GBB_PROFILE_DMG_CPU_B, rom, sizeof(rom), &probe))
+        goto done;
+    size_t probe_count = 0u;
+    const gbb_run_result probe_result = gbb_run_audio_frame(probe,
+        UINT64_C(2) * UINT64_C(140448), frames, FORK_AUDIO_CAPACITY, &probe_count);
+    if (probe_result.reason != GBB_STOP_FRAME_COMPLETE ||
+        probe_result.consumed_half_dots == 0u) {
+        fprintf(stderr, "frame-complete probe failed: reason=%d consumed=%llu\n",
+            (int)probe_result.reason, (unsigned long long)probe_result.consumed_half_dots);
+        goto done;
+    }
+    boundary = probe_result.consumed_half_dots;
+    if (!create_loaded_instance(GBB_PROFILE_DMG_CPU_B, rom, sizeof(rom), &reference))
+        goto done;
+    const gbb_run_result whole = gbb_run(reference, boundary, NULL, 0u);
+    if (whole.reason != GBB_STOP_BUDGET || whole.consumed_half_dots != boundary) {
+        fprintf(stderr, "frame-complete reference run failed: reason=%d consumed=%llu\n",
+            (int)whole.reason, (unsigned long long)whole.consumed_half_dots);
+        goto done;
+    }
+    if (!create_loaded_instance(GBB_PROFILE_DMG_CPU_B, rom, sizeof(rom), &framed) ||
+        !run_frames_to_time(framed, boundary, &saw_frame_complete) ||
+        !saw_frame_complete) {
+        fputs("frame-complete framed run failed\n", stderr);
+        goto done;
+    }
+    if (!save_instance_state(reference, &reference_bytes, &reference_size) ||
+        !save_instance_state(framed, &framed_bytes, &framed_size)) {
+        fputs("frame-complete save failed\n", stderr);
+        goto done;
+    }
+    if (reference_size != framed_size ||
+        memcmp(reference_bytes, framed_bytes, reference_size) != 0) {
+        fputs("frame-complete same-time state differs\n", stderr);
+        goto done;
+    }
+    if (!create_loaded_instance(GBB_PROFILE_DMG_CPU_B, rom, sizeof(rom), &ahead) ||
+        !run_frames_to_time(ahead, boundary, &saw_frame_complete)) {
+        fputs("frame-complete control setup failed\n", stderr);
+        goto done;
+    }
+    const gbb_run_result advance = gbb_run(ahead, UINT64_C(48), NULL, 0u);
+    if (advance.consumed_half_dots == 0u ||
+        !save_instance_state(ahead, &ahead_bytes, &ahead_size) ||
+        (ahead_size == framed_size &&
+         memcmp(ahead_bytes, framed_bytes, framed_size) == 0)) {
+        fputs("frame-complete post-boundary control did not change the bytes\n", stderr);
+        goto done;
+    }
+    printf("PASS state-frame-complete-same-time boundary=%llu control_advance=%llu\n",
+        (unsigned long long)boundary, (unsigned long long)advance.consumed_half_dots);
+    ok = 1;
+done:
+    free(ahead_bytes); free(framed_bytes); free(reference_bytes);
+    gbb_destroy(ahead); gbb_destroy(framed); gbb_destroy(reference); gbb_destroy(probe);
+    return ok ? 0 : 1;
+}
+
+/* A machine that never completes a frame must still return inside the caller's
+ * budget. One frame plus 48 half-dots covers the whole-instruction overshoot
+ * the frame-bounded run allows, so a hang or an unbounded loop fails here. */
+static int state_frame_complete_bounded_case(const char *name, const uint8_t *rom,
+                                             size_t rom_size) {
+    const uint64_t budget = UINT64_C(140448) + UINT64_C(48);
+    gbb_instance *instance = NULL;
+    gbb_audio_frame frames[FORK_AUDIO_CAPACITY];
+    size_t count = 0u;
+    if (!create_loaded_instance(GBB_PROFILE_DMG_CPU_B, rom, rom_size, &instance)) {
+        fprintf(stderr, "frame-complete bounded setup failed: %s\n", name);
+        return 0;
+    }
+    const gbb_run_result result = gbb_run_audio_frame(instance, budget,
+        frames, FORK_AUDIO_CAPACITY, &count);
+    const int allowed = result.reason == GBB_STOP_BUDGET ||
+        result.reason == GBB_STOP_STOPPED ||
+        result.reason == GBB_STOP_HALTED_IDLE ||
+        result.reason == GBB_STOP_NO_PROGRESS;
+    const int ok = result.reason != GBB_STOP_FRAME_COMPLETE &&
+        result.consumed_half_dots > 0u && result.consumed_half_dots <= budget && allowed;
+    if (!ok)
+        fprintf(stderr, "frame-complete bounded case failed: %s reason=%d consumed=%llu\n",
+            name, (int)result.reason, (unsigned long long)result.consumed_half_dots);
+    else
+        printf("PASS state-frame-complete-%s consumed=%llu reason=%d\n",
+            name, (unsigned long long)result.consumed_half_dots, (int)result.reason);
+    gbb_destroy(instance);
+    return ok;
+}
+
+static int state_frame_complete_bounded_cases(void) {
+    uint8_t lcd_off[GENERATED_BUS_ROM_SIZE], halt_idle[GENERATED_BUS_ROM_SIZE],
+            stop[GENERATED_BUS_ROM_SIZE];
+    build_generated_lcd_off_rom(lcd_off);
+    build_generated_halt_idle_rom(halt_idle);
+    build_generated_stop_rom(stop);
+    int ok = state_frame_complete_bounded_case("lcd-off", lcd_off, sizeof(lcd_off));
+    ok = state_frame_complete_bounded_case("stop", stop, sizeof(stop)) && ok;
+    ok = state_frame_complete_bounded_case("halt", halt_idle, sizeof(halt_idle)) && ok;
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "state_slice_invariance") == 0)
         return state_slice_invariance();
+    if (argc == 2 && strcmp(argv[1], "state_frame_complete_same_time") == 0) {
+        const int same_time_ok = state_frame_complete_same_time() == 0;
+        const int bounded_ok = state_frame_complete_bounded_cases() != 0;
+        return same_time_ok && bounded_ok ? 0 : 1;
+    }
     if (argc >= 5 && strcmp(argv[1], "case") == 0) {
         uint64_t prefix_budget = UINT64_C(140448);
         for (int arg = 5; arg < argc; ++arg) {

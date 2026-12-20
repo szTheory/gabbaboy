@@ -10,6 +10,10 @@ The responsiveness carts are `tone_cart()` (a square wave and picture that follo
 `silence_cart()` (a fixed picture with no APU writes) and `timer_cart()` (one counter increment per
 VBlank, mirrored into SRAM).
 
+`input_probe_cart()` records both P1 nibbles and IF in cartridge RAM, so the lane can prove the core
+delivered each press; `b_only_cart()` answers only the B button, so it fails the three-button
+measurement and passes the eight-button one.
+
 `line72_cart(mode)` is the frame-alignment cart: `deferred` polls LY at line 72 and writes the visible
 change from the VBlank handler after line 144; `immediate_112`, `immediate_113` and `immediate_143`
 poll that line and write the change immediately. A bounded LCD-off delay before the LCD is enabled
@@ -85,6 +89,56 @@ def no_input_cart():
     ])
 
 
+def input_probe_cart():
+    """Record both P1 nibbles and IF in cartridge RAM, and black the screen on any press.
+
+    Each pass selects the action buttons, reads P1, selects the directions, reads P1, and stores
+    the two active-low nibbles plus IF ($FF0F) at SRAM $A000-$A002. The header declares
+    MBC1+RAM+BATTERY with 8 KiB of RAM, and the cart enables cartridge RAM before the loop, so the
+    lane can read the record through `retro_get_memory_data`. BGP is black when any of the eight
+    bits is low and white otherwise, so any delivered press changes the picture.
+    """
+    return cart([
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,        # enable cartridge RAM
+        0x3E, 0x91, 0xE0, 0x40,              # LCDC on
+        0x3E, 0x10, 0xE0, 0x00,              # loop: select action buttons
+        0xF0, 0x00, 0xE6, 0x0F,              # A = P1 & $0F (action nibble)
+        0xEA, 0x00, 0xA0,                    # SRAM $A000 = action nibble
+        0x47,                                # B = action nibble
+        0x3E, 0x20, 0xE0, 0x00,              # select directions
+        0xF0, 0x00, 0xE6, 0x0F,              # A = P1 & $0F (direction nibble)
+        0xEA, 0x01, 0xA0,                    # SRAM $A001 = direction nibble
+        0x4F,                                # C = direction nibble
+        0xF0, 0x0F, 0xEA, 0x02, 0xA0,        # SRAM $A002 = IF
+        0x78, 0xA1, 0xFE, 0x0F,              # A = B&C; CP $0F (both nibbles active-low)
+        0x3E, 0xE4,                          # assume white
+        0x28, 0x02,                          # JR Z, draw (no bit low)
+        0x3E, 0xFF,                          # any press: black
+        0xE0, 0x47,                          # draw: BGP
+        0x18, 0xD5,                          # JR loop
+    ], mapper=0x03, ram_size_code=0x02)
+
+
+def b_only_cart():
+    """Animate SCX and answer only the B button, so a three-button measurement misses the response.
+
+    Rungs 2 and 3 pass because SCX increments every pass. The BGP is white while B is held and black
+    while it is released; the cart never reads Start, A or a direction, so those presses change nothing.
+    """
+    return cart(_pattern_code() + [
+        0xF0, 0x43,                          # loop: A = SCX
+        0x3C,                                # INC A
+        0xE0, 0x43,                          # SCX = A
+        0x3E, 0x10, 0xE0, 0x00,              # select action buttons
+        0xF0, 0x00, 0xE6, 0x02,              # A = P1 & $02 (B): zero while B is held
+        0x28, 0x06,                          # JR Z, held
+        0x3E, 0xFF, 0xE0, 0x47,              # released: BGP black
+        0x18, 0xEB,                          # JR loop
+        0x3E, 0xE4, 0xE0, 0x47,              # held: BGP white
+        0x18, 0xE5,                          # JR loop
+    ])
+
+
 def tone_cart():
     """A square wave whose pitch and picture follow A, so input changes both frame and audio.
 
@@ -125,6 +179,101 @@ def tone_cart():
 def silence_cart():
     """LCD on and a fixed picture with no APU writes, so the audio path stays silent."""
     return cart(_pattern_code() + [0x18, 0xFE])
+
+
+def _scroll_loop():
+    """Increment SCX every pass so the measured picture keeps changing."""
+    return [
+        0xF0, 0x43,                          # A = SCX
+        0x3C,                                # INC A
+        0xE0, 0x43,                          # SCX = A
+        0x18, 0xF9,                          # JR loop
+    ]
+
+
+def _late_dac_pulse_code(nr51=0xFF):
+    """Channel 1 triggered with its DAC off, then a late DAC-on NR12 write and a scrolling loop."""
+    return _pattern_code() + [
+        0x3E, 0x80, 0xE0, 0x26,              # NR52 on
+        0x3E, 0x77, 0xE0, 0x24,              # NR50 $77
+        0x3E, nr51, 0xE0, 0x25,              # NR51
+        0x3E, 0x00, 0xE0, 0x13,              # NR13 = 0
+        0xAF, 0xE0, 0x12,                    # NR12 = 0 (DAC off)
+        0x3E, 0x87, 0xE0, 0x14,              # NR14 trigger
+        0x3E, 0xF3, 0xE0, 0x12,              # NR12 = $F3 (DAC on, after the trigger)
+        0x3E, 0xF3, 0xE0, 0x12,              # loop: refresh NR12 (late DAC on)
+    ] + _scroll_loop()[:-2] + [
+        0x18, 0xF5,                          # JR loop
+    ]
+
+
+def late_dac_pulse_cart():
+    """Trigger channel 1 with its DAC off, then turn the DAC on in a later write.
+
+    The trigger (NR14 = $87) happens while NR12 is 0, so the channel is disabled at the trigger.
+    The later NR12 = $F3 is the DAC-on write that must re-enable the triggered channel. The loop
+    refreshes NR12 so the envelope never runs down, and increments SCX so rungs 2 and 3 pass.
+    """
+    return cart(_late_dac_pulse_code(0xFF))
+
+
+def stereo_pan_cart():
+    """The late-DAC pulse routed to one side only, so a rung-4 pass cannot be a routing artifact."""
+    return cart(_late_dac_pulse_code(0x01))
+
+
+def _late_dac_wave_code(nr51=0xFF):
+    """Channel 3 triggered with its DAC off, then a late DAC-on NR30 write and a scrolling loop."""
+    head = _pattern_code() + [
+        0x3E, 0x80, 0xE0, 0x26,              # NR52 on
+        0x3E, 0x77, 0xE0, 0x24,              # NR50 $77
+    ]
+    if nr51 is not None:
+        head += [0x3E, nr51, 0xE0, 0x25]      # NR51 (omitted leaves boot $F3)
+    return head + [
+        0x21, 0x30, 0xFF, 0x06, 0x08, 0x3E, 0xFF,  # wave RAM: 8 bytes $FF
+        0x22, 0x05, 0x20, 0xFC,
+        0x06, 0x08, 0xAF, 0x22, 0x05, 0x20, 0xFC,  # wave RAM: 8 bytes $00
+        0x3E, 0x00, 0xE0, 0x1A,              # NR30 = 0 (DAC off)
+        0x3E, 0x00, 0xE0, 0x1D,              # NR33 = 0
+        0x3E, 0x87, 0xE0, 0x1E,              # NR34 trigger
+        0x3E, 0x80, 0xE0, 0x1A,              # NR30 = $80 (DAC on, after the trigger)
+        0x3E, 0x20, 0xE0, 0x1C,              # NR32 level
+    ] + _scroll_loop()
+
+
+def late_dac_wave_cart():
+    """Trigger channel 3 with its DAC off, then turn the DAC on in a later write.
+
+    The trigger (NR34 = $87) happens while NR30 is 0, so the channel is disabled at the trigger.
+    The later NR30 = $80 must re-enable it. Wave RAM is a square pattern so the pitch is visible.
+    """
+    return cart(_late_dac_wave_code(0xFF))
+
+
+def wave_only_cart():
+    """The late-DAC wave channel with no NR51 write: boot $F3 routes CH3 left only."""
+    return cart(_late_dac_wave_code(None))
+
+
+def late_dac_noise_cart():
+    """Trigger the noise channel with its DAC off, then turn the DAC on in a later write.
+
+    The trigger (NR44 = $80) happens while NR42 is 0, so the channel is disabled at the trigger.
+    The later NR42 = $F3 must re-enable it. The loop refreshes NR42 so the envelope never runs down.
+    """
+    return cart(_pattern_code() + [
+        0x3E, 0x80, 0xE0, 0x26,              # NR52 on
+        0x3E, 0x77, 0xE0, 0x24,              # NR50 $77
+        0x3E, 0xFF, 0xE0, 0x25,              # NR51 $FF
+        0xAF, 0xE0, 0x21,                    # NR42 = 0 (DAC off)
+        0x3E, 0x69, 0xE0, 0x22,              # NR43 polynomial
+        0x3E, 0x80, 0xE0, 0x23,              # NR44 trigger
+        0x3E, 0xF3, 0xE0, 0x21,              # NR42 = $F3 (DAC on, after the trigger)
+        0x3E, 0xF3, 0xE0, 0x21,              # loop: refresh NR42 (late DAC on)
+    ] + _scroll_loop()[:-2] + [
+        0x18, 0xF5,                          # JR loop
+    ])
 
 
 def timer_cart():
@@ -298,8 +447,15 @@ def self_test():
         ("uniform", uniform_cart(), True),
         ("frozen", frozen_cart(), True),
         ("no-input", no_input_cart(), True),
+        ("input-probe", input_probe_cart(), True),
+        ("b-only", b_only_cart(), True),
         ("tone", tone_cart(), True),
         ("silence", silence_cart(), True),
+        ("late-dac-pulse", late_dac_pulse_cart(), True),
+        ("late-dac-wave", late_dac_wave_cart(), True),
+        ("late-dac-noise", late_dac_noise_cart(), True),
+        ("stereo-pan", stereo_pan_cart(), True),
+        ("wave-only", wave_only_cart(), True),
         ("timer", timer_cart(), True),
         ("lockup", lockup_cart(), True),
         ("edge", lockup_cart(598), True),
@@ -326,6 +482,30 @@ def self_test():
         print("authored-carts self-test FAIL timer cart header or SRAM write is wrong")
         return 1
     controls += 1
+    probe = input_probe_cart()
+    if (probe[0x147] != 0x03 or probe[0x149] != 0x02
+            or b"\xEA\x00\xA0" not in probe or b"\xEA\x01\xA0" not in probe
+            or b"\xEA\x02\xA0" not in probe):
+        print("authored-carts self-test FAIL probe cart header or SRAM writes are wrong")
+        return 1
+    controls += 1
+    b_only = b_only_cart()
+    if b"\xF0\x43" not in b_only or b"\xE6\x02" not in b_only or b"\xE0\x47" not in b_only:
+        print("authored-carts self-test FAIL b-only cart does not scroll and read B")
+        return 1
+    controls += 1
+    for name, rom, trigger, dac in (
+            ("late-dac-pulse", late_dac_pulse_cart(), 0x14, 0x12),
+            ("late-dac-wave", late_dac_wave_cart(), 0x1E, 0x1A),
+            ("late-dac-noise", late_dac_noise_cart(), 0x23, 0x21),
+            ("stereo-pan", stereo_pan_cart(), 0x14, 0x12),
+            ("wave-only", wave_only_cart(), 0x1E, 0x1A)):
+        trigger_at = rom.find(bytes((0xE0, trigger)))
+        dac_on_at = rom.rfind(bytes((0xE0, dac)))
+        if trigger_at < 0 or dac_on_at <= trigger_at:
+            print("authored-carts self-test FAIL %s DAC-on write does not follow the trigger" % name)
+            return 1
+        controls += 1
     if fatal_cart() is not None:
         print("authored-carts self-test FAIL fatal_cart must be None on this core")
         return 1

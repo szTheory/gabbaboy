@@ -29,6 +29,7 @@ Script: a JSON list of steps, each one of
   {"latency": {"button": "right", "frames": N}} frames from the press to the first frame that differs from idling
   {"measure": {"frames": N, "sample_every": S}} record the ladder window signals
   {"input_ab": {"buttons": [...], "frames": N}} first differing frame per button from the same saved state
+  {"input_probe": {"buttons": [...], "frames": N}} first three SRAM bytes per button from the same saved state
   {"sustained": {"frames": N}}        unpaced run, records wall_ratio and any fatal stop
   {"pacing": {"frames": N}}           wall-clock interval around each call and the guest half-dots per call
   {"input_to_audio": {"button": [...], "frames": N}} first audio batch that differs from idling
@@ -445,6 +446,26 @@ def play(core, steps, landmarks, out, record, config):
             record["input_response"] = response
             values = [value for value in response.values() if value is not None]
             record["latency_frames"] = min(values) if values else None
+        elif "input_probe" in step:
+            # Each button from the same saved state; the probe cart records both P1 nibbles and IF
+            # in its first three SRAM bytes, so the record is the evidence that the press arrived.
+            spec = step["input_probe"]
+            buttons = spec.get("buttons", list(BUTTONS))
+            frames = max(1, int(spec.get("frames", 20)))
+            start = core.save()
+            probes = {}
+            for button in buttons:
+                for _ in range(frames):
+                    core.step([button])
+                data, size = core.sram()
+                raw = C.string_at(data, 3) if data and size >= 3 else b""
+                probes[button] = {
+                    "action": raw[0] if len(raw) > 0 else None,
+                    "direction": raw[1] if len(raw) > 1 else None,
+                    "interrupt_flags": raw[2] if len(raw) > 2 else None,
+                }
+                core.load(start)
+            record["input_probe"] = probes
         elif "sustained" in step:
             frames = int(step["sustained"].get("frames", 10751))
             if frames > 0:
@@ -565,7 +586,8 @@ def bounded_run(command, timeout):
         return {"status": "timeout"}
 
 
-def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_interface=False):
+def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_interface=False,
+              probe_input=True):
     """Measure one cart in its own process, with a temp save directory and a hard timeout.
 
     The child output stays in `work` (a caller-supplied directory or a TemporaryDirectory created
@@ -580,8 +602,12 @@ def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_i
         work = pathlib.Path(work)
         work.mkdir(parents=True, exist_ok=True)
     try:
-        steps = [{"measure": {"frames": frames, "sample_every": 15}},
-                 {"input_ab": {"buttons": ["start", "a", "right"], "frames": 60}}]
+        steps = [{"measure": {"frames": frames, "sample_every": 15}}]
+        if probe_input:
+            # The eight-button probe is the expensive step (480 press/release events). Controls that
+            # judge only the log or the picture pass probe_input=False rather than paying for it.
+            steps.append({"input_ab": {"buttons": ["b", "select", "start", "up", "down", "left", "right", "a"],
+                                       "frames": 60}})
         if sustained_frames > 0:
             steps.append({"sustained": {"frames": sustained_frames}})
         script = work / "script.json"
@@ -642,6 +668,7 @@ def main(argv=None):
         "samples": [],
         "audio": {"peak_l": 0, "peak_r": 0, "changes": 0, "coverage": 0.0},
         "input_response": None,
+        "input_probe": None,
         "latency_frames": None,
         "wall_ratio": None,
         "stop_reason": None,

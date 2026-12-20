@@ -882,6 +882,31 @@ has no CGB colour, attribute or priority ROM at its pinned commit, so it is not 
 evidence (D-20). Phase 14 executed its six mode-3 image targets against pinned source references;
 all six remain author pass targets and currently record exact expected-failure RGB555 signatures.
 
+### Bounded Phase 38 mode-3 attempt (parked 2026-12-19)
+
+Phase 38 tested whether a CGB-branch mode-3 startup change alone could flip the two named AGE
+cases. The pre-change baseline is unchanged: `spsw-mode0-cgbBCE` passes 3/15 rows with mask
+`01C0` and signature `d2410ea8…33e82`; `stat-mode-ds-cgbBCE` passes 0/14 rows with mask `0000`
+and signature `fae5d30c…a3edae`. Three CGB-only startup candidates were measured with `test_age`
+on the same fixtures: adding the Pan Docs `SCX % 8` startup pause (`spsw` 1/15, mask `0040`;
+`stat` 0/14, mask `0000`), a one-dot-longer 13-dot startup (`spsw` 6/15, mask `7E00`; `stat`
+0/14, mask `0000`), and a one-dot-shorter 11-dot startup (`spsw` 0/15, mask `0000`; `stat` 0/14,
+mask `0000`). No candidate reached either full mask (`7FFF` / `3FFF`). The `spsw-mode0` rows need
+opposite shifts in their early and late segments, so a fixed startup constant cannot satisfy them;
+the remaining `LY` differences are the separate `ds-lcd-cpu-alignment` family, not mode-3 length.
+
+The CGB change was therefore reverted in the same task. No speculative constant is kept, and the
+speed record, inventory and mirror rows are unchanged. This is a measured park, not a claimed fix.
+`verify-cgb-speed-dispositions.py` passes with the unchanged record (34 rows), and
+`cgb_age_assertion_identity` and `cgb_research14_dispositions` pass, so their pinned counts stay at
+13 cases / 142 rows / 105 mode-0 semantic rows / 19 age identities and 31 gates / 27 unknown.
+
+The guards pass unchanged after the revert: `verify-dmg-baseline.sh` reports 2231 inventory keys,
+15 Mooneye keys, 20 acceptance keys, 2 bench keys and 1939 change rows, and the three canned
+`perf_gate_canned_*` controls pass. The hosted `perf-gate` job is not claimed, because the named
+rows did not flip and no hosted gate is due for a reverted change. No DMG digest and no perf
+control regressed; the park reason is the no-flip row masks above.
+
 ## External CGB PPU suites not run in Phase 11
 
 Phase 11 did not run two external CGB PPU suites. Phase 14 later ran the six admitted AGE cases

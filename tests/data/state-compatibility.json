@@ -747,6 +747,135 @@
           "patch": 1
         }
       }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "canonical serialized bytes for DMG, CGB compatibility, and native CGB fixtures",
+        "A DAC-on NR12, NR17, NR21 or NR30 write after a trigger enables the triggered channel without re-triggering it."
+      ],
+      "approval_basis": "Delegated phase orchestrator approval under AGENTS.md routine in-phase authorization for the Phase 38 APU late-DAC fix.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "1971b6e0dd8d891177fdf7d0c9a6e3797239d79a",
+      "decision": "Advance the native state behavior version from 7 to 8 because a late DAC-on write now enables a triggered channel at the same emulated time.",
+      "decision_refs": [
+        "AGENTS.md#Workflow-contract"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the native state-load compatibility contract; Plan 38-02 records the same-emulated-time channel byte proof.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "behavior-8-apu-late-dac-enable",
+      "kind": "behavior-change",
+      "new_golden_sha256": "97c4bdde4af3fec8f4df701a0b8e882cb9a50c994ec7adc7c69bd4d4b22af698",
+      "old_golden_sha256": "70b1c7336a7f72d2b8c774408cc33875e5e39273e6362fd69194b79712a9f731",
+      "rationale": "The serialized channel volume, envelope timer, timer, duty phase and enabled bytes follow the late DAC-on model at the same emulated time. Format 2/behavior 7 states are refused before their body is parsed; battery saves carry over.",
+      "required_token": "behavior_version",
+      "tokens_after": {
+        "behavior_version": 8,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 2
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 7,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 1
+        }
+      }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "canonical serialized bytes for DMG, CGB compatibility, and native CGB fixtures",
+        "DMG extra length clocking, the held wave sample buffer, and the manual increase-mode envelope write change serialized APU fields at the same emulated time."
+      ],
+      "approval_basis": "Delegated phase orchestrator approval under AGENTS.md routine in-phase authorization for the Phase 38 deferred APU fixes.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "1971b6e0dd8d891177fdf7d0c9a6e3797239d79a",
+      "decision": "Advance the native state behavior version from 8 to 9 because the deferred APU fixes change serialized channel fields at the same emulated time.",
+      "decision_refs": [
+        "AGENTS.md#Workflow-contract"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the native state-load compatibility contract; Plan 38-06 records the same-emulated-time length, wave and envelope byte proof and the unchanged noise-at-sample control.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "behavior-9-deferred-apu-fixes",
+      "kind": "behavior-change",
+      "new_golden_sha256": "fd4c96861f7982d17ca55eaf09308c356d825eea05bef8b5e491b29da0c72e36",
+      "old_golden_sha256": "70b1c7336a7f72d2b8c774408cc33875e5e39273e6362fd69194b79712a9f731",
+      "rationale": "The DMG extra length clock decrements apu_pulse[].length at the write, the wave channel latches apu_wave.sample_buffer on DMG, and the manual envelope write changes apu_pulse[].volume; all three differ at the same emulated time. The noise shift 14/15 fix leaves the serialized bytes unchanged at the 140448-half-dot sample because the LFSR receives no clock in that window either way. Format 2/behavior 8 states are refused before their body is parsed; battery saves carry over.",
+      "required_token": "behavior_version",
+      "tokens_after": {
+        "behavior_version": 9,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 2
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 7,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 1
+        }
+      }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "canonical serialized bytes for DMG, CGB compatibility, and native CGB fixtures",
+        "The Phase 38 late-DAC re-enable and the four deferred APU fixes change serialized APU fields at the same emulated time relative to the 0.6.2 mainline."
+      ],
+      "approval_basis": "Delegated phase orchestrator approval under AGENTS.md routine in-phase authorization for the Phase 38 APU fixes, judged against the pull request's immutable base.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "f69946b9990bcd0e4d09f75f13d12a80ad934dbd",
+      "decision": "Advance the native state behavior version from 7 to 9 across the Phase 38 APU fixes, relative to the 0.6.2 mainline that is this pull request's base.",
+      "decision_refs": [
+        "AGENTS.md#Workflow-contract"
+      ],
+      "evidence": {
+        "description": "Plans 38-02 and 38-06 record the same-emulated-time state proofs for the late-DAC re-enable and the deferred APU fixes; the frame-boundary change proved identical bytes and is not part of this bump.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "behavior-9-from-0.6.2-mainline",
+      "kind": "behavior-change",
+      "new_golden_sha256": "fd4c96861f7982d17ca55eaf09308c356d825eea05bef8b5e491b29da0c72e36",
+      "old_golden_sha256": "d439fec7aaa89ed7408a6acfc2ebaed4a084ee4924e443b9b1ca44fbc616be42",
+      "rationale": "The base revision is the 0.6.2 mainline with behavior 7; the Phase 38 late-DAC and deferred APU fixes change serialized channel fields at the same emulated time, so the current pins declare behavior 9. Format 2 states from behavior 7 or 8 are refused before their body is parsed; battery saves carry over.",
+      "required_token": "behavior_version",
+      "tokens_after": {
+        "behavior_version": 9,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 2
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 7,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 2
+        }
+      }
     }
   ],
   "schema": "state-compatibility-v1"

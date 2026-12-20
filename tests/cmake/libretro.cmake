@@ -17,7 +17,7 @@ endfunction()
 
 gbb_libretro_adapter_executable(test_libretro_adapter "${PROJECT_SOURCE_DIR}/src/libretro/adapter.c")
 
-foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback state_writeback_lifecycle)
+foreach(case unmapped_read halt_frames refused_import rtc_refused content_info load_refusal message_fallback lockup_continue stop_wake stop_wake_unselected stop_wake_at_frame_boundary battery_relaunch rtc_elapsed battery_reset battery_layout battery_copy_failure state_replay state_input state_stop_timing state_envelope state_live_refusal state_startup state_publish state_writeback state_writeback_lifecycle)
   add_test(NAME libretro_adapter_${case} COMMAND test_libretro_adapter ${case}
     "${GBB_LIBRETRO_INFO_PATH}")
   # These cases run whole frames of picture work. With stack-use-after-return detection (the default
@@ -151,9 +151,30 @@ gbb_libretro_adapter_mutant(lockup_fatal
     case GBB_STOP_LOCKUP:
         return true;]=]
   lockup_continue)
+# The frame-complete boundary returns at most one LOCKUP per run, so the repeat defect now lives on
+# the completed-frame pass that follows it: the notice must not be re-shown once already reported.
 gbb_libretro_adapter_mutant(lockup_repeats
-  [=[game.lockup_reported = true;]=]
-  [=[game.lockup_reported = false;]=]
+  [=[        /* A completed frame ends the video frame; it is never a fatal condition. */
+        if (result.reason == GBB_STOP_FRAME_COMPLETE)
+            break;
+        if (result.reason == GBB_STOP_LOCKUP && !game.lockup_reported) {
+            char text[MESSAGE_CAPACITY];
+            game.lockup_reported = true;
+            snprintf(text, sizeof(text), "The game's processor locked up [illegal opcode $%02X at PC $%04X]",
+                     (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+            show_message(RETRO_LOG_ERROR, text);
+        }]=]
+  [=[        /* A completed frame ends the video frame; it is never a fatal condition. */
+        if ((result.reason == GBB_STOP_LOCKUP && !game.lockup_reported) ||
+            (result.reason == GBB_STOP_FRAME_COMPLETE && game.lockup_reported)) {
+            char text[MESSAGE_CAPACITY];
+            game.lockup_reported = true;
+            snprintf(text, sizeof(text), "The game's processor locked up [illegal opcode $%02X at PC $%04X]",
+                     (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+            show_message(RETRO_LOG_ERROR, text);
+        }
+        if (result.reason == GBB_STOP_FRAME_COMPLETE)
+            break;]=]
   lockup_continue repeats)
 
 # The adapter's own STOP wake event removed: a game waiting with no joypad line selected never wakes.
@@ -187,15 +208,22 @@ gbb_libretro_adapter_mutant(drop_input_retry
 gbb_libretro_adapter_mutant(drop_state_carry
   [=[game.silence_carry = state_read_u32_le(bytes + 12u);]=]
   [=[game.silence_carry = 0;]=]
-  state_stop_timing "" state_stop_timing_natural_stop_replay_schedule_matches)
+  state_stop_timing "" state_stop_timing_natural_stop_schedule_is_exact_silence)
 gbb_libretro_adapter_mutant(drop_state_stop
   [=[game.stopped = (bytes[5] & 1u) != 0u;]=]
   [=[game.stopped = false;]=]
   state_stop_timing wake state_stop_timing_first_restored_edge_wakes)
 gbb_libretro_adapter_mutant(drop_state_frame_debt
-  [=[game.frame_debt = state_read_u32_le(bytes + 8u);]=]
-  [=[game.frame_debt = 0;]=]
+  [=[    game.frame_debt = bytes[4] == 1u
+        ? (int64_t)state_read_u32_le(bytes + 8u)
+        : (int64_t)state_read_i32_le(bytes + 8u);]=]
+  [=[    game.frame_debt = 0;]=]
   state_stop_timing debt state_stop_timing_frame_debt_applied)
+# A signed version-2 debt clamped at zero must lose the negative repayment on the next run.
+gbb_libretro_adapter_mutant(debt_signed
+  [=[    const uint64_t budget = (uint64_t)((int64_t)FRAME_TICKS + game.frame_debt + LONGEST_STEP_TICKS);]=]
+  [=[    const uint64_t budget = (uint64_t)((int64_t)FRAME_TICKS + (game.frame_debt < 0 ? 0 : game.frame_debt) + LONGEST_STEP_TICKS);]=]
+  state_stop_timing debt_signed state_stop_timing_frame_debt_applied)
 gbb_libretro_adapter_mutant(keep_state_fatal
   [=[game.force_input_resend = true;
     game.fatal = false;]=]
@@ -205,7 +233,7 @@ gbb_libretro_adapter_mutant(keep_state_fatal
 gbb_libretro_adapter_mutant(drop_lockup_history
   [=[game.lockup_reported = (bytes[5] & 2u) != 0u;]=]
   [=[game.lockup_reported = false;]=]
-  state_stop_timing lockup state_stop_timing_lockup_restored_once)
+  state_stop_timing lockup state_stop_timing_lockup_history_survives_restore)
 
 # The overlong caller owns a real allocation, while the adapter still passes its cached payload length to core.
 gbb_libretro_adapter_mutant(allow_long_state
@@ -215,8 +243,9 @@ gbb_libretro_adapter_mutant(allow_long_state
 
 # The CRC-valid debt boundary must be checked before native load or rendering.
 gbb_libretro_adapter_mutant(allow_invalid_wrapper_debt
-  [=[state_read_u32_le(bytes + 8u) > STATE_DEBT_LIMIT]=]
-  [=[false]=]
+  [=[    } else if (state_read_i32_le(bytes + 8u) < -STATE_DEBT_LIMIT ||
+               state_read_i32_le(bytes + 8u) > STATE_DEBT_LIMIT) {]=]
+  [=[    } else if (false) {]=]
   state_live_refusal "" state_live_refusal_wrapper_debt_rejected)
 
 # A refusal must leave the frontend's deferred .srm/.rtc import pending, while a success cancels it.

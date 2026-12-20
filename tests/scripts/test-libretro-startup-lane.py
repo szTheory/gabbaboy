@@ -104,6 +104,11 @@ def features(core):
                  {"sustained": {"frames": 120}}]
         code, record = run_lane(core, work, "features", steps, "--frames", "600", "--sample-every", "15",
                                 "--counts-only")
+        sys.path.insert(0, str(LANE.parent))
+        import authored_carts
+        (work / "cart.gb").write_bytes(authored_carts.input_probe_cart())
+        probe_steps = [{"run": 2}, {"input_probe": {"buttons": ["b"], "frames": 20}}]
+        probe_code, probe = run_lane(core, work, "probe", probe_steps, "--counts-only")
     assert code == 0, record
     checks = 0
     lib = C.CDLL(str(pathlib.Path(core).resolve()))
@@ -126,6 +131,15 @@ def features(core):
     assert isinstance(record["wall_ratio"], (int, float)), record["wall_ratio"]
     checks += 1
     assert isinstance(record["phase"], dict) and record["phase"], record["phase"]
+    checks += 1
+    assert probe_code == 0, probe
+    checks += 1
+    assert isinstance(probe.get("input_probe"), dict) and "b" in probe["input_probe"], \
+        probe.get("input_probe")
+    checks += 1
+    pressed = probe["input_probe"]["b"]
+    assert isinstance(pressed.get("action"), int) and (pressed["action"] & 0x02) == 0, \
+        "the probe cart did not record the B press: %r" % pressed
     checks += 1
     print("PASS startup lane features=%d" % checks)
     return 0

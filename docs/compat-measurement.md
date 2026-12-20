@@ -25,6 +25,15 @@ Rungs are cumulative and ordered. A cart's rung is the highest it passes. Every 
 | 7 | `sustained` | 10,751 further unpaced frames (three minutes), no fatal stop, wall ratio at most 1.0 | `wall_ratio`, `stop_reason` | `slow:<ratio>` or `fatal:<name>` |
 | 8 | `playable` | owner spot-check on a sample; never automated | `playable` | none |
 
+Rung 5 presses all eight buttons — B, Select, Start, Up, Down, Left, Right and A — for 60 frames
+each from the same saved state, and the pass threshold is unchanged: a cart that responds to any
+one of them passes. The probe cart's first three cartridge-RAM bytes record both P1 nibbles and IF,
+which is the evidence that the core delivered the press rather than the cart ignoring it. The
+authored-cart CTest `compat_input_controls` proves the probe record and the three-button versus
+eight-button B-only difference; its evidence class is a synthetic in-memory cart, not a private
+cart. The 60-frame start/a/right measurement is superseded; the committed first-sweep aggregate is
+not rewritten by this phase.
+
 The first fault is the lowest failing rung plus a reason class and the frame where it happened.
 When several reasons apply at that rung, the fixed precedence is `timeout`, `refusal`, `fatal`,
 `lockup`, `uniform`, `frozen`, `silent_audio`, `no_input_response`, `reference_divergence`,
@@ -125,6 +134,28 @@ The ratchet compares a previous ledger with a current one and fails with a named
 
 A clean comparison prints `ratchet pass carts=N`. The checker is committed; the ledger stays
 private. Run it with `compat_sweep.py --ratchet PREVIOUS --current CURRENT`.
+
+## Deferred real-corpus re-sweep
+
+The ledger's optional per-cart measurements map and the no-lost-rung ratchet are proven by the
+authored pipeline control (`compat_sweep.py --self-test --pipeline`, CTest
+`compat_pipeline_controls`) and the planted ratchet controls (CTest `compat_ratchet_controls`).
+That proof uses synthetic carts; it claims no real-corpus pass. The real second sweep stays an
+owner-directed task, resumed before Phase 39 publishes a number.
+
+The owner runs one sweep when the host's one-minute load average stays below 4.0 for three
+consecutive one-minute samples, then compares the previous and current private ledgers and checks
+the report:
+
+```bash
+python3 -I tests/scripts/compat_sweep.py --ratchet PREVIOUS --current CURRENT
+python3 -I tests/scripts/verify-compat-report.py --same tests/data/compat/first-sweep.json <temp>
+```
+
+The sweep regenerates the private ledger; the ledger is never committed. Rungs 0-5 are
+wall-clock independent and may be compared from any run. Rung 7 (`sustained`) needs the quiet host
+and is never claimed from a loaded run. Until the deferred sweep runs, Phase 38 closes on the
+authored pipeline evidence and the ratchet controls, never on a claimed real no-lost-rung pass.
 
 ## Diagnosing one cart
 

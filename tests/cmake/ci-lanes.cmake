@@ -166,7 +166,7 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 # numeric threshold at its exact pass and one below, the fixed first-fault precedence, the empty
 # sample case and the aggregate arithmetic; the parsed minimum rejects a dropped control. It reads
 # tests/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=46)
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=60)
 gbb_add_ci_lane_test(compat_ladder_controls 0 "compat_ladder self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_ladder.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
@@ -201,22 +201,26 @@ gbb_add_ci_lane_test(compat_sweep_controls 0 "compat-sweep self-test pass contro
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --config --sweep)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
-# COMP-03: the no-lost-rung ratchet. The self-test passes a clean pair and rejects one mutant for
-# a lost rung, a removed cart, an added cart, a corpus date change, a salt change, a corpus digest
-# change and a malformed ledger, and proves the previous ledger is never mutated. The checker is
-# committed; the ledger is not. The parsed minimum rejects a dropped control.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=9)
+# COMP-03: the no-lost-rung ratchet. The self-test passes a clean pair and a pair that carries the
+# optional per-cart measurements map, rejects one mutant for a lost rung (with and without
+# measurements), a removed cart, an added cart, a corpus date change, a salt change, a corpus digest
+# change and a malformed ledger or measurements map, and proves the previous ledger is never
+# mutated or rewritten. The checker is committed; the ledger is not. The parsed minimum rejects a
+# dropped control.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=15)
 gbb_add_ci_lane_test(compat_ratchet_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --ratchet)
 set(GBB_CI_LANE_EXTRA_ARGS)
 
-# COMP-02/COMP-03/COMP-05: the synthetic end-to-end pipeline. A four-cart fake corpus (a refused
-# cart, a uniform picture, a silent cart and an input-capable cart) is measured through the real
-# enumerate, classify, aggregate and report path with an injected runner, and the control asserts
-# the exact per-rung counts, the first-fault histogram, the GB/GBC split and the count invariants;
-# a boolean-only measurement and a forbidden-key report are rejected. The parsed minimum rejects a
-# dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=17)
+# COMP-02/COMP-03/COMP-05: the synthetic end-to-end pipeline. A seven-cart fake corpus (a refused
+# cart, a uniform picture, a frozen picture, a silent cart, a tone-only cart, a B-only input cart
+# and a late-DAC pulse cart) is measured through the real enumerate, classify, aggregate, report and
+# ledger path with an injected runner, and the control asserts the exact per-rung counts, the
+# first-fault histogram, the GB/GBC split, the count invariants and a measurements entry per salted
+# id; a boolean-only measurement and a forbidden-key report are rejected, the run ratchets against
+# itself and a mutated lost-rung ledger fails. The parsed minimum rejects a dropped control. It
+# reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=25)
 gbb_add_ci_lane_test(compat_pipeline_controls 0 "compat-sweep self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_sweep.py" --self-test --pipeline)
 set(GBB_CI_LANE_EXTRA_ARGS)
@@ -246,10 +250,27 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 # proves the sanitized record, the unknown-id, missing-corpus and tracked-output refusals, the
 # timeout record and the ignored-output write; the parsed minimum rejects a dropped control. It
 # reads tests/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=11)
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=30)
 gbb_add_ci_lane_test(compat_diagnose_controls 0 "compat-diagnose self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_diagnose.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
+
+# FIX-02: the Phase 38 group/cap evidence checker. The self-test accepts one good fixture and
+# rejects one mutant per rule (a fourth group, a third plan, an undated park, an empty reason, a
+# private-corpus path, a .gb filename and a fixed row with no evidence), plus a document with no
+# table; the parsed minimum rejects a dropped control. It reads tests/ only, so it is unlabelled
+# and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=15)
+gbb_add_ci_lane_test(phase38_groups_controls 0 "phase38-groups self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# FIX-02 local gate: run --check on the live 38-GROUPS.md when the planning submodule is present. The
+# path arrives in GBB_PHASE38_GROUPS, so no tracked file names the live phases directory (D-06/D-07).
+# CI does not check out the submodule, so the test prints a skip and passes there; a developer or the
+# phase workflow that sets the variable runs the real group/cap/privacy check on the actual document.
+gbb_add_ci_lane_test(phase38_groups_live 0 "phase38-groups (pass|live skip)" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --check-live)
 
 # LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
 # in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the

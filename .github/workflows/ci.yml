@@ -114,7 +114,9 @@ jobs:
           budget_dir="$RUNNER_TEMP/gabbaboy/budget"
           mkdir -p "$budget_dir"
           git show "${PR_BASE}:tests/scripts/verify-test-budget.py" > "$budget_dir/verify-test-budget.py"
-          python3 -I "$budget_dir/verify-test-budget.py" --build-dir build --base "$PR_BASE" --repo "$GITHUB_WORKSPACE"
+          # This build does not enable the libretro test module, so its inventory is deliberately partial:
+          # the lane rows are judged in the native-linux lane step against the lane build.
+          python3 -I "$budget_dir/verify-test-budget.py" --build-dir build --base "$PR_BASE" --repo "$GITHUB_WORKSPACE" --partial-inventory
           cmake --build --preset phase1 --target measure_ppu
           ctest --test-dir build -R '^ppu_cost_workload$' --output-on-failure --no-tests=error
 
@@ -204,6 +206,10 @@ jobs:
           # check stays authoritative. The distinct path cannot collide with the Phase 28 capture below.
           ctest --test-dir build --show-only=json-v1 > build/ctest-names.json
           bash tests/scripts/verify-dmg-baseline.sh --names build/ctest-names.json --platform posix --exclude-regex "$DOCS_CONTROLS_EXCLUDE"
+      - name: Check the state-pin disposition before Build
+        run: |
+          # Source-only and about a second: a missing behavior-change disposition fails here, not after the build.
+          ctest --test-dir build -R '^state_pin_planning$' --output-on-failure --no-tests=error
       - name: Resolve the per-test budget base commit
         id: budget_base
         env:
@@ -224,7 +230,9 @@ jobs:
           BUDGET_BASE: ${{ steps.budget_base.outputs.base }}
         run: |
           git show "$BUDGET_BASE:tests/scripts/verify-test-budget.py" > "$RUNNER_TEMP/verify-test-budget.py"
-          python3 -I "$RUNNER_TEMP/verify-test-budget.py" --build-dir build --base "$BUDGET_BASE" --repo "$GITHUB_WORKSPACE"
+          # This build omits the libretro-lane tests; the lane step's check against build-libretro-test is the
+          # full inventory and is authoritative for every row, including a stale one.
+          python3 -I "$RUNNER_TEMP/verify-test-budget.py" --build-dir build --base "$BUDGET_BASE" --repo "$GITHUB_WORKSPACE" --partial-inventory
       - name: Self-test the per-test TIMEOUT budget checker
         run: python3 -I tests/scripts/verify-test-budget.py --self-test
       - name: Build
@@ -240,7 +248,14 @@ jobs:
             build-libretro-test/gabbaboy_libretro.so build-libretro-test/gabbaboy_libretro_test.so
           python3 -I tests/scripts/test-libretro-parity.py --digests \
             build-libretro-test/gabbaboy_libretro.so build-libretro-test/gabbaboy_libretro_test.so
-          ctest --test-dir build-libretro-test -R '^(libretro_lane_selftest|compat_log_controls|compat_latency_controls|compat_line72_controls)$' --output-on-failure --no-tests=error
+          ctest --test-dir build-libretro-test -R '^(libretro_lane_selftest|compat_log_controls|compat_latency_controls|compat_line72_controls|compat_audio_controls|compat_input_controls)$' --parallel 2 --output-on-failure --no-tests=error
+      - name: Check the lane test budgets against the base allowlist
+        env:
+          BUDGET_BASE: ${{ steps.budget_base.outputs.base }}
+        run: |
+          # The lane build registers the libretro-lane tests the main build omits, so it is the full inventory
+          # and is authoritative for every allowlist row, including a stale one.
+          python3 -I "$RUNNER_TEMP/verify-test-budget.py" --build-dir build-libretro-test --base "$BUDGET_BASE" --repo "$GITHUB_WORKSPACE"
       - name: Run state pins against the immutable event base
         env:
           GBB_STATE_PIN_RECEIPT: ${{ github.workspace }}/build/state-pin-receipt.json

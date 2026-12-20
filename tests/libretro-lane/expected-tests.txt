@@ -1,3 +1,5 @@
+compat_audio_controls
+compat_input_controls
 compat_latency_controls
 compat_line72_controls
 compat_log_controls

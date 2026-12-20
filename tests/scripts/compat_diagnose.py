@@ -8,8 +8,10 @@ target or counts per region.
 
 The rerun is bounded exactly like the sweep (one child process, a hard per-cart timeout and the
 600-frame window) and the output is sanitized: the salted id, the nine-rung bitmap, the highest
-rung, the first fault (rung, reason class, frame) and, when present, the stop name and the lockup
-opcode and PC. A cart filename, title, corpus path or unsalted digest never leaves this process.
+rung, the first fault (rung, reason class, frame), the per-cart numbers the ladder already
+carries (audio peak/changes/coverage, input response, latency, wall ratio, distinct values and
+distinct digests) and, when present, the stop name and the lockup opcode and PC. A cart filename,
+title, corpus path or unsalted digest never leaves this process.
 
 Usage:
   compat_diagnose.py --id <salted> --core CORE [--out OUT] [--json]
@@ -33,7 +35,9 @@ def _load_sibling(name, filename):
 
 
 def sanitized_record(cart_id, result):
-    """Keep only public fields: the salted id, the bitmap, the rungs and the first-fault detail."""
+    """Keep only public fields: the salted id, the bitmap, the rungs, the first-fault detail and
+    the per-cart numbers the ladder already carries. A missing number stays None, never a
+    fabricated zero."""
     fault = result.get("first_fault") or {}
     metrics = result.get("metrics") or {}
     stop = metrics.get("stop_reason")
@@ -52,10 +56,35 @@ def sanitized_record(cart_id, result):
         "lockup": ({"opcode": str(lockup["opcode"]).upper(), "pc": str(lockup["pc"]).upper()}
                    if isinstance(lockup, dict) and lockup.get("opcode") and lockup.get("pc")
                    else None),
+        "audio": {
+            "peak_l": metrics.get("audio_peak_l"),
+            "peak_r": metrics.get("audio_peak_r"),
+            "changes": metrics.get("audio_changes"),
+            "coverage": metrics.get("audio_coverage"),
+        },
+        "input_response": metrics.get("input_response"),
+        "latency_frames": metrics.get("latency_frames"),
+        "wall_ratio": metrics.get("wall_ratio"),
+        "distinct_values": metrics.get("distinct_values"),
+        "distinct_digests": metrics.get("distinct_digests"),
     }
     if result.get("timeout"):
         record["status"] = "timeout"
     return record
+
+
+def _part(value):
+    """Render one metric value; a None renders as the word none, never a fabricated zero."""
+    return "none" if value is None else value
+
+
+def _input_text(value):
+    """Render the input-response map deterministically; a None renders as none."""
+    if value is None:
+        return "none"
+    if isinstance(value, dict):
+        return ",".join("%s:%s" % (key, _part(item)) for key, item in sorted(value.items()))
+    return str(value)
 
 
 def render(record):
@@ -65,6 +94,7 @@ def render(record):
     rung = fault.get("rung")
     lockup = record.get("lockup")
     lockup_text = "%s@%s" % (lockup["opcode"], lockup["pc"]) if lockup else "none"
+    audio = record.get("audio") or {}
     parts = [
         "compat-diagnose pass",
         "id=%s" % record["id"],
@@ -75,6 +105,15 @@ def render(record):
         "frame=%s" % ("none" if frame is None else frame),
         "stop=%s" % (record.get("stop_reason") or "none"),
         "lockup=%s" % lockup_text,
+        "peak_l=%s" % _part(audio.get("peak_l")),
+        "peak_r=%s" % _part(audio.get("peak_r")),
+        "changes=%s" % _part(audio.get("changes")),
+        "coverage=%s" % _part(audio.get("coverage")),
+        "input=%s" % _input_text(record.get("input_response")),
+        "latency=%s" % _part(record.get("latency_frames")),
+        "wall=%s" % _part(record.get("wall_ratio")),
+        "distinct=%s" % _part(record.get("distinct_values")),
+        "digests=%s" % _part(record.get("distinct_digests")),
     ]
     if record.get("status") == "timeout":
         parts.append("status=timeout")
@@ -201,6 +240,37 @@ def self_test():
         require("private-cart.gb" not in rendered and str(corpus) not in rendered
                 and "rom_sha256" not in rendered and '"path"' not in rendered,
                 "the record leaked a private field")
+
+        # A known measurement carries every per-cart number into the record and the rendered line.
+        def metrics_runner(core_path, rom_path, work, frames, timeout, sustained_frames):
+            return {
+                "status": "pass", "load_ok": True, "mode": "dmg", "frames_run": 600,
+                "distinct_values": 7, "distinct_digests": 3,
+                "samples": [{"frame": 15, "digest": "a"}, {"frame": 30, "digest": "b"},
+                            {"frame": 45, "digest": "c"}],
+                "audio": {"peak_l": 3000, "peak_r": 0, "changes": 120, "coverage": 0.25},
+                "input_response": {"a": 4}, "latency_frames": 4, "wall_ratio": 0.98,
+                "stop_reason": None, "lockup": None,
+            }
+
+        metrics = diagnose(config, cart_id, core, repo=repo, runner=metrics_runner, sweep=sweep)
+        require(metrics["audio"]["peak_l"] == 3000, "peak_l was not carried")
+        require(metrics["audio"]["peak_r"] == 0, "peak_r was not carried")
+        require(metrics["audio"]["changes"] == 120, "changes was not carried")
+        require(metrics["audio"]["coverage"] == 0.25, "coverage was not carried")
+        require(metrics["input_response"] == {"a": 4}, "input_response was not carried")
+        require(metrics["latency_frames"] == 4, "latency_frames was not carried")
+        require(metrics["wall_ratio"] == 0.98, "wall_ratio was not carried")
+        require(metrics["distinct_values"] == 7, "distinct_values was not carried")
+        require(metrics["distinct_digests"] == 3, "distinct_digests was not carried")
+        line = render(metrics)
+        for part in ("peak_l=3000", "peak_r=0", "changes=120", "coverage=0.25",
+                     "input=a:4", "latency=4", "wall=0.98", "distinct=7", "digests=3"):
+            require(part in line, "the rendered line lacks %s: %s" % (part, line))
+        rendered = line + json.dumps(metrics, sort_keys=True)
+        require("private-cart.gb" not in rendered and str(corpus) not in rendered
+                and "rom_sha256" not in rendered and '"path"' not in rendered,
+                "the metrics record leaked a private field")
 
         # An unknown id, a missing registry and a tracked output path are named refusals.
         refuses(lambda: diagnose(config, "0" * 16, core, repo=repo, runner=refusal_runner,

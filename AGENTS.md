@@ -22,7 +22,7 @@
 - Launch automated apps and tests in the background by default so the user can keep working on the shared computer. Use foreground only when the specific check genuinely requires it, explain that need before activation, and bound the foreground interval. Diagnose background failures within existing limits; a timeout alone is not a reason to take focus. Apply this preference across projects and future sessions.
 - Do not switch RetroArch or another native app into full-screen mode unless the user explicitly asks for it. Prefer non-visual checks when they answer the question; if a visual check is necessary, keep the windowed session bounded and leave the user's display usable.
 
-- For lightweight delegated work in Codex, prefer GPT-6 Luna (`gpt-6-luna`) with extra-high (`xhigh`) reasoning effort for cost efficiency. Delegate only when authorized; reserve stronger-model synthesis or review for consequential tradeoffs.
+- For OpenGSD delegation, use the model and effort resolved from `.planning/config.json`. For other lightweight delegated work in Codex, prefer GPT-6 Luna (`gpt-6-luna`) with extra-high (`xhigh`) effort. Delegate only when authorized.
 
 ## Identity and current state
 
