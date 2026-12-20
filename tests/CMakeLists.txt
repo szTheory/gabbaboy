@@ -746,15 +746,15 @@ gbb_audio_mutant(length_clock audio_dmg_length_clock "window_swing.extra, 700u"
   "if ((m->apu_sequencer_step & 1u) == 0u ||"
   "if (!model_is_cgb(m) || (m->apu_sequencer_step & 1u) == 0u ||")
 gbb_audio_mutant(wave_first_sample audio_wave_first_sample "low < -2000"
-  audio_pitch_wave
+  audio_envelope_zombie
   "} else packed = wave->sample_buffer;"
   "} else packed = wave->ram[wave->position >> 1];")
 gbb_audio_mutant(noise_shift_gate audio_noise_shift_14_15 "rising_hz"
-  audio_pitch_noise
+  audio_envelope_zombie
   "if ((m->apu_noise.polynomial >> 4) < 14u) {"
   "if (1) {")
 gbb_audio_mutant(envelope_zombie audio_envelope_zombie "after > before"
-  audio_late_dac_enable
+  audio_dmg_length_clock
   "        const int zombie = apu_envelope_zombie_write(
             m->apu_pulse[0].enabled, m->apu_pulse[0].envelope, value,
             &m->apu_pulse[0].volume, &m->apu_pulse[0].envelope_timer);"
