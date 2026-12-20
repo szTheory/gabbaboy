@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the owner-qualified v0.6.2 draft; publication is available only with explicit --publish."""
+"""Verify the owner-qualified v0.7.0 draft; publication is available only with explicit --publish."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from typing import Any
 
 
 REPOSITORY = "szTheory/gabbaboy"
-TAG = "v0.6.2"
+TAG = "v0.7.0"
 WORKFLOW = ".github/workflows/release-please.yml"
 ARCHIVE = "gabbaboy-libretro-linux-x64.tar.gz"
 INVENTORY_PREFIX = "release-pre-publish-inventory"
@@ -223,7 +223,7 @@ def check_final_job(document: Any, run_head: str, run_id: int, attempt: int) -> 
     publish = [step for step in steps if isinstance(step, dict) and step.get("name") == PUBLISH_STEP]
     require(len(publish) == 1, "the one publication step is absent or duplicated")
     require(publish[0].get("status") == "completed" and publish[0].get("conclusion") == "skipped",
-            "the v0.6.2 publication step was not skipped")
+            "the v0.7.0 publication step was not skipped")
 
 
 def check_platform_jobs(document: Any, run_head: str, run_id: int, attempt: int) -> None:
@@ -288,7 +288,7 @@ def read_deck_receipt(path: Path, source_sha: str, release_id: int) -> tuple[dic
             and receipt.get("kind") == "steam-deck-owner-acceptance",
             "Deck receipt schema version or kind is not supported")
     require(receipt.get("tag") == TAG and receipt.get("source_sha") == source_sha,
-            "Deck receipt is not bound to the exact v0.6.2 source")
+            "Deck receipt is not bound to the exact v0.7.0 source")
     require(type(receipt.get("release_id")) is int and receipt["release_id"] == release_id,
             "Deck receipt is not bound to the exact release ID")
     require(receipt.get("archive") == ARCHIVE and isinstance(receipt.get("archive_sha256"), str)
@@ -310,7 +310,7 @@ def read_release(release_id: int) -> tuple[dict[str, Any], list[dict[str, Any]],
                     for row in release_list),
             "bounded GitHub release list is malformed or may be truncated")
     tag_matches = [row for row in release_list if row["tag_name"] == TAG]
-    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.6.2 release")
+    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.7.0 release")
     listed = tag_matches[0]
     require(by_id.get("id") == release_id and by_id.get("tag_name") == TAG
             and listed.get("id") == release_id and listed.get("tag_name") == TAG,
@@ -403,7 +403,7 @@ def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt
         inventory_path = download_inventory(run_id, attempt, run_head, Path(temporary))
         release, assets, tag_sha = read_release(release_id)
         require(release.get("draft") is True, "the exact release is already public or no longer a draft")
-        require(tag_sha == source_sha, "the current v0.6.2 tag moved from the exact tagged source")
+        require(tag_sha == source_sha, "the current v0.7.0 tag moved from the exact tagged source")
         inventory = verify_pre_publish_assets(assets, inventory_path, source_sha, release_id, run_id, attempt)
         deck, receipt_hash = read_deck_receipt(receipt_path, source_sha, release_id)
         package_assets = [asset for asset in inventory_rows(inventory) if asset["name"] == ARCHIVE]
@@ -473,8 +473,8 @@ def publish_once(source_sha: str, release_id: int, run_id: int, attempt: int,
 
 def run_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-sha", help="full tagged source commit (v0.6.2 only)")
-    parser.add_argument("--release-id", help="existing v0.6.2 GitHub draft release ID")
+    parser.add_argument("--source-sha", help="full tagged source commit (v0.7.0 only)")
+    parser.add_argument("--release-id", help="existing v0.7.0 GitHub draft release ID")
     parser.add_argument("--run-id", help="successful release-please.yml push or workflow_dispatch/main run ID")
     parser.add_argument("--attempt", help="exact successful workflow run attempt")
     parser.add_argument("--deck-receipt", type=Path,
@@ -775,14 +775,14 @@ def self_test() -> int:
             ("wrong final job source", {"job_source": "c" * 40}, "final qualification job is not bound"),
             ("moved tag", {"moved_tag": True}, "tag moved"),
             ("duplicate release tag", {"duplicate_release_tag": True},
-             "exactly one v0.6.2 release"),
+             "exactly one v0.7.0 release"),
             ("release list draft mismatch", {"listed_draft_mismatch": True},
              "disagree about draft status"),
             ("already published draft", {"already_published": True}, "already public"),
             ("incorrect audio", {"hardware": {"audio_correct": False}}, "audio_correct"),
             ("incorrect sprite rendering", {"hardware": {"sprites_render": False}}, "sprites_render"),
-            ("v0.6.0 receipt", {"receipt_override": {"tag": "v0.6.0"}}, "not bound to the exact v0.6.2 source"),
-            ("v0.6.1 receipt", {"receipt_override": {"tag": "v0.6.1"}}, "not bound to the exact v0.6.2 source"),
+            ("v0.6.0 receipt", {"receipt_override": {"tag": "v0.6.0"}}, "not bound to the exact v0.7.0 source"),
+            ("v0.6.2 receipt", {"receipt_override": {"tag": "v0.6.2"}}, "not bound to the exact v0.7.0 source"),
             ("extra receipt field", {"receipt_override": {"unexpected": True}}, "schema is unexpected"),
             ("previous receipt schema", {"receipt_override": {"schema_version": 1}}, "schema version"),
             *((f"{verdict_job} {defect}", {"platform_defect": (verdict_job, defect)},

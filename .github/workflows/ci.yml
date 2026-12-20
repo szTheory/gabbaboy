@@ -98,7 +98,7 @@ jobs:
           if ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then exit 0; fi
           before=$(git show "$PUSH_BEFORE:.release-please-manifest.json" | jq -er '.["."]')
           after=$(git show "$GITHUB_SHA:.release-please-manifest.json" | jq -er '.["."]')
-          if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.6.0:0.6.1 || "$before:$after" == 0.6.1:0.6.2 ]]; then
+          if [[ "$before:$after" == 0.4.0:0.5.0 || "$before:$after" == 0.6.0:0.6.1 || "$before:$after" == 0.6.1:0.6.2 || "$before:$after" == 0.6.2:0.7.0 ]]; then
             echo 'qualified_release=true' >> "$GITHUB_OUTPUT"
           fi
 
