@@ -25,6 +25,13 @@ Rungs are cumulative and ordered. A cart's rung is the highest it passes. Every 
 | 7 | `sustained` | 10,751 further unpaced frames (three minutes), no fatal stop, wall ratio at most 1.0 | `wall_ratio`, `stop_reason` | `slow:<ratio>` or `fatal:<name>` |
 | 8 | `playable` | owner spot-check on a sample; never automated | `playable` | none |
 
+Rung 5 presses all eight buttons — B, Select, Start, Up, Down, Left, Right and A — for 60 frames
+each from the same saved state, and the pass threshold is unchanged: a cart that responds to any
+one of them passes. The probe cart's first three cartridge-RAM bytes record both P1 nibbles and IF,
+which is the evidence that the core delivered the press rather than the cart ignoring it. The
+60-frame start/a/right measurement is superseded; the committed first-sweep aggregate is not
+rewritten by this phase.
+
 The first fault is the lowest failing rung plus a reason class and the frame where it happened.
 When several reasons apply at that rung, the fixed precedence is `timeout`, `refusal`, `fatal`,
 `lockup`, `uniform`, `frozen`, `silent_audio`, `no_input_response`, `reference_divergence`,

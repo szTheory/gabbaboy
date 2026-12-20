@@ -8,7 +8,8 @@
 - the picture changes for each of the eight buttons, and an idle run leaves both nibbles at $0F;
 - a cart that answers only B fails the three-button (start/a/right) measurement and passes the
   eight-button measurement, with the ladder thresholds and rung-5 predicate unchanged;
-- `run_child` writes all eight button names into its child script.
+- `run_child` writes all eight button names into its child script;
+- `no_input_cart` still shows no picture change under the eight-button measurement.
 
 The carts are synthetic bytes generated in memory; only nibbles, a button name and counts are
 printed. No cart bytes, filename or private data leave the temporary directory.
@@ -187,6 +188,21 @@ def child_script_control(core, work, controls):
     return controls
 
 
+def no_input_control(core, work, controls):
+    """A cart that ignores the joypad shows no picture change under the eight-button measurement."""
+    steps = [{"run": 2}, {"input_ab": {"buttons": EIGHT_BUTTONS, "frames": 20}}]
+    record = run_lane(core, work, "noinput_eight", authored_carts.no_input_cart(), steps)
+    require(record["status"] == "pass", "the no-input run failed: %r" % record.get("error"))
+    controls += 1
+    response = record.get("input_response") or {}
+    require(set(response) == set(EIGHT_BUTTONS),
+            "the no-input record does not name all eight buttons: %r" % sorted(response))
+    require(all(value is None for value in response.values()),
+            "the no-input cart changed the picture: %r" % response)
+    controls += 1
+    return controls
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -201,6 +217,7 @@ def main(argv=None):
             controls = probe_control(args.core, work, controls)
             three, eight, controls = before_after_control(args.core, work, controls)
             controls = child_script_control(args.core, work, controls)
+            controls = no_input_control(args.core, work, controls)
     except AssertionError as error:
         print("compat-input-controls FAIL: %s" % error, file=sys.stderr)
         return 1
