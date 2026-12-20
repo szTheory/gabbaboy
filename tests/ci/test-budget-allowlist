@@ -52,9 +52,6 @@ cgb_runner_profile_dmg_identity_mooneye	120	0.7	GB-CI-004	Lower when a measured 
 cgb_samesuite_apu_suite	600	0.7	GB-CI-004	Lower when a measured run is under half the ceiling; drop the row once the replay is bounded or sharded to fit 60 s
 cgb_speed_stall_static_assert_mutant	180	0.7	GB-CI-004	Lower when a measured run is under half the ceiling; drop the row once the control fits 60 s
 closeout_dispositions_controls	120	0.7	GB-CI-004	Lower when a measured run is under half the ceiling; drop the row once the control fits 60 s
-compat_audio_controls	120	0.7	38-03	Lower when a measured run is under half the ceiling; drop the row once the control fits 60 s
-compat_input_controls	120	0.7	38-03	Lower when a measured run is under half the ceiling; drop the row once the control fits 60 s
-compat_log_controls	120	0.7	38-03	Drop once the shared child runs within 60 s or the carts are sharded to fit 60 s
 fixture_admission_controls	90	0.7	GB-CI-012	Lower when measured run is under half the ceiling; remove the row once the admission self-test fits within 60 s
 fixture_product_core_controls	120	0.7	GB-CI-012	Lower when measured run is under half the ceiling; remove the row once configuration export and policy identity controls fit within 60 s
 fixture_product_player_controls	120	0.7	GB-CI-012	Lower when measured run is under half the ceiling; remove the row once product notice and policy identity controls fit within 60 s
