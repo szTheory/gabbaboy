@@ -2789,6 +2789,11 @@ static int state_stop_timing(void)
     started = 1;
     STATE_STOP_CHECK(retro_unserialize(lockup_state, state_size),
                      "state_stop_timing_lockup_history_restores");
+    /* The frame-complete boundary no longer returns LOCKUP for an already-locked CPU, so the
+     * restored history bit is observed directly: re-serializing must still carry it. */
+    STATE_STOP_CHECK(retro_serialize(lockup_state, state_size) &&
+                     (lockup_state[5] & 2u) != 0u,
+                     "state_stop_timing_lockup_history_survives_restore");
     retro_run();
     STATE_STOP_CHECK(seen.messages == 0u && seen.video_calls == 1u && seen.audio_frames != 0u,
                      "state_stop_timing_lockup_restored_once");

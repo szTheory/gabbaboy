@@ -151,9 +151,30 @@ gbb_libretro_adapter_mutant(lockup_fatal
     case GBB_STOP_LOCKUP:
         return true;]=]
   lockup_continue)
+# The frame-complete boundary returns at most one LOCKUP per run, so the repeat defect now lives on
+# the completed-frame pass that follows it: the notice must not be re-shown once already reported.
 gbb_libretro_adapter_mutant(lockup_repeats
-  [=[game.lockup_reported = true;]=]
-  [=[game.lockup_reported = false;]=]
+  [=[        /* A completed frame ends the video frame; it is never a fatal condition. */
+        if (result.reason == GBB_STOP_FRAME_COMPLETE)
+            break;
+        if (result.reason == GBB_STOP_LOCKUP && !game.lockup_reported) {
+            char text[MESSAGE_CAPACITY];
+            game.lockup_reported = true;
+            snprintf(text, sizeof(text), "The game's processor locked up [illegal opcode $%02X at PC $%04X]",
+                     (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+            show_message(RETRO_LOG_ERROR, text);
+        }]=]
+  [=[        /* A completed frame ends the video frame; it is never a fatal condition. */
+        if ((result.reason == GBB_STOP_LOCKUP && !game.lockup_reported) ||
+            (result.reason == GBB_STOP_FRAME_COMPLETE && game.lockup_reported)) {
+            char text[MESSAGE_CAPACITY];
+            game.lockup_reported = true;
+            snprintf(text, sizeof(text), "The game's processor locked up [illegal opcode $%02X at PC $%04X]",
+                     (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+            show_message(RETRO_LOG_ERROR, text);
+        }
+        if (result.reason == GBB_STOP_FRAME_COMPLETE)
+            break;]=]
   lockup_continue repeats)
 
 # The adapter's own STOP wake event removed: a game waiting with no joypad line selected never wakes.
@@ -187,7 +208,7 @@ gbb_libretro_adapter_mutant(drop_input_retry
 gbb_libretro_adapter_mutant(drop_state_carry
   [=[game.silence_carry = state_read_u32_le(bytes + 12u);]=]
   [=[game.silence_carry = 0;]=]
-  state_stop_timing "" state_stop_timing_natural_stop_replay_schedule_matches)
+  state_stop_timing "" state_stop_timing_natural_stop_schedule_is_exact_silence)
 gbb_libretro_adapter_mutant(drop_state_stop
   [=[game.stopped = (bytes[5] & 1u) != 0u;]=]
   [=[game.stopped = false;]=]
@@ -212,7 +233,7 @@ gbb_libretro_adapter_mutant(keep_state_fatal
 gbb_libretro_adapter_mutant(drop_lockup_history
   [=[game.lockup_reported = (bytes[5] & 2u) != 0u;]=]
   [=[game.lockup_reported = false;]=]
-  state_stop_timing lockup state_stop_timing_lockup_restored_once)
+  state_stop_timing lockup state_stop_timing_lockup_history_survives_restore)
 
 # The overlong caller owns a real allocation, while the adapter still passes its cached payload length to core.
 gbb_libretro_adapter_mutant(allow_long_state
