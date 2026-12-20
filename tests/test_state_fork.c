@@ -141,6 +141,30 @@ static void build_generated_stop_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
                          0x00u, 0x00u, program, sizeof(program));
 }
 
+/* LCD off for the whole run, so no PPU frame can ever complete. */
+static void build_generated_lcd_off_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
+    static const uint8_t program[] = {
+        0xAFu,                     /* XOR A */
+        0xE0u, 0x40u,              /* LDH (LCDC), A: LCD off */
+        0x18u, 0xFEu               /* JR -2 */
+    };
+    finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x80u, 0x00u,
+                         0x00u, 0x00u, program, sizeof(program));
+}
+
+/* HALT with IE and IF clear, so the CPU stays halted and no frame-complete
+ * reason can be returned. */
+static void build_generated_halt_idle_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
+    static const uint8_t program[] = {
+        0xAFu,                     /* XOR A */
+        0xE0u, 0x0Fu,              /* LDH (IF), A: clear pending flags */
+        0x76u,                     /* HALT */
+        0x18u, 0xFEu               /* JR -2 (unreachable while halted) */
+    };
+    finish_generated_rom(rom, GENERATED_BUS_ROM_SIZE, 0x80u, 0x00u,
+                         0x00u, 0x00u, program, sizeof(program));
+}
+
 static void build_generated_key1_switch_rom(uint8_t rom[GENERATED_BUS_ROM_SIZE]) {
     static const uint8_t program[] = {
         0x3Eu, 0x01u, 0xE0u, 0x4Du, /* Arm CGB speed switch. */
@@ -2424,11 +2448,57 @@ done:
     return ok ? 0 : 1;
 }
 
+/* A machine that never completes a frame must still return inside the caller's
+ * budget. One frame plus 48 half-dots covers the whole-instruction overshoot
+ * the frame-bounded run allows, so a hang or an unbounded loop fails here. */
+static int state_frame_complete_bounded_case(const char *name, const uint8_t *rom,
+                                             size_t rom_size) {
+    const uint64_t budget = UINT64_C(140448) + UINT64_C(48);
+    gbb_instance *instance = NULL;
+    gbb_audio_frame frames[FORK_AUDIO_CAPACITY];
+    size_t count = 0u;
+    if (!create_loaded_instance(GBB_PROFILE_DMG_CPU_B, rom, rom_size, &instance)) {
+        fprintf(stderr, "frame-complete bounded setup failed: %s\n", name);
+        return 0;
+    }
+    const gbb_run_result result = gbb_run_audio_frame(instance, budget,
+        frames, FORK_AUDIO_CAPACITY, &count);
+    const int allowed = result.reason == GBB_STOP_BUDGET ||
+        result.reason == GBB_STOP_STOPPED ||
+        result.reason == GBB_STOP_HALTED_IDLE ||
+        result.reason == GBB_STOP_NO_PROGRESS;
+    const int ok = result.reason != GBB_STOP_FRAME_COMPLETE &&
+        result.consumed_half_dots > 0u && result.consumed_half_dots <= budget && allowed;
+    if (!ok)
+        fprintf(stderr, "frame-complete bounded case failed: %s reason=%d consumed=%llu\n",
+            name, (int)result.reason, (unsigned long long)result.consumed_half_dots);
+    else
+        printf("PASS state-frame-complete-%s consumed=%llu reason=%d\n",
+            name, (unsigned long long)result.consumed_half_dots, (int)result.reason);
+    gbb_destroy(instance);
+    return ok;
+}
+
+static int state_frame_complete_bounded_cases(void) {
+    uint8_t lcd_off[GENERATED_BUS_ROM_SIZE], halt_idle[GENERATED_BUS_ROM_SIZE],
+            stop[GENERATED_BUS_ROM_SIZE];
+    build_generated_lcd_off_rom(lcd_off);
+    build_generated_halt_idle_rom(halt_idle);
+    build_generated_stop_rom(stop);
+    int ok = state_frame_complete_bounded_case("lcd-off", lcd_off, sizeof(lcd_off));
+    ok = state_frame_complete_bounded_case("stop", stop, sizeof(stop)) && ok;
+    ok = state_frame_complete_bounded_case("halt", halt_idle, sizeof(halt_idle)) && ok;
+    return ok;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "state_slice_invariance") == 0)
         return state_slice_invariance();
-    if (argc == 2 && strcmp(argv[1], "state_frame_complete_same_time") == 0)
-        return state_frame_complete_same_time();
+    if (argc == 2 && strcmp(argv[1], "state_frame_complete_same_time") == 0) {
+        const int same_time_ok = state_frame_complete_same_time() == 0;
+        const int bounded_ok = state_frame_complete_bounded_cases() != 0;
+        return same_time_ok && bounded_ok ? 0 : 1;
+    }
     if (argc >= 5 && strcmp(argv[1], "case") == 0) {
         uint64_t prefix_budget = UINT64_C(140448);
         for (int arg = 5; arg < argc; ++arg) {
