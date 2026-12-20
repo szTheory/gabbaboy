@@ -27,7 +27,9 @@ extern void gbb_p12_set_mutants(uint64_t mask);
     } \
 } while (0)
 
-#define AUDIO_DIGEST_PIN "59a355495864552ceec32b052037064070394ca36a9271ec347e3348f8bd0218"
+/* Requalified for Phase 38's APU fixes (late-DAC enable, noise shift 14/15 gate and the
+ * manual envelope write), which change the mixed CGB PCM; the frame digest is unchanged. */
+#define AUDIO_DIGEST_PIN "8f906b138bd8a53f04a8eda1826c8d16fa4524c3fb98aadc53588f0e2d6a4e1a"
 #define FRAME_DIGEST_PIN "1f550c49fa9c6c3e99fbb3cc2982198125a89eb0c2ef6ca95e3c935bcbb7a100"
 
 static const char *const METRICS[] = {
