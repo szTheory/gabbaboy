@@ -35,6 +35,8 @@ ONE_SIDED_CARTS = (
     ("stereo_pan", "stereo_pan_cart"),
     ("wave_only", "wave_only_cart"),
 )
+# The floor equals the emitted checks per mode, so a dropped check cannot leave a smaller count green.
+EXPECTED_CONTROLS = {"before": 14, "after": 20}
 
 
 def require(condition, message):
@@ -129,6 +131,11 @@ def main(argv=None):
                     controls += 1
     except AssertionError as error:
         print("compat-audio-controls FAIL: %s" % error, file=sys.stderr)
+        return 1
+    expected_controls = EXPECTED_CONTROLS[args.expect]
+    if controls < expected_controls:
+        print("compat-audio-controls FAIL: controls=%d below the %d floor for --expect %s"
+              % (controls, expected_controls, args.expect), file=sys.stderr)
         return 1
     print("PASS compat audio controls %s controls=%d" % (args.expect, controls))
     return 0

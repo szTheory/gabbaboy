@@ -27,6 +27,8 @@ THREE_BUTTONS = ["start", "a", "right"]
 ACTION_BIT = {"a": 0x01, "b": 0x02, "select": 0x04, "start": 0x08}
 # P1 direction nibble: bit0 Right, bit1 Left, bit2 Up, bit3 Down.
 DIRECTION_BIT = {"right": 0x01, "left": 0x02, "up": 0x04, "down": 0x08}
+# The floor equals the emitted checks, so a dropped check cannot leave a smaller count green.
+EXPECTED_CONTROLS = 40
 
 
 def require(condition, message):
@@ -220,6 +222,10 @@ def main(argv=None):
             controls = no_input_control(args.core, work, controls)
     except AssertionError as error:
         print("compat-input-controls FAIL: %s" % error, file=sys.stderr)
+        return 1
+    if controls < EXPECTED_CONTROLS:
+        print("compat-input-controls FAIL: controls=%d below the %d floor"
+              % (controls, EXPECTED_CONTROLS), file=sys.stderr)
         return 1
     before = "none" if all(value is None for value in three.values()) else three
     print("PASS compat input controls buttons=8 three=%s eight=%s controls=%d"
