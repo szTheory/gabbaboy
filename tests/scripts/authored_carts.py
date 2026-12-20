@@ -122,19 +122,19 @@ def input_probe_cart():
 def b_only_cart():
     """Animate SCX and answer only the B button, so a three-button measurement misses the response.
 
-    Rungs 2 and 3 pass because SCX increments every pass. The BGP is black only while B is held;
-    the cart never reads Start, A or a direction, so those presses change nothing.
+    Rungs 2 and 3 pass because SCX increments every pass. The BGP is white while B is held and black
+    while it is released; the cart never reads Start, A or a direction, so those presses change nothing.
     """
     return cart(_pattern_code() + [
         0xF0, 0x43,                          # loop: A = SCX
         0x3C,                                # INC A
         0xE0, 0x43,                          # SCX = A
         0x3E, 0x10, 0xE0, 0x00,              # select action buttons
-        0xF0, 0x00, 0xE6, 0x02,              # A = P1 & $02 (B)
-        0x28, 0x06,                          # JR Z, released
-        0x3E, 0xFF, 0xE0, 0x47,              # pressed: BGP black
+        0xF0, 0x00, 0xE6, 0x02,              # A = P1 & $02 (B): zero while B is held
+        0x28, 0x06,                          # JR Z, held
+        0x3E, 0xFF, 0xE0, 0x47,              # released: BGP black
         0x18, 0xEB,                          # JR loop
-        0x3E, 0xE4, 0xE0, 0x47,              # released: BGP white
+        0x3E, 0xE4, 0xE0, 0x47,              # held: BGP white
         0x18, 0xE5,                          # JR loop
     ])
 
