@@ -246,7 +246,7 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 # proves the sanitized record, the unknown-id, missing-corpus and tracked-output refusals, the
 # timeout record and the ignored-output write; the parsed minimum rejects a dropped control. It
 # reads tests/ only, so it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=11)
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=30)
 gbb_add_ci_lane_test(compat_diagnose_controls 0 "compat-diagnose self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_diagnose.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
