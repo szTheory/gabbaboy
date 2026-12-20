@@ -808,6 +808,7 @@ static bool fatal_reason(const gbb_run_result *result, size_t frames)
     case GBB_STOP_BUDGET:
     case GBB_STOP_HALTED_IDLE:
     case GBB_STOP_OUTPUT_FULL:
+    case GBB_STOP_FRAME_COMPLETE:
     case GBB_STOP_STOPPED:
     case GBB_STOP_LOCKUP:
         return false;
@@ -818,12 +819,13 @@ static bool fatal_reason(const gbb_run_result *result, size_t frames)
     }
 }
 
-/* Run one video frame of guest time. The core returns early after each HALT, so a single call is only
- * part of a frame; keep calling until the frame's time is used. */
+/* Run one video frame of guest time. The frame-bounded core call ends at the PPU completion; the
+ * extra longest-instruction slack lets the instruction that crosses the boundary run, so a frame
+ * that completes is always the frame this call renders. */
 static void run_frame(void)
 {
     gbb_audio_frame frames[AUDIO_CAPACITY];
-    const uint64_t budget = FRAME_TICKS + game.frame_debt;
+    const uint64_t budget = FRAME_TICKS + game.frame_debt + LONGEST_STEP_TICKS;
     uint64_t used = 0;
     unsigned idle_passes = 0;
 
@@ -834,7 +836,7 @@ static void run_frame(void)
 #if defined(GABBABOY_LIBRETRO_TEST)
         if (!gbb_libretro_test_run_result(&result))
 #endif
-            result = gbb_run_audio(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
+            result = gbb_run_audio_frame(game.instance, budget - used, frames, AUDIO_CAPACITY, &count);
         used += result.consumed_half_dots;
         send_audio(frames, count);
         if (result.reason == GBB_STOP_STOPPED)
@@ -842,6 +844,9 @@ static void run_frame(void)
         idle_passes = result.consumed_half_dots == 0 && count == 0 ? idle_passes + 1u : 0u;
         game.stopped = result.reason == GBB_STOP_STOPPED;
 
+        /* A completed frame ends the video frame; it is never a fatal condition. */
+        if (result.reason == GBB_STOP_FRAME_COMPLETE)
+            break;
         if (result.reason == GBB_STOP_LOCKUP && !game.lockup_reported) {
             char text[MESSAGE_CAPACITY];
             game.lockup_reported = true;
@@ -859,9 +864,11 @@ static void run_frame(void)
         }
     }
 
-    /* Only the tail of one instruction carries over; a larger shortfall is dropped, not accumulated. */
-    const uint64_t left = budget - used;
-    game.frame_debt = left <= LONGEST_STEP_TICKS ? left : 0;
+    /* The debt is measured against the frame target without the instruction slack: a completed frame
+     * that overshot carries a short repayment into the next call. Only one instruction's tail is
+     * carried; a larger shortfall is dropped, not accumulated. */
+    const int64_t left = (int64_t)FRAME_TICKS + (int64_t)game.frame_debt - (int64_t)used;
+    game.frame_debt = left >= 0 && left <= LONGEST_STEP_TICKS ? (uint64_t)left : 0;
 }
 
 void retro_run(void)

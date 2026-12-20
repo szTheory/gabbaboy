@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Prove the pre-fix line-72 frame-alignment differential with core-backed controls.
+"""Prove the line-72 frame-alignment differential with core-backed controls.
 
 `compat_line72_controls` drives the authored frame-alignment carts through the built test module and
-asserts, on the pre-fix core:
+asserts, after `retro_run` ends at the frame-complete event:
 
 - the deferred cart (poll LY 72, write the visible change from the VBlank handler after line 144)
-  presents its first changed frame 3 calls after the press;
+  presents its first changed frame 2 calls after the press;
 - each immediate cart (poll 112, 113 or 143, write straight after the poll) presents it after 1 call;
 - two runs of the deferred cart agree, so the baseline is deterministic;
 - the test-only phase export is available, so the call boundary is a recorded fact.
 
-The post-fix 2-vs-2 target is conditional on the Deck measurement and is not asserted here.
+The pre-fix deferred value was 3; the move to 2 is the boundary change this control measures.
 """
 import argparse, json, pathlib, subprocess, sys, tempfile
 
@@ -60,8 +60,8 @@ def main(argv=None):
             first = run_lane(args.core, work, "deferred_a", deferred)
             require(first["status"] == "pass", "the deferred run failed: %r" % first.get("error"))
             controls += 1
-            require(first.get("latency", {}).get("a") == 3,
-                    "deferred latency is %r, expected 3 (the pre-fix baseline)"
+            require(first.get("latency", {}).get("a") == 2,
+                    "deferred latency is %r, expected 2 (the post-fix baseline)"
                     % first.get("latency"))
             controls += 1
             require(isinstance(first.get("latency_phase", {}).get("a"), dict),
@@ -91,7 +91,7 @@ def main(argv=None):
     except AssertionError as error:
         print("compat-line72-controls FAIL: %s" % error, file=sys.stderr)
         return 1
-    print("PASS compat line72 controls deferred=3 immediate=%s controls=%d"
+    print("PASS compat line72 controls deferred=2 immediate=%s controls=%d"
           % (",".join(str(value) for value in immediates), controls))
     return 0
 
