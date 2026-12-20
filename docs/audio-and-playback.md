@@ -19,6 +19,26 @@ outside this model. Phase 14 qualifies CGB-native guest reads of the digital
 channel outputs described below. These tests establish authored software-model
 results, not universal silicon or board equivalence.
 
+## APU late DAC enable
+
+A channel's DAC bit is independent of its trigger. When a guest triggers a channel while its
+DAC/envelope register is zero and writes the DAC-on value afterwards, the channel starts from that
+later write: the DAC-on NR12, NR17, NR21 or NR30 write re-enables a triggered channel whose timer
+has not expired and whose length counter (when length is enabled) is non-zero. The write restores
+the envelope volume and reloads the envelope timer, but it does not re-trigger: the frequency, duty
+step, sweep shadow and wave position keep the values the trigger left. A DAC-off write disables the
+channel immediately.
+
+The authored `late_dac_pulse`, `late_dac_wave` and `late_dac_noise` carts trigger before the DAC-on
+write and measure the resulting tone. `compat_audio_controls` records the rung-4 failure on the
+unmodified core and the rung-4 pass after the fix, while `stereo_pan` and `wave_only` keep one side
+silent so a routing artifact is never counted as a fix. `audio_late_dac_enable` checks the pulse
+formula `131072 / (2048 - f)` Hz, the wave formula `65536 / (2048 - f)` Hz, and the noise
+relationship `lfsr_hz * 32 / 127`, where `lfsr_hz` is the LFSR clock. `audio_late_dac_state_same_time`
+records the serialized channel bytes at one emulated time: the fix changes them, so the native state
+behavior version advances with this model. The whole-range property is that an idle channel and a
+DAC-off channel add exactly zero to the mix.
+
 <!-- cgb-apu-audio-claims-begin -->
 ## CGB digital PCM registers
 

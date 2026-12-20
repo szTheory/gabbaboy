@@ -137,6 +137,22 @@ def _scroll_loop():
     ]
 
 
+def _late_dac_pulse_code(nr51=0xFF):
+    """Channel 1 triggered with its DAC off, then a late DAC-on NR12 write and a scrolling loop."""
+    return _pattern_code() + [
+        0x3E, 0x80, 0xE0, 0x26,              # NR52 on
+        0x3E, 0x77, 0xE0, 0x24,              # NR50 $77
+        0x3E, nr51, 0xE0, 0x25,              # NR51
+        0x3E, 0x00, 0xE0, 0x13,              # NR13 = 0
+        0xAF, 0xE0, 0x12,                    # NR12 = 0 (DAC off)
+        0x3E, 0x87, 0xE0, 0x14,              # NR14 trigger
+        0x3E, 0xF3, 0xE0, 0x12,              # NR12 = $F3 (DAC on, after the trigger)
+        0x3E, 0xF3, 0xE0, 0x12,              # loop: refresh NR12 (late DAC on)
+    ] + _scroll_loop()[:-2] + [
+        0x18, 0xF5,                          # JR loop
+    ]
+
+
 def late_dac_pulse_cart():
     """Trigger channel 1 with its DAC off, then turn the DAC on in a later write.
 
@@ -144,30 +160,23 @@ def late_dac_pulse_cart():
     The later NR12 = $F3 is the DAC-on write that must re-enable the triggered channel. The loop
     refreshes NR12 so the envelope never runs down, and increments SCX so rungs 2 and 3 pass.
     """
-    return cart(_pattern_code() + [
+    return cart(_late_dac_pulse_code(0xFF))
+
+
+def stereo_pan_cart():
+    """The late-DAC pulse routed to one side only, so a rung-4 pass cannot be a routing artifact."""
+    return cart(_late_dac_pulse_code(0x01))
+
+
+def _late_dac_wave_code(nr51=0xFF):
+    """Channel 3 triggered with its DAC off, then a late DAC-on NR30 write and a scrolling loop."""
+    head = _pattern_code() + [
         0x3E, 0x80, 0xE0, 0x26,              # NR52 on
         0x3E, 0x77, 0xE0, 0x24,              # NR50 $77
-        0x3E, 0xFF, 0xE0, 0x25,              # NR51 $FF
-        0x3E, 0x00, 0xE0, 0x13,              # NR13 = 0
-        0xAF, 0xE0, 0x12,                    # NR12 = 0 (DAC off)
-        0x3E, 0x87, 0xE0, 0x14,              # NR14 trigger
-        0x3E, 0xF3, 0xE0, 0x12,              # NR12 = $F3 (DAC on, after the trigger)
-        0x3E, 0xF3, 0xE0, 0x12,              # loop: refresh NR12 (late DAC on)
-    ] + _scroll_loop()[:-2] + [
-        0x18, 0xF5,                          # JR loop (0x150 + pattern + 25)
-    ])
-
-
-def late_dac_wave_cart():
-    """Trigger channel 3 with its DAC off, then turn the DAC on in a later write.
-
-    The trigger (NR34 = $87) happens while NR30 is 0, so the channel is disabled at the trigger.
-    The later NR30 = $80 must re-enable it. Wave RAM is a square pattern so the pitch is visible.
-    """
-    return cart(_pattern_code() + [
-        0x3E, 0x80, 0xE0, 0x26,              # NR52 on
-        0x3E, 0x77, 0xE0, 0x24,              # NR50 $77
-        0x3E, 0xFF, 0xE0, 0x25,              # NR51 $FF
+    ]
+    if nr51 is not None:
+        head += [0x3E, nr51, 0xE0, 0x25]      # NR51 (omitted leaves boot $F3)
+    return head + [
         0x21, 0x30, 0xFF, 0x06, 0x08, 0x3E, 0xFF,  # wave RAM: 8 bytes $FF
         0x22, 0x05, 0x20, 0xFC,
         0x06, 0x08, 0xAF, 0x22, 0x05, 0x20, 0xFC,  # wave RAM: 8 bytes $00
@@ -176,7 +185,21 @@ def late_dac_wave_cart():
         0x3E, 0x87, 0xE0, 0x1E,              # NR34 trigger
         0x3E, 0x80, 0xE0, 0x1A,              # NR30 = $80 (DAC on, after the trigger)
         0x3E, 0x20, 0xE0, 0x1C,              # NR32 level
-    ] + _scroll_loop())
+    ] + _scroll_loop()
+
+
+def late_dac_wave_cart():
+    """Trigger channel 3 with its DAC off, then turn the DAC on in a later write.
+
+    The trigger (NR34 = $87) happens while NR30 is 0, so the channel is disabled at the trigger.
+    The later NR30 = $80 must re-enable it. Wave RAM is a square pattern so the pitch is visible.
+    """
+    return cart(_late_dac_wave_code(0xFF))
+
+
+def wave_only_cart():
+    """The late-DAC wave channel with no NR51 write: boot $F3 routes CH3 left only."""
+    return cart(_late_dac_wave_code(None))
 
 
 def late_dac_noise_cart():
@@ -375,6 +398,8 @@ def self_test():
         ("late-dac-pulse", late_dac_pulse_cart(), True),
         ("late-dac-wave", late_dac_wave_cart(), True),
         ("late-dac-noise", late_dac_noise_cart(), True),
+        ("stereo-pan", stereo_pan_cart(), True),
+        ("wave-only", wave_only_cart(), True),
         ("timer", timer_cart(), True),
         ("lockup", lockup_cart(), True),
         ("edge", lockup_cart(598), True),
@@ -404,7 +429,9 @@ def self_test():
     for name, rom, trigger, dac in (
             ("late-dac-pulse", late_dac_pulse_cart(), 0x14, 0x12),
             ("late-dac-wave", late_dac_wave_cart(), 0x1E, 0x1A),
-            ("late-dac-noise", late_dac_noise_cart(), 0x23, 0x21)):
+            ("late-dac-noise", late_dac_noise_cart(), 0x23, 0x21),
+            ("stereo-pan", stereo_pan_cart(), 0x14, 0x12),
+            ("wave-only", wave_only_cart(), 0x1E, 0x1A)):
         trigger_at = rom.find(bytes((0xE0, trigger)))
         dac_on_at = rom.rfind(bytes((0xE0, dac)))
         if trigger_at < 0 or dac_on_at <= trigger_at:

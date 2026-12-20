@@ -31,6 +31,10 @@ LATE_DAC_CARTS = (
     ("late_dac_wave", "late_dac_wave_cart"),
     ("late_dac_noise", "late_dac_noise_cart"),
 )
+ONE_SIDED_CARTS = (
+    ("stereo_pan", "stereo_pan_cart"),
+    ("wave_only", "wave_only_cart"),
+)
 
 
 def require(condition, message):
@@ -104,6 +108,25 @@ def main(argv=None):
                     and silent_audio.get("changes") == 0,
                     "silence_cart is not silent: %r" % silent_audio)
             controls += 1
+
+            if args.expect == "after":
+                for tag, generator in ONE_SIDED_CARTS:
+                    record = measure(args.core, work, tag, getattr(authored_carts, generator)())
+                    controls += 1
+                    require(record.get("distinct_values", 0) >= 2
+                            and record.get("distinct_digests", 0) >= 3,
+                            "%s did not pass rungs 2 and 3: %r"
+                            % (tag, (record.get("distinct_values"), record.get("distinct_digests"))))
+                    controls += 1
+                    audio = record.get("audio") or {}
+                    left_quiet = audio.get("peak_l", 0) < AUDIO_PEAK_MIN
+                    right_quiet = audio.get("peak_r", 0) < AUDIO_PEAK_MIN
+                    require(left_quiet != right_quiet,
+                            "%s is not one-sided: %r" % (tag, audio))
+                    require(max(audio.get("peak_l", 0), audio.get("peak_r", 0)) >= AUDIO_PEAK_MIN
+                            and audio.get("changes", 0) >= AUDIO_CHANGES_MIN,
+                            "%s has no audible routed side: %r" % (tag, audio))
+                    controls += 1
     except AssertionError as error:
         print("compat-audio-controls FAIL: %s" % error, file=sys.stderr)
         return 1
