@@ -53,6 +53,19 @@ header bytes `0..59` followed by the body. The CRC field itself is excluded.
 The check value for ASCII `123456789` is `0xCBF43926`. CRC detects accidental
 corruption; it is not a MAC or signature.
 
+## Adapter save envelope version 2
+
+The libretro adapter wraps a native state in its own 20-byte `GBLR` envelope. This
+envelope is separate from the native format above: it carries only the adapter's
+host-side frame debt, STOP and lockup history, and the input mask, and its version
+byte does not move the native format or behavior version. The adapter writes
+envelope version 2, which stores the signed frame debt as a little-endian int32 in
+`[-48, +48]`. Version 1 envelopes are still read: their bytes `8..11` are an
+unsigned debt in `0..48`, unchanged. The version byte disambiguates the two
+encodings, so a version-1 byte is never silently reinterpreted as a signed value;
+any other version, or a debt outside its version's range, is refused before the
+native payload is parsed or applied.
+
 ## Body order and scalar encoding
 
 The body has no C structure padding, pointers, host handles, or implicit
