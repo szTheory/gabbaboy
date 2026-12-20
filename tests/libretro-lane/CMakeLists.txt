@@ -25,7 +25,7 @@ add_test(NAME compat_log_controls
     $<TARGET_FILE:gabbaboy_libretro_test>)
 set_tests_properties(compat_log_controls PROPERTIES
   PASS_REGULAR_EXPRESSION "PASS compat log controls"
-  TIMEOUT 60)
+  TIMEOUT 120)
 
 add_test(NAME compat_latency_controls
   COMMAND ${Python3_EXECUTABLE} -I

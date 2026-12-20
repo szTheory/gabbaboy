@@ -602,7 +602,8 @@ def run_child(core, rom, work, frames, timeout, sustained_frames=10751, no_log_i
         work.mkdir(parents=True, exist_ok=True)
     try:
         steps = [{"measure": {"frames": frames, "sample_every": 15}},
-                 {"input_ab": {"buttons": ["start", "a", "right"], "frames": 60}}]
+                 {"input_ab": {"buttons": ["b", "select", "start", "up", "down", "left", "right", "a"],
+                               "frames": 60}}]
         if sustained_frames > 0:
             steps.append({"sustained": {"frames": sustained_frames}})
         script = work / "script.json"
