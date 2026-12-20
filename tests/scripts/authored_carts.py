@@ -10,6 +10,10 @@ The responsiveness carts are `tone_cart()` (a square wave and picture that follo
 `silence_cart()` (a fixed picture with no APU writes) and `timer_cart()` (one counter increment per
 VBlank, mirrored into SRAM).
 
+`input_probe_cart()` records both P1 nibbles and IF in cartridge RAM, so the lane can prove the core
+delivered each press; `b_only_cart()` answers only the B button, so it fails the three-button
+measurement and passes the eight-button one.
+
 `line72_cart(mode)` is the frame-alignment cart: `deferred` polls LY at line 72 and writes the visible
 change from the VBlank handler after line 144; `immediate_112`, `immediate_113` and `immediate_143`
 poll that line and write the change immediately. A bounded LCD-off delay before the LCD is enabled
@@ -82,6 +86,56 @@ def no_input_cart():
         0x3E, 0x10, 0xE0, 0x00,              # select action buttons
         0xF0, 0x00,                          # read JOYP and discard
         0x18, 0xFE,                          # spin
+    ])
+
+
+def input_probe_cart():
+    """Record both P1 nibbles and IF in cartridge RAM, and black the screen on any press.
+
+    Each pass selects the action buttons, reads P1, selects the directions, reads P1, and stores
+    the two active-low nibbles plus IF ($FF0F) at SRAM $A000-$A002. The header declares
+    MBC1+RAM+BATTERY with 8 KiB of RAM, and the cart enables cartridge RAM before the loop, so the
+    lane can read the record through `retro_get_memory_data`. BGP is black when any of the eight
+    bits is low and white otherwise, so any delivered press changes the picture.
+    """
+    return cart([
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,        # enable cartridge RAM
+        0x3E, 0x91, 0xE0, 0x40,              # LCDC on
+        0x3E, 0x10, 0xE0, 0x00,              # loop: select action buttons
+        0xF0, 0x00, 0xE6, 0x0F,              # A = P1 & $0F (action nibble)
+        0xEA, 0x00, 0xA0,                    # SRAM $A000 = action nibble
+        0x47,                                # B = action nibble
+        0x3E, 0x20, 0xE0, 0x00,              # select directions
+        0xF0, 0x00, 0xE6, 0x0F,              # A = P1 & $0F (direction nibble)
+        0xEA, 0x01, 0xA0,                    # SRAM $A001 = direction nibble
+        0x4F,                                # C = direction nibble
+        0xF0, 0x0F, 0xEA, 0x02, 0xA0,        # SRAM $A002 = IF
+        0x78, 0xA1, 0xFE, 0x0F,              # A = B&C; CP $0F (both nibbles active-low)
+        0x3E, 0xE4,                          # assume white
+        0x28, 0x02,                          # JR Z, draw (no bit low)
+        0x3E, 0xFF,                          # any press: black
+        0xE0, 0x47,                          # draw: BGP
+        0x18, 0xD5,                          # JR loop
+    ], mapper=0x03, ram_size_code=0x02)
+
+
+def b_only_cart():
+    """Animate SCX and answer only the B button, so a three-button measurement misses the response.
+
+    Rungs 2 and 3 pass because SCX increments every pass. The BGP is black only while B is held;
+    the cart never reads Start, A or a direction, so those presses change nothing.
+    """
+    return cart(_pattern_code() + [
+        0xF0, 0x43,                          # loop: A = SCX
+        0x3C,                                # INC A
+        0xE0, 0x43,                          # SCX = A
+        0x3E, 0x10, 0xE0, 0x00,              # select action buttons
+        0xF0, 0x00, 0xE6, 0x02,              # A = P1 & $02 (B)
+        0x28, 0x06,                          # JR Z, released
+        0x3E, 0xFF, 0xE0, 0x47,              # pressed: BGP black
+        0x18, 0xEB,                          # JR loop
+        0x3E, 0xE4, 0xE0, 0x47,              # released: BGP white
+        0x18, 0xE5,                          # JR loop
     ])
 
 
@@ -393,6 +447,8 @@ def self_test():
         ("uniform", uniform_cart(), True),
         ("frozen", frozen_cart(), True),
         ("no-input", no_input_cart(), True),
+        ("input-probe", input_probe_cart(), True),
+        ("b-only", b_only_cart(), True),
         ("tone", tone_cart(), True),
         ("silence", silence_cart(), True),
         ("late-dac-pulse", late_dac_pulse_cart(), True),
@@ -424,6 +480,18 @@ def self_test():
     if (timer_cart()[0x147] != 0x03 or timer_cart()[0x149] != 0x02
             or b"\xEA\x00\xA0" not in timer_cart() or b"\xEA\x01\xA0" not in timer_cart()):
         print("authored-carts self-test FAIL timer cart header or SRAM write is wrong")
+        return 1
+    controls += 1
+    probe = input_probe_cart()
+    if (probe[0x147] != 0x03 or probe[0x149] != 0x02
+            or b"\xEA\x00\xA0" not in probe or b"\xEA\x01\xA0" not in probe
+            or b"\xEA\x02\xA0" not in probe):
+        print("authored-carts self-test FAIL probe cart header or SRAM writes are wrong")
+        return 1
+    controls += 1
+    b_only = b_only_cart()
+    if b"\xF0\x43" not in b_only or b"\xE6\x02" not in b_only or b"\xE0\x47" not in b_only:
+        print("authored-carts self-test FAIL b-only cart does not scroll and read B")
         return 1
     controls += 1
     for name, rom, trigger, dac in (

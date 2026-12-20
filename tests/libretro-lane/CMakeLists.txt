@@ -52,6 +52,14 @@ set_tests_properties(compat_audio_controls PROPERTIES
   PASS_REGULAR_EXPRESSION "PASS compat audio controls"
   TIMEOUT 120)
 
+add_test(NAME compat_input_controls
+  COMMAND ${Python3_EXECUTABLE} -I
+    "${PROJECT_SOURCE_DIR}/tests/scripts/test-compat-input-controls.py"
+    $<TARGET_FILE:gabbaboy_libretro_test>)
+set_tests_properties(compat_input_controls PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS compat input controls"
+  TIMEOUT 120)
+
 get_property(registered_libretro_lane_tests DIRECTORY PROPERTY TESTS)
 list(SORT registered_libretro_lane_tests)
 list(SORT GABBABOY_LIBRETRO_LANE_EXPECTED_TESTS)
