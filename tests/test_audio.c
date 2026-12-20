@@ -1068,10 +1068,11 @@ static int audio_sweep_overflow_dac_on(const char *case_name) {
 
 /* Pan Docs: extra length clocking decrements the counter when NRx4 is written with
  * the length-enable edge while the frame sequencer's next step does not clock length.
- * One length clock is two sequencer steps = 16384 half-dots. The extra-clock guest
- * writes the edge during step 0 (next step 1 does not clock length); the control
- * writes during step 1 (next step 2 clocks length) with one fewer loaded length, so
- * the two stops differ by exactly one length clock. */
+ * One length clock is two sequencer steps = 32768 half-dots. The extra-clock guest
+ * writes the edge during step 1 (the upcoming step 1 is odd, so the next step does not
+ * clock length) with length 4; the control writes during step 0 (the upcoming step 0
+ * is even, so the next step clocks length) with one more loaded length (5), so the two
+ * stops differ by exactly one length clock. */
 static int audio_dmg_length_clock(const char *case_name) {
     static int16_t extra[1200], control[1200];
     uint8_t extra_program[4096], control_program[64];
@@ -1101,8 +1102,8 @@ static int audio_dmg_length_clock(const char *case_name) {
     REQUIRE(capture_program(extra_program, extra_length, extra, 1200u));
     REQUIRE(capture_program(control_program, control_length, control, 1200u));
 
-    /* Sequencer steps are 16384 half-dots. Extra stops at end of step 6 (109056
-     * half-dots, sample 624); control at end of step 8 (141824, sample 812). */
+    /* Sequencer steps are 16384 half-dots. Extra stops mid-step 6 (109056
+     * half-dots, sample 624); control mid-step 8 (141824, sample 812). */
     REQUIRE(window_swing(extra, 400u, 550u) > 4096);
     REQUIRE(window_swing(extra, 700u, 780u) < 1024);
     REQUIRE(window_swing(control, 700u, 780u) > 4096);
