@@ -587,3 +587,8 @@ either way; the same-time proof records it as an unchanged control.
 `behavior-9-deferred-apu-fixes` disposition records the regenerated goldens.
 Format 2/behavior 8 states are refused as unsupported before their body is
 parsed or applied. Battery saves remain the cross-version persistence path.
+
+Release 0.7.0 advances the release token and keeps format version 2 and behavior
+version 9. Native states load in the exact release and game that wrote them, so
+states from v0.6.2 are refused. Battery saves keep their existing persistence
+format and carry over.
