@@ -1866,7 +1866,7 @@ if(PROJECT_VERSION STREQUAL "0.3.0")
   set(gbb_release_disclosure_expected_ledgers 3)
 elseif(PROJECT_VERSION STREQUAL "0.4.0")
   set(gbb_release_disclosure_expected_ledgers 4)
-elseif(PROJECT_VERSION MATCHES "^0\\.(5\\.0|6\\.[012])$")
+elseif(PROJECT_VERSION MATCHES "^0\\.(5\\.0|6\\.[012]|7\\.0)$")
   # These releases check the three retained ledgers and the current tree ledger.
   set(gbb_release_disclosure_expected_ledgers 4)
 else()
@@ -1890,6 +1890,11 @@ endif()
 gbb_add_v02_contract(release_notes_v04_controls 90
   [=[release-notes-v04 controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
   verify-v02-adoption.py --self-test-release-notes-v04 --rev "${GBB_V04_RELEASE_TEST_REV}" --repo "${PROJECT_SOURCE_DIR}")
+# Phase 39 REL-01/REL-03: the v0.7.0 release-notes branch requires the compatibility statement link
+# and its four labels, and the control rejects each omission.
+gbb_add_v02_contract(release_notes_v070_controls 60
+  [=[release-notes-v070 controls pass positives=[1-9][0-9]* controls=[1-9][0-9]*]=]
+  verify-v02-adoption.py --self-test-release-notes-v070 --repo "${PROJECT_SOURCE_DIR}")
 # Phase 17 RM-028 / D-19 (17-08): the version-PR content window. The contract test checks the tracked record is a
 # well-formed inactive (or statically valid active) record and that every generator input the window digests exists in
 # the tree; the controls run the checker over disposable repositories (body overwrite, stale head/input, a changed

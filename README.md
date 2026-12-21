@@ -20,6 +20,8 @@ See the [CGB corpus contract](docs/cgb-corpus.md), [audio and playback
 contract](docs/audio-and-playback.md), and [game acceptance evidence](docs/game-acceptance.md).
 The [compatibility measurement method](docs/compat-measurement.md) defines the nine-rung ladder,
 the private corpus rules, and the aggregate report schema. The
+[compatibility statement](docs/compatibility.md) is the labelled sample report projected from the
+committed aggregate. The
 [responsiveness measurement method](docs/latency-measurement.md) defines the four latency axes,
 their controls, and the CI-versus-Deck split.
 

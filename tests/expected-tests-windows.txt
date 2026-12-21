@@ -878,6 +878,8 @@ compat_report_controls
 compat_report_first_sweep
 compat_report_selftest_fixture
 compat_sweep_controls
+compatibility_statement
+compatibility_statement_controls
 concurrent_independent_instances
 continuation_guest_mbc2
 continuation_guest_mbc3_rtc
@@ -1291,6 +1293,8 @@ no_host_clock_signal_selftest
 no_host_clock_symbol_selftest
 no_phase_paths
 no_phase_paths_controls
+owner_spot_check_controls
+owner_spot_check_live
 palette_compat_api_default
 palette_compat_api_get_reject
 palette_compat_api_larger
@@ -1629,6 +1633,7 @@ release_nightly_controls
 release_nightly_gate
 release_notes_v04
 release_notes_v04_controls
+release_notes_v070_controls
 release_review_approval
 release_review_controls
 release_version_v04_controls

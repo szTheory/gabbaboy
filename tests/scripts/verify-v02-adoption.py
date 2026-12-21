@@ -136,7 +136,7 @@ def identity_at_revision(repo: Path, rev: str) -> tuple[str, str]:
 RELEASE_VERSION, LEDGER = tree_identity(DEFAULT_ROOT)
 LEDGER_VERSION = LEDGER.rsplit("/v", 1)[1].removesuffix(".md")
 # The release guide preserves the reviewed v0.4 publication contract.
-RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2"} else LEDGER_VERSION
+RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2", "0.7.0"} else LEDGER_VERSION
 ABSENCE_STATEMENT = "No CGB game-level evidence exists"
 ABSENCE_SENTENCE = "No CGB game-level evidence exists."
 
@@ -472,6 +472,16 @@ HOST_POSIX_VISIBLE = "Host mode is POSIX-only; Windows refuses"
 PERF_HEAD_LIMITATION = (
     "The Ir attribution figure was measured at @HEAD@ on main before the release commit; "
     "the release-binding Ir check is the perf-gate receipt verified at the tagged source."
+)
+# Phase 39 REL-01/REL-03: the v0.7.0 release notes repeat the compatibility statement's labels.
+V070_COMPATIBILITY_LEDGER = "docs/compatibility.md"
+V070_LABELS = (
+    ("sample-not-percentage",
+     "a sample of a fixed private corpus, not a compatibility percentage"),
+    ("not-hardware", "not a hardware-accuracy claim"),
+    ("not-equivalence", "not an equivalence with any other emulator, including Gambatte"),
+    ("not-all-resolved",
+     "does not claim that all freezes, audio faults, or latency issues are resolved"),
 )
 
 HISTORICAL_PERFORMANCE_REQUIRED = (
@@ -2063,6 +2073,17 @@ def ledger_link_pattern(ledger: str) -> re.Pattern[str]:
     return re.compile(r"(?<![!\\])\[[^\]\n]*\]\(\s*" + destination + r"\s*\)")
 
 
+def compatibility_link_pattern(version: str) -> re.Pattern[str]:
+    canonical = f"https://github.com/szTheory/gabbaboy/blob/v{version}/{V070_COMPATIBILITY_LEDGER}"
+    destination = r"(?:" + re.escape(V070_COMPATIBILITY_LEDGER) + r"|" + re.escape(canonical) + r")"
+    return re.compile(r"(?<![!\\])\[[^\]\n]*\]\(\s*" + destination + r"\s*\)")
+
+
+def has_markdown_compatibility_link(text: str, version: str) -> bool:
+    """Find a real Markdown link to the compatibility statement for the given version."""
+    return compatibility_link_pattern(version).search(text) is not None
+
+
 def has_markdown_ledger_link(text: str, ledger: str, version: str) -> bool:
     """Find a real Markdown link with an exact supported ledger destination."""
     canonical = f"https://github.com/szTheory/gabbaboy/blob/v{version}/{ledger}"
@@ -2342,6 +2363,13 @@ def check_release_notes(path: Path, root: Path = DEFAULT_ROOT, rev: str | None =
         support = support_ledger_module()
         require(support.V062_SPRITE_SENTENCE in text, "release-notes-sprite-correction-missing")
         checks += 1
+    if version == "0.7.0":
+        require(has_markdown_compatibility_link(link_text, version),
+                "release-notes-compatibility-statement-missing")
+        checks += 1
+        for name, label in V070_LABELS:
+            require(label in text, f"release-notes-label-missing:{name}")
+            checks += 1
     require(HOST_POSIX_SENTENCE in raw and HOST_POSIX_VISIBLE in text,
             "release-notes-host-posix-missing")
     checks += 1
@@ -2730,6 +2758,13 @@ def release_notes_self_test_fixture(root: Path, repo: Path, rev: str | None,
         fixture += f"\n{support.V061_PITCH_SENTENCE}\n{support.V061_UNPUBLISHED_SENTENCE}\n"
     if version == "0.6.2":
         fixture += f"\n{support_ledger_module().V062_SPRITE_SENTENCE}\n"
+    if version == "0.7.0":
+        canonical = (f"https://github.com/szTheory/gabbaboy/blob/v{version}/"
+                     f"{V070_COMPATIBILITY_LEDGER}")
+        fixture += ("\nCompatibility statement: [compatibility statement]"
+                    f"({canonical})\n")
+        for _name, label in V070_LABELS:
+            fixture += f"- {label}\n"
     return fixture
 
 
@@ -2758,6 +2793,47 @@ def check_release_notes_v062_control(root: Path, repo: Path = DEFAULT_ROOT) -> t
         else:
             raise ContractError("negative-control-not-rejected:release-notes-v062-sprite-omission")
     return 1, 1
+
+
+def run_self_test_release_notes_v070(root: Path = DEFAULT_ROOT,
+                                     repo: Path = DEFAULT_ROOT) -> tuple[int, int]:
+    """Prove the v0.7.0 release-note contract requires the statement link and its four labels."""
+    valid = release_notes_self_test_fixture(root, repo, None, "0.7.0", "docs/support/v0.7.0.md")
+    require(has_markdown_compatibility_link(valid, "0.7.0"),
+            "release-notes-v070-fixture-missing-statement-link")
+    for name, label in V070_LABELS:
+        require(label in valid, f"release-notes-v070-fixture-missing-label:{name}")
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-v070-notes-") as temp:
+        notes = Path(temp) / "release-notes.md"
+        controls = 0
+
+        def reject(changed: str, reason: str) -> None:
+            nonlocal controls
+            require(changed != valid, f"release-notes-v070-mutation-no-op:{reason}")
+            write_lf(notes, valid)
+            try:
+                check_release_notes(notes, root, None, repo, "0.7.0")
+            except ContractError as error:
+                raise ContractError(f"release-notes-v070-positive-refused:{error}") from error
+            write_lf(notes, changed)
+            try:
+                check_release_notes(notes, root, None, repo, "0.7.0")
+            except ContractError as error:
+                require(reason in str(error),
+                        f"release-notes-v070-control-wrong-reason:{reason}:{error}")
+            else:
+                raise ContractError(f"negative-control-not-rejected:{reason}")
+            controls += 1
+
+        canonical = (f"https://github.com/szTheory/gabbaboy/blob/v0.7.0/"
+                     f"{V070_COMPATIBILITY_LEDGER}")
+        reject(valid.replace(f"[compatibility statement]({canonical})",
+                             "the compatibility statement"),
+               "release-notes-compatibility-statement-missing")
+        for name, label in V070_LABELS:
+            reject(valid.replace(label, "an unstated claim", 1),
+                   f"release-notes-label-missing:{name}")
+    return 1, controls
 
 
 def run_self_test_release_notes(root: Path = DEFAULT_ROOT,
@@ -4553,6 +4629,7 @@ def main() -> int:
     group.add_argument("--self-test", choices=("game", "docs"))
     group.add_argument("--release-notes", type=Path, metavar="PATH")
     group.add_argument("--self-test-release-notes-v04", action="store_true")
+    group.add_argument("--self-test-release-notes-v070", action="store_true")
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--repo", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--rev", help="full immutable commit id for claim-boundary evidence")
@@ -4581,6 +4658,12 @@ def main() -> int:
                 args.repo.resolve(strict=True), args.rev)
             require(positives > 0 and controls > 0, "release-notes-v04-self-test-empty")
             print(f"release-notes-v04 controls pass positives={positives} controls={controls}")
+            return 0
+        if args.self_test_release_notes_v070:
+            positives, controls = run_self_test_release_notes_v070(
+                args.root.resolve(strict=True), args.repo.resolve(strict=True))
+            require(positives > 0 and controls > 0, "release-notes-v070-self-test-empty")
+            print(f"release-notes-v070 controls pass positives={positives} controls={controls}")
             return 0
         if args.self_test_claim_boundaries:
             require(args.rev is not None, "revision-required")

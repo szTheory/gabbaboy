@@ -272,11 +272,49 @@ set(GBB_CI_LANE_EXTRA_ARGS)
 gbb_add_ci_lane_test(phase38_groups_live 0 "phase38-groups (pass|live skip)" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/verify-phase38-groups.py" --check-live)
 
+# REL-01: the published compatibility statement. The self-test accepts one positive twin and rejects
+# one mutant per rule (a changed rung count, a missing corpus date or core digest, each required
+# honesty label removed, a percentage, a hardware-parity, Gambatte-equivalence, all-resolved or
+# fully-compatible claim, a boolean pass claim, a sustained-playable claim, the deferred trigger or
+# command removed, the method link removed, every privacy field, and each new ladder/group section
+# removed or changed); the parsed minimum rejects a dropped control. It reads tests/ and docs/ only,
+# so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=33)
+gbb_add_ci_lane_test(compatibility_statement_controls 0 "compatibility-statement self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compatibility-statement.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# REL-01: the statement is a projection of the committed aggregate. The checker requires every
+# highest/passed rung count, the corpus date and size, the build and core digest prefixes and the
+# histogram invariant to match tests/data/compat/first-sweep.json; the parsed minimum pins the
+# 42-cart corpus so a truncated or stale aggregate cannot pass.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=carts -DGBB_EXPECT_MIN_VALUE=42)
+gbb_add_ci_lane_test(compatibility_statement 0 "compatibility-statement pass carts=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-compatibility-statement.py" --check
+  "${PROJECT_SOURCE_DIR}/docs/compatibility.md")
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# REL-02: the salted-id owner spot-check record. The self-test accepts a good five-row fixture and
+# rejects one mutant per rule (a sixth row, a non-16-hex id, a bad axis or Result cell, and each
+# private field: filename, home path, corpus path, rom_sha256, title, 64-hex digest and the salt);
+# the parsed minimum rejects a dropped control. It reads tests/ only, so it is unlabelled and runs
+# on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=13)
+gbb_add_ci_lane_test(owner_spot_check_controls 0 "owner-spot-check self-test pass controls=[0-9]+" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-owner-spot-check.py" --self-test)
+set(GBB_CI_LANE_EXTRA_ARGS)
+
+# REL-02 local gate: check the live spot-check record when the planning submodule is present. The
+# path arrives in GBB_OWNER_SPOT_CHECK, so no tracked file names the live phases directory (D-06/D-07).
+# CI does not check out the submodule, so the test prints a skip and passes there.
+gbb_add_ci_lane_test(owner_spot_check_live 0 "owner-spot-check (pass|live skip)" 30 ""
+  "${PROJECT_SOURCE_DIR}/tests/scripts/verify-owner-spot-check.py" --check-live)
+
 # LAT-02: the bounded Deck measurement's pure decision and privacy self-test. It proves the
-# in-scope/out-of-scope boundary cases, the ratio tie-break, the tracked-log refusal and the
-# outside-repo allowance; the parsed minimum rejects a dropped control. It reads tests/ only, so
-# it is unlabelled and runs on every platform.
-set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=25)
+# pre-fix and post-fix in-scope/out-of-scope boundaries, the sanitized-log check under both rules,
+# the ratio tie-break, the tracked-log refusal and the outside-repo allowance; the parsed minimum
+# rejects a dropped control. It reads tests/ only, so it is unlabelled and runs on every platform.
+set(GBB_CI_LANE_EXTRA_ARGS -DGBB_EXPECT_MIN_KEY=controls -DGBB_EXPECT_MIN_VALUE=37)
 gbb_add_ci_lane_test(compat_deck_controls 0 "compat-deck self-test pass controls=[0-9]+" 30 ""
   "${PROJECT_SOURCE_DIR}/tests/scripts/compat_deck.py" --self-test)
 set(GBB_CI_LANE_EXTRA_ARGS)
