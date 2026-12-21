@@ -876,6 +876,51 @@
           "patch": 2
         }
       }
+    },
+    {
+      "accepted": true,
+      "affected_semantics": [
+        "State-load identity remains bound to the exact GabbaBoy release.",
+        "The release header and its checksum change the canonical native state hashes.",
+        "Format version 2 and behavior version 9 stay in effect. States from v0.6.2 are refused; battery saves remain the cross-version persistence path."
+      ],
+      "approval_basis": "Delegated release orchestration under AGENTS.md applies the exact-release state policy to the owner-authorized v0.7.0 release.",
+      "approved_by": "delegated-phase-orchestrator",
+      "base_revision": "a147936961452f66e74c5e4ae108db1a592a82f2",
+      "decision": "Advance the exact native state release token from 0.6.2 to 0.7.0 and compile the three canonical fixtures with that token.",
+      "decision_refs": [
+        "DECISIONS.md#D-113",
+        "DECISIONS.md#D-120"
+      ],
+      "evidence": {
+        "description": "The Phase 17 snapshot-fork summary records the state-load compatibility contract. This release retains exact-release refusal with format version 2 and behavior version 9.",
+        "revision": "f80bdf54c6c7d81e8e21f0275b43cda6edf6c8c4",
+        "summary_path": "phase:GB-17-native-save-state-core/17-05-SUMMARY.md"
+      },
+      "id": "release-0.7.0-state-version",
+      "kind": "release-change",
+      "new_golden_sha256": "f7c95b910e19080a3096a810a82191d30c7e1c30cd0fef6ea307748d6f2316f3",
+      "old_golden_sha256": "fd4c96861f7982d17ca55eaf09308c356d825eea05bef8b5e491b29da0c72e36",
+      "rationale": "The exact release header changes the compiled native-state byte digests. Cross-release loads stay rejected and battery saves use their existing persistence format.",
+      "required_token": "release",
+      "tokens_after": {
+        "behavior_version": 9,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 7,
+          "patch": 0
+        }
+      },
+      "tokens_before": {
+        "behavior_version": 9,
+        "format_version": 2,
+        "release": {
+          "major": 0,
+          "minor": 6,
+          "patch": 2
+        }
+      }
     }
   ],
   "schema": "state-compatibility-v1"
