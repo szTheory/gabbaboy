@@ -1,43 +1,11 @@
 {
   "schema_version": 1,
   "kind": "release-version-window",
-  "state": "active",
-  "release_version": "0.6.2",
-  "intended": {
-    "head": "0edca2fd539a128c7eea899f9212d931a3427fc7",
-    "base": "1971b6e0dd8d891177fdf7d0c9a6e3797239d79a"
-  },
-  "managed_inputs": {
-    "release-please-config.json": "3c8306dbb75da6bf41f801e3e2c01495d3de069f2cedb079da3a6d7453c073d0",
-    "tests/baseline/state-goldens-v1.json": "1b7052644cd595d7e6183701da4aa4deda076ed25a7b0c590f29718a93dfdcb3",
-    "tests/data/cgb-candidates/potion-panic.json": "ed7c39b8c17f92c53595b7f8ec038d9ae60bf8b2fd740950febca6ce32e295a4",
-    "tests/data/cgb-candidates/ucity-1.3.json": "8ee1aac535f56b36208d41d63a7c0107afdcd1c833225d62ad59210eae51a11c",
-    "tests/data/release-disclosure.json": "a0e89969b1254de467477190da16adf5b8dc725433df0d4ebbd75c5d6a954285",
-    "tests/data/state-compatibility.json": "7ede1f2d78a9ed36636d7189a95005b7e2de89185a3b0ddfc7fbde7568a61ef8",
-    "tests/data/support-claims-v0.3.json": "0815d8c04eea8dcac522311bd84d3202c2c91bad9dfe146905cc6df7d2051d0c",
-    "tests/data/support-claims-v0.4.json": "f0c7fb9c70547899880d54209b194fb4d3e0b332111d5bb1c3424db21cf50bc7",
-    "tests/external/diagnostic-assessment.json": "0775c95aeb6b39a6da50cfb5787c9caa4ad43fd7dfa2c274be1284ebe307d1be",
-    "tests/external/gbmicrotest-inventory.json": "7050d516d09e3e543a83e6c2c7ab8f66f69b470de4adc9fd3defd94d4e4d81da",
-    "tests/scripts/verify-support-ledger.py": "7ae6547c19566495084653bbca90523e18da682630ab51ba9f04f80a537461ed",
-    "tests/scripts/verify-v02-adoption.py": "323a97c76cc282b5c9eaafede1653edf7d590267d09d4dde262a7bdd9e16d915"
-  },
-  "generated": {
-    "files": {
-      ".release-please-manifest.json": "0cecad61176460a0011aac81104127b1d80a97f7d34b80e86f737f09086b539f",
-      "CHANGELOG.md": "b106aba4b9ebcc1f9a416e5fb09270b9548b4054cebaca4eb153ef11a2d6d318",
-      "CMakeLists.txt": "453b2cfa2c2986046ef99fbc5e0c39e7548965fa93823d94026c144e1d2072f7",
-      "docs/support/v0.6.2.md": "3b5b0200282efb1808be5fbdd961fd38defbc1bc31eb4aa18cf1ecd23bac195a"
-    },
-    "pr_body_sha256": "2080aa65fea9eac7126dc546a60f3c6a4dfd3c96ed755e7f4d965d0baabceff0"
-  },
-  "review": {
-    "head": "0edca2fd539a128c7eea899f9212d931a3427fc7",
-    "pull_request": 194,
-    "ci_run_id": 50295402236
-  },
-  "rehearsal": {
-    "head": "0edca2fd539a128c7eea899f9212d931a3427fc7",
-    "ref": "rehearsal/v0.6.2",
-    "run_id": 50295447583
-  }
+  "state": "inactive",
+  "release_version": null,
+  "intended": null,
+  "managed_inputs": null,
+  "generated": null,
+  "review": null,
+  "rehearsal": null
 }
