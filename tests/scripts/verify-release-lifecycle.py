@@ -65,7 +65,7 @@ RECOVERY_RELEASE_DOC = "docs/release.md"
 # Pin the current adoption checker by content across squash merges.
 # The recovery still exercises the original notes at RECOVERY_SOURCE_SHA.
 # Phase 35 adds the v0.6.2 sprite-correction requirement and its version-independent control.
-RECOVERY_ADOPTION_SHA256 = "5187f14995080dacbb7c942e38020a95bb156e739d804fb50eeada56fd5044f2"
+RECOVERY_ADOPTION_SHA256 = "737f82aaab504238d7c1e3cff9eb28fa96505684552e2885a751f471b3044d1f"
 # Phase 31: the claim rules moved from the tagged bytes only for the DMG $FF76/$FF77 reads, which now return
 # $FF; this digest pins the current production file the same way the adoption checker is pinned.
 # Phase 36 adds the running-receipt refusal control; the claim rules themselves are unchanged.
