@@ -2777,7 +2777,11 @@ static uint8_t read8(const gbb_instance *m, uint16_t address) {
                          (m->ly == m->lyc ? 0x04u : 0u) | m->ppu_mode);
     if (address == 0xFF42) return m->scy;
     if (address == 0xFF43) return m->scx;
-    if (address == 0xFF44) return m->ly;
+    /* MODEL: BOTH GATE-00 basis="Pan Docs Rendering: line 153 is hatched because LY is reset to 0 shortly after that line begins even though VBlank runs to the end of the line; the guest-visible LY reads 0 for the rest of line 153. Gambatte getLyReg models the same reset and, in double speed, admits the reset for the whole line bar the first 8 cc of the increment. The reset is scoped to double speed so the DMG path (which has no double speed) is unchanged; the internal LY counter is untouched so VBlank mode and the line-0 boundary are unchanged." */
+    if (address == 0xFF44) {
+        if (m->double_speed && m->ly == 153u && m->ppu_dot >= 4u) return 0u;
+        return m->ly;
+    }
     if (address == 0xFF45) return m->lyc;
     if (address == 0xFF46) return m->dma_register;
     if (address == 0xFF47) return m->bgp;

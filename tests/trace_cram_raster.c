@@ -1808,6 +1808,8 @@ typedef struct {
     int fail_on_ds_divergence;
     int raster;
     int fail_on_raster_divergence;
+    int handler_replica;
+    int fail_on_handler_divergence;
     unsigned frames;
     const char *variant;
     const char *json_path;
@@ -1844,6 +1846,10 @@ static int parse_options(int argc, char **argv, options *o) {
             o->raster = 1;
         } else if (strcmp(a, "--fail-on-raster-divergence") == 0) {
             o->fail_on_raster_divergence = 1;
+        } else if (strcmp(a, "--handler-replica") == 0) {
+            o->handler_replica = 1;
+        } else if (strcmp(a, "--fail-on-handler-divergence") == 0) {
+            o->fail_on_handler_divergence = 1;
         } else if (strcmp(a, "--frames") == 0 && i + 1 < argc) {
             o->frames = (unsigned)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(a, "--variant") == 0 && i + 1 < argc) {
@@ -1908,6 +1914,182 @@ static void ds_report_from_rom(ds_report *rep, const rom_trace *t) {
     ds_report_finish(rep);
 }
 
+/* ---------------------------------------------------------------------------------------------
+ * Authored double-speed handler replica
+ *
+ * Builds an independent double-speed CGB cart that reproduces the reported cart's palette-handler
+ * structure: SP=$4000 as a ROM table cursor, one 16x(POP DE + two BCPD writes) burst per HBlank,
+ * and exit when the LY read equals $8E. It carries no cart data. The per-frame block count and the
+ * LY at which each block starts are measured, so the post-fix core can be shown to reach the
+ * reference's 144 blocks per frame (142 in steady state before the LY=153 reset fix, and the two
+ * extra blocks are the VBlank batches the reset admits).
+ *
+ * Not an add_test gate: it is a proof tool the caller runs after the fix, and it exits non-zero
+ * under --fail-on-handler-divergence when a steady-state frame falls below the reference minimum
+ * or no block starts in VBlank.
+ * ------------------------------------------------------------------------------------------- */
+static void make_handler_replica_rom(uint8_t rom[32768]) {
+    memset(rom, 0, 32768u);
+    rom[0x100] = 0x00;                                        /* NOP */
+    rom[0x101] = 0xC3; rom[0x102] = 0x50; rom[0x103] = 0x01;  /* JP $0150 */
+    rom[0x143] = 0x80;                                        /* CGB-only */
+    rom[0x147] = 0x00; rom[0x148] = 0x00; rom[0x149] = 0x00;  /* ROM only, 32 KiB */
+    uint8_t checksum = 0u;
+    for (size_t i = 0x134u; i <= 0x14Cu; ++i) checksum = (uint8_t)(checksum - rom[i] - 1u);
+    rom[0x14D] = checksum;
+
+    uint8_t *c = rom + 0x150u;
+    size_t n = 0u;
+#define HR_B(x) c[n++] = (uint8_t)(x)
+    HR_B(0xF3);                                  /* DI */
+    HR_B(0xAF); HR_B(0xE0); HR_B(0x40);          /* XOR A; LCD off */
+    HR_B(0x3E); HR_B(0x01); HR_B(0xE0); HR_B(0x4D); /* LD A,1; KEY1 */
+    HR_B(0x10); HR_B(0x00);                      /* STOP -> double speed */
+    HR_B(0x31); HR_B(0xFE); HR_B(0xDF);          /* LD SP,$DFFE */
+    HR_B(0x3E); HR_B(0x91); HR_B(0xE0); HR_B(0x40); /* LCD on */
+    const size_t call_site = n;
+    HR_B(0xCD); HR_B(0x00); HR_B(0x00);          /* CALL handler (patched) */
+    HR_B(0x18); HR_B(0xFB);                      /* JR back to the CALL */
+    const size_t handler = n;
+    HR_B(0xF5); HR_B(0xE5); HR_B(0xD5);          /* PUSH AF,HL,DE */
+    HR_B(0x08); HR_B(0x0D); HR_B(0xC3);          /* LD ($C30D),SP */
+    HR_B(0x21); HR_B(0x00); HR_B(0x40);          /* LD HL,$4000 */
+    HR_B(0xF9);                                  /* LD SP,HL */
+    HR_B(0x3E); HR_B(0x80); HR_B(0xE0); HR_B(0x68); /* LD A,$80; BCPS */
+    HR_B(0x21); HR_B(0x44); HR_B(0xFF);          /* LD HL,$FF44 */
+    HR_B(0xAF);                                  /* XOR A */
+    const size_t wait0 = n;
+    HR_B(0xBE); HR_B(0x20); HR_B(0xFD);          /* CP (HL); JR NZ,wait0 */
+    const size_t loop = n;
+    HR_B(0xD1);                                  /* POP DE */
+    HR_B(0x2E); HR_B(0x41);                      /* LD L,$41 */
+    const size_t waitm = n;
+    HR_B(0xCB); HR_B(0x4E); HR_B(0x20); HR_B(0xFC); /* BIT 1,(HL); JR NZ,waitm */
+    HR_B(0x2E); HR_B(0x69);                      /* LD L,$69 */
+    for (int i = 0; i < 16; ++i) { HR_B(0xD1); HR_B(0x73); HR_B(0x72); }
+    HR_B(0xF0); HR_B(0x44);                      /* LDH A,(LY) */
+    HR_B(0xFE); HR_B(0x8E);                      /* CP $8E */
+    const size_t jr_site = n;
+    HR_B(0x20); HR_B(0x00);                      /* JR NZ,loop (patched) */
+    HR_B(0xFA); HR_B(0x0D); HR_B(0xC3);          /* LD A,($C30D) */
+    HR_B(0x6F);                                  /* LD L,A */
+    HR_B(0xFA); HR_B(0x0E); HR_B(0xC3);          /* LD A,($C30E) */
+    HR_B(0x67);                                  /* LD H,A */
+    HR_B(0xF9);                                  /* LD SP,HL */
+    HR_B(0xD1); HR_B(0xE1); HR_B(0xF1); HR_B(0xD9); /* POP DE,HL,AF; RETI */
+    c[jr_site + 1] = (uint8_t)((int)loop - (int)(jr_site + 2));
+    c[call_site + 1] = (uint8_t)((0x150u + handler) & 0xFFu);
+    c[call_site + 2] = (uint8_t)(((0x150u + handler) >> 8) & 0xFFu);
+#undef HR_B
+
+    /* Table at $4000: batch k -> 32 bytes all equal to k (mod 256), so the final CRAM reveals k. */
+    for (unsigned k = 0; k < 160u; ++k)
+        for (unsigned j = 0; j < 32u; ++j)
+            rom[0x4000u + k * 32u + j] = (uint8_t)k;
+}
+
+typedef struct {
+    unsigned frames;
+    unsigned min_batches;
+    unsigned max_batches;
+    unsigned vblank_batches;
+    unsigned steady_frames;
+} handler_replica_report;
+
+static int run_handler_replica(unsigned frames, int fail_on_divergence,
+                               handler_replica_report *out) {
+    uint8_t rom[32768];
+    make_handler_replica_rom(rom);
+    gbb_instance *m = NULL;
+    if (gbb_create(GBB_PROFILE_CGB_CPU_E, &m) != GBB_OK) return 0;
+    if (gbb_load_rom(m, rom, sizeof(rom)) != GBB_OK) { gbb_destroy(m); return 0; }
+    gbb_test_observer_set(m, rom_bus, ROM_BUS_CAP);
+    gbb_test_ppu_observer_set(m, rom_ppu, ROM_PPU_CAP);
+
+    handler_replica_report rep;
+    memset(&rep, 0, sizeof(rep));
+    rep.min_batches = UINT32_MAX;
+
+    const uint64_t end = (uint64_t)frames * TRACE_FRAME_HALF_DOTS;
+    int cur_ly = -1, prev_ly = -1;
+    unsigned frame = 0u, writes_in_batch = 0u, batches = 0u, vblank = 0u;
+    int saw_double_speed = 0;
+    while (m->time_half_dots < end) {
+        uint64_t budget = end - m->time_half_dots;
+        if (budget > TRACE_LINE_HALF_DOTS) budget = TRACE_LINE_HALF_DOTS;
+        const gbb_run_result r = gbb_run(m, budget, NULL, 0);
+        if (r.reason != GBB_STOP_BUDGET && r.reason != GBB_STOP_HALTED_IDLE) {
+            fprintf(stderr, "trace_cram_raster: handler-replica run stopped with reason %d\n",
+                    (int)r.reason);
+            gbb_destroy(m);
+            return 0;
+        }
+        if (m->double_speed) saw_double_speed = 1;
+        const size_t bus_count = gbb_test_observer_count(m);
+        const size_t ppu_count = gbb_test_ppu_observer_count(m);
+        size_t i = 0u, j = 0u;
+        while (i < bus_count || j < ppu_count) {
+            const int take_ppu = (i >= bus_count) ? 1 : (j >= ppu_count) ? 0 :
+                (rom_ppu[j].time_half_dots <= rom_bus[i].time_half_dots);
+            if (take_ppu) {
+                const gbb_test_bus_event *e = &rom_ppu[j++];
+                if (e->address == 0xFF44u && e->access == 6u) {
+                    prev_ly = cur_ly;
+                    cur_ly = e->value;
+                    if (e->value == 0u && prev_ly == 153 && m->time_half_dots > TRACE_FRAME_HALF_DOTS) {
+                        printf("handler_replica frame=%u batches=%u vblank_batches=%u\n",
+                               frame, batches, vblank);
+                        /* Frames 0-1 carry the LCD-enable phase; steady state starts at frame 2. */
+                        if (frame >= 2u) {
+                            if (batches < rep.min_batches) rep.min_batches = batches;
+                            if (batches > rep.max_batches) rep.max_batches = batches;
+                            rep.vblank_batches += vblank;
+                            rep.steady_frames += 1u;
+                        }
+                        frame += 1u;
+                        writes_in_batch = 0u;
+                        batches = 0u;
+                        vblank = 0u;
+                    }
+                }
+            } else {
+                const gbb_test_bus_event *e = &rom_bus[i++];
+                if (e->address == 0xFF69u && e->access == 2u) {
+                    if (writes_in_batch == 0u) {
+                        ++batches;
+                        if (cur_ly >= (int)TRACE_VISIBLE_LINES) ++vblank;
+                    }
+                    if (++writes_in_batch == 32u) writes_in_batch = 0u;
+                }
+            }
+        }
+        gbb_test_observer_set(m, rom_bus, ROM_BUS_CAP);
+        gbb_test_ppu_observer_set(m, rom_ppu, ROM_PPU_CAP);
+        if (r.consumed_half_dots == 0u) break;
+    }
+    rep.frames = frame;
+    gbb_destroy(m);
+
+    if (!saw_double_speed) {
+        fprintf(stderr, "trace_cram_raster: handler replica did not enter double speed\n");
+        return 0;
+    }
+    if (rep.steady_frames == 0u) {
+        fprintf(stderr, "trace_cram_raster: handler replica produced no steady-state frames\n");
+        return 0;
+    }
+    /* The reference completes 144 blocks per frame: the 142 HBlank blocks plus the VBlank batches
+     * the LY=153 reset admits. Phase makes the count vary by one, so the gate requires every
+     * steady frame to reach 143 and at least one VBlank block per frame on average. */
+    const int pass = rep.min_batches >= 143u && rep.vblank_batches >= rep.steady_frames;
+    printf("handler_replica_batches=%u..%u steady_frames=%u vblank_batches=%u decision=%s\n",
+           rep.min_batches, rep.max_batches, rep.steady_frames, rep.vblank_batches,
+           pass ? "reference-match" : "divergence");
+    if (out != NULL) *out = rep;
+    if (!pass && fail_on_divergence) return 0;
+    return 1;
+}
+
 int main(int argc, char **argv) {
     options o;
     if (!parse_options(argc, argv, &o)) {
@@ -1916,8 +2098,16 @@ int main(int argc, char **argv) {
                         "[--require-complete] [--double-speed] [--ds-diff] "
                         "[--write-rom PATH] [--ds-lane-gambatte DIR] [--ds-lane-gabbaboy DIR] "
                         "[--fail-on-ds-divergence] [--raster] [--fail-on-raster-divergence] "
+                        "[--handler-replica] [--fail-on-handler-divergence] "
                         "[--dump-cram PATH]\n");
         return 2;
+    }
+
+    if (o.handler_replica) {
+        handler_replica_report hr;
+        if (!run_handler_replica(o.frames < 4u ? 4u : o.frames, o.fail_on_handler_divergence, &hr))
+            return o.fail_on_handler_divergence ? 1 : 2;
+        return 0;
     }
 
     if (o.write_rom_path != NULL && (o.double_speed || o.ds_diff)) {
