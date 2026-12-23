@@ -310,6 +310,158 @@ static void ds_report_finish(ds_report *r) {
 }
 
 /* ---------------------------------------------------------------------------------------------
+ * Raster register / VRAM / OAM differential (plan 40-02 revised, one bounded pass).
+ *
+ * For every visible line this records:
+ *   - the CPU-written SCX, SCY, LCDC, WX and WY at the mode-3 start (the value hardware latches
+ *     for the line);
+ *   - the renderer-side values sampled at the first pixel and at the last pixel of the line;
+ *   - scroll/LCDC/WX/WY, VRAM, OAM and DMA writes with the PPU mode of each write;
+ *   - OAM DMA and CGB HDMA activity per line.
+ * A divergence is named only when the renderer sampled a value the CPU had not latched for the
+ * line (scroll-sampled-wrong) or when the sampled value changed inside the line (scroll-write-
+ * timing). Mode-3 VRAM/OAM writes are dropped by the same predicate as CRAM on both the core and
+ * the hardware model, so an attempt is recorded but is not by itself a divergence.
+ * ------------------------------------------------------------------------------------------- */
+typedef struct {
+    unsigned ly;
+    unsigned cpu_scx, cpu_scy, cpu_lcdc, cpu_wx, cpu_wy;
+    unsigned smp_scx, smp_scy, smp_lcdc, smp_wx, smp_wy;
+    unsigned last_scx, last_scy, last_lcdc, last_wx, last_wy;
+    unsigned scroll_writes, scroll_writes_mode3;
+    unsigned vram_writes, vram_writes_mode3;
+    unsigned oam_writes, oam_writes_mode3;
+    unsigned dma_starts;
+    int dma_active, hdma_active;
+    int cpu_set, sampled_set, last_set;
+} raster_line;
+
+typedef struct {
+    raster_line lines[TRACE_VISIBLE_LINES];
+    uint8_t present[TRACE_VISIBLE_LINES];
+    unsigned lines_seen;
+    unsigned sampled_wrong_lines;
+    unsigned mid_line_lines;
+    unsigned scroll_mode3_lines;
+    unsigned vram_mode3_lines;
+    unsigned oam_mode3_lines;
+    unsigned dma_lines;
+    unsigned hdma_lines;
+    unsigned scroll_writes_mode3_total;
+    unsigned vram_writes_mode3_total;
+    unsigned oam_writes_mode3_total;
+    unsigned dma_starts_total;
+    int lane_compared, lane_diverged, lane_first_diff;
+    char lane_note[192];
+} raster_report;
+
+static void raster_report_init(raster_report *r) {
+    memset(r, 0, sizeof(*r));
+    r->lane_first_diff = -1;
+}
+
+static void raster_line_init(raster_line *l, unsigned ly) {
+    memset(l, 0, sizeof(*l));
+    l->ly = ly;
+}
+
+static void raster_commit(raster_report *r, const raster_line *l) {
+    if (l->ly >= TRACE_VISIBLE_LINES) return;
+    /* Accumulate over every frame; the stored line record keeps the last frame for the table. */
+    if (l->sampled_set) {
+        if (l->smp_scx != l->cpu_scx || l->smp_scy != l->cpu_scy ||
+            l->smp_lcdc != l->cpu_lcdc || l->smp_wx != l->cpu_wx ||
+            l->smp_wy != l->cpu_wy)
+            r->sampled_wrong_lines += 1u;
+        if (l->last_set &&
+            (l->last_scx != l->smp_scx || l->last_scy != l->smp_scy ||
+             l->last_lcdc != l->smp_lcdc || l->last_wx != l->smp_wx ||
+             l->last_wy != l->smp_wy))
+            r->mid_line_lines += 1u;
+    }
+    if (l->scroll_writes_mode3) r->scroll_mode3_lines += 1u;
+    if (l->vram_writes_mode3) r->vram_mode3_lines += 1u;
+    if (l->oam_writes_mode3) r->oam_mode3_lines += 1u;
+    if (l->dma_active) r->dma_lines += 1u;
+    if (l->hdma_active) r->hdma_lines += 1u;
+    r->scroll_writes_mode3_total += l->scroll_writes_mode3;
+    r->vram_writes_mode3_total += l->vram_writes_mode3;
+    r->oam_writes_mode3_total += l->oam_writes_mode3;
+    r->dma_starts_total += l->dma_starts;
+    r->lines[l->ly] = *l;
+    if (!r->present[l->ly]) { r->present[l->ly] = 1u; r->lines_seen += 1u; }
+}
+
+static void raster_count_write(raster_line *l, const gbb_test_bus_event *e, uint8_t mode) {
+    if (e->access != 2u) return;
+    if (e->address >= 0x8000u && e->address <= 0x9FFFu) {
+        l->vram_writes += 1u;
+        if (mode == 3u) l->vram_writes_mode3 += 1u;
+    } else if (e->address >= 0xFE00u && e->address <= 0xFE9Fu) {
+        l->oam_writes += 1u;
+        if (mode == 3u) l->oam_writes_mode3 += 1u;
+    } else if (e->address == 0xFF46u) {
+        l->dma_starts += 1u;
+    } else if (e->address == 0xFF40u || e->address == 0xFF42u || e->address == 0xFF43u ||
+               e->address == 0xFF4Au || e->address == 0xFF4Bu) {
+        l->scroll_writes += 1u;
+        if (mode == 3u) l->scroll_writes_mode3 += 1u;
+    }
+}
+
+static void raster_report_finish(raster_report *r) {
+    /* Totals were accumulated per commit; nothing left to sum here. The per-line table keeps the
+     * last frame so a reader can inspect the final scene. */
+    (void)r;
+}
+
+static const char *raster_decision_token(const raster_report *r) {
+    if (r->sampled_wrong_lines) return "scroll-sampled-wrong";
+    if (r->mid_line_lines || r->scroll_mode3_lines) return "scroll-write-timing";
+    /* Mode-3 VRAM/OAM writes are attempts the core drops exactly as the hardware model does; they
+     * are reported, not named as a divergence. */
+    return "no-difference";
+}
+
+static void raster_print_json(sbuf *b, const raster_report *r, const char *key,
+                              const char *scene) {
+    sbuf_printf(b, " \"%s\":{\"scene\":\"%s\",\"lines\":%u,\"sampled_wrong_lines\":%u,"
+                   "\"mid_line_lines\":%u,\"scroll_mode3_lines\":%u,\"vram_mode3_lines\":%u,"
+                   "\"oam_mode3_lines\":%u,\"dma_lines\":%u,\"hdma_lines\":%u,\n",
+                key, scene, r->lines_seen, r->sampled_wrong_lines, r->mid_line_lines,
+                r->scroll_mode3_lines, r->vram_mode3_lines, r->oam_mode3_lines,
+                r->dma_lines, r->hdma_lines);
+    sbuf_printf(b, "  \"scroll_writes_mode3\":%u,\"vram_writes_mode3\":%u,"
+                   "\"oam_writes_mode3\":%u,\"dma_starts\":%u,\n",
+                r->scroll_writes_mode3_total, r->vram_writes_mode3_total,
+                r->oam_writes_mode3_total, r->dma_starts_total);
+    sbuf_printf(b, "  \"lane_compared\":%s,\"lane_diverged\":%s,\"first_diff_frame\":%d,"
+                   "\"lane_note\":\"%s\",\n",
+                r->lane_compared ? "true" : "false", r->lane_diverged ? "true" : "false",
+                r->lane_first_diff, r->lane_note);
+    sbuf_printf(b, "  \"lines_detail\":[");
+    for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly) {
+        const raster_line *l = &r->lines[ly];
+        sbuf_printf(b,
+            "%s{\"ly\":%u,\"cpu_scx\":%u,\"smp_scx\":%u,\"last_scx\":%u,"
+            "\"cpu_scy\":%u,\"smp_scy\":%u,\"last_scy\":%u,"
+            "\"cpu_lcdc\":%u,\"smp_lcdc\":%u,\"last_lcdc\":%u,"
+            "\"cpu_wx\":%u,\"smp_wx\":%u,\"cpu_wy\":%u,\"smp_wy\":%u,"
+            "\"scroll_w3\":%u,\"vram_w3\":%u,\"oam_w3\":%u,\"dma\":%s,\"hdma\":%s,"
+            "\"cpu_set\":%d,\"sampled_set\":%d,\"last_set\":%d}",
+            ly == 0u ? "" : ",", l->ly,
+            l->cpu_scx, l->smp_scx, l->last_scx,
+            l->cpu_scy, l->smp_scy, l->last_scy,
+            l->cpu_lcdc, l->smp_lcdc, l->last_lcdc,
+            l->cpu_wx, l->smp_wx, l->cpu_wy, l->smp_wy,
+            l->scroll_writes_mode3, l->vram_writes_mode3, l->oam_writes_mode3,
+            l->dma_active ? "true" : "false", l->hdma_active ? "true" : "false",
+            l->cpu_set, l->sampled_set, l->last_set);
+    }
+    sbuf_printf(b, "]}");
+}
+
+/* ---------------------------------------------------------------------------------------------
  * Synthetic mode
  * ------------------------------------------------------------------------------------------- */
 typedef struct {
@@ -878,6 +1030,14 @@ typedef struct {
     unsigned single_speed_lines;
     int scene_has_window;
     int scene_has_objects;
+    /* Raster write census (plan 40-02 revised): which register surfaces the cart writes, by mode. */
+    unsigned scroll_writes;
+    unsigned scroll_writes_mode3;
+    unsigned vram_writes;
+    unsigned vram_writes_mode3;
+    unsigned oam_writes;
+    unsigned oam_writes_mode3;
+    unsigned dma_starts;
 } rom_trace;
 
 static void rom_start_line(rom_trace *t, uint8_t ly, uint64_t start_time) {
@@ -974,6 +1134,21 @@ static void rom_ppu_event(rom_trace *t, const gbb_test_bus_event *e) {
 
 static void rom_bus_event(rom_trace *t, const gbb_test_bus_event *e) {
     if (e->access != 2u) return;
+    /* Raster write census. A mode-3 VRAM write is dropped by the same predicate as CRAM; it is
+     * still counted so the decision can separate an attempt from an applied write. */
+    if (e->address >= 0x8000u && e->address <= 0x9FFFu) {
+        t->vram_writes += 1u;
+        if (t->current_mode == 3u) t->vram_writes_mode3 += 1u;
+    } else if (e->address >= 0xFE00u && e->address <= 0xFE9Fu) {
+        t->oam_writes += 1u;
+        if (t->current_mode == 3u) t->oam_writes_mode3 += 1u;
+    } else if (e->address == 0xFF46u) {
+        t->dma_starts += 1u;
+    } else if (e->address == 0xFF40u || e->address == 0xFF42u || e->address == 0xFF43u ||
+               e->address == 0xFF4Au || e->address == 0xFF4Bu) {
+        t->scroll_writes += 1u;
+        if (t->current_mode == 3u) t->scroll_writes_mode3 += 1u;
+    }
     if (e->address == 0xFF68u) {
         t->shadow_bcps = (uint8_t)(e->value & 0xBFu);
         return;
@@ -1186,19 +1361,28 @@ static double lane_landmark_distance(const int *a, const int *b, unsigned n) {
     return sum / (double)n;
 }
 
-static void ds_compare_lane(ds_report *rep, const char *gambatte_dir, const char *gabbaboy_dir) {
+typedef struct {
+    int compared;
+    int diverged;
+    int first_diff;
+    char note[192];
+} lane_result;
+
+static void lane_compare(const char *gambatte_dir, const char *gabbaboy_dir, lane_result *out) {
+    memset(out, 0, sizeof(*out));
+    out->first_diff = -1;
     if (gambatte_dir == NULL || gabbaboy_dir == NULL) {
-        snprintf(rep->lane_note, sizeof(rep->lane_note),
+        snprintf(out->note, sizeof(out->note),
                  "lane not supplied; the frame oracle was not compared");
         return;
     }
     lane_record a, b;
     if (!lane_read(gambatte_dir, &a) || !lane_read(gabbaboy_dir, &b)) {
-        snprintf(rep->lane_note, sizeof(rep->lane_note),
+        snprintf(out->note, sizeof(out->note),
                  "lane records unavailable; the frame oracle was not compared");
         return;
     }
-    rep->lane_compared = 1;
+    out->compared = 1;
     unsigned common = 0u, diff = 0u;
     int first = -1;
     for (unsigned i = 0u; i < a.sample_count; ++i) {
@@ -1212,7 +1396,7 @@ static void ds_compare_lane(ds_report *rep, const char *gambatte_dir, const char
             break;
         }
     }
-    rep->lane_first_diff = first;
+    out->first_diff = first;
     const unsigned nt = a.lm_title_n < b.lm_title_n ? a.lm_title_n : b.lm_title_n;
     const unsigned nc = a.lm_choose_n < b.lm_choose_n ? a.lm_choose_n : b.lm_choose_n;
     const double dtitle = lane_landmark_distance(a.lm_title, b.lm_title, nt);
@@ -1222,11 +1406,30 @@ static void ds_compare_lane(ds_report *rep, const char *gambatte_dir, const char
     /* Without landmarks the digest stream is the only oracle; more than half the common samples
      * differing is a divergence, a handful of differing samples is palette or audio jitter. */
     const int digest_diverged = common != 0u && (uint64_t)diff * 2u > (uint64_t)common;
-    rep->lane_diverged = (nt != 0u || nc != 0u) ? landmark_diverged
+    out->diverged = (nt != 0u || nc != 0u) ? landmark_diverged
         : (common != 0u && digest_diverged);
-    snprintf(rep->lane_note, sizeof(rep->lane_note),
+    snprintf(out->note, sizeof(out->note),
              "lane: %u common samples, %u digest differences, first %d, title %.2f, choose %.2f",
              common, diff, first, dtitle, dchoose);
+}
+
+static void ds_compare_lane(ds_report *rep, const char *gambatte_dir, const char *gabbaboy_dir) {
+    lane_result lr;
+    lane_compare(gambatte_dir, gabbaboy_dir, &lr);
+    rep->lane_compared = lr.compared;
+    rep->lane_diverged = lr.diverged;
+    rep->lane_first_diff = lr.first_diff;
+    memcpy(rep->lane_note, lr.note, sizeof(rep->lane_note));
+}
+
+static void raster_compare_lane(raster_report *rep, const char *gambatte_dir,
+                                const char *gabbaboy_dir) {
+    lane_result lr;
+    lane_compare(gambatte_dir, gabbaboy_dir, &lr);
+    rep->lane_compared = lr.compared;
+    rep->lane_diverged = lr.diverged;
+    rep->lane_first_diff = lr.first_diff;
+    memcpy(rep->lane_note, lr.note, sizeof(rep->lane_note));
 }
 
 typedef enum {
@@ -1399,6 +1602,199 @@ static int run_rom_mode(const char *path, unsigned frames, int require_complete,
     return 1;
 }
 
+static int run_rom_raster_mode(const char *path, unsigned frames, int require_complete,
+                               raster_report *out) {
+    uint8_t *rom = NULL;
+    size_t rom_size = 0u;
+    if (!read_bounded(path, &rom, &rom_size)) return 0;
+    gbb_instance *m = NULL;
+    if (gbb_create(GBB_PROFILE_CGB_CPU_E, &m) != GBB_OK) { free(rom); return 0; }
+    if (gbb_load_rom(m, rom, rom_size) != GBB_OK) { gbb_destroy(m); free(rom); return 0; }
+    free(rom);
+
+    rom_trace t;
+    memset(&t, 0, sizeof(t));
+    t.current_mode = 0xFFu;
+    t.current_ly = 0xFFu;
+    t.min_writes = UINT32_MAX;
+    t.min_mode3 = UINT32_MAX;
+    t.min_hblank_offset = INT32_MAX;
+    t.max_hblank_offset = INT32_MIN;
+    t.shadow_bcps = 0xC0u;
+    t.shadow_ocps = 0xC0u;
+    for (unsigned word = 0u; word < 32u; ++word) {
+        t.shadow_bg[word * 2u] = 0xFFu;
+        t.shadow_bg[word * 2u + 1u] = 0x7Fu;
+        t.shadow_obj[word * 2u] = 0xFFu;
+        t.shadow_obj[word * 2u + 1u] = 0x7Fu;
+    }
+    gbb_test_observer_set(m, rom_bus, ROM_BUS_CAP);
+    gbb_test_ppu_observer_set(m, rom_ppu, ROM_PPU_CAP);
+
+    raster_line cur;
+    raster_line_init(&cur, m->ly);
+    uint8_t prev_ly = m->ly;
+    uint8_t prev_mode = m->ppu_mode;
+    uint8_t prev_output_x = m->ppu_output_x;
+    const uint64_t origin = m->time_half_dots;
+    const uint64_t total = (uint64_t)frames * TRACE_FRAME_HALF_DOTS;
+    int ok = 1;
+
+    for (uint64_t rel = 1u; rel <= total && ok; ++rel) {
+        advance_devices_to(m, origin + rel);
+        if (m->time_half_dots != origin + rel) { ok = 0; break; }
+        const size_t bus_count = gbb_test_observer_count(m);
+        const size_t ppu_count = gbb_test_ppu_observer_count(m);
+        size_t j = 0u;
+        for (size_t i = 0u; i < bus_count; ++i) {
+            while (j < ppu_count && rom_ppu[j].time_half_dots <= rom_bus[i].time_half_dots) {
+                rom_ppu_event(&t, &rom_ppu[j]);
+                ++j;
+            }
+            raster_count_write(&cur, &rom_bus[i], t.current_mode);
+            rom_bus_event(&t, &rom_bus[i]);
+        }
+        while (j < ppu_count) {
+            rom_ppu_event(&t, &rom_ppu[j]);
+            ++j;
+        }
+        gbb_test_observer_set(m, rom_bus, ROM_BUS_CAP);
+        gbb_test_ppu_observer_set(m, rom_ppu, ROM_PPU_CAP);
+
+        if (m->ly != prev_ly) {
+            raster_commit(out, &cur);
+            raster_line_init(&cur, m->ly);
+        }
+        /* The value hardware latches for the line: the CPU register state at the mode-3 start. */
+        if (prev_mode != 3u && m->ppu_mode == 3u) {
+            cur.cpu_scx = m->scx;
+            cur.cpu_scy = m->scy;
+            cur.cpu_lcdc = m->lcdc;
+            cur.cpu_wx = m->wx;
+            cur.cpu_wy = m->wy;
+            cur.cpu_set = 1;
+        }
+        /* Renderer-side values at the first and last emitted pixel of the line. */
+        if (m->ppu_mode == 3u && prev_output_x == 0u && m->ppu_output_x == 1u &&
+            !cur.sampled_set) {
+            cur.smp_scx = m->scx;
+            cur.smp_scy = m->scy;
+            cur.smp_lcdc = m->lcdc;
+            cur.smp_wx = m->wx;
+            cur.smp_wy = m->wy;
+            cur.sampled_set = 1;
+        }
+        if (m->ppu_mode == 3u && m->ppu_output_x >= GBB_FRAME_WIDTH && !cur.last_set) {
+            cur.last_scx = m->scx;
+            cur.last_scy = m->scy;
+            cur.last_lcdc = m->lcdc;
+            cur.last_wx = m->wx;
+            cur.last_wy = m->wy;
+            cur.last_set = 1;
+        }
+        if (m->dma_active) cur.dma_active = 1;
+        if (m->hdma.active) cur.hdma_active = 1;
+
+        prev_ly = m->ly;
+        prev_mode = m->ppu_mode;
+        prev_output_x = m->ppu_output_x;
+    }
+    raster_commit(out, &cur);
+    gbb_destroy(m);
+    if (!ok) return 0;
+    if (out->lines_seen == 0u) return 0;
+    if (require_complete && t.unassociated_writes != 0u) return 0;
+    raster_report_finish(out);
+    return 1;
+}
+
+/* Authored positive control: a host write to SCX at mid-mode-3 must be seen by the instrument as a
+ * mid-line sampled-value change. It proves the detector fires on the exact pattern it looks for. */
+static int run_synthetic_raster_scroll(raster_report *out) {
+    uint8_t guest[32768];
+    make_guest(guest);
+    gbb_instance *m = NULL;
+    if (gbb_create(GBB_PROFILE_CGB_CPU_E, &m) != GBB_OK) return 0;
+    if (gbb_load_rom(m, guest, sizeof(guest)) != GBB_OK) { gbb_destroy(m); return 0; }
+    m->lcdc = 0u;
+    m->ppu_mode = 0u;
+    m->ppu_dot = 0u;
+    m->ppu_half_phase = 0u;
+    m->ly = 0u;
+    m->lyc = 0u;
+    m->ppu_stat_line = 0u;
+    m->interrupt_flags = 0u;
+    m->frame_generation = 0u;
+    m->frame_completion_half_dots = 0u;
+    memset(m->frame_working, 0, sizeof(m->frame_working));
+    memset(m->rgb_working, 0, sizeof(m->rgb_working));
+    seed_scene(m, &scene_variants[0]);
+    m->instruction_start_half_dots = 0u;
+    bus_write(m, 0xFF40u, m->lcdc, 0u);
+    const uint64_t origin = m->time_half_dots;
+
+    raster_line cur;
+    raster_line_init(&cur, m->ly);
+    uint8_t prev_ly = m->ly;
+    uint8_t prev_mode = m->ppu_mode;
+    uint8_t prev_output_x = m->ppu_output_x;
+    int wrote_this_line = 0;
+    const uint64_t total = 2u * TRACE_FRAME_HALF_DOTS;
+
+    for (uint64_t rel = 1u; rel <= total; ++rel) {
+        advance_devices_to(m, origin + rel);
+        if (m->time_half_dots != origin + rel) { gbb_destroy(m); return 0; }
+        if (m->ly != prev_ly) {
+            raster_commit(out, &cur);
+            raster_line_init(&cur, m->ly);
+            wrote_this_line = 0;
+            /* Reset the scroll for the new line so every line starts from the same latched value. */
+            if (m->ly < TRACE_VISIBLE_LINES) bus_write(m, 0xFF43u, 0u, 0u);
+        }
+        if (prev_mode != 3u && m->ppu_mode == 3u) {
+            cur.cpu_scx = m->scx;
+            cur.cpu_scy = m->scy;
+            cur.cpu_lcdc = m->lcdc;
+            cur.cpu_wx = m->wx;
+            cur.cpu_wy = m->wy;
+            cur.cpu_set = 1;
+        }
+        if (m->ppu_mode == 3u && prev_output_x == 0u && m->ppu_output_x == 1u &&
+            !cur.sampled_set) {
+            cur.smp_scx = m->scx;
+            cur.smp_scy = m->scy;
+            cur.smp_lcdc = m->lcdc;
+            cur.smp_wx = m->wx;
+            cur.smp_wy = m->wy;
+            cur.sampled_set = 1;
+        }
+        /* The authored mid-line scroll write: dot 100 is inside mode 3, after the first pixel. */
+        if (m->ppu_mode == 3u && m->ppu_dot == 100u && !wrote_this_line && m->ly < TRACE_VISIBLE_LINES) {
+            wrote_this_line = 1;
+            cur.scroll_writes += 1u;
+            cur.scroll_writes_mode3 += 1u;
+            bus_write(m, 0xFF43u, 4u, 0u);
+        }
+        if (m->ppu_mode == 3u && m->ppu_output_x >= GBB_FRAME_WIDTH && !cur.last_set) {
+            cur.last_scx = m->scx;
+            cur.last_scy = m->scy;
+            cur.last_lcdc = m->lcdc;
+            cur.last_wx = m->wx;
+            cur.last_wy = m->wy;
+            cur.last_set = 1;
+        }
+        prev_ly = m->ly;
+        prev_mode = m->ppu_mode;
+        prev_output_x = m->ppu_output_x;
+    }
+    raster_commit(out, &cur);
+    gbb_destroy(m);
+    if (out->lines_seen == 0u) return 0;
+    raster_report_finish(out);
+    return 1;
+}
+
+
 /* ---------------------------------------------------------------------------------------------
  * main
  * ------------------------------------------------------------------------------------------- */
@@ -1410,6 +1806,8 @@ typedef struct {
     int double_speed;
     int ds_diff;
     int fail_on_ds_divergence;
+    int raster;
+    int fail_on_raster_divergence;
     unsigned frames;
     const char *variant;
     const char *json_path;
@@ -1441,6 +1839,10 @@ static int parse_options(int argc, char **argv, options *o) {
             o->ds_diff = 1;
         } else if (strcmp(a, "--fail-on-ds-divergence") == 0) {
             o->fail_on_ds_divergence = 1;
+        } else if (strcmp(a, "--raster") == 0) {
+            o->raster = 1;
+        } else if (strcmp(a, "--fail-on-raster-divergence") == 0) {
+            o->fail_on_raster_divergence = 1;
         } else if (strcmp(a, "--frames") == 0 && i + 1 < argc) {
             o->frames = (unsigned)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(a, "--variant") == 0 && i + 1 < argc) {
@@ -1510,7 +1912,7 @@ int main(int argc, char **argv) {
                         "[--frames N] [--edge-probe] [--json PATH] [--fail-on-divergence] "
                         "[--require-complete] [--double-speed] [--ds-diff] "
                         "[--write-rom PATH] [--ds-lane-gambatte DIR] [--ds-lane-gabbaboy DIR] "
-                        "[--fail-on-ds-divergence]\n");
+                        "[--fail-on-ds-divergence] [--raster] [--fail-on-raster-divergence]\n");
         return 2;
     }
 
@@ -1519,6 +1921,57 @@ int main(int argc, char **argv) {
             fprintf(stderr, "trace_cram_raster: could not write the authored ROM\n");
             return 2;
         }
+    }
+
+    if (o.raster) {
+        raster_report ctrl;
+        raster_report_init(&ctrl);
+        if (!run_synthetic_raster_scroll(&ctrl)) {
+            fprintf(stderr, "trace_cram_raster: authored raster-scroll control failed\n");
+            return 2;
+        }
+        const char *ctrl_decision = raster_decision_token(&ctrl);
+        raster_report cart;
+        int have_cart = 0;
+        const char *cart_decision = "no-difference";
+        if (o.rom_path != NULL) {
+            raster_report_init(&cart);
+            if (!run_rom_raster_mode(o.rom_path, o.frames, o.require_complete, &cart)) {
+                fprintf(stderr, "trace_cram_raster: raster trace failed\n");
+                return 2;
+            }
+            raster_compare_lane(&cart, o.ds_lane_gambatte, o.ds_lane_gabbaboy);
+            cart_decision = raster_decision_token(&cart);
+            have_cart = 1;
+        }
+        sbuf b;
+        sbuf_init(&b);
+        sbuf_printf(&b, "{\"mode\":\"raster\",\"frames\":%u,\n", o.frames);
+        if (have_cart) { raster_print_json(&b, &cart, "raster", "reported-cart"); sbuf_printf(&b, ",\n"); }
+        else sbuf_printf(&b, " \"raster\":null,\n");
+        sbuf_printf(&b, " \"raster_control\":{\"decision\":\"%s\",\"sampled_wrong_lines\":%u,"
+                        "\"mid_line_lines\":%u,\"scroll_mode3_lines\":%u},\n",
+                    ctrl_decision, ctrl.sampled_wrong_lines, ctrl.mid_line_lines,
+                    ctrl.scroll_mode3_lines);
+        raster_print_json(&b, &ctrl, "raster_control_detail", "authored-raster-scroll");
+        sbuf_printf(&b, "\n}\n");
+        sbuf_printf(&b, "raster_control=%s\n", ctrl_decision);
+        if (have_cart) sbuf_printf(&b, "raster_decision=%s\n", cart_decision);
+        if (b.failed) { sbuf_free(&b); return 2; }
+        if (o.require_complete && output_looks_private(b.data)) {
+            fprintf(stderr, "trace_cram_raster: output looks private\n");
+            sbuf_free(&b);
+            return 2;
+        }
+        if (o.json_path != NULL) {
+            FILE *f = fopen(o.json_path, "wb");
+            if (f != NULL) { fwrite(b.data, 1u, b.len, f); fclose(f); }
+        }
+        fputs(b.data, stdout);
+        sbuf_free(&b);
+        if (o.fail_on_raster_divergence && have_cart && strcmp(cart_decision, "no-difference") != 0)
+            return 1;
+        return 0;
     }
 
     if (o.rom_path != NULL) {
@@ -1570,6 +2023,10 @@ int main(int argc, char **argv) {
         sbuf_printf(&b, " \"scene_has_window\":%s,\"scene_has_objects\":%s,\n",
                     t.scene_has_window ? "true" : "false",
                     t.scene_has_objects ? "true" : "false");
+        sbuf_printf(&b, " \"raster_writes\":{\"scroll\":%u,\"scroll_mode3\":%u,"
+                        "\"vram\":%u,\"vram_mode3\":%u,\"oam\":%u,\"oam_mode3\":%u,\"dma_starts\":%u},\n",
+                    t.scroll_writes, t.scroll_writes_mode3, t.vram_writes, t.vram_writes_mode3,
+                    t.oam_writes, t.oam_writes_mode3, t.dma_starts);
         ds_print_json(&b, &dsr, "reported-cart", o.ds_lane_gambatte != NULL || o.ds_lane_gabbaboy != NULL);
         sbuf_printf(&b, "}\n");
         sbuf_printf(&b, "decision=%s\n", decision_token(d));
