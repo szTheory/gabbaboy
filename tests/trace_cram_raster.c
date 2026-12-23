@@ -2013,6 +2013,8 @@ static int run_handler_replica(unsigned frames, int fail_on_divergence,
     const uint64_t end = (uint64_t)frames * TRACE_FRAME_HALF_DOTS;
     int cur_ly = -1, prev_ly = -1;
     unsigned frame = 0u, writes_in_batch = 0u, batches = 0u, vblank = 0u;
+    uint8_t batch_start_ly[256];
+    unsigned batch_start_n = 0u;
     int saw_double_speed = 0;
     while (m->time_half_dots < end) {
         uint64_t budget = end - m->time_half_dots;
@@ -2039,6 +2041,12 @@ static int run_handler_replica(unsigned frames, int fail_on_divergence,
                     if (e->value == 0u && prev_ly == 153 && m->time_half_dots > TRACE_FRAME_HALF_DOTS) {
                         printf("handler_replica frame=%u batches=%u vblank_batches=%u\n",
                                frame, batches, vblank);
+                        if (frame == 3u) {
+                            printf("handler_replica block_start_ly frame=3:");
+                            for (unsigned k = 0; k < batch_start_n; ++k)
+                                printf(" %u", (unsigned)batch_start_ly[k]);
+                            printf("\n");
+                        }
                         /* Frames 0-1 carry the LCD-enable phase; steady state starts at frame 2. */
                         if (frame >= 2u) {
                             if (batches < rep.min_batches) rep.min_batches = batches;
@@ -2050,6 +2058,7 @@ static int run_handler_replica(unsigned frames, int fail_on_divergence,
                         writes_in_batch = 0u;
                         batches = 0u;
                         vblank = 0u;
+                        batch_start_n = 0u;
                     }
                 }
             } else {
@@ -2058,6 +2067,8 @@ static int run_handler_replica(unsigned frames, int fail_on_divergence,
                     if (writes_in_batch == 0u) {
                         ++batches;
                         if (cur_ly >= (int)TRACE_VISIBLE_LINES) ++vblank;
+                        if (batch_start_n < 256u)
+                            batch_start_ly[batch_start_n++] = (uint8_t)(cur_ly < 0 ? 0 : cur_ly);
                     }
                     if (++writes_in_batch == 32u) writes_in_batch = 0u;
                 }
