@@ -588,6 +588,10 @@ typedef struct {
     int max_hblank_offset;
     unsigned write_hist[64];
     int saw_double_speed;
+    uint8_t chunk_speed;
+    uint8_t line_speed;
+    unsigned double_speed_lines;
+    unsigned single_speed_lines;
     int scene_has_window;
     int scene_has_objects;
 } rom_trace;
@@ -603,6 +607,7 @@ static void rom_start_line(rom_trace *t, uint8_t ly, uint64_t start_time) {
     t->line_writes_mode0 = 0u;
     t->line_edge_early = 0;
     t->line_edge_mode3 = 0;
+    t->line_speed = t->chunk_speed;
     t->line_scx = t->current_scx;
 }
 
@@ -626,6 +631,8 @@ static void rom_finalise_line(rom_trace *t) {
     t->sum_writes2 += (uint64_t)writes * writes;
     if (t->line_edge_early || t->line_edge_mode3) t->edge_lines += 1u;
     if (t->line_edge_mode3) t->mode3_write_lines += 1u;
+    if (t->line_speed) t->double_speed_lines += 1u;
+    else t->single_speed_lines += 1u;
     /* The base length contract applies only to a no-window, no-object scene; the record applies
      * it after the final scene shape is known. Compute the delta here for that later decision. */
     const unsigned want = 172u + (unsigned)(t->line_scx & 7u);
@@ -783,6 +790,7 @@ static int run_rom_mode(const char *path, unsigned frames, int require_complete,
     while (m->time_half_dots < end && ok) {
         uint64_t budget = end - m->time_half_dots;
         if (budget > TRACE_LINE_HALF_DOTS) budget = TRACE_LINE_HALF_DOTS;
+        t.chunk_speed = m->double_speed;
         const gbb_run_result r = gbb_run(m, budget, NULL, 0);
         if (m->double_speed) t.saw_double_speed = 1;
         if (r.reason != GBB_STOP_BUDGET && r.reason != GBB_STOP_HALTED_IDLE) {
@@ -943,8 +951,9 @@ int main(int argc, char **argv) {
                     t.total_mode0, t.total_mode1, t.total_mode2, t.total_mode3);
         sbuf_printf(&b, " \"bg_writes\":%u,\"obj_writes\":%u,\"shadow_mismatch_chunks\":%u,\n",
                     t.total_bg_writes, t.total_obj_writes, t.shadow_mismatch_chunks);
-        sbuf_printf(&b, " \"saw_double_speed\":%s,\"write_hist\":[",
-                    t.saw_double_speed ? "true" : "false");
+        sbuf_printf(&b, " \"saw_double_speed\":%s,\"double_speed_lines\":%u,\"single_speed_lines\":%u,\"write_hist\":[",
+                    t.saw_double_speed ? "true" : "false",
+                    t.double_speed_lines, t.single_speed_lines);
         {
             int hfirst = 1;
             for (unsigned k = 0u; k < 64u; ++k) {
