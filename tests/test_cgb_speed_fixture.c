@@ -28,8 +28,11 @@ extern void gbb_p12_set_mutants(uint64_t mask);
 } while (0)
 
 /* Requalified for Phase 38's APU fixes (late-DAC enable, noise shift 14/15 gate and the
- * manual envelope write), which change the mixed CGB PCM; the frame digest is unchanged. */
-#define AUDIO_DIGEST_PIN "8f906b138bd8a53f04a8eda1826c8d16fa4524c3fb98aadc53588f0e2d6a4e1a"
+ * manual envelope write), which change the mixed CGB PCM; the frame digest is unchanged.
+ * Requalified again for Phase 40's double-speed LY=153 reset: the guest's WaitNextLine serial and
+ * length waits that span line 153 shift by one line (LY reads 0 there, per Pan Docs), moving the
+ * PCM phase; the frame digest and the hostile/probe metrics are unchanged. */
+#define AUDIO_DIGEST_PIN "985e7562f12d88cbd1c820f35d0dea0dee98e70eb303358482ddf81b4c984149"
 #define FRAME_DIGEST_PIN "1f550c49fa9c6c3e99fbb3cc2982198125a89eb0c2ef6ca95e3c935bcbb7a100"
 
 static const char *const METRICS[] = {

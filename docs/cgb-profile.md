@@ -882,6 +882,22 @@ has no CGB colour, attribute or priority ROM at its pinned commit, so it is not 
 evidence (D-20). Phase 14 executed its six mode-3 image targets against pinned source references;
 all six remain author pass targets and currently record exact expected-failure RGB555 signatures.
 
+### LY=153 register reset (Phase 40)
+
+The guest-visible `LY` register resets to 0 shortly after line 153 begins, even though VBlank mode
+1 runs to the end of that line. Pan Docs Rendering states this directly ("Line 153 is hatched
+because LY is reset to 0 early shortly after that line begins, even though VBlank lasts until the
+end of the line"), and Gambatte `getLyReg` models the same reset (immediate in normal speed, within
+8 cc of the increment in double speed). The core applies the reset to the `$FF44` read only, at
+PPU dot 4 onward on line 153, in double speed; the internal `LY` counter, the mode-1 VBlank window
+and the line-0 boundary are untouched, so rendering and serialized state do not change. The reset
+is scoped to double speed so the DMG path and the DMG `measure_ppu` workload (which have no double
+speed) are unchanged; this is a `BOTH GATE-00` basis in `read8`, not a DMG/CGB split. A
+palette-rewriting double-speed cart that waits for `LY == 0` therefore starts two VBlank batches per
+frame in the reference and now does so in the core, closing the per-frame palette drift; the
+authored handler replica in `tests/trace_cram_raster.c --handler-replica` pins the 144-block
+reference count.
+
 ### Bounded Phase 38 mode-3 attempt (parked 2026-12-19)
 
 Phase 38 tested whether a CGB-branch mode-3 startup change alone could flip the two named AGE
