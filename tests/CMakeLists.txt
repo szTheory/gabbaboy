@@ -3662,6 +3662,14 @@ target_compile_definitions(trace_cram_raster PRIVATE
   GBB_BUILD_QUALIFIED=${GABBABOY_BUILD_QUALIFIED})
 set_target_properties(trace_cram_raster PROPERTIES C_EXTENSIONS OFF)
 
+# Phase 40 plan 40-03: registered double-speed CRAM raster test. Like test_cgb_colour_internal it
+# includes the core source directly (through GBB_COLOUR_CORE_SOURCE when the mutant harness
+# supplies a build-tree copy) and must not link GabbaBoy::core.
+add_executable(test_cgb_cram_raster test_cgb_cram_raster.c)
+target_include_directories(test_cgb_cram_raster PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_compile_features(test_cgb_cram_raster PRIVATE c_std_17)
+set_target_properties(test_cgb_cram_raster PROPERTIES C_EXTENSIONS OFF)
+
 # Generalised colour mutant harness. Like gbb_banking_mutant, but it reads the core text itself and
 # supports a white-box test source (compiled with the mutated copy as the included core through
 # GBB_COLOUR_CORE_SOURCE) or a public test source (linked to a STATIC mutant library). The anchor
