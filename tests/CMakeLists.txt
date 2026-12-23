@@ -3669,6 +3669,15 @@ add_executable(test_cgb_cram_raster test_cgb_cram_raster.c)
 target_include_directories(test_cgb_cram_raster PRIVATE "${PROJECT_SOURCE_DIR}/include")
 target_compile_features(test_cgb_cram_raster PRIVATE c_std_17)
 set_target_properties(test_cgb_cram_raster PROPERTIES C_EXTENSIONS OFF)
+foreach(gbb_cram_raster_case
+    cgb_cram_ds_digest cgb_cram_ds_count cgb_cram_raster_frozen_control
+    cgb_cram_raster_line_association cgb_cram_index_port_mode3 cgb_mode3_length_contract
+    cgb_cram_raster_controls)
+  add_test(NAME ${gbb_cram_raster_case} COMMAND test_cgb_cram_raster ${gbb_cram_raster_case})
+  set_tests_properties(${gbb_cram_raster_case} PROPERTIES
+    PASS_REGULAR_EXPRESSION "cgb-cram-raster ${gbb_cram_raster_case} pass"
+    TIMEOUT 60)
+endforeach()
 
 # Generalised colour mutant harness. Like gbb_banking_mutant, but it reads the core text itself and
 # supports a white-box test source (compiled with the mutated copy as the included core through
@@ -3689,7 +3698,7 @@ function(gbb_colour_mutant name test_source fail_test control_test anchor replac
   set(source ${CMAKE_CURRENT_BINARY_DIR}/gabbaboy_colour_mutant_${name}.c)
   file(WRITE ${source} "${text}")
   set(target test_cgb_colour_mutant_${name})
-  if(test_source STREQUAL "test_cgb_colour_internal.c")
+  if("${test_source}" MATCHES "^test_cgb_(colour_internal|cram_raster)\\.c$")
     add_executable(${target} ${test_source})
     target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/include)
     target_compile_definitions(${target} PRIVATE
@@ -3811,6 +3820,41 @@ gbb_colour_mutant(palette_lock_ignores_lcd_off test_cgb_colour_internal.c
   "palette_cram_lockout_lcd_off" "bg_cram.0. == 0x12u"
   palette_cram_bg_autoinc)
 # --- Phase 11 plan 11-02 end ---
+
+# --- Phase 40 plan 40-03 begin ---
+# Negative controls for the double-speed CRAM raster test. Each rewrites one statement of the core
+# in a build-tree copy; the named case must exit 1 on its REQUIRE and a case the mutant does not
+# touch must still exit 0.
+# Required control: reverting the exact 40-02 LY=153 reset must turn the per-line digest red while
+# the index-port case (which never reads LY on line 153) stays green.
+gbb_colour_mutant(cram_ds_fix_revert test_cgb_cram_raster.c
+  cram_ds_fix_revert cram_ds_fix_revert_control
+  "if (m->double_speed && m->ly == 153u && m->ppu_dot >= 4u) return 0u;"
+  "/* pre-fix: no LY=153 reset */"
+  "cgb_cram_ds_digest" "observed cgb_cram_ds_digest"
+  cgb_cram_index_port_mode3)
+# A blocked write that does not advance the index breaks the line-association drop check.
+gbb_colour_mutant(cram_raster_autoinc_blocked_skip test_cgb_cram_raster.c
+  cram_raster_autoinc_blocked_skip cram_raster_autoinc_blocked_skip_control
+  "if ((*index_reg & 0x80u) != 0u) *index_reg ="
+  "if (allowed && (*index_reg & 0x80u) != 0u) *index_reg ="
+  "cgb_cram_raster_line_association" "bcps_after"
+  cgb_cram_ds_digest)
+# A renderer that ignores the resolved palette changes the per-line digest.
+gbb_colour_mutant(cram_raster_renderer_stale test_cgb_cram_raster.c
+  cram_raster_renderer_stale cram_raster_renderer_stale_control
+  "return cram_colour(m->bg_cram, bg_attr & 7u, bg_index);"
+  "return cram_colour(m->bg_cram, 0u, 0u);"
+  "cgb_cram_ds_digest" "observed cgb_cram_ds_digest"
+  cgb_cram_index_port_mode3)
+# Removing the CRAM lock lets the mode-3 line-association write apply.
+gbb_colour_mutant(cram_raster_lock_removed test_cgb_cram_raster.c
+  cram_raster_lock_removed cram_raster_lock_removed_control
+  "/* MODEL: UNKNOWN GATE-76 research:14 -- CRAM CPU lock is a plain mode-3 predicate; edge offsets unresearched (D-12) */\n    return (m->lcdc & 0x80u) == 0 || m->ppu_mode != 3u;"
+  "/* MODEL: UNKNOWN GATE-76 research:14 -- CRAM CPU lock is a plain mode-3 predicate; edge offsets unresearched (D-12) */\n    return 1;"
+  "cgb_cram_raster_line_association" "line_pixels_equal"
+  cgb_cram_ds_digest)
+# --- Phase 40 plan 40-03 end ---
 
 # --- Phase 11 plan 11-03 begin ---
 # CGB-mode rendering (D-01 to D-09): white-box cases set VRAM, OAM and CRAM, run frames and read rgb_completed.
