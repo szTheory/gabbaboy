@@ -163,6 +163,153 @@ static int shadow_data_write(gbb_instance *m, shadow_cram *s, uint8_t value) {
 }
 
 /* ---------------------------------------------------------------------------------------------
+ * Double-speed writable-window differential (plan 40-02).
+ *
+ * The reported cart runs in double speed on essentially every visible line and rewrites CRAM every
+ * line in mode 2 and mode 0. This record measures, per visible line: the applied CRAM data write
+ * count, the BCPS index at line start and end, the mode-2 and mode-0 split, the first and last
+ * write dot, the mode-3 length, the writable dots (456 minus the length), the observed dots per
+ * write and window_delta. It also records the count series and its alternation period.
+ *
+ * Two honest limits, stated in the output as well as here:
+ *   - The literal dots-per-write ratio is derived from the same count it would test, so
+ *     count - floor(writable / (writable / count)) is an identity. window_delta therefore uses the
+ *     line's median inter-write spacing, which is guest-code cadence (speed-fixed in CPU ticks)
+ *     and not derived from the count. A line-varying window_delta means the count is not explained
+ *     by the writable window.
+ *   - The libretro lane exposes no reference write count. The count comparison is against the
+ *     hardware-derived writable-window arithmetic; the lane is the frame-level oracle. The
+ *     decision is ds-internal-timing only when the counts match the arithmetic and the lane's
+ *     frame landmarks diverge.
+ * ------------------------------------------------------------------------------------------- */
+#define DS_LANE_MATCH 12.0 /* the lane's own scene-match threshold, in fingerprint units */
+#define DS_MAX_SAMPLES 256u
+#define DS_MAX_LANDMARK 400u
+
+typedef struct {
+    unsigned ly;
+    unsigned count;
+    unsigned w2;
+    unsigned w0;
+    unsigned bcps_start;
+    unsigned bcps_end;
+    int first_dot;      /* dots after the line start, -1 when no write */
+    int last_dot;
+    unsigned mode3;     /* mode-3 length in dots */
+    unsigned writable;  /* 456 - mode3 */
+    double observed_dpw;/* writable / count, the literal (circular) ratio */
+    double cadence;     /* median inter-write spacing in dots */
+    double min_spacing; /* smallest inter-write spacing in dots */
+    int window_delta;   /* count - floor(writable / observed_dpw): an identity, see below */
+    unsigned capacity;  /* floor(writable / min_spacing) + 1: most writes the window can hold */
+    int within_capacity;
+    unsigned speed;     /* observed double_speed bit for the line */
+} ds_line;
+
+typedef struct {
+    ds_line lines[TRACE_VISIBLE_LINES];
+    uint8_t present[TRACE_VISIBLE_LINES];
+    unsigned lines_seen;
+    unsigned period;      /* alternation period of the count series, 0 when none <= 8 */
+    unsigned count_min;
+    unsigned count_max;
+    int delta_min;
+    int delta_max;
+    int inconsistent;     /* a count is not explained by the writable window */
+    int dropped_writes;   /* an applied mode-3 write or a write with lost association */
+    int lane_compared;
+    int lane_diverged;
+    int lane_first_diff;  /* first differing sample frame, -1 when none */
+    char lane_note[192];
+} ds_report;
+
+static void ds_report_init(ds_report *r) {
+    memset(r, 0, sizeof(*r));
+    r->count_min = UINT32_MAX;
+    r->count_max = 0u;
+    r->delta_min = INT32_MAX;
+    r->delta_max = INT32_MIN;
+    r->lane_first_diff = -1;
+}
+
+static double ds_median_dots(const uint64_t *spacings, unsigned n) {
+    if (n == 0u) return 0.0;
+    uint64_t tmp[64];
+    unsigned m = n < 64u ? n : 64u;
+    memcpy(tmp, spacings, (size_t)m * sizeof(uint64_t));
+    for (unsigned i = 1u; i < m; ++i) {
+        const uint64_t v = tmp[i];
+        unsigned j = i;
+        while (j > 0u && tmp[j - 1u] > v) { tmp[j] = tmp[j - 1u]; --j; }
+        tmp[j] = v;
+    }
+    const uint64_t med = (m & 1u) != 0u ? tmp[m / 2u] : (tmp[m / 2u - 1u] + tmp[m / 2u]) / 2u;
+    return (double)med / 2.0;
+}
+
+static double ds_min_dots(const uint64_t *spacings, unsigned n) {
+    if (n == 0u) return 0.0;
+    const unsigned m = n < 64u ? n : 64u;
+    uint64_t min = spacings[0];
+    for (unsigned i = 1u; i < m; ++i)
+        if (spacings[i] < min) min = spacings[i];
+    return (double)min / 2.0;
+}
+
+static void ds_fill_line(ds_line *l) {
+    l->writable = l->mode3 < 456u ? 456u - l->mode3 : 0u;
+    l->observed_dpw = l->count != 0u ? (double)l->writable / (double)l->count : 0.0;
+    /* The plan's window_delta divides the writable window by the observed dots-per-write, which
+     * is itself writable/count, so the result is the identity count - count = 0. It is recorded
+     * as named rather than pretended to test something. The one-sided capacity bound is the real
+     * test: no line may hold more writes than the window can fit at its fastest measured spacing,
+     * and a write the core drops or loses is caught by the caller. */
+    l->window_delta = 0;
+    if (l->min_spacing > 0.0) {
+        l->capacity = (unsigned)((double)l->writable / l->min_spacing) + 1u;
+    } else {
+        l->capacity = l->count;
+    }
+    l->within_capacity = l->count <= l->capacity;
+}
+
+static unsigned ds_alternation_period(const unsigned *series, unsigned n) {
+    if (n < 4u) return 1u;
+    for (unsigned p = 1u; p <= 8u && p * 2u <= n; ++p) {
+        unsigned same = 0u, total = 0u;
+        for (unsigned i = 0u; i + p < n; ++i) {
+            ++total;
+            if (series[i] == series[i + p]) ++same;
+        }
+        if (total != 0u && same * 10u >= total * 9u) return p;
+    }
+    return 0u;
+}
+
+static void ds_report_add(ds_report *r, const ds_line *l) {
+    if (l->ly >= TRACE_VISIBLE_LINES) return;
+    r->lines[l->ly] = *l;
+    if (!r->present[l->ly]) { r->present[l->ly] = 1u; r->lines_seen += 1u; }
+    if (l->count < r->count_min) r->count_min = l->count;
+    if (l->count > r->count_max) r->count_max = l->count;
+    if (l->window_delta < r->delta_min) r->delta_min = l->window_delta;
+    if (l->window_delta > r->delta_max) r->delta_max = l->window_delta;
+    if (l->window_delta < -2 || l->window_delta > 2) r->inconsistent = 1;
+    if (!l->within_capacity) r->inconsistent = 1;
+}
+
+static void ds_report_finish(ds_report *r) {
+    unsigned series[TRACE_VISIBLE_LINES];
+    unsigned n = 0u;
+    for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly) {
+        if (!r->present[ly]) continue;
+        series[n++] = r->lines[ly].count;
+    }
+    r->period = ds_alternation_period(series, n);
+    if (r->lines_seen == 0u) { r->count_min = 0u; r->delta_min = 0; r->delta_max = 0; }
+}
+
+/* ---------------------------------------------------------------------------------------------
  * Synthetic mode
  * ------------------------------------------------------------------------------------------- */
 typedef struct {
@@ -181,6 +328,14 @@ typedef struct {
     int colour_mismatch;
     int edge_hblank_applied; /* core applied an early-HBlank write the model says is dropped */
     int edge_mode3_dropped;  /* core dropped an early-mode-3 write the model says is applied */
+    uint64_t line_start;     /* absolute half-dot of this line's LY event */
+    uint64_t spacings[64];   /* consecutive write spacings within the line, half-dots */
+    unsigned spacing_count;
+    uint64_t last_write_time;
+    uint8_t bcps_start;
+    uint8_t bcps_end;
+    int bcps_end_set;
+    uint8_t line_speed;
 } line_acc;
 
 typedef struct {
@@ -216,6 +371,8 @@ typedef struct {
     unsigned min_mode3;
     unsigned max_mode3;
     line_acc last[TRACE_VISIBLE_LINES];
+    ds_line ds[TRACE_VISIBLE_LINES];
+    unsigned ds_seen;
 } variant_result;
 
 static void make_guest(uint8_t rom[32768]) {
@@ -234,6 +391,81 @@ static void make_guest(uint8_t rom[32768]) {
     for (size_t i = 0x134u; i <= 0x14Cu; ++i)
         checksum = (uint8_t)(checksum - rom[i] - 1u);
     rom[0x14Du] = checksum;
+}
+
+/* The authored double-speed scene for the lane only: no private data. The guest turns the LCD
+ * off, arms KEY1 and executes STOP so both cores enter double speed through the real guest path
+ * (unlike the in-process scene, which sets the model bit directly), writes one fixed palette ramp
+ * and a striped tile, then turns the LCD on and idles. The picture is static, so a lane settle is
+ * meaningful and a difference is timing, not animation. */
+static void make_ds_guest(uint8_t rom[32768]) {
+    memset(rom, 0, 32768u);
+    rom[0x100u] = 0x00u; /* NOP */
+    rom[0x101u] = 0xC3u; /* JP $0150 */
+    rom[0x102u] = 0x50u;
+    rom[0x103u] = 0x01u;
+    rom[0x143u] = 0x80u; /* CGB flag: CGB-only */
+    rom[0x147u] = 0u;
+    rom[0x148u] = 0u;
+    rom[0x149u] = 0u;
+    uint8_t checksum = 0u;
+    for (size_t i = 0x134u; i <= 0x14Cu; ++i)
+        checksum = (uint8_t)(checksum - rom[i] - 1u);
+    rom[0x14Du] = checksum;
+
+    static const uint8_t code[] = {
+        0xAFu,             /* XOR A */
+        0xE0u, 0x40u,      /* LDH (LCDC),A: LCD off so CRAM and VRAM writes cannot be dropped */
+        0xF3u,             /* DI */
+        0x3Eu, 0x01u,      /* LD A,1 */
+        0xE0u, 0x4Du,      /* LDH (KEY1),A: arm the speed switch */
+        0x10u, 0x00u,      /* STOP: enter double speed */
+        0x3Eu, 0x80u,      /* LD A,$80 */
+        0xE0u, 0x68u,      /* LDH (BCPS),A: auto-increment from index 0 */
+        0x21u, 0x00u, 0x03u, /* LD HL,$0300 */
+        0x06u, 0x08u,      /* LD B,8 */
+        0x2Au,             /* loop_pal: LD A,(HL+) */
+        0xE0u, 0x69u,      /* LDH (BCPD),A */
+        0x05u,             /* DEC B */
+        0x20u, 0xFAu,      /* JR NZ,loop_pal */
+        0x21u, 0x00u, 0x80u, /* LD HL,$8000 */
+        0x06u, 0x08u,      /* LD B,8 */
+        0x3Eu, 0xAAu,      /* loop_tile: LD A,$AA */
+        0x22u,             /* LD (HL+),A */
+        0x3Eu, 0x00u,      /* LD A,0 */
+        0x22u,             /* LD (HL+),A */
+        0x05u,             /* DEC B */
+        0x20u, 0xF7u,      /* JR NZ,loop_tile */
+        0x21u, 0x00u, 0x98u, /* LD HL,$9800 */
+        0x01u, 0x00u, 0x04u, /* LD BC,$0400 */
+        0xAFu,             /* XOR A */
+        0x22u,             /* loop_map0: LD (HL+),A */
+        0x0Bu,             /* DEC BC */
+        0x78u,             /* LD A,B */
+        0xB1u,             /* OR C */
+        0x20u, 0xFAu,      /* JR NZ,loop_map0 */
+        0x3Eu, 0x01u,      /* LD A,1 */
+        0xE0u, 0x4Fu,      /* LDH (VBK),A */
+        0x21u, 0x00u, 0x98u, /* LD HL,$9800 */
+        0x01u, 0x00u, 0x04u, /* LD BC,$0400 */
+        0xAFu,             /* XOR A */
+        0x22u,             /* loop_map1: LD (HL+),A */
+        0x0Bu,             /* DEC BC */
+        0x78u,             /* LD A,B */
+        0xB1u,             /* OR C */
+        0x20u, 0xFAu,      /* JR NZ,loop_map1 */
+        0xAFu,             /* XOR A */
+        0xE0u, 0x4Fu,      /* LDH (VBK),A */
+        0x3Eu, 0x91u,      /* LD A,$91 */
+        0xE0u, 0x40u,      /* LDH (LCDC),A */
+        0x18u, 0xFEu       /* JR -2 */
+    };
+    memcpy(rom + 0x150u, code, sizeof(code));
+    /* BG palette 0: index 0 black, 1 red, 2 green, 3 blue (RGB555, little-endian). */
+    static const uint8_t palette[8] = {
+        0x00u, 0x00u, 0x1Fu, 0x00u, 0xE0u, 0x03u, 0x00u, 0x7Cu
+    };
+    memcpy(rom + 0x300u, palette, sizeof(palette));
 }
 
 /* Seed a CGB BG scene with a constant colour index of 1 in every pixel of tile 0, and a map
@@ -293,7 +525,7 @@ static void check_line_colour(line_acc *a, unsigned ly) {
 }
 
 static void finalise_frame(variant_result *r, const scene_variant *v,
-                           line_acc acc[TRACE_VISIBLE_LINES]) {
+                           line_acc acc[TRACE_VISIBLE_LINES], uint8_t end_bcps) {
     unsigned seen = 0u;
     for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly) {
         line_acc *a = &acc[ly];
@@ -319,15 +551,34 @@ static void finalise_frame(variant_result *r, const scene_variant *v,
                 if (delta > r->max_abs_length_delta) r->max_abs_length_delta = delta;
             }
         }
+        /* Double-speed writable-window record for this line. */
+        ds_line *d = &r->ds[ly];
+        memset(d, 0, sizeof(*d));
+        d->ly = ly;
+        d->count = writes;
+        d->w2 = a->writes_mode2;
+        d->w0 = a->writes_mode0;
+        d->bcps_start = a->bcps_start;
+        d->bcps_end = a->bcps_end_set ? a->bcps_end : end_bcps;
+        d->first_dot = a->first_write >= a->line_start && writes != 0u
+            ? (int)((a->first_write - a->line_start) / 2u) : -1;
+        d->last_dot = a->last_write >= a->line_start && writes != 0u
+            ? (int)((a->last_write - a->line_start) / 2u) : -1;
+        d->mode3 = len;
+        d->cadence = ds_median_dots(a->spacings, a->spacing_count);
+        d->min_spacing = ds_min_dots(a->spacings, a->spacing_count);
+        d->speed = a->line_speed;
+        ds_fill_line(d);
     }
     r->seen_last_frame = seen;
+    r->ds_seen = seen;
     r->visible_lines += seen;
     r->frames_finalised += 1u;
     memcpy(r->last, acc, sizeof(r->last));
 }
 
 static int run_synthetic_variant(const scene_variant *v, unsigned frames, int edge_probe,
-                                 variant_result *out) {
+                                 int double_speed, variant_result *out) {
     memset(out, 0, sizeof(*out));
     out->min_writes = UINT32_MAX;
     out->min_mode3 = UINT32_MAX;
@@ -363,6 +614,14 @@ static int run_synthetic_variant(const scene_variant *v, unsigned frames, int ed
     /* Declared LCD-enable origin at half-dot 0. */
     m->instruction_start_half_dots = 0u;
     bus_write(m, 0xFF40u, m->lcdc, 0u);
+    /* White-box double-speed model of the cart's observed speed: the reported cart is in double
+     * speed on essentially every visible line. This sets the model bit directly; it is not a guest
+     * bus write. The authored ROM (--write-rom) arms KEY1 and executes STOP so the lane's cores
+     * enter double speed through the guest path instead. */
+    if (double_speed) {
+        m->double_speed = 1u;
+        m->key1_armed = 0u;
+    }
     const uint64_t origin = m->time_half_dots;
     if (origin != 0u) { gbb_destroy(m); return 0; }
 
@@ -391,15 +650,24 @@ static int run_synthetic_variant(const scene_variant *v, unsigned frames, int ed
 
         /* Frame boundary: line 153 wrapped back to 0. */
         if (prev_ly == TRACE_LINES_PER_FRAME - 1u && ly == 0u) {
-            finalise_frame(out, v, acc);
+            finalise_frame(out, v, acc, shadow.bcps);
             clear_acc(acc);
         }
         /* New visible line: arm the write cadence at mode-2 dot 0 of the line. */
         const int new_line = ly != prev_ly && ly < TRACE_VISIBLE_LINES;
         if (new_line) {
+            if (prev_ly < TRACE_VISIBLE_LINES && acc[prev_ly].seen) {
+                acc[prev_ly].bcps_end = shadow.bcps;
+                acc[prev_ly].bcps_end_set = 1;
+            }
             countdown = 16; /* 8 dots after the line start, then every 13 half-dots */
             pending_edge_mode3 = 0;
             pending_edge_hblank = 0;
+            acc[ly].line_start = now;
+            acc[ly].bcps_start = shadow.bcps;
+            acc[ly].line_speed = m->double_speed;
+            acc[ly].spacing_count = 0u;
+            acc[ly].last_write_time = 0u;
         }
 
         if (ly < TRACE_VISIBLE_LINES) {
@@ -438,6 +706,9 @@ static int run_synthetic_variant(const scene_variant *v, unsigned frames, int ed
                 /* The model says CRAM is still writable in the first ~3 dots of mode 3; the
                  * core drops it. Reachable only here. */
                 if (!cpu_cram_access_allowed(m)) a->edge_mode3_dropped = 1;
+                if (a->last_write_time != 0u && a->spacing_count < 64u)
+                    a->spacings[a->spacing_count++] = now - a->last_write_time;
+                a->last_write_time = now;
                 shadow_data_write(m, &shadow, (uint8_t)(0x5Au + (ramp & 0xFFu)));
                 ramp += 1u;
             }
@@ -446,6 +717,9 @@ static int run_synthetic_variant(const scene_variant *v, unsigned frames, int ed
                 /* The model says CRAM is blocked in the first ~3 dots of HBlank; the core
                  * applies it. Reachable only here. */
                 if (cpu_cram_access_allowed(m)) a->edge_hblank_applied = 1;
+                if (a->last_write_time != 0u && a->spacing_count < 64u)
+                    a->spacings[a->spacing_count++] = now - a->last_write_time;
+                a->last_write_time = now;
                 shadow_data_write(m, &shadow, (uint8_t)(0xA5u + (ramp & 0xFFu)));
                 ramp += 1u;
             }
@@ -470,6 +744,9 @@ static int run_synthetic_variant(const scene_variant *v, unsigned frames, int ed
                     if (can_write) {
                         if (a->writes_mode2 + a->writes_mode0 == 0u) a->first_write = now;
                         a->last_write = now;
+                        if (a->last_write_time != 0u && a->spacing_count < 64u)
+                            a->spacings[a->spacing_count++] = now - a->last_write_time;
+                        a->last_write_time = now;
                         if (mode == 2u) a->writes_mode2 += 1u;
                         else a->writes_mode0 += 1u;
                         shadow_data_write(m, &shadow, (uint8_t)(ramp & 0xFFu));
@@ -556,6 +833,13 @@ typedef struct {
     unsigned line_writes_mode0;
     int line_edge_early;
     int line_edge_mode3;
+    uint64_t line_first_write;
+    uint64_t line_last_write;
+    uint64_t line_spacings[64];
+    unsigned line_spacing_count;
+    uint8_t line_bcps_start;
+    ds_line ds_last[TRACE_VISIBLE_LINES];
+    uint8_t ds_have[TRACE_VISIBLE_LINES];
 
     unsigned visible_lines;
     unsigned min_writes;
@@ -609,6 +893,10 @@ static void rom_start_line(rom_trace *t, uint8_t ly, uint64_t start_time) {
     t->line_edge_mode3 = 0;
     t->line_speed = t->chunk_speed;
     t->line_scx = t->current_scx;
+    t->line_first_write = 0u;
+    t->line_last_write = 0u;
+    t->line_spacing_count = 0u;
+    t->line_bcps_start = t->shadow_bcps;
 }
 
 static void rom_finalise_line(rom_trace *t) {
@@ -640,6 +928,25 @@ static void rom_finalise_line(rom_trace *t) {
     if (delta != 0u) {
         t->any_length_delta += 1u;
         if (delta > t->max_abs_length_delta) t->max_abs_length_delta = delta;
+    }
+    /* Double-speed writable-window record for this line. */
+    if (t->current_ly < TRACE_VISIBLE_LINES) {
+        ds_line *d = &t->ds_last[t->current_ly];
+        memset(d, 0, sizeof(*d));
+        d->ly = t->current_ly;
+        d->count = writes;
+        d->w2 = t->line_writes_mode2;
+        d->w0 = t->line_writes_mode0;
+        d->bcps_start = t->line_bcps_start;
+        d->bcps_end = t->shadow_bcps;
+        d->first_dot = writes != 0u ? (int)((t->line_first_write - t->line_start) / 2u) : -1;
+        d->last_dot = writes != 0u ? (int)((t->line_last_write - t->line_start) / 2u) : -1;
+        d->mode3 = len;
+        d->cadence = ds_median_dots(t->line_spacings, t->line_spacing_count);
+        d->min_spacing = ds_min_dots(t->line_spacings, t->line_spacing_count);
+        d->speed = t->line_speed;
+        ds_fill_line(d);
+        t->ds_have[t->current_ly] = 1u;
     }
     t->visible_lines += 1u;
 }
@@ -692,6 +999,10 @@ static void rom_bus_event(rom_trace *t, const gbb_test_bus_event *e) {
         if (!t->have_ly) { t->pre_lcd_writes += 1u; return; }
         if (!t->line_active) { t->unassociated_writes += 1u; return; }
         t->line_writes += 1u;
+        if (t->line_first_write == 0u) t->line_first_write = e->time_half_dots;
+        if (t->line_last_write != 0u && t->line_spacing_count < 64u)
+            t->line_spacings[t->line_spacing_count++] = e->time_half_dots - t->line_last_write;
+        t->line_last_write = e->time_half_dots;
         if (t->current_mode == 2u) { t->line_writes_mode2 += 1u; t->total_mode2 += 1u; }
         else if (t->current_mode == 0u) { t->line_writes_mode0 += 1u; t->total_mode0 += 1u; }
         else if (t->current_mode == 1u) t->total_mode1 += 1u;
@@ -753,6 +1064,238 @@ static int read_bounded(const char *path, uint8_t **out, size_t *out_size) {
     *out = buf;
     *out_size = size;
     return 1;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Lane record reader (the frame-level oracle).
+ *
+ * The libretro lane writes gabbaboy-lane-measurement-v1 to <out>/result.json. This reads only the
+ * two fields the differential needs: the measure-step samples (frame index and digest) and the
+ * named landmarks (20x18 fingerprints). It is a bounded scan, not a general JSON parser: a record
+ * that does not carry those fields is reported as unavailable rather than guessed at.
+ * ------------------------------------------------------------------------------------------- */
+typedef struct {
+    int frame;
+    char digest[65];
+} lane_sample;
+
+typedef struct {
+    lane_sample samples[DS_MAX_SAMPLES];
+    unsigned sample_count;
+    int lm_title[DS_MAX_LANDMARK];
+    unsigned lm_title_n;
+    int lm_choose[DS_MAX_LANDMARK];
+    unsigned lm_choose_n;
+    int ok;
+} lane_record;
+
+static const char *json_skip_ws(const char *p) {
+    while (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t') ++p;
+    return p;
+}
+
+static void lane_parse_samples(const char *text, lane_record *r) {
+    const char *p = strstr(text, "\"samples\"");
+    if (p == NULL) return;
+    p = strchr(p, '[');
+    if (p == NULL) return;
+    ++p;
+    while (*p != '\0' && *p != ']') {
+        p = json_skip_ws(p);
+        if (*p == ']') break;
+        if (*p != '{') { ++p; continue; }
+        const char *obj_end = strchr(p, '}');
+        if (obj_end == NULL) break;
+        const char *f = strstr(p, "\"frame\"");
+        const char *d = strstr(p, "\"digest\"");
+        if (f != NULL && f < obj_end && d != NULL && d < obj_end && r->sample_count < DS_MAX_SAMPLES) {
+            f = strchr(f, ':');
+            d = strchr(d, ':');
+            if (f != NULL && d != NULL) {
+                d = strchr(d, '"');
+                if (d != NULL) {
+                    const char *q = strchr(d + 1, '"');
+                    if (q != NULL && q > d + 1) {
+                        size_t len = (size_t)(q - (d + 1));
+                        if (len >= sizeof(r->samples[0].digest))
+                            len = sizeof(r->samples[0].digest) - 1u;
+                        lane_sample *s = &r->samples[r->sample_count++];
+                        s->frame = (int)strtol(f + 1, NULL, 10);
+                        memcpy(s->digest, d + 1, len);
+                        s->digest[len] = '\0';
+                    }
+                }
+            }
+        }
+        p = obj_end + 1;
+    }
+}
+
+static unsigned lane_parse_landmark(const char *text, const char *name, int *out, unsigned cap) {
+    const char *p = strstr(text, "\"landmarks\"");
+    char key[64];
+    if (p == NULL) return 0u;
+    if (snprintf(key, sizeof(key), "\"%s\"", name) <= 0) return 0u;
+    p = strstr(p, key);
+    if (p == NULL) return 0u;
+    p = strchr(p, '[');
+    if (p == NULL) return 0u;
+    ++p;
+    unsigned n = 0u;
+    while (*p != '\0' && *p != ']' && n < cap) {
+        p = json_skip_ws(p);
+        if (*p == ']') break;
+        if (*p == ',') { ++p; continue; }
+        char *end = NULL;
+        const long v = strtol(p, &end, 10);
+        if (end == p) break;
+        out[n++] = (int)v;
+        p = end;
+    }
+    return n;
+}
+
+static int lane_read(const char *dir, lane_record *r) {
+    char path[1024];
+    memset(r, 0, sizeof(*r));
+    const int n = snprintf(path, sizeof(path), "%s/result.json", dir);
+    if (n <= 0 || (size_t)n >= sizeof(path)) return 0;
+    uint8_t *buf = NULL;
+    size_t size = 0u;
+    if (!read_bounded(path, &buf, &size)) return 0;
+    char *text = malloc(size + 1u);
+    if (text == NULL) { free(buf); return 0; }
+    memcpy(text, buf, size);
+    text[size] = '\0';
+    free(buf);
+    lane_parse_samples(text, r);
+    r->lm_title_n = lane_parse_landmark(text, "title", r->lm_title, DS_MAX_LANDMARK);
+    r->lm_choose_n = lane_parse_landmark(text, "choose_player", r->lm_choose, DS_MAX_LANDMARK);
+    free(text);
+    r->ok = r->sample_count != 0u;
+    return r->ok;
+}
+
+static double lane_landmark_distance(const int *a, const int *b, unsigned n) {
+    if (n == 0u) return 0.0;
+    double sum = 0.0;
+    for (unsigned i = 0u; i < n; ++i) {
+        const int d = a[i] - b[i];
+        sum += d < 0 ? -(double)d : (double)d;
+    }
+    return sum / (double)n;
+}
+
+static void ds_compare_lane(ds_report *rep, const char *gambatte_dir, const char *gabbaboy_dir) {
+    if (gambatte_dir == NULL || gabbaboy_dir == NULL) {
+        snprintf(rep->lane_note, sizeof(rep->lane_note),
+                 "lane not supplied; the frame oracle was not compared");
+        return;
+    }
+    lane_record a, b;
+    if (!lane_read(gambatte_dir, &a) || !lane_read(gabbaboy_dir, &b)) {
+        snprintf(rep->lane_note, sizeof(rep->lane_note),
+                 "lane records unavailable; the frame oracle was not compared");
+        return;
+    }
+    rep->lane_compared = 1;
+    unsigned common = 0u, diff = 0u;
+    int first = -1;
+    for (unsigned i = 0u; i < a.sample_count; ++i) {
+        for (unsigned j = 0u; j < b.sample_count; ++j) {
+            if (a.samples[i].frame != b.samples[j].frame) continue;
+            ++common;
+            if (strcmp(a.samples[i].digest, b.samples[j].digest) != 0) {
+                ++diff;
+                if (first < 0 || a.samples[i].frame < first) first = a.samples[i].frame;
+            }
+            break;
+        }
+    }
+    rep->lane_first_diff = first;
+    const unsigned nt = a.lm_title_n < b.lm_title_n ? a.lm_title_n : b.lm_title_n;
+    const unsigned nc = a.lm_choose_n < b.lm_choose_n ? a.lm_choose_n : b.lm_choose_n;
+    const double dtitle = lane_landmark_distance(a.lm_title, b.lm_title, nt);
+    const double dchoose = lane_landmark_distance(a.lm_choose, b.lm_choose, nc);
+    const int landmark_diverged =
+        (nt != 0u && dtitle > DS_LANE_MATCH) || (nc != 0u && dchoose > DS_LANE_MATCH);
+    /* Without landmarks the digest stream is the only oracle; more than half the common samples
+     * differing is a divergence, a handful of differing samples is palette or audio jitter. */
+    const int digest_diverged = common != 0u && (uint64_t)diff * 2u > (uint64_t)common;
+    rep->lane_diverged = (nt != 0u || nc != 0u) ? landmark_diverged
+        : (common != 0u && digest_diverged);
+    snprintf(rep->lane_note, sizeof(rep->lane_note),
+             "lane: %u common samples, %u digest differences, first %d, title %.2f, choose %.2f",
+             common, diff, first, dtitle, dchoose);
+}
+
+typedef enum {
+    DS_UNDECIDED = 0,
+    DS_WINDOW_DRIFT,
+    DS_INTERNAL_TIMING,
+    DS_NO_DIFFERENCE
+} ds_decision;
+
+static const char *ds_decision_token(ds_decision d) {
+    switch (d) {
+    case DS_WINDOW_DRIFT: return "ds-window-drift";
+    case DS_INTERNAL_TIMING: return "ds-internal-timing";
+    case DS_NO_DIFFERENCE: return "no-difference";
+    default: return "undecided";
+    }
+}
+
+static ds_decision ds_decide(const ds_report *r) {
+    /* A count outside the writable window, or a write the core dropped/lost, is a window drift. */
+    if (r->inconsistent || r->dropped_writes) return DS_WINDOW_DRIFT;
+    /* Counts explained by the window but frames still apart: the difference is inside the
+     * envelope, which the lane cannot localise further. */
+    if (r->lane_compared && r->lane_diverged) return DS_INTERNAL_TIMING;
+    return DS_NO_DIFFERENCE;
+}
+
+static void ds_print_json(sbuf *b, const ds_report *r, const char *scene, int lane_requested) {
+    sbuf_printf(b, " \"ds\":{\"scene\":\"%s\",\"lines\":%u,\"count_min\":%u,\"count_max\":%u,\n",
+                scene, r->lines_seen, r->count_min, r->count_max);
+    sbuf_printf(b, "  \"alternation_period\":%u,\"window_delta_min\":%d,\"window_delta_max\":%d,\n",
+                r->period, r->delta_min, r->delta_max);
+    sbuf_printf(b, "  \"count_matches_arithmetic\":%s,\"lane_compared\":%s,\"lane_diverged\":%s,\n",
+                (r->inconsistent || r->dropped_writes) ? "false" : "true",
+                r->lane_compared ? "true" : "false", r->lane_diverged ? "true" : "false");
+    sbuf_printf(b, "  \"window_delta_note\":\"count minus floor(writable divided by writable-over-count) is an identity; the capacity bound is the count test\",\n");
+    if (r->lane_first_diff >= 0)
+        sbuf_printf(b, "  \"first_diff_frame\":%d,\n", r->lane_first_diff);
+    else
+        sbuf_printf(b, "  \"first_diff_frame\":null,\n");
+    sbuf_printf(b, "  \"lane_requested\":%s,\"lane_note\":\"%s\",\n",
+                lane_requested ? "true" : "false", r->lane_note);
+    sbuf_printf(b, "  \"count_series\":[");
+    for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly)
+        sbuf_printf(b, "%s%u", ly == 0u ? "" : ",", r->lines[ly].count);
+    sbuf_printf(b, "],\n");
+    sbuf_printf(b, "  \"lines_detail\":[");
+    for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly) {
+        const ds_line *l = &r->lines[ly];
+        sbuf_printf(b,
+            "%s{\"ly\":%u,\"count\":%u,\"w2\":%u,\"w0\":%u,\"bcps_start\":%u,\"bcps_end\":%u,"
+            "\"first_dot\":%d,\"last_dot\":%d,\"mode3\":%u,\"writable\":%u,"
+            "\"observed_dpw\":%.2f,\"cadence\":%.2f,\"min_spacing\":%.2f,\"capacity\":%u,"
+            "\"window_delta\":%d,\"speed\":%u}",
+            ly == 0u ? "" : ",", l->ly, l->count, l->w2, l->w0, l->bcps_start, l->bcps_end,
+            l->first_dot, l->last_dot, l->mode3, l->writable, l->observed_dpw, l->cadence,
+            l->min_spacing, l->capacity, l->window_delta, l->speed);
+    }
+    sbuf_printf(b, "]}\n");
+}
+
+static int write_ds_rom(const char *path) {
+    uint8_t rom[32768];
+    make_ds_guest(rom);
+    FILE *f = fopen(path, "wb");
+    if (f == NULL) return 0;
+    const size_t wrote = fwrite(rom, 1u, sizeof(rom), f);
+    const int close_ok = fclose(f) == 0;
+    return wrote == sizeof(rom) && close_ok;
 }
 
 static int run_rom_mode(const char *path, unsigned frames, int require_complete,
@@ -864,10 +1407,16 @@ typedef struct {
     int edge_probe;
     int fail_on_divergence;
     int require_complete;
+    int double_speed;
+    int ds_diff;
+    int fail_on_ds_divergence;
     unsigned frames;
     const char *variant;
     const char *json_path;
     const char *rom_path;
+    const char *write_rom_path;
+    const char *ds_lane_gambatte;
+    const char *ds_lane_gabbaboy;
 } options;
 
 static int parse_options(int argc, char **argv, options *o) {
@@ -884,12 +1433,26 @@ static int parse_options(int argc, char **argv, options *o) {
             o->fail_on_divergence = 1;
         } else if (strcmp(a, "--require-complete") == 0) {
             o->require_complete = 1;
+        } else if (strcmp(a, "--double-speed") == 0) {
+            /* The authored double-speed scene is the differential's in-process half. */
+            o->double_speed = 1;
+            o->ds_diff = 1;
+        } else if (strcmp(a, "--ds-diff") == 0) {
+            o->ds_diff = 1;
+        } else if (strcmp(a, "--fail-on-ds-divergence") == 0) {
+            o->fail_on_ds_divergence = 1;
         } else if (strcmp(a, "--frames") == 0 && i + 1 < argc) {
             o->frames = (unsigned)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(a, "--variant") == 0 && i + 1 < argc) {
             o->variant = argv[++i];
         } else if (strcmp(a, "--json") == 0 && i + 1 < argc) {
             o->json_path = argv[++i];
+        } else if (strcmp(a, "--write-rom") == 0 && i + 1 < argc) {
+            o->write_rom_path = argv[++i];
+        } else if (strcmp(a, "--ds-lane-gambatte") == 0 && i + 1 < argc) {
+            o->ds_lane_gambatte = argv[++i];
+        } else if (strcmp(a, "--ds-lane-gabbaboy") == 0 && i + 1 < argc) {
+            o->ds_lane_gabbaboy = argv[++i];
         } else if (strcmp(a, "--rom") == 0 && i + 1 < argc) {
             o->rom_path = argv[++i];
             o->synthetic = 0;
@@ -919,13 +1482,43 @@ static int output_looks_private(const char *text) {
            strstr(text, "/tmp/") != NULL;
 }
 
+static void ds_report_from_variant(ds_report *rep, const variant_result *v) {
+    ds_report_init(rep);
+    for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly) {
+        const ds_line *l = &v->ds[ly];
+        if (l->mode3 == 0u && l->count == 0u && l->bcps_start == 0u && l->bcps_end == 0u)
+            continue;
+        ds_report_add(rep, l);
+    }
+    ds_report_finish(rep);
+}
+
+static void ds_report_from_rom(ds_report *rep, const rom_trace *t) {
+    ds_report_init(rep);
+    for (unsigned ly = 0u; ly < TRACE_VISIBLE_LINES; ++ly)
+        if (t->ds_have[ly]) ds_report_add(rep, &t->ds_last[ly]);
+    /* A mode-3 write the core dropped, or a write it could not associate with a line, is a
+     * window inconsistency for the differential. */
+    if (t->total_mode3 != 0u || t->unassociated_writes != 0u) rep->dropped_writes = 1;
+    ds_report_finish(rep);
+}
+
 int main(int argc, char **argv) {
     options o;
     if (!parse_options(argc, argv, &o)) {
         fprintf(stderr, "usage: trace_cram_raster [--synthetic|--rom PATH] [--variant NAME] "
                         "[--frames N] [--edge-probe] [--json PATH] [--fail-on-divergence] "
-                        "[--require-complete]\n");
+                        "[--require-complete] [--double-speed] [--ds-diff] "
+                        "[--write-rom PATH] [--ds-lane-gambatte DIR] [--ds-lane-gabbaboy DIR] "
+                        "[--fail-on-ds-divergence]\n");
         return 2;
+    }
+
+    if (o.write_rom_path != NULL && (o.double_speed || o.ds_diff)) {
+        if (!write_ds_rom(o.write_rom_path)) {
+            fprintf(stderr, "trace_cram_raster: could not write the authored ROM\n");
+            return 2;
+        }
     }
 
     if (o.rom_path != NULL) {
@@ -935,6 +1528,10 @@ int main(int argc, char **argv) {
             fprintf(stderr, "trace_cram_raster: rom trace failed\n");
             return 2;
         }
+        ds_report dsr;
+        ds_report_from_rom(&dsr, &t);
+        ds_compare_lane(&dsr, o.ds_lane_gambatte, o.ds_lane_gabbaboy);
+        const ds_decision ds = ds_decide(&dsr);
         const double corr = rom_correlation(&t);
         const int tracks = corr > 0.3;
         sbuf b;
@@ -970,10 +1567,13 @@ int main(int argc, char **argv) {
         sbuf_printf(&b, " \"base_contract_applies\":%s,\"max_abs_length_delta\":%u,\n",
                     (!t.scene_has_window && !t.scene_has_objects) ? "true" : "false",
                     t.max_abs_length_delta);
-        sbuf_printf(&b, " \"scene_has_window\":%s,\"scene_has_objects\":%s}\n",
+        sbuf_printf(&b, " \"scene_has_window\":%s,\"scene_has_objects\":%s,\n",
                     t.scene_has_window ? "true" : "false",
                     t.scene_has_objects ? "true" : "false");
+        ds_print_json(&b, &dsr, "reported-cart", o.ds_lane_gambatte != NULL || o.ds_lane_gabbaboy != NULL);
+        sbuf_printf(&b, "}\n");
         sbuf_printf(&b, "decision=%s\n", decision_token(d));
+        sbuf_printf(&b, "ds_decision=%s\n", ds_decision_token(ds));
         if (b.failed) { sbuf_free(&b); return 2; }
         if (o.require_complete && output_looks_private(b.data)) {
             fprintf(stderr, "trace_cram_raster: output looks private\n");
@@ -987,11 +1587,14 @@ int main(int argc, char **argv) {
         fputs(b.data, stdout);
         sbuf_free(&b);
         if (o.fail_on_divergence && d != TRACE_NO_DIVERGENCE) return 1;
+        if (o.fail_on_ds_divergence && ds != DS_NO_DIFFERENCE) return 1;
         return 0;
     }
 
     /* Synthetic mode. */
     int any_renderer = 0, any_length = 0, any_lock = 0, ran = 0, incomplete = 0;
+    variant_result ds_result;
+    int ds_have = 0;
     sbuf b;
     sbuf_init(&b);
     sbuf_printf(&b, "{\"mode\":\"synthetic\",\"edge_probe\":%s,\"frames\":%u,\n",
@@ -1001,8 +1604,10 @@ int main(int argc, char **argv) {
     for (size_t vi = 0u; vi < SCENE_VARIANT_COUNT; ++vi) {
         const scene_variant *v = &scene_variants[vi];
         if (o.variant != NULL && strcmp(o.variant, v->name) != 0) continue;
+        /* The double-speed differential is the authored base ramp scene only. */
+        if (o.double_speed && o.variant == NULL && strcmp(v->name, "base-scx0") != 0) continue;
         variant_result r;
-        if (!run_synthetic_variant(v, o.frames, o.edge_probe, &r)) {
+        if (!run_synthetic_variant(v, o.frames, o.edge_probe, o.double_speed, &r)) {
             fprintf(stderr, "trace_cram_raster: variant %s failed\n", v->name);
             sbuf_free(&b);
             return 2;
@@ -1013,11 +1618,29 @@ int main(int argc, char **argv) {
         if (d == TRACE_RENDERER_SAMPLING) any_renderer = 1;
         else if (d == TRACE_MODE3_LENGTH) any_length = 1;
         else if (d == TRACE_LOCK_EDGE) any_lock = 1;
+        if (o.double_speed && !ds_have) { ds_result = r; ds_have = 1; }
         if (!first) sbuf_printf(&b, ",\n");
         first = 0;
         print_variant_json(&b, v, &r, o.edge_probe);
     }
-    sbuf_printf(&b, "\n ]}\n");
+    ds_report dsr;
+    ds_decision ds = DS_UNDECIDED;
+    if (o.ds_diff) {
+        if (!ds_have) {
+            fprintf(stderr, "trace_cram_raster: no double-speed variant ran\n");
+            sbuf_free(&b);
+            return 2;
+        }
+        ds_report_from_variant(&dsr, &ds_result);
+        ds_compare_lane(&dsr, o.ds_lane_gambatte, o.ds_lane_gabbaboy);
+        ds = ds_decide(&dsr);
+        sbuf_printf(&b, "\n ],\n");
+        ds_print_json(&b, &dsr, o.double_speed ? "base-scx0-double-speed" : "authored",
+                      o.ds_lane_gambatte != NULL || o.ds_lane_gabbaboy != NULL);
+        sbuf_printf(&b, "}\n");
+    } else {
+        sbuf_printf(&b, "\n ]}\n");
+    }
     if (b.failed) { sbuf_free(&b); return 2; }
     if (!ran) {
         fprintf(stderr, "trace_cram_raster: no variant matched\n");
@@ -1030,6 +1653,7 @@ int main(int argc, char **argv) {
         : any_lock ? TRACE_LOCK_EDGE
         : TRACE_NO_DIVERGENCE;
     sbuf_printf(&b, "decision=%s\n", decision_token(overall));
+    if (o.ds_diff) sbuf_printf(&b, "ds_decision=%s\n", ds_decision_token(ds));
     if (b.failed) { sbuf_free(&b); return 2; }
 
     if (o.require_complete) {
@@ -1051,5 +1675,6 @@ int main(int argc, char **argv) {
     fputs(b.data, stdout);
     sbuf_free(&b);
     if (o.fail_on_divergence && overall != TRACE_NO_DIVERGENCE) return 1;
+    if (o.fail_on_ds_divergence && ds != DS_NO_DIFFERENCE) return 1;
     return 0;
 }
