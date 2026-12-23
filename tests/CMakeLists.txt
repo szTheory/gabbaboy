@@ -3649,6 +3649,19 @@ add_test(NAME cgb_ppu_boundary_controls
     "${PROJECT_SOURCE_DIR}/tests/scripts/verify-cgb-ppu-boundary.py" --self-test)
 set_tests_properties(cgb_ppu_boundary cgb_ppu_boundary_controls PROPERTIES TIMEOUT 60)
 
+# Phase 40: bounded CRAM raster timing diagnostic. This is a measurement tool, not a gate. It is
+# deliberately NOT registered with add_test, so a pre-fix run can record a divergence without a
+# red commit. It includes the core source directly (the boundary-test idiom) and links no core
+# library, so it reads the internal dot timeline exactly.
+add_executable(trace_cram_raster trace_cram_raster.c)
+target_include_directories(trace_cram_raster PRIVATE "${PROJECT_SOURCE_DIR}/include")
+target_compile_features(trace_cram_raster PRIVATE c_std_17)
+target_compile_definitions(trace_cram_raster PRIVATE
+  "GBB_CORE_SOURCE_PATH=\"${PROJECT_SOURCE_DIR}/src/core/gabbaboy.c\""
+  GBB_BUILD_REVISION="${GABBABOY_BUILD_REVISION}"
+  GBB_BUILD_QUALIFIED=${GABBABOY_BUILD_QUALIFIED})
+set_target_properties(trace_cram_raster PROPERTIES C_EXTENSIONS OFF)
+
 # Generalised colour mutant harness. Like gbb_banking_mutant, but it reads the core text itself and
 # supports a white-box test source (compiled with the mutated copy as the included core through
 # GBB_COLOUR_CORE_SOURCE) or a public test source (linked to a STATIC mutant library). The anchor
