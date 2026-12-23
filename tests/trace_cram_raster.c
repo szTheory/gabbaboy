@@ -1815,6 +1815,7 @@ typedef struct {
     const char *write_rom_path;
     const char *ds_lane_gambatte;
     const char *ds_lane_gabbaboy;
+    const char *dump_cram_path;
 } options;
 
 static int parse_options(int argc, char **argv, options *o) {
@@ -1855,6 +1856,8 @@ static int parse_options(int argc, char **argv, options *o) {
             o->ds_lane_gambatte = argv[++i];
         } else if (strcmp(a, "--ds-lane-gabbaboy") == 0 && i + 1 < argc) {
             o->ds_lane_gabbaboy = argv[++i];
+        } else if (strcmp(a, "--dump-cram") == 0 && i + 1 < argc) {
+            o->dump_cram_path = argv[++i];
         } else if (strcmp(a, "--rom") == 0 && i + 1 < argc) {
             o->rom_path = argv[++i];
             o->synthetic = 0;
@@ -1912,7 +1915,8 @@ int main(int argc, char **argv) {
                         "[--frames N] [--edge-probe] [--json PATH] [--fail-on-divergence] "
                         "[--require-complete] [--double-speed] [--ds-diff] "
                         "[--write-rom PATH] [--ds-lane-gambatte DIR] [--ds-lane-gabbaboy DIR] "
-                        "[--fail-on-ds-divergence] [--raster] [--fail-on-raster-divergence]\n");
+                        "[--fail-on-ds-divergence] [--raster] [--fail-on-raster-divergence] "
+                        "[--dump-cram PATH]\n");
         return 2;
     }
 
@@ -1980,6 +1984,15 @@ int main(int argc, char **argv) {
         if (!run_rom_mode(o.rom_path, o.frames, o.require_complete, &d, &t)) {
             fprintf(stderr, "trace_cram_raster: rom trace failed\n");
             return 2;
+        }
+        if (o.dump_cram_path != NULL) {
+            FILE *f = fopen(o.dump_cram_path, "wb");
+            if (f == NULL || fwrite(t.shadow_bg, 1u, sizeof(t.shadow_bg), f) != sizeof(t.shadow_bg)) {
+                if (f != NULL) fclose(f);
+                fprintf(stderr, "trace_cram_raster: could not write the CRAM dump\n");
+                return 2;
+            }
+            fclose(f);
         }
         ds_report dsr;
         ds_report_from_rom(&dsr, &t);
