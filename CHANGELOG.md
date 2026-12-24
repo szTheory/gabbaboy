@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.1](https://github.com/szTheory/gabbaboy/compare/v0.7.0...v0.7.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **40:** reset LY to 0 on line 153 in double speed (CGB per-scanline palette) ([#210](https://github.com/szTheory/gabbaboy/issues/210)) ([7a7e61d](https://github.com/szTheory/gabbaboy/commit/7a7e61d6d1fad22ee83c1a22e6e3827a451b5ca0))
+* **cpu:** clear the halt bug on interrupt dispatch ([#212](https://github.com/szTheory/gabbaboy/issues/212)) ([4d8646b](https://github.com/szTheory/gabbaboy/commit/4d8646b9375bfee86a5db3d7c77f67be42581a49))
+
 ## [0.7.0](https://github.com/szTheory/gabbaboy/compare/v0.6.2...v0.7.0) (2026-12-21)
 
 GabbaBoy v0.7.0 ships the Linux x86-64 libretro package for Game Boy and Game Boy Color alongside the existing core and player archives. The libretro archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.7.0/docs/steam-deck.md).
