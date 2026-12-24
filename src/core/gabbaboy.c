@@ -835,7 +835,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
 #define GBB_STATE_FORMAT_VERSION 2u
-#define GBB_STATE_BEHAVIOR_VERSION 9u
+#define GBB_STATE_BEHAVIOR_VERSION 10u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
@@ -6947,7 +6947,7 @@ static unsigned pending_interrupt(const gbb_instance *m) {
 }
 
 /* MODEL: BOTH GATE-00 basis="no SM83 opcode difference" */
-static void enter_interrupt(gbb_instance *m, unsigned bit) {
+static void enter_interrupt(gbb_instance *m, unsigned bit, uint16_t pushed_pc) {
     uint8_t mask = (uint8_t)(1u << bit);
     m->ime = 0;
     m->ime_delay = 0;
@@ -6959,9 +6959,12 @@ static void enter_interrupt(gbb_instance *m, unsigned bit) {
     m->interrupt_flags = (uint8_t)(m->interrupt_flags & (uint8_t)~mask);
     observe_bus(m, 0, 0xFF0F, 2, (uint8_t)(0xE0u | m->interrupt_flags));
     /* MODEL: BOTH GATE-63 basis="no SM83 opcode difference" -- interrupt entry timing is a CPU trait */
-    push16(m, m->pc, 16, 24);
+    push16(m, pushed_pc, 16, 24);
     m->pc = (uint16_t)(0x0040u + bit * 8u);
     m->halted = 0;
+    /* The halt bug's suppressed PC increment is compensated by the dispatch: the
+     * HALT address is pushed, and the handler reads its bytes without the shift. */
+    m->halt_bug = 0;
 }
 
 /* MODEL: BOTH GATE-00 basis="no SM83 opcode difference" */
@@ -7357,7 +7360,9 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
             const uint32_t irq_cost = 40u >> instance->double_speed;
             if (irq_cost > budget_half_dots - result.consumed_half_dots) return result;
             if (!audio_preflight(instance, irq_cost)) { result.reason=GBB_STOP_OUTPUT_FULL; return result; }
-            if (!hdma_stack_push_headroom_available(instance, instance->pc, irq_cost)) {
+            const uint16_t irq_pushed_pc = instance->halt_bug
+                ? (uint16_t)(instance->pc - 1u) : instance->pc;
+            if (!hdma_stack_push_headroom_available(instance, irq_pushed_pc, irq_cost)) {
                 result.reason = GBB_STOP_NO_PROGRESS;
                 return result;
             }
@@ -7374,7 +7379,7 @@ static gbb_run_result gbb_run_internal(gbb_instance *instance, uint64_t budget_h
             }
             diagnostic_begin(instance, operation, instance->pc, 0);
             instance->instruction_start_half_dots = instance->time_half_dots;
-            enter_interrupt(instance, interrupt);
+            enter_interrupt(instance, interrupt, irq_pushed_pc);
             advance_devices_to(instance, irq_target);
             diagnostic_commit(instance);
             result.consumed_half_dots += irq_cost;
