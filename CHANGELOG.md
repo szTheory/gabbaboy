@@ -11,7 +11,7 @@ GabbaBoy v0.7.1 fixes interrupt dispatch after HALT, corrects CGB per-scanline p
 - GabbaBoy refuses save states from another release or game ROM. Use in-game saves to carry progress from one release to the next and keep the game's `.srm` file across updates.
 - Save states load only in the exact GabbaBoy release that wrote them.
 - Host mode is POSIX-only; Windows refuses `--save-dir`.
-- The macOS player archive is unsigned and not notarized.
+- The support ledger reports the public test-ROM corpus. No CGB game-level evidence exists. The macOS player archive is unsigned and not notarized.
 - [v0.7.1 support ledger](https://github.com/szTheory/gabbaboy/blob/v0.7.1/docs/support/v0.7.1.md)
 - Instruction count: +9.6% versus v0.2.0 (receipt: tests/baseline/perf-attribution-v1.json; measured at f80bdf54c6c7).
 - The Ir attribution figure was measured at f80bdf54c6c7 on main before the release commit; the release-binding Ir check is the perf-gate receipt verified at the tagged source.
