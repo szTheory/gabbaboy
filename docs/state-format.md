@@ -592,3 +592,13 @@ Release 0.7.0 advances the release token and keeps format version 2 and behavior
 version 9. Native states load in the exact release and game that wrote them, so
 states from v0.6.2 are refused. Battery saves keep their existing persistence
 format and carry over.
+
+The halt-bug interrupt-dispatch correction advances the behavior version from 9
+to 10 and keeps format version 2. When an interrupt is dispatched while the halt
+bug is pending (EI immediately before HALT with an interrupt already requested),
+the CPU pushes the HALT address and clears `halt_bug` so the handler reads its
+instruction bytes normally. A state saved at that instant serializes the
+different pushed PC on the stack and the cleared flag. The
+`behavior-10-halt-bug-irq-dispatch` disposition records the regenerated goldens.
+Format 2/behavior 9 states are refused as unsupported before their body is
+parsed or applied. Battery saves remain the cross-version persistence path.

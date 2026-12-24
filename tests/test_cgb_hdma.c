@@ -297,6 +297,46 @@ static int run_halt_bug_guest(void) {
     return 0;
 }
 
+/* EI immediately before HALT with a pending interrupt is the running-CPU dispatch
+ * path: the handler reads its bytes normally and the HALT address is pushed, so
+ * RETI re-enters HALT. A halt-bug shift must not leak into the vector operands. */
+static int run_halt_bug_irq_guest(void) {
+    guest_program p = {0};
+    emit(&p, 0xF3);                                     /* DI */
+    emit(&p, 0x31); emit(&p, 0xFE); emit(&p, 0xFF);     /* LD SP,$FFFE */
+    write_io(&p, 0xFFu, 0x02u);                         /* IE = STAT */
+    write_io(&p, 0x0Fu, 0x02u);                         /* IF = STAT pending */
+    emit(&p, 0xFB);                                     /* EI */
+    emit(&p, 0x76);                                     /* HALT (IME still off) */
+    write_abs(&p, 0xC001u, 0x11u);                      /* marker only if it returns past HALT */
+    emit(&p, 0x18); emit(&p, 0xFE);                     /* JR -2 */
+    uint8_t rom[ROM_SIZE];
+    if (!build_rom(rom, &p, NULL, 0u, 0u)) return 1;
+    static const uint8_t handler[] = {
+        0x3E,0x42,          /* LD A,$42: shifted to $3E if the halt bug leaks */
+        0xEA,0x00,0xC0,     /* LD ($C000),A */
+        0xAF,               /* XOR A */
+        0xE0,0x0F,          /* LDH ($0F),A: clear the pending STAT flag */
+        0xD9                /* RETI */
+    };
+    memcpy(rom + 0x48u, handler, sizeof(handler));
+    gbb_instance *machine = NULL;
+    if (!load_machine(rom, sizeof(rom), &machine)) return 1;
+    const gbb_run_result run = gbb_run(machine, 4096u, NULL, 0u);
+    const uint8_t handler_a = gbb_peek_ram(machine, 0xC000u);
+    const uint8_t continued = gbb_peek_ram(machine, 0xC001u);
+    gbb_destroy(machine);
+    if (run.consumed_half_dots == 0u || handler_a != 0x42u) {
+        fprintf(stderr, "guest controls: EI/HALT IRQ handler operand expected=42 actual=%02X\n", handler_a);
+        return 1;
+    }
+    if (continued != 0x00u) {
+        fprintf(stderr, "guest controls: EI/HALT IRQ return expected=HALT actual=after-HALT marker=%02X\n", continued);
+        return 1;
+    }
+    return 0;
+}
+
 static int build_banks_rom(uint8_t rom[ROM_SIZE]) {
     guest_program p = {0};
     write_io(&p, 0x70u, 0x01u); /* populate physical WRAM bank 1 */
@@ -535,7 +575,8 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (argc == 2 && strcmp(argv[1], "guest_controls") == 0) {
-        if (run_halt_wake(0, 1) == 0 && run_halt_bug_guest() == 0) {
+        if (run_halt_wake(0, 1) == 0 && run_halt_bug_guest() == 0 &&
+            run_halt_bug_irq_guest() == 0) {
             puts("cgb-hdma guest_controls pass"); return 0;
         }
         return 1;
