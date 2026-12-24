@@ -602,3 +602,8 @@ different pushed PC on the stack and the cleared flag. The
 `behavior-10-halt-bug-irq-dispatch` disposition records the regenerated goldens.
 Format 2/behavior 9 states are refused as unsupported before their body is
 parsed or applied. Battery saves remain the cross-version persistence path.
+
+Release 0.7.1 advances the release token and keeps format version 2 and behavior
+version 10. Native states load in the exact release and game that wrote them, so
+states from v0.7.0 are refused. Battery saves keep their existing persistence
+format and carry over.

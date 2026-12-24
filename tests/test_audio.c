@@ -868,7 +868,7 @@ static int audio_post_boot_routing(const char *case_name) {
  * state at the same emulated time is the byte proof of whether that late write changed the channel:
  * the pre-fix pin is recorded from the unmodified core, and the behavior version is resolved from
  * this comparison. The two NOPs align the spin loop so the run consumes exactly 140448 half-dots. */
-#define LATE_DAC_STATE_PIN UINT64_C(0xe5876244bd06a73d)
+#define LATE_DAC_STATE_PIN UINT64_C(0x003f5ea47898f6b3)
 static int audio_late_dac_state_same_time(const char *case_name) {
     static const uint8_t program[] = {
         0x3Eu, 0x80u, 0xE0u, 0x26u,          /* NR52 on */
@@ -1252,10 +1252,10 @@ static int audio_envelope_zombie(const char *case_name) {
 /* Same-emulated-time serialized-state proof. Each guest exercises one changed path
  * to exactly 140448 half-dots; a per-case FNV-1a hash of the native state decides
  * whether a serialized field's evolution changed and a behavior bump is required. */
-#define DEFERRED_STATE_PIN_LENGTH UINT64_C(0xe06fcd3caa71a4e9)
-#define DEFERRED_STATE_PIN_WAVE UINT64_C(0xe3e53c460e64fe75)
-#define DEFERRED_STATE_PIN_NOISE UINT64_C(0x9425f30202e353ee)
-#define DEFERRED_STATE_PIN_ENVELOPE UINT64_C(0xa8e91a9cc2ea76dd)
+#define DEFERRED_STATE_PIN_LENGTH UINT64_C(0x5b545633b4ef557f)
+#define DEFERRED_STATE_PIN_WAVE UINT64_C(0xbbe0780f4bc86327)
+#define DEFERRED_STATE_PIN_NOISE UINT64_C(0x4c229e9bd4bd6390)
+#define DEFERRED_STATE_PIN_ENVELOPE UINT64_C(0x344cd892d2db0697)
 
 static int deferred_state_hash(const uint8_t *program, size_t length,
                                uint64_t *out) {

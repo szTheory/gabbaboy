@@ -136,7 +136,7 @@ def identity_at_revision(repo: Path, rev: str) -> tuple[str, str]:
 RELEASE_VERSION, LEDGER = tree_identity(DEFAULT_ROOT)
 LEDGER_VERSION = LEDGER.rsplit("/v", 1)[1].removesuffix(".md")
 # The release guide preserves the reviewed v0.4 publication contract.
-RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2", "0.7.0"} else LEDGER_VERSION
+RELEASE_GUIDE_LEDGER_VERSION = "0.4.0" if LEDGER_VERSION in {"0.5.0", "0.6.0", "0.6.1", "0.6.2", "0.7.0", "0.7.1"} else LEDGER_VERSION
 ABSENCE_STATEMENT = "No CGB game-level evidence exists"
 ABSENCE_SENTENCE = "No CGB game-level evidence exists."
 
@@ -2066,8 +2066,11 @@ def perf_disclosure_head(root: Path, repo: Path | None = None, rev: str | None =
     return head
 
 
-def ledger_link_pattern(ledger: str) -> re.Pattern[str]:
-    version = Path(ledger).name.removeprefix("v").removesuffix(".md")
+def ledger_link_pattern(ledger: str, version: str | None = None) -> re.Pattern[str]:
+    # A fixes-only patch release binds the unchanged earlier ledger, so the canonical URL uses the SUBJECT
+    # version while the ledger path keeps its own (v0.7.1 notes link v0.7.0.md), matching has_markdown_ledger_link.
+    if version is None:
+        version = Path(ledger).name.removeprefix("v").removesuffix(".md")
     canonical = f"https://github.com/szTheory/gabbaboy/blob/v{version}/{ledger}"
     destination = r"(?:" + re.escape(ledger) + r"|" + re.escape(canonical) + r")"
     return re.compile(r"(?<![!\\])\[[^\]\n]*\]\(\s*" + destination + r"\s*\)")
@@ -3047,7 +3050,7 @@ def run_self_test_release_notes(root: Path = DEFAULT_ROOT,
         elif name == "unscoped-state-claim":
             changed = VALID_RELEASE_NOTES + "\nGabbaBoy supports save states on every platform.\n"
         elif name == "missing-ledger-link":
-            pattern = ledger_link_pattern(ledger)
+            pattern = ledger_link_pattern(ledger, version)
             changed = pattern.sub(
                 lambda match: match.group(0).split("](", 1)[0] + "](https://evil.invalid/)",
                 VALID_RELEASE_NOTES,
