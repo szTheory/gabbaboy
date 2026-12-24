@@ -2,6 +2,19 @@
 
 ## [0.7.1](https://github.com/szTheory/gabbaboy/compare/v0.7.0...v0.7.1) (2026-12-24)
 
+GabbaBoy v0.7.1 fixes interrupt dispatch after HALT, corrects CGB per-scanline palette rendering in double speed for Game Boy Color titles and re-qualifies the Linux x86-64 libretro package alongside the existing core and player archives. The libretro archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.7.1/docs/steam-deck.md).
+
+- The [v0.7.1 compatibility statement](https://github.com/szTheory/gabbaboy/blob/v0.7.1/docs/compatibility.md) is a sample of a fixed private corpus, not a compatibility percentage.
+- The statement is not a hardware-accuracy claim.
+- The statement is not an equivalence with any other emulator, including Gambatte.
+- The statement does not claim that all freezes, audio faults, or latency issues are resolved.
+- GabbaBoy refuses save states from another release or game ROM. Use in-game saves to carry progress from one release to the next and keep the game's `.srm` file across updates.
+- Save states load only in the exact GabbaBoy release that wrote them.
+- Host mode is POSIX-only; Windows refuses `--save-dir`.
+- The macOS player archive is unsigned and not notarized.
+- [v0.7.1 support ledger](https://github.com/szTheory/gabbaboy/blob/v0.7.1/docs/support/v0.7.1.md)
+- Instruction count: +9.6% versus v0.2.0 (receipt: tests/baseline/perf-attribution-v1.json; measured at f80bdf54c6c7).
+- The Ir attribution figure was measured at f80bdf54c6c7 on main before the release commit; the release-binding Ir check is the perf-gate receipt verified at the tagged source.
 
 ### Bug Fixes
 
