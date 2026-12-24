@@ -987,8 +987,8 @@
       },
       "id": "release-0.7.1-state-version",
       "kind": "release-change",
-      "new_golden_sha256": "7265ffb1fe14a17985ce4aa37369e5ec890deb2ab4ce2a7e6094acf72751fde1",
-      "old_golden_sha256": "574228b039df158b02d5cac954518e2703aed4bcc52b3aef9f650d2934daa030",
+      "new_golden_sha256": "df557422a44195ea9f24239c1f44a2c01e0f10ab12bbdc62943e3dad24577810",
+      "old_golden_sha256": "792c8267e7da36dca714e51a5fb604b34b31a82e615350aad458485013f63015",
       "rationale": "The exact release header changes the compiled native-state byte digests. Cross-release loads stay rejected and battery saves use their existing persistence format.",
       "required_token": "release",
       "tokens_after": {
