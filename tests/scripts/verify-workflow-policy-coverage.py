@@ -65,6 +65,9 @@ V062_RELEASE_POLICY_SHA256 = "304aa1849434942cbf6ff593a1892fee201e300536038be427
 # Phase 39 retargets the qualified release path to v0.7.0 and adds the 0.6.2:0.7.0 release-push pair;
 # accept only these exact reviewed bytes of the retargeted policy source.
 V070_RELEASE_POLICY_SHA256 = "514e90ca7efbd80553a01d7396fec3a12ca572a977c7a5d7864fec63501b84bd"
+# Phase 40 retargets the qualified release path to v0.7.1 (D-374) and adds the 0.7.0:0.7.1 release-push pair;
+# accept only these exact reviewed bytes of the retargeted policy source.
+V071_RELEASE_POLICY_SHA256 = "82f5f1408d9d6fb7c83404b19d390c982b6264b7f62021ad84e7058e2d5b36b0"
 # Phase 36 plan 01 moves the docs-input check and pins the per-platform inventory ledgers; accept only these
 # exact reviewed bytes of the policy source committed in that plan.
 PHASE36_01_POLICY_SHA256 = "4cf609edf946eba582d1585bb12f93cc986042c52b4e4c649c14d9dae9182cdc"
@@ -581,6 +584,7 @@ def verify_d321_policy_identity(root: Path, candidate: bytes, revision: str | No
         V061_RELEASE_POLICY_SHA256,
         V062_RELEASE_POLICY_SHA256,
         V070_RELEASE_POLICY_SHA256,
+        V071_RELEASE_POLICY_SHA256,
         PHASE36_01_POLICY_SHA256,
         PHASE36_03_POLICY_SHA256,
         PHASE36_04_SELECTORS_POLICY_SHA256,
@@ -2734,6 +2738,17 @@ def _self_test(root: Path, revision: str) -> int:
             reject("release recovery Linux v0.7.0 version admission anchor differs from the exact v0.6.2 profile")
         step["run"] = step["run"].replace(old, new)
 
+    v071_reuse_job = copy.deepcopy(v070_reuse_job)
+    for step_name, old, new, expected_matches in (
+        ("Require trusted repository, main workflow ref, and exact tag identity", "v0.7.0", "v0.7.1", 2),
+        ("Require an active version window at the exact source SHA", "--expect-version 0.7.0",
+         "--expect-version 0.7.1", 1),
+    ):
+        _, step = recovery_step(v071_reuse_job, step_name, "Linux")
+        if step["run"].count(old) != expected_matches:
+            reject("release recovery Linux v0.7.1 version admission anchor differs from the exact v0.7.0 profile")
+        step["run"] = step["run"].replace(old, new)
+
     def validate_linux_receipt_reuse_profile(tree: dict) -> None:
         for field in ("env", "defaults"):
             if tree.get(field) != reuse_baseline.get(field):
@@ -2744,8 +2759,8 @@ def _self_test(root: Path, revision: str) -> int:
         for field in ("env", "defaults"):
             if job.get(field) != reuse_baseline_job.get(field):
                 reject(f"release recovery Linux job must not override {field}")
-        if job != v070_reuse_job:
-            reject("release recovery Linux candidate job differs from the exact v0.7.0 profile derived from the immutable v0.4/v0.5/v0.6 profiles")
+        if job != v071_reuse_job:
+            reject("release recovery Linux candidate job differs from the exact v0.7.1 profile derived from the immutable v0.4/v0.5/v0.6/v0.7 profiles")
 
     local_reuse_tree = _parse_workflow_text(candidate_release, "release.yml", candidate_namespace)
     validate_linux_receipt_reuse_profile(local_reuse_tree)

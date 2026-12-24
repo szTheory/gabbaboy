@@ -32,7 +32,7 @@ WINDOW_STEPS = {
         "$RUNNER_TEMP/verify-version-window.py",
     ),
 }
-RELEASE_VERSION = "0.7.0"
+RELEASE_VERSION = "0.7.1"
 TAG = "v" + RELEASE_VERSION
 
 

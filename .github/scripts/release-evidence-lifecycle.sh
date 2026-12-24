@@ -91,7 +91,7 @@ for pair in "build/evidence-corpus support-ledger.json $sidecar" "build/evidence
   if [[ "$missing" == *",$name,"* ]]; then attach "$dir" "$name"; state=fresh; else state=reused; fi
   readback "$dir" "$name" "$state"
 done
-if [[ "$RELEASE_TAG" == v0.7.0 ]]; then
+if [[ "$RELEASE_TAG" == v0.7.1 ]]; then
   libretro_dir=build/libretro-assets
   python3 -I trusted/.github/scripts/verify-published-release-assets.py --inventory "$RUNNER_TEMP/libretro-inventory.json" \
     "$libretro_dir/gabbaboy-libretro-linux-x64.tar.gz" "$libretro_dir/gabbaboy-libretro-linux-x64.tar.gz.sha256" \
@@ -159,7 +159,7 @@ if expected - actual or not extra <= manifest | finals or (extra & finals and no
 PY
 mkdir -p build/downloaded
 gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern 'gabbaboy-core-*' --pattern 'gabbaboy-preview-*' --pattern 'gabbaboy-build-receipt-*' --pattern candidate-receipt.json --pattern gabbaboy-notices.txt --pattern source-receipt.json --pattern build-receipt.json --pattern support-ledger.json --pattern cgb-corpus-receipt.json --pattern v02-performance-receipt.json --pattern v02-fuzz-receipt.json --pattern source-archive-receipt.json --pattern v02-consumer-receipt.json --dir build/downloaded
-if [[ "$RELEASE_TAG" == v0.7.0 ]]; then
+if [[ "$RELEASE_TAG" == v0.7.1 ]]; then
   gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern 'gabbaboy-libretro-linux-x64*' --dir build/downloaded
 fi
 git show "${GITHUB_SHA}:.github/scripts/verify-release-gates.sh" > build/verify-release-gates.sh
