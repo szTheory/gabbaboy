@@ -23,7 +23,7 @@ export REQUIRED_ASSETS
 
 release_assets() {
   printf '%s\n' "$REQUIRED_ASSETS"
-  if [[ "$1" == v0.7.0 ]]; then
+  if [[ "$1" == v0.7.0 || "$1" == v0.7.1 ]]; then
     printf '%s\n' gabbaboy-libretro-linux-x64.tar.gz gabbaboy-libretro-linux-x64.tar.gz.sha256 gabbaboy-libretro-linux-x64-build-receipt.json
   fi
 }
@@ -266,7 +266,7 @@ if sidecar.get("tag") != tag or sidecar.get("source_sha") != source_sha:
     raise SystemExit("support sidecar is not bound to the exact tag/source")
 if not re.fullmatch(r"[0-9a-f]{40}", sidecar.get("ledger", {}).get("git_blob_oid", "")):
     raise SystemExit("support sidecar is missing its tagged ledger blob identity")
-if tag == "v0.7.0":
+if tag in ("v0.7.0", "v0.7.1"):
     archive = "gabbaboy-libretro-linux-x64.tar.gz"
     digest = hashlib.sha256((root / archive).read_bytes()).hexdigest()
     if (root / (archive + ".sha256")).read_bytes() != f"{digest}  {archive}\n".encode("ascii"):
@@ -593,7 +593,7 @@ directory.mkdir(parents=True)
 names = os.environ["REQUIRED_ASSETS"].split()
 def digest(data): return hashlib.sha256(data).hexdigest()
 content = {name: f"bytes of {name}\n".encode() for name in names}
-if tag == "v0.7.0":
+if tag in ("v0.7.0", "v0.7.1"):
     archive = "gabbaboy-libretro-linux-x64.tar.gz"
     archive_digest = digest(content[archive])
     checksum = archive_digest if defect != "libretro-checksum" else "0" * 64
@@ -1026,20 +1026,20 @@ PY
     for defect in '' libretro-checksum libretro-source; do
       deck_fixture="$temp/deck-${defect:-valid}"
       deck_source=$(printf 'e%.0s' {1..40})
-      inventory_fixture "$deck_fixture" v0.7.0 "$deck_source" 424242 '' "$defect"
+      inventory_fixture "$deck_fixture" v0.7.1 "$deck_source" 424242 '' "$defect"
       if [[ "$defect" == libretro-checksum ]]; then
         expect_reject 'a libretro checksum for the wrong archive' 'libretro checksum does not bind' \
-          check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.7.0 "$deck_source" 424242
+          check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.7.1 "$deck_source" 424242
       elif [[ "$defect" == libretro-source ]]; then
         expect_reject 'a libretro receipt for the wrong source' 'libretro receipt does not bind' \
-          check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.7.0 "$deck_source" 424242
+          check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.7.1 "$deck_source" 424242
       else
-        check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.7.0 "$deck_source" 424242
+        check_asset_inventory "$deck_fixture/api.json" "$deck_fixture/dir" v0.7.1 "$deck_source" 424242
       fi
     done
-    inventory_fixture "$temp/deck-missing" v0.7.0 "$deck_source" 424242 gabbaboy-libretro-linux-x64.tar.gz
+    inventory_fixture "$temp/deck-missing" v0.7.1 "$deck_source" 424242 gabbaboy-libretro-linux-x64.tar.gz
     expect_reject 'an omitted libretro archive' 'draft asset inventory differs' \
-      check_asset_inventory "$temp/deck-missing/api.json" "$temp/deck-missing/dir" v0.7.0 "$deck_source" 424242
+      check_asset_inventory "$temp/deck-missing/api.json" "$temp/deck-missing/dir" v0.7.1 "$deck_source" 424242
     inventory_controls=0
     for asset in $REQUIRED_ASSETS; do
       inventory_fixture "$temp/omit-$asset" v0.2.0 "$(printf 'c%.0s' {1..40})" 424242 "$asset"

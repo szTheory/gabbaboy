@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the owner-qualified v0.7.0 draft; publication is available only with explicit --publish."""
+"""Verify the owner-qualified v0.7.1 draft; publication is available only with explicit --publish."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from typing import Any
 
 
 REPOSITORY = "szTheory/gabbaboy"
-TAG = "v0.7.0"
+TAG = "v0.7.1"
 WORKFLOW = ".github/workflows/release-please.yml"
 ARCHIVE = "gabbaboy-libretro-linux-x64.tar.gz"
 INVENTORY_PREFIX = "release-pre-publish-inventory"
@@ -48,6 +48,16 @@ RECEIPT_FIELDS = {
     "schema_version", "kind", "tag", "source_sha", "release_id", "archive",
     "archive_sha256", *HARDWARE_FIELDS,
 }
+# D-373/D-374: the owner's direct release instruction supersedes the five-cart Deck spot-check, and the
+# release evidence records that waiver instead of claiming a sample that was not played. A waiver binds the
+# exact source, release id and archive bytes; it replaces only the hardware observation, never a deterministic gate.
+WAIVER_SCHEMA_VERSION = 1
+WAIVER_KIND = "steam-deck-spot-check-waiver"
+WAIVER_FIELDS = {
+    "schema_version", "kind", "decision_refs", "tag", "source_sha", "release_id",
+    "archive", "archive_sha256", "rationale",
+}
+WAIVER_DECISION_REFS = {"DECISIONS.md#D-373", "DECISIONS.md#D-374"}
 FULL_SHA = re.compile(r"[0-9a-f]{40}\Z")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 DECIMAL_ID = re.compile(r"[1-9][0-9]*\Z")
@@ -223,7 +233,7 @@ def check_final_job(document: Any, run_head: str, run_id: int, attempt: int) -> 
     publish = [step for step in steps if isinstance(step, dict) and step.get("name") == PUBLISH_STEP]
     require(len(publish) == 1, "the one publication step is absent or duplicated")
     require(publish[0].get("status") == "completed" and publish[0].get("conclusion") == "skipped",
-            "the v0.7.0 publication step was not skipped")
+            "the v0.7.1 publication step was not skipped")
 
 
 def check_platform_jobs(document: Any, run_head: str, run_id: int, attempt: int) -> None:
@@ -288,7 +298,7 @@ def read_deck_receipt(path: Path, source_sha: str, release_id: int) -> tuple[dic
             and receipt.get("kind") == "steam-deck-owner-acceptance",
             "Deck receipt schema version or kind is not supported")
     require(receipt.get("tag") == TAG and receipt.get("source_sha") == source_sha,
-            "Deck receipt is not bound to the exact v0.7.0 source")
+            "Deck receipt is not bound to the exact v0.7.1 source")
     require(type(receipt.get("release_id")) is int and receipt["release_id"] == release_id,
             "Deck receipt is not bound to the exact release ID")
     require(receipt.get("archive") == ARCHIVE and isinstance(receipt.get("archive_sha256"), str)
@@ -298,6 +308,51 @@ def read_deck_receipt(path: Path, source_sha: str, release_id: int) -> tuple[dic
         require(type(receipt.get(field)) is bool and receipt[field] is True,
                 f"owner acceptance is incomplete: {field} is not confirmed")
     return receipt, hashlib.sha256(raw).hexdigest()
+
+
+def read_owner_waiver(path: Path, source_sha: str, release_id: int) -> tuple[dict[str, Any], str]:
+    """D-373/D-374 owner waiver: records the spot-check waiver bound to the exact source, release and archive."""
+    try:
+        if path.is_symlink():
+            raise Refusal("owner waiver must be a regular file, not a symlink")
+        resolved = path.resolve(strict=True)
+        if resolved == ROOT or ROOT in resolved.parents:
+            raise Refusal("owner waiver must remain outside the repository")
+        metadata = resolved.stat()
+        if not stat.S_ISREG(metadata.st_mode) or not 0 < metadata.st_size <= MAX_DECK_RECEIPT_BYTES:
+            raise Refusal("owner waiver is empty, oversized, or not a regular file")
+        if os.name == "posix" and stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise Refusal("owner waiver must be owner-readable only (mode 0600)")
+        raw = resolved.read_bytes()
+    except OSError as error:
+        raise Refusal("owner waiver is unavailable") from error
+    waiver = parse_json(raw, "owner waiver")
+    require(isinstance(waiver, dict) and set(waiver) == WAIVER_FIELDS,
+            "owner waiver schema is unexpected; extra private data is not accepted")
+    require(type(waiver.get("schema_version")) is int and waiver["schema_version"] == WAIVER_SCHEMA_VERSION
+            and waiver.get("kind") == WAIVER_KIND,
+            "owner waiver schema version or kind is not supported")
+    require(isinstance(waiver.get("decision_refs"), list) and waiver["decision_refs"]
+            and all(isinstance(item, str) for item in waiver["decision_refs"])
+            and WAIVER_DECISION_REFS <= set(waiver["decision_refs"]),
+            "owner waiver must cite the D-373 spot-check waiver and D-374 v0.7.1 decisions")
+    require(isinstance(waiver.get("rationale"), str) and waiver["rationale"].strip(),
+            "owner waiver has no recorded rationale")
+    require(waiver.get("tag") == TAG and waiver.get("source_sha") == source_sha,
+            "owner waiver is not bound to the exact v0.7.1 source")
+    require(type(waiver.get("release_id")) is int and waiver["release_id"] == release_id,
+            "owner waiver is not bound to the exact release ID")
+    require(waiver.get("archive") == ARCHIVE and isinstance(waiver.get("archive_sha256"), str)
+            and HEX64.fullmatch(waiver["archive_sha256"]) is not None,
+            "owner waiver does not identify the Linux libretro archive digest")
+    return waiver, hashlib.sha256(raw).hexdigest()
+
+
+def load_acceptance(path: Path, source_sha: str, release_id: int,
+                    waiver: bool) -> tuple[dict[str, Any], str]:
+    if waiver:
+        return read_owner_waiver(path, source_sha, release_id)
+    return read_deck_receipt(path, source_sha, release_id)
 
 
 def read_release(release_id: int) -> tuple[dict[str, Any], list[dict[str, Any]], str]:
@@ -310,7 +365,7 @@ def read_release(release_id: int) -> tuple[dict[str, Any], list[dict[str, Any]],
                     for row in release_list),
             "bounded GitHub release list is malformed or may be truncated")
     tag_matches = [row for row in release_list if row["tag_name"] == TAG]
-    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.7.0 release")
+    require(len(tag_matches) == 1, "bounded GitHub release list does not contain exactly one v0.7.1 release")
     listed = tag_matches[0]
     require(by_id.get("id") == release_id and by_id.get("tag_name") == TAG
             and listed.get("id") == release_id and listed.get("tag_name") == TAG,
@@ -397,27 +452,29 @@ def read_workflow_evidence(source_sha: str, run_id: int, attempt: int) -> str:
     return run_head
 
 
-def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt_path: Path) -> tuple[dict[str, Any], str]:
+def qualify(source_sha: str, release_id: int, run_id: int, attempt: int, receipt_path: Path,
+            waiver: bool = False) -> tuple[dict[str, Any], str]:
     run_head = read_workflow_evidence(source_sha, run_id, attempt)
     with tempfile.TemporaryDirectory(prefix="gabbaboy-promote-draft.") as temporary:
         inventory_path = download_inventory(run_id, attempt, run_head, Path(temporary))
         release, assets, tag_sha = read_release(release_id)
         require(release.get("draft") is True, "the exact release is already public or no longer a draft")
-        require(tag_sha == source_sha, "the current v0.7.0 tag moved from the exact tagged source")
+        require(tag_sha == source_sha, "the current v0.7.1 tag moved from the exact tagged source")
         inventory = verify_pre_publish_assets(assets, inventory_path, source_sha, release_id, run_id, attempt)
-        deck, receipt_hash = read_deck_receipt(receipt_path, source_sha, release_id)
+        acceptance, receipt_hash = load_acceptance(receipt_path, source_sha, release_id, waiver)
         package_assets = [asset for asset in inventory_rows(inventory) if asset["name"] == ARCHIVE]
         require(len(package_assets) == 1, "qualified inventory omits or duplicates the Deck package archive")
-        require(package_assets[0]["digest"] == f"sha256:{deck['archive_sha256']}",
-                "owner Deck receipt archive digest differs from the qualified release asset")
+        require(package_assets[0]["digest"] == f"sha256:{acceptance['archive_sha256']}",
+                "owner acceptance archive digest differs from the qualified release asset")
         return inventory, receipt_hash
 
 
 def verify_published_readback(source_sha: str, release_id: int, run_id: int, attempt: int,
-                              inventory: dict[str, Any], receipt_path: Path, expected_receipt_hash: str) -> None:
-    deck, receipt_hash = read_deck_receipt(receipt_path, source_sha, release_id)
+                              inventory: dict[str, Any], receipt_path: Path, expected_receipt_hash: str,
+                              waiver: bool = False) -> None:
+    acceptance, receipt_hash = load_acceptance(receipt_path, source_sha, release_id, waiver)
     require(receipt_hash == expected_receipt_hash,
-            "private Deck acceptance receipt changed during the publication operation")
+            "private owner acceptance changed during the publication operation")
     release, assets, tag_sha = read_release(release_id)
     require(release.get("draft") is False, "release API readback does not show a published release")
     require(tag_sha == source_sha, "published tag no longer resolves to the accepted source")
@@ -435,18 +492,19 @@ def verify_published_readback(source_sha: str, release_id: int, run_id: int, att
         after_json = json.dumps(assets, separators=(",", ":"))
         run_asset_verifier([after_json, str(baseline)])
     package_assets = [asset for asset in inventory_rows(inventory) if asset["name"] == ARCHIVE]
-    require(len(package_assets) == 1 and package_assets[0]["digest"] == f"sha256:{deck['archive_sha256']}",
+    require(len(package_assets) == 1 and package_assets[0]["digest"] == f"sha256:{acceptance['archive_sha256']}",
             "published archive digest differs from the owner-accepted package")
 
 
 def publish_once(source_sha: str, release_id: int, run_id: int, attempt: int,
-                 receipt_path: Path, initial_inventory: dict[str, Any], initial_receipt_hash: str) -> str:
+                 receipt_path: Path, initial_inventory: dict[str, Any], initial_receipt_hash: str,
+                 waiver: bool = False) -> str:
     # Re-read every live qualification input immediately before the one permitted release edit.
-    current_inventory, current_receipt_hash = qualify(source_sha, release_id, run_id, attempt, receipt_path)
+    current_inventory, current_receipt_hash = qualify(source_sha, release_id, run_id, attempt, receipt_path, waiver)
     require(current_inventory == initial_inventory,
             "release inventory changed during the explicit publication preflight")
     require(current_receipt_hash == initial_receipt_hash,
-            "private Deck receipt changed during the explicit publication preflight")
+            "private owner acceptance changed during the explicit publication preflight")
 
     edit_result: subprocess.CompletedProcess[bytes] | None = None
     edit_issue = ""
@@ -463,7 +521,7 @@ def publish_once(source_sha: str, release_id: int, run_id: int, attempt: int,
 
     try:
         verify_published_readback(source_sha, release_id, run_id, attempt,
-                                  initial_inventory, receipt_path, initial_receipt_hash)
+                                  initial_inventory, receipt_path, initial_receipt_hash, waiver)
     except Refusal as error:
         raise Refusal(f"publication readback failed after the one edit; do not retry: {error}") from error
     if edit_issue:
@@ -473,32 +531,38 @@ def publish_once(source_sha: str, release_id: int, run_id: int, attempt: int,
 
 def run_cli(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-sha", help="full tagged source commit (v0.7.0 only)")
-    parser.add_argument("--release-id", help="existing v0.7.0 GitHub draft release ID")
+    parser.add_argument("--source-sha", help="full tagged source commit (v0.7.1 only)")
+    parser.add_argument("--release-id", help="existing v0.7.1 GitHub draft release ID")
     parser.add_argument("--run-id", help="successful release-please.yml push or workflow_dispatch/main run ID")
     parser.add_argument("--attempt", help="exact successful workflow run attempt")
     parser.add_argument("--deck-receipt", type=Path,
                         help="owner acceptance JSON outside the repository with owner-only file permissions")
+    parser.add_argument("--owner-waiver", type=Path,
+                        help="D-373/D-374 spot-check waiver JSON outside the repository; replaces the Deck receipt")
     parser.add_argument("--publish", action="store_true", help="explicitly publish after full fresh verification")
     parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    values = (args.source_sha, args.release_id, args.run_id, args.attempt, args.deck_receipt)
+    if (args.deck_receipt is None) == (args.owner_waiver is None):
+        parser.error("exactly one of --deck-receipt or --owner-waiver is required")
+    acceptance_path = args.deck_receipt if args.deck_receipt is not None else args.owner_waiver
+    waiver = args.owner_waiver is not None
+    values = (args.source_sha, args.release_id, args.run_id, args.attempt)
     if any(value is None for value in values):
-        parser.error("--source-sha, --release-id, --run-id, --attempt and --deck-receipt are required")
+        parser.error("--source-sha, --release-id, --run-id and --attempt are required")
     try:
         require(FULL_SHA.fullmatch(args.source_sha) is not None, "source SHA must be a full lowercase commit ID")
         for value, label in ((args.release_id, "release ID"), (args.run_id, "run ID"), (args.attempt, "attempt")):
             require(DECIMAL_ID.fullmatch(value) is not None and len(value) <= 20,
                     f"{label} must be positive decimal digits within the 64-bit identifier bound")
         release_id, run_id, attempt = int(args.release_id), int(args.run_id), int(args.attempt)
-        inventory, receipt_hash = qualify(args.source_sha, release_id, run_id, attempt, args.deck_receipt)
+        inventory, receipt_hash = qualify(args.source_sha, release_id, run_id, attempt, acceptance_path, waiver)
         if not args.publish:
             print(f"PASS: {TAG} draft, source, owner acceptance, final gate, nightly step, and assets match; read-only")
             return 0
-        result = publish_once(args.source_sha, release_id, run_id, attempt, args.deck_receipt,
-                              inventory, receipt_hash)
+        result = publish_once(args.source_sha, release_id, run_id, attempt, acceptance_path,
+                              inventory, receipt_hash, waiver)
     except Refusal as error:
         print(f"REJECT: release promotion: {error}", file=sys.stderr)
         return 1
@@ -766,7 +830,7 @@ def self_test() -> int:
         controls = (
             ("wrong source", {"source": "c" * 40}, "exact tagged source"),
             ("wrong run attempt", {"run_attempt": attempt + 1}, "current workflow run attempt"),
-            ("wrong Deck archive digest", {"deck_digest": "f" * 64}, "owner Deck receipt archive digest"),
+            ("wrong Deck archive digest", {"deck_digest": "f" * 64}, "owner acceptance archive digest"),
             ("missing hardware observation", {"hardware": {"gbc_launch": False}}, "gbc_launch"),
             ("changed global settings", {"hardware": {"global_settings_preserved": False}},
              "global_settings_preserved"),
@@ -775,14 +839,14 @@ def self_test() -> int:
             ("wrong final job source", {"job_source": "c" * 40}, "final qualification job is not bound"),
             ("moved tag", {"moved_tag": True}, "tag moved"),
             ("duplicate release tag", {"duplicate_release_tag": True},
-             "exactly one v0.7.0 release"),
+             "exactly one v0.7.1 release"),
             ("release list draft mismatch", {"listed_draft_mismatch": True},
              "disagree about draft status"),
             ("already published draft", {"already_published": True}, "already public"),
             ("incorrect audio", {"hardware": {"audio_correct": False}}, "audio_correct"),
             ("incorrect sprite rendering", {"hardware": {"sprites_render": False}}, "sprites_render"),
-            ("v0.6.0 receipt", {"receipt_override": {"tag": "v0.6.0"}}, "not bound to the exact v0.7.0 source"),
-            ("v0.6.2 receipt", {"receipt_override": {"tag": "v0.6.2"}}, "not bound to the exact v0.7.0 source"),
+            ("v0.6.0 receipt", {"receipt_override": {"tag": "v0.6.0"}}, "not bound to the exact v0.7.1 source"),
+            ("v0.6.2 receipt", {"receipt_override": {"tag": "v0.6.2"}}, "not bound to the exact v0.7.1 source"),
             ("extra receipt field", {"receipt_override": {"unexpected": True}}, "schema is unexpected"),
             ("previous receipt schema", {"receipt_override": {"schema_version": 1}}, "schema version"),
             *((f"{verdict_job} {defect}", {"platform_defect": (verdict_job, defect)},
@@ -815,7 +879,7 @@ def self_test() -> int:
             ("dispatch release already public", {**dispatch, "already_published": True}, "already public"),
             ("dispatch moved tag", {**dispatch, "moved_tag": True}, "tag moved"),
             ("dispatch receipt digest", {**dispatch, "deck_digest": "f" * 64},
-             "owner Deck receipt archive digest"),
+             "owner acceptance archive digest"),
             ("newer dispatch run", {**dispatch, "newer_dispatch": True},
              "newer completed workflow_dispatch run"),
         )
@@ -858,7 +922,61 @@ def self_test() -> int:
                 and repeated_state["mutations"] == [], "self-test did not refuse a repeated publish")
         checks += 1
 
-    rejected_controls = len(controls) + len(dispatch_controls) + 1
+        def write_waiver(directory: Path, **overrides: Any) -> Path:
+            document = {
+                "schema_version": WAIVER_SCHEMA_VERSION, "kind": WAIVER_KIND,
+                "decision_refs": sorted(WAIVER_DECISION_REFS), "tag": tag,
+                "source_sha": source_sha, "release_id": release_id, "archive": ARCHIVE,
+                "archive_sha256": archive_digest,
+                "rationale": "D-373 supersedes the five-cart spot-check; D-374 ships the fixed release.",
+            }
+            document.update(overrides)
+            path = directory / "private-owner-waiver.json"
+            path.write_text(json.dumps(document))
+            path.chmod(0o600)
+            return path
+
+        def invoke_waiver(directory: Path, *flags: str, waiver_overrides: dict[str, Any] | None = None,
+                          **fixture_kwargs: Any) -> tuple[int, str, dict[str, Any]]:
+            state, _receipt, environment = fixture(directory, **fixture_kwargs)
+            waiver_file = write_waiver(directory, **(waiver_overrides or {}))
+            command = [sys.executable, "-I", "-B", str(Path(__file__).resolve()),
+                       "--source-sha", source_sha, "--release-id", str(release_id),
+                       "--run-id", str(run_id), "--attempt", str(attempt),
+                       "--owner-waiver", str(waiver_file), *flags]
+            result = subprocess.run(command, capture_output=True, check=False, timeout=30, env=environment)
+            live_state = parse_json((directory / "stub-state.json").read_bytes(), "self-test stub state")
+            return result.returncode, (result.stdout + result.stderr).decode("utf-8", errors="replace"), live_state
+
+        waiver_checks = 0
+        status, output, state = invoke_waiver(root / "waiver-positive")
+        require(status == 0 and "read-only" in output and state["mutations"] == [],
+                "self-test waiver read-only draft check failed")
+        waiver_checks += 1
+        status, output, state = invoke_waiver(root / "waiver-publish", "--publish")
+        require(status == 0 and "published and byte-verified" in output
+                and state["mutations"] == [expected_edit] and state["release"]["draft"] is False,
+                "self-test waiver publication did not perform one stub-only edit and read it back")
+        waiver_checks += 1
+        waiver_controls = (
+            ("missing D-374 reference", {"decision_refs": ["DECISIONS.md#D-373"]},
+             "D-373 spot-check waiver and D-374"),
+            ("missing rationale", {"rationale": "  "}, "no recorded rationale"),
+            ("wrong waiver source", {"source_sha": "c" * 40}, "not bound to the exact v0.7.1 source"),
+            ("wrong waiver archive digest", {"archive_sha256": "f" * 64},
+             "owner acceptance archive digest"),
+            ("extra waiver field", {"unexpected": True}, "schema is unexpected"),
+            ("wrong waiver kind", {"kind": "steam-deck-owner-acceptance"}, "kind is not supported"),
+        )
+        for index, (label, overrides, expected) in enumerate(waiver_controls):
+            status, output, state = invoke_waiver(root / f"waiver-negative-{index}",
+                                                  waiver_overrides=overrides)
+            require(status == 1 and expected in output and state["mutations"] == [],
+                    f"self-test did not safely reject {label}: {output.strip()}")
+            waiver_checks += 1
+        checks += waiver_checks
+
+    rejected_controls = len(controls) + len(dispatch_controls) + len(waiver_controls) + 1
     print(f"PASS: promotion stub controls checks={checks} rejected_controls={rejected_controls}")
     return 0
 
