@@ -108,3 +108,4 @@ player_input_rebase_guard
 player_input_mutant_rebase_silent
 player_halt_smoke_vblank
 player_halt_smoke_timer
+player_halt_smoke_variant_old_loop

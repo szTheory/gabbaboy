@@ -63,6 +63,13 @@ function(gbb_player_slots_test_executable target main_source)
   set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
 endfunction()
 
+# HOST-01 negative control (D-09): main.c with the previous stop-reason check, under which every reason other than
+# budget or output-full ends the session.
+set(GBB_PLAYER_OLD_LOOP_MAIN "${CMAKE_CURRENT_BINARY_DIR}/main_old_loop.c")
+gbb_player_mutate_source("${PROJECT_SOURCE_DIR}/src/player/main.c" "${GBB_PLAYER_OLD_LOOP_MAIN}"
+  "switch (result->reason) {"
+  "if (result->reason != GBB_STOP_BUDGET && result->reason != GBB_STOP_OUTPUT_FULL) return true;\n    switch (result->reason) {")
+
 # D-30: the pinned SHA-256 of the 160x144 RGBA buffer the player uploads for colour-attr.gb after
 # 30 frames. The close-out plan re-runs the player suite at the merged head, so a later core
 # change cannot leave this pin stale unnoticed.
@@ -430,16 +437,27 @@ foreach(test_name IN LISTS GABBABOY_PLAYER_EXPECTED_TESTS)
     add_test(NAME ${test_name} COMMAND test_player_continuation ${test_name}
       ${player_continuation_rom}
       ${CMAKE_CURRENT_BINARY_DIR}/${test_name}-data)
-  elseif(test_name MATCHES "^player_halt_smoke_(vblank|timer)$")
+  elseif(test_name MATCHES "^player_halt_smoke_(vblank|timer|variant_old_loop)$")
     # HOST-01: the real player binary on a cart that HALTs every frame, with and without the extra timer
-    # wakes. The script sets the SDL dummy drivers and a private HOME itself and creates no window.
-    if(CMAKE_MATCH_1 STREQUAL "vblank")
-      set(halt_kind halt-vblank)
+    # wakes. The script sets the SDL dummy drivers and a private HOME itself and creates no window. The
+    # variant player carries the old stop-reason check and must quit on both carts.
+    set(halt_case "${CMAKE_MATCH_1}")
+    set(halt_player gabbaboy-player)
+    set(halt_exit 0)
+    if(halt_case STREQUAL "vblank")
+      set(halt_kinds halt-vblank)
+    elseif(halt_case STREQUAL "timer")
+      set(halt_kinds halt-vblank-timer)
     else()
-      set(halt_kind halt-vblank-timer)
+      set(halt_kinds halt-vblank,halt-vblank-timer)
+      set(halt_player gabbaboy-player-playervariant-old-loop)
+      set(halt_exit 1)
+      gbb_player_mutant_binary(${halt_player} "${GBB_PLAYER_OLD_LOOP_MAIN}"
+        "${PROJECT_SOURCE_DIR}/src/player/colour.c")
     endif()
     add_test(NAME ${test_name} COMMAND "${Python3_EXECUTABLE}" -I
-      "${PROJECT_SOURCE_DIR}/tests/scripts/test_player_halt.py" $<TARGET_FILE:gabbaboy-player> ${halt_kind} 0)
+      "${PROJECT_SOURCE_DIR}/tests/scripts/test_player_halt.py"
+      $<TARGET_FILE:${halt_player}> ${halt_kinds} ${halt_exit})
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 300)
   elseif(test_name STREQUAL "player_smoke")
     add_test(NAME player_smoke COMMAND gabbaboy-player --smoke)

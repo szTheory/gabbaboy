@@ -107,6 +107,7 @@ typedef struct {
     bool save_retry_required;
     bool skip_final_save;
     bool transition_was_paused;
+    bool lockup_reported;      /* one diagnostic line per locked CPU; cleared when the guest is reset or replaced */
     /* D-21: only the battery smoke modes can pin the clock, through argv. */
     bool clock_override;
     int64_t clock_override_unix;
@@ -636,6 +637,25 @@ static bool create_video(player *app, bool hidden) {
     return true;
 }
 
+/* The libretro adapter's fatal_reason rule, copied: a pass that returns only part of a frame is normal. The core
+ * returns after each HALT and when a STOP begins, and a locked CPU still consumes its budget. Only a machine that
+ * is in an invalid state, or cannot advance and produced nothing, ends the session. */
+static bool advance_reason_is_fatal(const gbb_run_result *result, size_t frames) {
+    switch (result->reason) {
+    case GBB_STOP_BUDGET:
+    case GBB_STOP_HALTED_IDLE:
+    case GBB_STOP_OUTPUT_FULL:
+    case GBB_STOP_FRAME_COMPLETE:
+    case GBB_STOP_STOPPED:
+    case GBB_STOP_LOCKUP:
+        return false;
+    case GBB_STOP_NO_PROGRESS:
+        return result->consumed_half_dots == 0u && frames == 0u;
+    default:
+        return true;
+    }
+}
+
 static bool advance_to(player *app, uint64_t target_half_dots, bool finish_target) {
     while (app->input.guest_cursor_half_dots < target_half_dots) {
         const uint64_t remaining =
@@ -644,6 +664,7 @@ static bool advance_to(player *app, uint64_t target_half_dots, bool finish_targe
             remaining <= UINT64_MAX - PLAYER_MAX_OPERATION_HALF_DOTS
             ? remaining + PLAYER_MAX_OPERATION_HALF_DOTS : remaining;
         gbb_run_result result;
+        size_t count = 0u;
         if (app->audio != NULL) {
             gbb_audio_frame frames[512];
             unsigned capacity = player_audio_capacity(app->audio);
@@ -652,7 +673,6 @@ static bool advance_to(player *app, uint64_t target_half_dots, bool finish_targe
                 player_audio_note_backpressure(app->audio);
                 return !finish_target;
             }
-            size_t count = 0u;
             result = gbb_run_audio(app->machine, budget, frames, capacity, &count);
             if (count != 0u && !player_audio_submit(app->audio, frames, (unsigned)count)) {
                 fputs("Audio producer capacity changed before publication\n", stderr);
@@ -668,11 +688,16 @@ static bool advance_to(player *app, uint64_t target_half_dots, bool finish_targe
         }
         player_input_reconcile(&app->input,
             app->input.guest_cursor_half_dots + result.consumed_half_dots);
-        if (result.reason != GBB_STOP_BUDGET && result.reason != GBB_STOP_OUTPUT_FULL) {
+        if (advance_reason_is_fatal(&result, count)) {
             fprintf(stderr, "Guest stopped at half-dot %llu (reason %d)\n",
                     (unsigned long long)app->input.guest_cursor_half_dots,
                     (int)result.reason);
             return false;
+        }
+        if (result.reason == GBB_STOP_LOCKUP && !app->lockup_reported) {
+            app->lockup_reported = true;
+            fprintf(stderr, "The game's processor locked up [illegal opcode $%02X at PC $%04X]\n",
+                    (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
         }
         if (result.consumed_half_dots == 0) return !finish_target || result.reason == GBB_STOP_OUTPUT_FULL;
     }
@@ -994,6 +1019,7 @@ static void reset_session(player *app) {
         return;
     }
     const bool audio_cleared = player_audio_clear(app->audio);
+    app->lockup_reported = false;
     app->user_paused = false;
     player_input_reset(&app->input, SDL_GetTicksNS());
     if (!app->window_focused || app->dialog_pending)
@@ -1077,6 +1103,7 @@ static bool replace_session_rom(player *app, const char *path) {
         int release_fd = old_lock_fd;
         player_session_unlock_battery(&release_fd);
     }
+    app->lockup_reported = false;
     app->user_paused = app->transition_was_paused;
     player_input_reset(&app->input, SDL_GetTicksNS());
     if (app->user_paused || !app->window_focused)
@@ -1463,6 +1490,7 @@ static void apply_slot_load(player *app, const player_slot_result *result) {
     /* The slot engine refuses a restored queue too full for the releases (D-24), so a false return is not
      * expected; if it happens, input is already paused and the game stays paused rather than run on. */
     if (!player_input_rebase(&app->input, host_now, &result->clock)) app->user_paused = true;
+    app->lockup_reported = false;
     /* A release the queue cannot take yet stays pending; the main loop retries it every frame. */
     (void)player_input_retry_focus_releases(&app->input, app->machine, host_now);
     (void)player_audio_clear(app->audio);
