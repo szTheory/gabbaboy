@@ -104,9 +104,10 @@ decision that STOP with a held button halts or does nothing, and the timing of t
 Not covered:
 
 - DMG sprite DMA from ROM or cartridge RAM was not changed.
-- The SDL player and the host runner frame loops were not audited for guests that halt the CPU many
-  times per frame. HALT-04 covers the libretro core only, and a reading of the source suggests those
-  loops may not fill a frame. This is tracked as a pending todo in the planning notes.
+- The host runner frame loop was not audited for guests that halt the CPU many times per frame.
+  HALT-04 covers the libretro core only, and a reading of the source suggests that loop may not fill
+  a frame. This is tracked as a pending todo in the planning notes. The SDL player loop, listed here
+  before, has since been fixed (see the v0.8.0 release note above).
 - The invalid-state fatal stop in the libretro adapter has no automated test, because public calls
   cannot reach that state.
 - The owner-game replay of the title-screen stop passed on the libretro adapter (3600 frames, with and
