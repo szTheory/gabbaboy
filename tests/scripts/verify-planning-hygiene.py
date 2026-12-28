@@ -3049,6 +3049,94 @@ def self_test_plan_cap_rev(base: Path, source_repo: Path, source_rev: str | None
         raise SystemExit("planning-hygiene self-test FAIL: v0.6 accepted changed retained v0.4 bytes")
     controls += 1
 
+    # D-13: retention covers every milestone from v0.5 on. A new milestone needs a roadmap heading that names its
+    # exact version and no checker edit; the v0.7 and v0.8 fixtures use the heading shape of the live roadmap. The
+    # patch versions in the phase headings must not count as naming the milestone.
+    def later_heading(version: str) -> str:
+        return f"### \U0001f6a7 {version} Fixture Milestone (Active)"
+
+    def later_roadmap(version: str) -> str:
+        return (
+            f"# Roadmap: fixture\n\n## Phases\n\n{later_heading(version)}\n\n## Phase Details\n\n"
+            "### Phase 41: Play\n**Plan cap**: 12\n\n"
+            f"### Phase 42: Release {version}.0\n**Plan cap**: 12\n\n"
+            "### Phase 43: Sweep\n**Plan cap**: 8\n\n"
+            f"### Phase 44: Qualify {version}.1\n**Plan cap**: 8\n\n## Progress\n"
+        )
+
+    def later_state(version: str, status: str) -> str:
+        return f"---\nmilestone: {version}\nstatus: {status}\n---\n"
+
+    def later_commit(label: str, version: str, status: str, roadmap: str) -> str:
+        retained_git("checkout", "-q", retained_v05_rev)
+        return retained_commit({".planning/ROADMAP.md": roadmap,
+                                ".planning/STATE.md": later_state(version, status)}, label)
+
+    def only_orphan(label: str, revision: str, roadmap: str) -> None:
+        nonlocal controls
+        _, worktree_errors = check_plan_cap(roadmap, retained_repo / PHASES_AT_REV)
+        for where, errors in (("rev", retained_judge(revision)), ("worktree", worktree_errors)):
+            if errors != ["plan-cap-orphan-dir: GB-19-unknown-orphan matches no phase heading"]:
+                raise SystemExit(f"planning-hygiene self-test FAIL: {label} {where} hid an unknown phase orphan: "
+                                 f"{errors}")
+            controls += 1
+
+    later_pass = "plan-cap pass phases=4 plans=0"
+    for version in ("v0.7", "v0.8"):
+        revision = later_commit(f"plan {version}", version, "planning", later_roadmap(version))
+        later_tree = read_rev(retained_repo, revision, retained_baseline_rev)
+        rev_result = check_plan_tree(later_tree[0], later_tree[1], revision, later_tree[2])
+        worktree_result = check_plan_cap(later_roadmap(version), retained_repo / PHASES_AT_REV)
+        if later_tree[3] or rev_result != (later_pass, []) or worktree_result != (later_pass, []):
+            raise SystemExit(f"planning-hygiene self-test FAIL: active {version} retention did not pass: "
+                             f"rev={rev_result} {later_tree[3]} worktree={worktree_result}")
+        controls += 2
+
+    v08_roadmap = later_roadmap("v0.8")
+    v08_heading = later_heading("v0.8")
+    if v08_roadmap.count(v08_heading) != 1:
+        raise SystemExit("planning-hygiene self-test FAIL: the v0.8 heading mutants were not seeded")
+    retained_orphans = [f"plan-cap-orphan-dir: {name} matches no phase heading"
+                        for name in sorted(V04_RETAINED_PHASE_DIRS)]
+    for label, version, status, roadmap in (
+        ("v0.8 with no v0.8 heading", "v0.8", "planning",
+         v08_roadmap.replace(v08_heading, "### Fixture Milestone (Active)")),
+        ("v0.8 with only a fenced v0.8 heading", "v0.8", "planning",
+         v08_roadmap.replace(v08_heading, f"```\n{v08_heading}\n```")),
+        ("v0.4 with its own heading", "v0.4", "planning", later_roadmap("v0.4")),
+        ("abandoned v0.8", "v0.8", "abandoned", v08_roadmap),
+    ):
+        revision = later_commit(label, version, status, roadmap)
+        _, worktree_errors = check_plan_cap(roadmap, retained_repo / PHASES_AT_REV)
+        if retained_judge(revision) != retained_orphans or worktree_errors != retained_orphans:
+            raise SystemExit(f"planning-hygiene self-test FAIL: {label} hid retained paths: "
+                             f"rev={retained_judge(revision)} worktree={worktree_errors}")
+        controls += 1
+
+    active_v08_rev = later_commit("execute v0.8", "v0.8", "executing", v08_roadmap)
+    orphan_files = {f"{PHASES_AT_REV}/GB-19-unknown-orphan/19-01-PLAN.md": PRIMARY_FRONTMATTER_TEXT}
+    only_orphan("active v0.8", retained_commit(orphan_files, "add unknown phase orphan to v0.8"), v08_roadmap)
+
+    collapsed_v08_roadmap = "# Roadmap\n\n## Milestones\n\n- v0.8 complete and archived.\n"
+    retained_git("checkout", "-q", active_v08_rev)
+    completed_v08_rev = retained_commit({
+        ".planning/ROADMAP.md": collapsed_v08_roadmap,
+        ".planning/STATE.md": later_state("v0.8", "completed"),
+    }, "complete and archive v0.8 while retaining D-295 v0.4 paths")
+    completed_worktree = check_plan_cap(collapsed_v08_roadmap, retained_repo / PHASES_AT_REV)
+    completed_revision = completed_rev_result(completed_v08_rev)
+    if completed_worktree != (COMPLETED_V05_PASS, []) or completed_revision != (COMPLETED_V05_PASS, []):
+        raise SystemExit("planning-hygiene self-test FAIL: completed v0.8 retention did not pass: "
+                         f"worktree={completed_worktree} rev={completed_revision}")
+    controls += 2
+    completed_v08_orphan_rev = retained_commit(orphan_files, "add unknown phase orphan to completed v0.8")
+    _, worktree_errors = check_plan_cap(collapsed_v08_roadmap, retained_repo / PHASES_AT_REV)
+    for where, errors in (("rev", completed_rev_result(completed_v08_orphan_rev)[1]), ("worktree", worktree_errors)):
+        if errors != ["plan-cap-orphan-dir: GB-19-unknown-orphan matches no phase heading"]:
+            raise SystemExit(f"planning-hygiene self-test FAIL: completed v0.8 {where} hid an unknown phase orphan: "
+                             f"{errors}")
+        controls += 1
+
     def d205_cli(rev: str, expected: str | None, label: str, exact_expected_code: bool = False) -> None:
         nonlocal controls
         output, errors = io.StringIO(), io.StringIO()
