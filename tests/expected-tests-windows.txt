@@ -1751,6 +1751,8 @@ state_boundary_controls
 state_canonical
 state_codec_matrix
 state_codec_mutant_controls
+state_doc_behaviour_version
+state_doc_behaviour_version_selftest
 state_fetch_forks
 state_fetch_omission_controls
 state_fetch_tracer

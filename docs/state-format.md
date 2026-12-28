@@ -25,7 +25,7 @@ signed. The header is exactly 64 bytes:
 | 8 | 2 | Release major | Exact `PROJECT_VERSION` major |
 | 10 | 2 | Release minor | Exact `PROJECT_VERSION` minor |
 | 12 | 2 | Release patch | Exact `PROJECT_VERSION` patch |
-| 14 | 2 | Behavior version | `9` |
+| 14 | 2 | Behavior version | `11` |
 | 16 | 1 | Profile | Exact destination profile |
 | 17 | 1 | Execution mode | Exact destination mode |
 | 18 | 2 | Reserved flags | Both bytes zero |
@@ -38,10 +38,10 @@ Each release component must be a nonnegative decimal integer no greater than
 65535. CMake rejects a version that does not have exactly three components or
 that exceeds the wire range. A state can load only with the same release
 triplet, behavior and format versions, profile, execution mode, and ROM digest.
-The adopted native contract is 2/2: format 1/behavior 1, 1/2, and 2/1 states
-are rejected as unsupported before their body is parsed or applied. There is no
-version-1 migration path. This compatibility break does not change battery
-save data.
+The current format and behavior versions are the ones in the table above;
+format 1/behavior 1, 1/2, and 2/1 states are rejected as unsupported before
+their body is parsed or applied. There is no version-1 migration path. This
+compatibility break does not change battery save data.
 The digest is an identity check, not authentication. Builds with the same
 release triplet are qualified together by the project; an unreleased or
 locally modified build has no cross-build compatibility promise unless it
@@ -441,7 +441,7 @@ Each decoded value must fit its descriptor's 1-, 2-, 4-, or 8-byte little-endian
 
 The full-ring progress assertion deliberately seeds a bounded internal stress state; it is a software control for backpressure and wraparound, not a guest-reachable or hardware-observed condition. Public guest-driven pixel and lifecycle controls separately cover fine-scroll startup, LCD restart, line transfer startup, and repeated reset.
 
-Cross-field validation is read-only and runs before apply. It binds mapper registers to immutable ROM-derived capabilities; keeps the visible DIV byte equal to the high byte of the divider counter and timer signal equal to its selected divider tap; requires pending timer reloads to have a remaining countdown and completed reloads to have none; binds internal serial clocks to an active transfer and a 1..512 edge countdown; requires an active OAM DMA to have an index below 160; requires active/pending HDMA to have nonzero blocks, aligned cursors, a destination span inside VRAM, and mutually exclusive active/pending state; and checks selected-object masks, input queue order, zeroed unused slots, DMG fetch-stage/address relationships, and zero inactive fetch latches in legacy profiles. A rejected state leaves the receiving instance untouched. Accepted bytes are applied without allocation, ROM hashing, or repair/normalization.
+Cross-field validation is read-only and runs before apply. It binds mapper registers to immutable ROM-derived capabilities; keeps the visible DIV byte equal to the high byte of the divider counter and timer signal equal to its selected divider tap; requires pending timer reloads to have a remaining countdown and completed reloads to have none; binds internal serial clocks to an active transfer and a 1..512 edge countdown; requires an active OAM DMA to have an index below 160, and above 0 once it blocks the CPU; requires active/pending HDMA to have nonzero blocks, aligned cursors, a destination span inside VRAM, and mutually exclusive active/pending state; and checks selected-object masks, input queue order, zeroed unused slots, DMG fetch-stage/address relationships, and zero inactive fetch latches in legacy profiles. A rejected state leaves the receiving instance untouched. Accepted bytes are applied without allocation, ROM hashing, or repair/normalization.
 
 ## Validation and mutation behavior
 
@@ -607,3 +607,14 @@ Release 0.7.1 advances the release token and keeps format version 2 and behavior
 version 10. Native states load in the exact release and game that wrote them, so
 states from v0.7.0 are refused. Battery saves keep their existing persistence
 format and carry over.
+
+The CGB OAM DMA bus correction advances the behavior version from 10 to 11 and
+keeps format version 2. On the CGB profile, in CGB and DMG-compatibility modes,
+an OAM DMA now conflicts only with the bus it reads from, so code that keeps
+running during a transfer reads the other buses normally and the same execution
+can serialize different state. State validation also refuses an active transfer
+that blocks the CPU with `dma_index` 0: a blocked CPU reads the byte copied last,
+and no byte has been copied. The `behavior-11-cgb-oam-dma-buses` disposition
+records the regenerated goldens. Format 2/behavior 10 states are refused as
+unsupported before their body is parsed or applied. Battery saves remain the
+cross-version persistence path.
