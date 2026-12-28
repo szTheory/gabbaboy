@@ -18,6 +18,14 @@ the versioned ledger and [CGB profile guide](../cgb-profile.md).
 
 Optional Mealybug CGB-C cases are `not-run:rights-gate-G1`, informational only, and outside the CGB-E denominator. Physical CGB-E remains UNKNOWN/POLICY.
 
+## v0.8.0 release note
+
+Earlier Mac players quit on games that HALT every frame, printing a "Guest stopped" line: the
+player ended the session on any stop other than a spent time budget or a full audio buffer. This is
+fixed. The player now keeps running through HALT, STOP and a locked-up processor, by the same rule
+as the libretro core. The checks use authored test cartridges and make no claim about any
+particular game.
+
 ## Phase 21 — native-CGB harness and game-candidate outcome
 
 No CGB game-level evidence exists. The original native-CGB harness passed on the CGB-CPU-E

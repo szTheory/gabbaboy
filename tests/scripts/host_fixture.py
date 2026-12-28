@@ -6,19 +6,21 @@ imports):
     spec = importlib.util.spec_from_file_location("host_fixture", Path(__file__).with_name("host_fixture.py"))
 
 Every ROM is generated here from a few bytes of hand-assembled Game Boy code, so no third-party
-image is involved and nothing binary is committed.
+image is involved and nothing binary is committed. A build step that needs one ROM on disk runs
+`python3 -I host_fixture.py <kind> <cart-type> <ram-code> <out>`.
 """
 from __future__ import annotations
 
 import os
 import signal
 import subprocess
+import sys
 
 if not __debug__:  # the harnesses check explicitly, never with assert, but -O is refused anyway
     raise SystemExit("host_fixture refuses to run under python -O")
 
 KINDS = ("counter", "write5a", "idle", "spin-increment", "illegal-opcode",
-         "halt-vblank", "halt-vblank-timer")
+         "halt-vblank", "halt-vblank-timer", "stop")
 
 # Hand-assembled SM83 programs placed at $0150. Each enables cartridge RAM
 # (ld a,$0A; ld ($0000),a); unless noted it ends in a one-instruction spin (jr -2).
@@ -62,6 +64,8 @@ _PROGRAMS = {
     "halt-vblank": _halt_loop(0x00, 0x01),
     # About eighteen HALTs per frame: the timer (TAC $05) also wakes the CPU.
     "halt-vblank-timer": _halt_loop(0x05, 0x05),
+    # ld a,$5A; ld ($A000),a; stop. No button is held, so the machine stays stopped.
+    "stop": _ENABLE_RAM + bytes([0x3E, 0x5A, 0xEA, 0x00, 0xA0, 0x10, 0x00]) + _SPIN,
 }
 
 # Both HALT guests count VBlanks in the little-endian word at $A000/$A001, so cartridge RAM shows
@@ -130,3 +134,16 @@ def run_runner(runner: str, args: list[str], cwd: str, timeout: float) -> tuple[
         process.communicate()
         raise TimeoutError(f"runner exceeded {timeout} s") from error
     return process.returncode, stdout, stderr
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 5:
+        print("usage: host_fixture.py <kind> <cart-type> <ram-code> <out>", file=sys.stderr)
+        return 2
+    with open(argv[4], "wb") as handle:
+        handle.write(build_rom(argv[1], int(argv[2], 0), int(argv[3], 0)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
