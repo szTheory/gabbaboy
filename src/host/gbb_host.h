@@ -17,7 +17,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* One host frame is one fixed gbb_run step (D-03): 70,224 dots at two half-dots each. */
+/* One host frame is 70,224 dots at two half-dots each (D-03). A gbb_run call returns at every HALT, so the
+ * runner calls again until the frame is consumed and repays any overshoot in the next one (D-08). */
 #define GBB_HOST_FRAME_HALF_DOTS UINT64_C(140448)
 /* The same frame in nanoseconds for paced mode: 140,448 half-dots at 8,388,608 half-dots per second is
  * 16,742,706.05 ns, truncated. Batch mode (--frames) is unpaced. */

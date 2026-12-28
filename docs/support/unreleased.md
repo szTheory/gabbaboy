@@ -26,6 +26,12 @@ fixed. The player now keeps running through HALT, STOP and a locked-up processor
 as the libretro core. The checks use authored test cartridges and make no claim about any
 particular game.
 
+The host runner had a related fault: it made one core run call per frame, so a game that halts the
+CPU many times per frame got far less guest time than the frames it was asked for. It now runs whole
+frames. A locked-up game also no longer makes the runner exit with code 1. A lockup is not a core stop:
+the runner prints one `gbb-host: lockup` line and runs the requested frames. Scripts that relied on
+exit code 1 for a locked game must read that line.
+
 ## Phase 21 — native-CGB harness and game-candidate outcome
 
 No CGB game-level evidence exists. The original native-CGB harness passed on the CGB-CPU-E
@@ -104,10 +110,6 @@ decision that STOP with a held button halts or does nothing, and the timing of t
 Not covered:
 
 - DMG sprite DMA from ROM or cartridge RAM was not changed.
-- The host runner frame loop was not audited for guests that halt the CPU many times per frame.
-  HALT-04 covers the libretro core only, and a reading of the source suggests that loop may not fill
-  a frame. This is tracked as a pending todo in the planning notes. The SDL player loop, listed here
-  before, has since been fixed (see the v0.8.0 release note above).
 - The invalid-state fatal stop in the libretro adapter has no automated test, because public calls
   cannot reach that state.
 - The owner-game replay of the title-screen stop passed on the libretro adapter (3600 frames, with and

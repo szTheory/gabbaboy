@@ -291,11 +291,22 @@ gbb_error gbb_copy_frame(const gbb_instance *instance, uint8_t *pixels,
  * consumes budget across calls and returns GBB_STOP_BUDGET with progress,
  * never GBB_STOP_STOPPED or GBB_STOP_HALTED_IDLE. A budget below one instruction
  * or one stall M-cycle returns GBB_STOP_BUDGET with consumed_half_dots zero.
- * GBB_STOP_HALTED_IDLE means the run has
- * consumed eligible idle ticks and the CPU remains halted; GBB_STOP_STOPPED
- * means STOP is waiting for a modeled wake event; a button press on a
- * selected joypad line also wakes it, and STOP executed while a selected
- * button is held does not stop. GBB_STOP_LOCKUP is persistent: after an
+ *
+ * One call is not one frame. A call returns as soon as HALT retires, usually
+ * with most of the budget unconsumed. A later call consumes idle ticks while
+ * the CPU is halted and, after the wake, runs on until HALT retires again or
+ * the budget ends. A host advances a frame by calling again until the frame
+ * budget is consumed. A remainder too small for the next operation is never
+ * consumed, so that loop must also end when calls consume nothing.
+ * GBB_STOP_HALTED_IDLE therefore means only that the CPU is halted: HALT has
+ * just retired, or the budget ran out while the CPU was idle. A call also
+ * returns as soon as STOP retires; GBB_STOP_STOPPED means STOP is waiting for
+ * a modeled wake event. A button press on a selected joypad line also wakes
+ * it, and STOP executed while a selected button is held does not stop.
+ * GBB_STOP_HALTED_IDLE, GBB_STOP_STOPPED and GBB_STOP_LOCKUP are states of a
+ * running guest, not reasons to end a session.
+ *
+ * GBB_STOP_LOCKUP is persistent: after an
  * illegal opcode the CPU never resumes and no interrupt wakes it, but later
  * runs still advance time, picture, sound and timers and consume the budget
  * to within one machine cycle. A positive STOP wait can
