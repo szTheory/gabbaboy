@@ -430,6 +430,17 @@ foreach(test_name IN LISTS GABBABOY_PLAYER_EXPECTED_TESTS)
     add_test(NAME ${test_name} COMMAND test_player_continuation ${test_name}
       ${player_continuation_rom}
       ${CMAKE_CURRENT_BINARY_DIR}/${test_name}-data)
+  elseif(test_name MATCHES "^player_halt_smoke_(vblank|timer)$")
+    # HOST-01: the real player binary on a cart that HALTs every frame, with and without the extra timer
+    # wakes. The script sets the SDL dummy drivers and a private HOME itself and creates no window.
+    if(CMAKE_MATCH_1 STREQUAL "vblank")
+      set(halt_kind halt-vblank)
+    else()
+      set(halt_kind halt-vblank-timer)
+    endif()
+    add_test(NAME ${test_name} COMMAND "${Python3_EXECUTABLE}" -I
+      "${PROJECT_SOURCE_DIR}/tests/scripts/test_player_halt.py" $<TARGET_FILE:gabbaboy-player> ${halt_kind} 0)
+    set_tests_properties(${test_name} PROPERTIES TIMEOUT 300)
   elseif(test_name STREQUAL "player_smoke")
     add_test(NAME player_smoke COMMAND gabbaboy-player --smoke)
     set(player_smoke_home "${CMAKE_CURRENT_BINARY_DIR}/player-smoke-home")
