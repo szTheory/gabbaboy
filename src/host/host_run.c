@@ -295,6 +295,70 @@ static void (*g_after_ready_hook)(void);
 void host_run_test_set_after_ready_hook(void (*hook)(void)) { g_after_ready_hook = hook; }
 #endif
 
+/* ---- One frame of guest time (D-08) --------------------------------------------------------- */
+
+/* CALL, the longest SM83 instruction, takes six machine cycles of 8 half-dots: the same value as
+ * LONGEST_STEP_TICKS in src/libretro/adapter.c. */
+#define HOST_LONGEST_STEP INT64_C(48)
+
+typedef struct {
+    int64_t frame_debt;   /* carried into the next frame's target; negative repays an overshoot */
+    bool lockup_reported; /* one line per run: the runner never resets the guest */
+    int stop_reason;      /* the fatal reason that ended the run */
+} host_timeline;
+
+/* The libretro adapter's fatal_reason rule, copied as the SDL player copies it. A pass that returns only
+ * part of a frame is normal: the core returns after each HALT and when a STOP begins, and a locked CPU
+ * still consumes its budget. Only a machine that is in an invalid state, or cannot advance, ends the run.
+ * The runner takes no audio, so "cannot advance" is a no-progress pass that consumed nothing. */
+static bool run_reason_is_fatal(const gbb_run_result *result) {
+    switch (result->reason) {
+    case GBB_STOP_BUDGET:
+    case GBB_STOP_HALTED_IDLE:
+    case GBB_STOP_OUTPUT_FULL:
+    case GBB_STOP_FRAME_COMPLETE:
+    case GBB_STOP_STOPPED:
+        return false;
+    case GBB_STOP_LOCKUP:
+        return false; /* a locked CPU still consumes its budget, so the run goes on */
+    case GBB_STOP_NO_PROGRESS:
+        return result->consumed_half_dots == 0u;
+    default:
+        return true;
+    }
+}
+
+/* Runs one frame of guest time, as the adapter's run_frame() does: call until the budget is consumed, and
+ * give up after two passes in a row that consume nothing. The budget holds one longest instruction of
+ * slack so the instruction that crosses the frame boundary runs; the next frame repays the overshoot.
+ * Returns false on a fatal stop reason, with timeline->stop_reason set. */
+static bool run_frame(gbb_instance *machine, uint64_t frame_half_dots, host_timeline *timeline) {
+    const int64_t target = (int64_t)frame_half_dots + timeline->frame_debt;
+    const uint64_t budget = (uint64_t)(target + HOST_LONGEST_STEP);
+    uint64_t used = 0u;
+    unsigned idle_passes = 0u;
+    while (used < budget && idle_passes < 2u) { /* a HALT ends a call early, so one call is not a frame */
+        const gbb_run_result result = gbb_run(machine, budget - used, NULL, 0u);
+        used += result.consumed_half_dots;
+        idle_passes = result.consumed_half_dots == 0u ? idle_passes + 1u : 0u;
+        if (result.reason == GBB_STOP_LOCKUP && !timeline->lockup_reported) {
+            timeline->lockup_reported = true;
+            (void)fprintf(stderr, "gbb-host: lockup opcode=0x%02X pc=0x%04X\n",
+                          (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+        }
+        if (run_reason_is_fatal(&result)) {
+            timeline->stop_reason = (int)result.reason;
+            return false;
+        }
+    }
+    /* A shortfall larger than one instruction is dropped; a larger overshoot is clamped. */
+    const int64_t left = target - (int64_t)used;
+    if (left < -HOST_LONGEST_STEP) timeline->frame_debt = -HOST_LONGEST_STEP;
+    else if (left > HOST_LONGEST_STEP) timeline->frame_debt = 0;
+    else timeline->frame_debt = left;
+    return true;
+}
+
 /* ---- The run ------------------------------------------------------------------------------- */
 
 typedef struct {
@@ -433,21 +497,14 @@ static int run_host(const host_args *args, const char *stem) {
     const uint64_t limit = args->has_frames ? (uint64_t)args->frames : UINT64_MAX;
     host_pacer pacer;
     pacer_start(&pacer);
+    host_timeline timeline = {0, false, 0};
     uint64_t frame = 0u;
     bool core_stop = false;
     bool pacing_failed = false;
-    int stop_reason = 0;
     /* A signal that arrived during start-up stops the run before the first frame (D-14). */
     int stop_signal = host_signal_stop_requested();
     while (stop_signal == 0 && frame < limit) {
-        const gbb_run_result result = gbb_run(state.machine, GBB_HOST_FRAME_HALF_DOTS, NULL, 0u);
-        /* An idle HALT and STOP are normal frames of a quiet guest, not failures. */
-        if (result.reason != GBB_STOP_BUDGET && result.reason != GBB_STOP_HALTED_IDLE &&
-            result.reason != GBB_STOP_STOPPED) {
-            core_stop = true;
-            stop_reason = (int)result.reason;
-            break;
-        }
+        if (!run_frame(state.machine, GBB_HOST_FRAME_HALF_DOTS, &timeline)) { core_stop = true; break; }
         ++frame;
         if (battery && gbb_battery_generation(state.machine, &generation) == GBB_OK) {
             const host_cadence_action action = host_cadence_step(&cadence, frame, generation);
@@ -496,7 +553,7 @@ static int run_host(const host_args *args, const char *stem) {
     if (core_stop) {
         (void)fprintf(stderr,
                       "gbb-host: exit status=failure reason=core-stop stop=%d stopped_at_frame=%llu flush=%s\n",
-                      stop_reason, (unsigned long long)frame, flush);
+                      timeline.stop_reason, (unsigned long long)frame, flush);
         exit_code = GBB_HOST_EXIT_FAILURE;
     } else if (pacing_failed) {
         /* The final flush above still ran, so the frames that did run are kept. */

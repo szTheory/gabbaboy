@@ -2191,3 +2191,4 @@ banking_mutant_dma_blanket_cgb_control
 host_halt_frames_vblank
 host_halt_frames_timer
 host_halt_lockup_continues
+host_halt_frames_old_loop_variant
