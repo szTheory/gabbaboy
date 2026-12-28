@@ -2188,3 +2188,6 @@ cram_raster_lock_removed_control
 banking_cgb_dma_wait_loop
 banking_mutant_dma_blanket_cgb
 banking_mutant_dma_blanket_cgb_control
+host_halt_frames_vblank
+host_halt_frames_timer
+host_halt_lockup_continues

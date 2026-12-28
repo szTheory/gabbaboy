@@ -453,6 +453,23 @@ if(NOT WIN32)
   # D-160 reserves every CTest slot for this process storm after measured full-suite contention.
   set_tests_properties(host_exit_crash_storm PROPERTIES PROCESSORS 4)
 
+  # ---- HOST-02 / D-08: the runner consumes whole frames of guest time (POSIX-only, as host mode is) --------
+  # The HALT carts count VBlanks in cartridge RAM, so a frame cut short at a HALT shows in the saved file.
+  set(GBB_HOST_HALT_HARNESS "${PROJECT_SOURCE_DIR}/tests/scripts/test_host_halt.py")
+  function(gbb_add_host_halt_test name scenario)
+    add_test(NAME ${name}
+      COMMAND "${Python3_EXECUTABLE}" -I "${GBB_HOST_HALT_HARNESS}"
+        --runner $<TARGET_FILE:gabbaboy-runner>
+        --work "${PROJECT_BINARY_DIR}/host-halt/${name}"
+        --scenario ${scenario})
+    set_tests_properties(${name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "host-halt scenario=${scenario} pass")
+  endfunction()
+
+  gbb_add_host_halt_test(host_halt_frames_vblank frames-vblank)
+  gbb_add_host_halt_test(host_halt_frames_timer frames-timer)
+  gbb_add_host_halt_test(host_halt_lockup_continues lockup-continues)
+
   # ---- D-13/D-15 below the process: dispositions, the exit table and the stop before the first frame ----
   # test_host_run needs sigaction, sigprocmask, dup2 and mkdtemp, so (B-3) it exists only on POSIX. It links
   # the test twin of the host library because the after-ready hook is compiled only there.
