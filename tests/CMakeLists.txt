@@ -6193,6 +6193,9 @@ gbb_state_refusal_mutant(save_tail_write
   [=[state_put_u32(header + 60u, crc);
     out_bytes[total_size] = 0u;
     return GBB_OK;]=])
+gbb_state_refusal_mutant(dma_blocked_index_zero
+  [=[if (dma_active != 0u && dma_cpu_blocked != 0u && dma_index == 0u) return 0;]=]
+  [=[(void)dma_cpu_blocked; /* mutant: blocked transfer at index 0 accepted */]=])
 
 # Allocation/hash instrumentation includes the production core with allocator
 # wrappers and the private SHA call counter. The contract CTest validates every

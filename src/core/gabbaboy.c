@@ -5368,7 +5368,7 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t hdma_phase = 0u, hdma_source = 0u, hdma_destination = 0u;
     uint64_t svbk = 0u, wram_bank = 0u, vram_bank = 0u, key1_armed = 0u;
     uint64_t double_speed = 0u, cpu_stall = 0u, cpu_stall_time = 0u, switch_pending = 0u;
-    uint64_t dma_active = 0u;
+    uint64_t dma_active = 0u, dma_cpu_blocked = 0u;
 #define STATE_RELATION_READ(path, target) \
     if (!state_source_raw(instance, body, body_size, (path), 0u, &(target))) return 0
     STATE_RELATION_READ("ppu_objects_stalled", ppu_stalled);
@@ -5420,6 +5420,7 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("cpu_stall_half_dots", cpu_stall_time);
     STATE_RELATION_READ("stop_switch_pending", switch_pending);
     STATE_RELATION_READ("dma_active", dma_active);
+    STATE_RELATION_READ("dma_cpu_blocked", dma_cpu_blocked);
     uint64_t object_stage = 0u, object_slot = 0u, object_row = 0u;
     uint64_t object_tile = 0u, object_low_address = 0u, object_low_data = 0u;
     uint64_t object_high_address = 0u, object_high_data = 0u;
@@ -5612,6 +5613,9 @@ static int state_validate_relations(const gbb_instance *instance,
     }
     /* OAM DMA writes oam[dma_index] on its next byte tick; 160 is the finished value. */
     if (dma_active != 0u && dma_index >= GBB_OAM_BYTES) return 0;
+    /* A blocked CPU reads oam[dma_index - 1]. dma_start clears the flag with the index, and the
+     * first blocked tick increments the index in the same step. */
+    if (dma_active != 0u && dma_cpu_blocked != 0u && dma_index == 0u) return 0;
     static const uint8_t timer_taps[4] = {9u, 3u, 5u, 7u};
     const uint64_t expected_timer_signal = (tac & 4u) != 0u
         ? ((divider_counter >> timer_taps[tac & 3u]) & 1u) : 0u;
