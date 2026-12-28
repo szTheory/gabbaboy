@@ -2096,6 +2096,22 @@ static int test_dma_state_relation(gbb_instance *target, const uint8_t *saved, s
     if (!test_load_accepts_mutations(target, saved, size, finished, 2u) ||
         !test_load_accepts_mutations(target, saved, size, last_byte, 2u)) return 0;
 
+    /* A blocked CPU reads oam[dma_index - 1]. dma_start clears the blocked flag with the index,
+     * and the first blocked tick increments the index in the same step, so {blocked, index 0}
+     * cannot be reached (Phase 41 D-05). Its legal neighbours must still load. */
+    const test_state_edit blocked_before_first_byte[] = {
+        {"dma_active", 0u, 1u}, {"dma_cpu_blocked", 0u, 1u}, {"dma_index", 0u, 0u}
+    };
+    const test_state_edit just_started[] = {
+        {"dma_active", 0u, 1u}, {"dma_cpu_blocked", 0u, 0u}, {"dma_index", 0u, 0u}
+    };
+    const test_state_edit first_byte_copied[] = {
+        {"dma_active", 0u, 1u}, {"dma_cpu_blocked", 0u, 1u}, {"dma_index", 0u, 1u}
+    };
+    if (!test_load_rejects_mutations(target, saved, size, blocked_before_first_byte, 3u) ||
+        !test_load_accepts_mutations(target, saved, size, just_started, 3u) ||
+        !test_load_accepts_mutations(target, saved, size, first_byte_copied, 3u)) return 0;
+
     /* The tick also refuses to index past OAM if an unvalidated caller (a white-box
      * test or a future decoder bug) ever presents {active, index >= 160}: it ends the
      * transfer without writing. Without the guard this writes oam[160..255], which is
