@@ -14,10 +14,11 @@ error-code prefixes, so a control can pin the failure class instead of "some err
       are read from that full commit id with git, never from the working tree (a symbolic revision is refused).
       At an explicitly completed milestone with no active requirements or phase records, the matching
       archived roadmap and plan tree are read from the same commit; incomplete live roadmaps still fail.
-      While v0.5 or v0.6 is active, the six D-295-retained v0.4 directories are validated against their
-      own archive and do not count against the active caps.
-      Once v0.5 is completed and archived with no active Phase Details, the live phase tree must be
-      exactly the six D-295-retained v0.4 directories with their pinned baseline bytes; any other
+      While a milestone from v0.5 on is active and a ROADMAP heading names its exact version, the six
+      D-295-retained v0.4 directories are validated against their own archive and do not count against
+      the active caps.
+      Once such a milestone is completed and archived with no active Phase Details, the live phase tree
+      must be exactly the six D-295-retained v0.4 directories with their pinned baseline bytes; any other
       directory is still plan-cap-orphan-dir and a missing or changed retained path still fails.
       The phases directory is an argument: no default path. Prints "plan-cap pass phases=N plans=M".
   --check lessons-ids --lessons PATH
@@ -1898,58 +1899,43 @@ def has_exact_decision(decisions_text: str | None, heading: str, expected_body: 
     return body == expected_body
 
 
-def is_active_v05_milestone(roadmap: str, state_text: str) -> bool:
-    """Recognize only the active v0.5 roadmap/state pair that D-295 covers."""
+def retaining_milestone(state_text: str) -> tuple[str, str] | None:
+    """(version, status) when STATE names one milestone from v0.5 on, where D-295 started, and one status."""
     match = GAP_FRONTMATTER.match(state_text)
     if match is None:
-        return False
-    fields = match.group(1)
-    milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
-    statuses = re.findall(r"^status: ([a-z_]+)$", fields, re.MULTILINE)
-    return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in {
-        "planning", "in_progress", "executing", "paused", "blocked"
-    } and "## v0.5 — DMG PPU Timing" in markdown_source_lines(roadmap)
-
-
-def is_active_v06_milestone(roadmap: str, state_text: str) -> bool:
-    """Recognize the active v0.6 roadmap/state pair, which still retains the D-295 v0.4 directories."""
-    match = GAP_FRONTMATTER.match(state_text)
-    if match is None:
-        return False
-    fields = match.group(1)
-    milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
-    statuses = re.findall(r"^status: ([a-z_]+)$", fields, re.MULTILINE)
-    return milestones == ["v0.6"] and len(statuses) == 1 and statuses[0] in {
-        "planning", "discussing", "in_progress", "executing", "verifying", "paused", "blocked"
-    } and "## v0.6 — Steam Deck Libretro" in markdown_source_lines(roadmap)
-
-
-def retains_v04_directories(roadmap: str, state_text: str) -> bool:
-    """An active milestone whose plan cap excludes the exact retained v0.4 directories."""
-    return is_active_v05_milestone(roadmap, state_text) or is_active_v06_milestone(roadmap, state_text)
-
-
-def is_completed_v05_milestone(state_text: str) -> bool:
-    """Recognize only the completed v0.5 state whose roadmap no longer lists active phases."""
-    match = GAP_FRONTMATTER.match(state_text)
-    if match is None:
-        return False
+        return None
     fields = match.group(1)
     milestones = re.findall(r"^milestone: (v[0-9]+\.[0-9]+)$", fields, re.MULTILINE)
     statuses = re.findall(r"^status: (.+?)\s*$", fields, re.MULTILINE)
-    # "Awaiting next milestone" is the exact status the native milestone-complete
-    # transition writes after archiving; the other two are the documented
-    # completed-and-archived spellings. No other value is accepted here.
-    completed_statuses = {"completed", "milestone_completed", "Awaiting next milestone"}
-    return milestones == ["v0.5"] and len(statuses) == 1 and statuses[0] in completed_statuses
+    if len(milestones) != 1 or len(statuses) != 1:
+        return None
+    if tuple(int(part) for part in milestones[0][1:].split(".")) < (0, 5):
+        return None
+    return milestones[0], statuses[0]
+
+
+def retains_v04_directories(roadmap: str, state_text: str) -> bool:
+    """An active milestone, named by a roadmap heading, whose plan cap excludes the exact retained v0.4 directories."""
+    found = retaining_milestone(state_text)
+    if found is None or found[1] not in {
+            "planning", "discussing", "in_progress", "executing", "verifying", "paused", "blocked"}:
+        return False
+    # The exact version: a patch release such as v0.8.0 in a phase title does not name milestone v0.8.
+    named = re.compile(r" {0,3}#{1,6}[ \t].*(?<![\w.])" + re.escape(found[0]) + r"(?!\.?\w)")
+    return any(line is not None and named.match(line) for line in visible_markdown_lines(roadmap))
 
 
 COMPLETED_V05_PASS = "plan-cap pass phases=0 plans=0 completed-v05-retained-v04"
 
 
-def is_completed_v05_archived(roadmap: str, state_text: str) -> bool:
-    """The completed-and-archived v0.5 state D-345 covers: no active Phase Details remain."""
-    return is_completed_v05_milestone(state_text) and phase_details(roadmap) is None
+def is_completed_archived(roadmap: str, state_text: str) -> bool:
+    """A completed-and-archived milestone from v0.5 on (D-345): no active Phase Details remain."""
+    found = retaining_milestone(state_text)
+    # "Awaiting next milestone" is the exact status the native milestone-complete
+    # transition writes after archiving; the other two are the documented
+    # completed-and-archived spellings. No other value is accepted here.
+    return (found is not None and found[1] in {"completed", "milestone_completed", "Awaiting next milestone"}
+            and phase_details(roadmap) is None)
 
 
 def completed_v05_retained_result(active_tree: PlanTree,
@@ -2007,7 +1993,7 @@ def validate_preserved_v04_revision(repo: Path, rev: str, tree: PlanTree,
                                     decisions_text: str | None,
                                     baseline_rev: str = V04_RETAINED_BASE_REV
                                     ) -> tuple[PlanTree, list[str]]:
-    """Separate only D-295's exact retained v0.4 directories from the active v0.5 or v0.6 plan cap."""
+    """Separate only D-295's exact retained v0.4 directories from a later milestone's plan cap."""
     errors: list[str] = []
     retained_dirs = frozenset(name for name in tree if name in V04_RETAINED_PHASE_DIRS)
     if retained_dirs != V04_RETAINED_PHASE_DIRS:
@@ -2087,7 +2073,7 @@ def check_plan_cap(roadmap: str, phases_dir: Path,
     state_path = phases_dir.parent / "STATE.md"
     if tree is not None and state_path.is_file():
         state_text = state_path.read_text(encoding="utf-8")
-        if is_completed_v05_archived(roadmap, state_text):
+        if is_completed_archived(roadmap, state_text):
             decisions_path = phases_dir.parent / "context" / "DECISIONS.md"
             if decisions_text is None and decisions_path.is_file():
                 decisions_text = decisions_path.read_text(encoding="utf-8")
@@ -5124,7 +5110,7 @@ def main(argv: list[str] | None = None) -> int:
                 state = git_run(Path(args.repo), "show", f"{args.rev}:.planning/STATE.md")
                 state_text_at_rev = (state.stdout.decode("utf-8", errors="strict")
                                      if state.returncode == 0 else "")
-                if is_completed_v05_archived(roadmap_text_at_rev, state_text_at_rev):
+                if is_completed_archived(roadmap_text_at_rev, state_text_at_rev):
                     summary, errors = check_completed_v05_plan_cap_revision(
                         Path(args.repo), args.rev, tree, decisions)
                 else:
