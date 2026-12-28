@@ -230,8 +230,15 @@ def read_pinned_workload(repo, rev):
         require(path and not path.startswith("/") and ".." not in Path(path).parts,
                 "source-identity", f"unsafe source path: {path!r}")
         blob = git_output(repo, "rev-parse", "--verify", f"{rev}:{path}").decode().strip()
-        require(re.fullmatch(r"[0-9a-f]{40,64}", source_blobs[path] or "") is not None and
-                blob == source_blobs[path], "source-identity", f"source blob changed: {path}")
+        pinned = source_blobs[path]
+        require(re.fullmatch(r"[0-9a-f]{40,64}", pinned or "") is not None and blob == pinned,
+                "source-identity",
+                f"source blob changed: {path}\n"
+                f"  expected (source_blobs): {pinned}\n"
+                f"  actual at {rev}: {blob}\n"
+                f"  fix: put the output of `git hash-object {path}` into source_blobs in "
+                "tests/data/ppu-cost-workload.json, commit, then re-run `cmake --preset phase1` "
+                "(the test revision is bound at configure time)")
         contents = git_output(repo, "show", f"{rev}:{path}")
         pinned_sources[path] = contents
     running_checker = Path(__file__).read_bytes()
@@ -1652,6 +1659,52 @@ def expect_probe_rejected(probe, manifest, harness_source, code, label):
     raise WorkloadError("checker-control", f"checker accepted tampered {label}")
 
 
+def self_test_stale_pin(manifest, sources):
+    """A stale source pin is rejected with both blob ids and the next step; a correct one passes."""
+    stale_path = "src/core/gabbaboy.c"
+    planted = "0123456789" * 4
+    # Inherited GIT_* variables would redirect these writes into another repository.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    with tempfile.TemporaryDirectory(prefix="gabbaboy-ppu-pin-control-") as temporary:
+        repo = Path(temporary)
+
+        def git(*args):
+            subprocess.run(
+                ["git", "-C", str(repo), "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false",
+                 "-c", f"core.hooksPath={repo / 'no-hooks'}", "-c", "user.name=ppu-cost control",
+                 "-c", "user.email=control@example.invalid", *args],
+                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15, check=True)
+
+        for path, contents in sources.items():
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_bytes(contents)
+
+        def commit(pins):
+            write_json_atomic(repo / "tests" / "data" / "ppu-cost-workload.json",
+                              {**manifest, "source_blobs": pins})
+            git("add", "-A")
+            git("commit", "--quiet", "-m", "pin control")
+            return git_output(repo, "rev-parse", "HEAD").decode().strip()
+
+        git("init", "--quiet")
+        pins = dict(manifest["source_blobs"])
+        read_pinned_workload(repo, commit(pins))
+        actual = pins[stale_path]
+        pins[stale_path] = planted
+        stale_rev = commit(pins)
+        try:
+            read_pinned_workload(repo, stale_rev)
+        except WorkloadError as error:
+            message = str(error)
+            require(error.code == "source-identity" and
+                    all(part in message
+                        for part in (stale_path, planted, actual, "cmake --preset phase1")),
+                    "checker-control", f"stale pin message is not actionable: {message}")
+            print(f"ppu-cost stale-pin control rejected: {message}")
+            return
+        raise WorkloadError("checker-control", "checker accepted a stale source pin")
+
+
 def self_test_controls(repo, rev, probe_path):
     manifest, sources = read_pinned_workload(repo, rev)
     harness = sources["tests/measure_ppu.c"]
@@ -1684,6 +1737,7 @@ def self_test_controls(repo, rev, probe_path):
     }
     for name, pattern in controls.items():
         run_workload_control(probe_path, name, pattern)
+    self_test_stale_pin(manifest, sources)
     print(f"ppu-cost controls pass execution={len(controls)} checker={len(mutations)} positives=1")
 
 
