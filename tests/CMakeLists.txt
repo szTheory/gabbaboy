@@ -233,7 +233,8 @@ target_link_libraries(test_banking PRIVATE GabbaBoy::core)
 target_compile_features(test_banking PRIVATE c_std_17)
 set_target_properties(test_banking PROPERTIES C_EXTENSIONS OFF)
 foreach(case dma_wram_bank vbk_independence svbk_readback echo_follows_bank dma_vram_bank
-  dma_rom_page dma_high_pages dma_cart_ram dmg_banks_frozen bus_conflict_cgb_pin)
+  dma_rom_page dma_high_pages dma_cart_ram dmg_banks_frozen bus_conflict_cgb_pin
+  cgb_dma_wait_loop)
   add_test(NAME banking_${case} COMMAND test_banking ${case})
 endforeach()
 

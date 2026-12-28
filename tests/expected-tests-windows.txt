@@ -210,6 +210,7 @@ audio_volume
 audio_wave_first_sample
 banking_bus_conflict_cgb_pin
 banking_cgb_diverges_from_flat
+banking_cgb_dma_wait_loop
 banking_dma_cart_ram
 banking_dma_high_pages
 banking_dma_rom_page
