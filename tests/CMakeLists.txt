@@ -305,6 +305,12 @@ gbb_banking_mutant(dma banking_mutant_dma_wrong_bank banking_mutant_dma_control
   "    if (address >= 0xC000u && address <= 0xDFFFu)\n        return *wram_byte(m, address);\n    return 0xFFu;"
   "    if (address >= 0xC000u && address <= 0xDFFFu)\n        return m->wram[address < 0xD000u ? 0u : 1u][address & (GBB_WRAM_BANK_SIZE - 1u)];\n    return 0xFFu;"
   dma_wram_bank "oam_is_pattern.m, 0x20." svbk_readback)
+# CGB bus mutant: the CGB profile locks the whole bus during OAM DMA as the DMG profile does, so the
+# ROM wait loop never returns there.
+gbb_banking_mutant(dma_blanket_cgb banking_mutant_dma_blanket_cgb banking_mutant_dma_blanket_cgb_control
+  "if (!model_is_cgb(m)) return OAM_DMA_LOCKED;"
+  "return OAM_DMA_LOCKED;"
+  cgb_dma_wait_loop "not ok 1 - cgb_completed" dma_wram_bank)
 
 # Original banking guest (D-33): the committed 64 KiB ROM is run through the real CPU and bus.
 add_test(NAME mbc5_banking_guest

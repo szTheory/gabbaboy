@@ -2186,3 +2186,5 @@ cram_raster_renderer_stale_control
 cram_raster_lock_removed
 cram_raster_lock_removed_control
 banking_cgb_dma_wait_loop
+banking_mutant_dma_blanket_cgb
+banking_mutant_dma_blanket_cgb_control
