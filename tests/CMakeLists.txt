@@ -308,8 +308,8 @@ gbb_banking_mutant(dma banking_mutant_dma_wrong_bank banking_mutant_dma_control
 # CGB bus mutant: the CGB profile locks the whole bus during OAM DMA as the DMG profile does, so the
 # ROM wait loop never returns there.
 gbb_banking_mutant(dma_blanket_cgb banking_mutant_dma_blanket_cgb banking_mutant_dma_blanket_cgb_control
-  "if (!model_is_cgb(m)) return OAM_DMA_LOCKED;"
-  "return OAM_DMA_LOCKED;"
+  "if (!cgb) return OAM_DMA_LOCKED;"
+  "(void)cgb; return OAM_DMA_LOCKED;"
   cgb_dma_wait_loop "not ok 1 - cgb_completed" dma_wram_bank)
 
 # Original banking guest (D-33): the committed 64 KiB ROM is run through the real CPU and bus.
@@ -3317,7 +3317,7 @@ file(WRITE "${GBB_MODEL_GATE_REAL_DIR}/untagged-function.c"
   "${gbb_mg_source}\nstatic int gbb_model_gate_probe(void) { return 0; }\n")
 
 # (c) The read8 bus-conflict row claims research:14 instead of the declared expected failure.
-set(GBB_MG_ROW_ANCHOR "expected-failure:cgb-separate-buses | read8 |")
+set(GBB_MG_ROW_ANCHOR "expected-failure:cgb-dma-e0-source-cells | read8 |")
 string(FIND "${gbb_mg_doc}" "${GBB_MG_ROW_ANCHOR}" gbb_mg_row_first)
 string(FIND "${gbb_mg_doc}" "${GBB_MG_ROW_ANCHOR}" gbb_mg_row_last REVERSE)
 if(gbb_mg_row_first EQUAL -1 OR NOT gbb_mg_row_first EQUAL gbb_mg_row_last)

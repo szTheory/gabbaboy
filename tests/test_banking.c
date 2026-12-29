@@ -519,6 +519,8 @@ static int bus_conflict_values(view v, uint8_t *read_value, uint8_t *target_afte
     return 1;
 }
 
+/* The case keeps its name from when the CGB profile still used the DMG rule; it now pins what a
+ * same-bus read and write meet on each profile. */
 static int case_bus_conflict_cgb_pin(void) {
     uint8_t dmg_read = 0, dmg_target = 0, cgb_read = 0, cgb_target = 0, compat_read = 0, compat_target = 0;
     REQUIRE(bus_conflict_values(V_DMG, &dmg_read, &dmg_target));

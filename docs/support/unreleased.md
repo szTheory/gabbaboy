@@ -32,6 +32,10 @@ frames. A locked-up game also no longer makes the runner exit with code 1. A loc
 the runner prints one `gbb-host: lockup` line and runs the requested frames. Scripts that relied on
 exit code 1 for a locked game must read that line.
 
+A Game Boy Color sprite copy (OAM DMA) now blocks only the memory it reads, not everything but high
+RAM, so games that keep running from cartridge code during the copy no longer hang there. Save states
+from earlier versions are refused; battery saves carry over.
+
 ## Phase 21 — native-CGB harness and game-candidate outcome
 
 No CGB game-level evidence exists. The original native-CGB harness passed on the CGB-CPU-E

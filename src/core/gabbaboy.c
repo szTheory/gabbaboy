@@ -2736,10 +2736,10 @@ typedef enum {
  * May move *address: during a cartridge-sourced DMA a work RAM access goes ahead but takes address
  * bit 12 from the source page. A lost write's effect on the OAM byte is not modelled (D-03). */
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
-static oam_dma_access oam_dma_conflict(const gbb_instance *m, uint16_t *address) {
+static oam_dma_access oam_dma_conflict(const gbb_instance *m, int cgb, uint16_t *address) {
     const uint16_t at = *address;
     const unsigned page = m->dma_page;
-    if (!model_is_cgb(m)) return OAM_DMA_LOCKED;
+    if (!cgb) return OAM_DMA_LOCKED;
     if (at >= 0xFF00u) return OAM_DMA_CLEAR;  /* I/O, HRAM and IE */
     if (at >= 0xFE00u) return OAM_DMA_LOCKED; /* OAM and FEA0-FEFF */
     const int source_vram = page >= 0x80u && page <= 0x9Fu;
@@ -2760,10 +2760,10 @@ static oam_dma_access oam_dma_conflict(const gbb_instance *m, uint16_t *address)
 
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static uint8_t read8(const gbb_instance *m, uint16_t address) {
-    /* MODEL: UNKNOWN GATE-16 expected-failure:cgb-separate-buses -- OAM-DMA CPU bus conflict: CGB uses separate buses (D-17) */
+    /* MODEL: CGB_ONLY GATE-16 GUARD=model_is_cgb expected-failure:cgb-dma-e0-source-cells -- a CGB read during OAM DMA conflicts only on the DMA's source bus (D-01) */
     if (m->dma_active && m->dma_cpu_blocked &&
         !cpu_hram_address(address) && address != 0xFF46u) {
-        const oam_dma_access access = oam_dma_conflict(m, &address);
+        const oam_dma_access access = oam_dma_conflict(m, model_is_cgb(m), &address);
         if (access == OAM_DMA_SHARED) return m->oam[m->dma_index - 1u];
         if (access == OAM_DMA_LOCKED) return 0xFFu;
     }
@@ -2925,10 +2925,10 @@ static void divider_reset(gbb_instance *m, int clock_apu_edge) {
 
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
-    /* MODEL: UNKNOWN GATE-25 expected-failure:cgb-separate-buses -- OAM-DMA CPU bus conflict: CGB uses separate buses (D-17) */
+    /* MODEL: CGB_ONLY GATE-25 GUARD=model_is_cgb expected-failure:cgb-dma-write-conflict-oam -- a CGB write during OAM DMA is lost only on the DMA's source bus and OAM; the OAM byte in flight is not corrupted (D-03) */
     if (m->dma_active && m->dma_cpu_blocked &&
         !cpu_hram_address(address) && address != 0xFF46u &&
-        oam_dma_conflict(m, &address) != OAM_DMA_CLEAR) return;
+        oam_dma_conflict(m, model_is_cgb(m), &address) != OAM_DMA_CLEAR) return;
     /* MODEL: BOTH GATE-26 basis=cartridge-side -- mapper register writes are decided by the cartridge */
     if (address < 0x8000u) {
         switch (m->cart.kind) {

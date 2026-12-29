@@ -1472,7 +1472,7 @@
     },
     {
       "path": "tests/external/cgb-speed-dispositions.json",
-      "sha256": "9a5be5731e4b72be38dbded66dfbed2d15790ee550dbc05c4b3dbe1989dfa8cc"
+      "sha256": "0b92485bb27e00a23882ca3a41bc57ab0aa7c7da779fe2c64f4f896fd8fe1ed5"
     }
   ],
   "excluded": [
