@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/szTheory/gabbaboy/compare/v0.7.1...v0.8.0) (2026-12-29)
+
+
+### Features
+
+* **41:** fix Color sprite-copy bus conflicts and keep HALT games running in the player and host runner ([#216](https://github.com/szTheory/gabbaboy/issues/216)) ([dac8e0a](https://github.com/szTheory/gabbaboy/commit/dac8e0a06f9b5232781a195b7e532766b25c74bc))
+
 ## [0.7.1](https://github.com/szTheory/gabbaboy/compare/v0.7.0...v0.7.1) (2026-12-24)
 
 GabbaBoy v0.7.1 fixes interrupt dispatch after HALT, corrects CGB per-scanline palette rendering in double speed for Game Boy Color titles and re-qualifies the Linux x86-64 libretro package alongside the existing core and player archives. The libretro archive includes the RetroArch core, its matching `.info` file, and license notices. See the [Steam Deck installation and rollback guide](https://github.com/szTheory/gabbaboy/blob/v0.7.1/docs/steam-deck.md).
