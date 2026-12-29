@@ -38,7 +38,7 @@ PPU_EXCLUDED_IDS = (
     "mealybug:m3_window_timing_wx_0",
     "mealybug:m3_lcdc_obj_size_change_scx",
 )
-EXPECTED_CONTINUATION_CASES = 153
+EXPECTED_CONTINUATION_CASES = 157
 FETCH_MUTANT_OUTPUT_MAX_BYTES = 32 * 1024
 FETCH_MUTANT_DIAGNOSTIC_SAMPLE_BYTES = 2048
 FETCH_MUTANT_DIAGNOSTIC_FIELD = "ppu_fetch_high_address"
@@ -1096,9 +1096,9 @@ def validate_ppu_inventory(rev: str, repo: Path, spec: dict) -> tuple[int, int]:
     corpus_union = spec.get("corpus_union")
     if (spec.get("expected_case_count") != EXPECTED_CONTINUATION_CASES or
             not isinstance(corpus_union, dict) or
-            corpus_union.get("fixture_manifest_rom_rows") != 147 or
+            corpus_union.get("fixture_manifest_rom_rows") != 151 or
             corpus_union.get("acceptance_rows") != 6):
-        raise ForkError("PPU metadata changed the existing 153-case continuation corpus")
+        raise ForkError("PPU metadata changed the existing 157-case continuation corpus")
 
     raw = bounded_git_blob(rev, PPU_MANIFEST_PATH, repo, PPU_MANIFEST_MAX_BYTES)
     if digest(raw) != PPU_MANIFEST_SHA256:
@@ -2149,7 +2149,7 @@ def self_test_inventory(args: argparse.Namespace) -> None:
     if (active_count != 4 or excluded_count != 5 or len(cases) != EXPECTED_CONTINUATION_CASES or
             any(case.get("source") == PPU_MANIFEST_PATH or
                 str(case.get("rom", "")).startswith("fixtures/ppu/") for case in cases)):
-        raise ForkError("positive PPU metadata accounting changed the 153-case continuation work list")
+        raise ForkError("positive PPU metadata accounting changed the 157-case continuation work list")
     fetch_controls = 0
 
     def reject_fetch_mutation(label: str, expected: str, mutate) -> None:
@@ -2255,7 +2255,7 @@ def self_test_inventory(args: argparse.Namespace) -> None:
     if controls != 7:
         raise ForkError(f"PPU inventory self-test control count changed: {controls}")
     print(f"state-fork PPU inventory pass active=4 excluded=5 metadata-only "
-          f"scheduled=0 executed=0 continuation=153 controls=7 fetch-controls={fetch_controls}")
+          f"scheduled=0 executed=0 continuation=157 controls=7 fetch-controls={fetch_controls}")
 
 
 def parse_args() -> argparse.Namespace:
