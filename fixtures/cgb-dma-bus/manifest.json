@@ -4,6 +4,68 @@
   "source_identity": "Original GabbaBoy project-authored assembly",
   "source_sha256": "ece35b7467e4bdf6a4ed376fed0c226f634146b378cbd4b8fbbe8166a5928291",
   "license": "MIT; see LICENSE.txt and repository LICENSE",
+  "ported_source": "dma-valid-sources.asm",
+  "ported_source_sha256": "958ffa01951860369e6acaed086dd875e067933fb847c313adec230697c27691",
+  "third_party": {
+    "repository": "https://github.com/AntonioND/gbc-hw-tests",
+    "revision": "631e60000c885154a8526df0b148847f9c34ce42",
+    "license": "MIT",
+    "license_file": "LICENSE.gbc-hw-tests",
+    "license_sha256": "2a50d5b85df79a0ad844670b1c93fbbbfa2d243e23109ab04c3b273950efa329",
+    "copyright_line": "Copyright (c) 2015",
+    "copyright_holder_blank": true,
+    "permissions": {
+      "repository": true,
+      "public_ci": true
+    },
+    "distribution": "repository-test-only",
+    "upstream_files": [
+      {
+        "path": "LICENSE",
+        "sha256": "2a50d5b85df79a0ad844670b1c93fbbbfa2d243e23109ab04c3b273950efa329",
+        "vendored_as": "LICENSE.gbc-hw-tests"
+      },
+      {
+        "path": "dma/dma_valid_sources_gbc_mode/init.asm",
+        "sha256": "92ba508365445c46aa539ff1279b0088bbb86d534bfd9476e45f00390375ff6f",
+        "ported_to": "dma-valid-sources.asm"
+      },
+      {
+        "path": "dma/dma_valid_sources_dmg_mode/init.asm",
+        "sha256": "c4911718670e8afffc988daa92dc1ff473fe95e829ee893e7e3041f3d34b68de",
+        "ported_to": "dma-valid-sources.asm"
+      },
+      {
+        "path": "dma/dma_valid_sources_gbc_mode/real_gbc.sav",
+        "sha256": "31804c169c351d7b4d34e90bea3a7ed7a0439918d42103bf3c9cd06a2b45a926",
+        "vendored_as": "real-gbc-gbc-mode.sav"
+      },
+      {
+        "path": "dma/dma_valid_sources_dmg_mode/real_gbc.sav",
+        "sha256": "2d4814e3de209acbab112cb73fa7a2e709af2c6a4ae2497d1c23f2fb8f8d4a8c",
+        "vendored_as": "real-gbc-dmg-mode.sav"
+      }
+    ],
+    "compared_only": [
+      {
+        "path": "dma/dma_valid_sources_gbc_mode/dma_valid_sources_gbc.gbc",
+        "sha256": "d44877b3eff19595753c698fcab7d90fef2f7d217dd4a730b3bbd28a5c0a4fb6"
+      },
+      {
+        "path": "dma/dma_valid_sources_dmg_mode/dma_valid_sources_dmg.gbc",
+        "sha256": "4dd5404374b356c91edaa9184e8f96a45c7824484ef15cc6002235a113d4bd2a"
+      }
+    ],
+    "port_changes": [
+      "RGBDS 1.0.1 syntax: MACRO name ... ENDM, ROM0 and WRAM0 section types, colons on local labels",
+      "Accesses the original assembler turned into LDH are written as LDH, and the NOP it placed after HALT is written out",
+      "The 48 header logo bytes are zero",
+      "The few hardware.inc constants used are defined in the file",
+      "The CGB flag is chosen at build time, so one source gives both upstream variants"
+    ],
+    "port_check": "When ported, each ROM was compared with the matching upstream prebuilt ROM: the only differences are header logo bytes and the two global checksum bytes. The prebuilt ROMs are not committed.",
+    "captures": "Upstream's cartridge RAM images from real CGB hardware: 256 result bytes at 0xA000-0xA0FF, then 12 34 56 78."
+  },
   "build": {
     "assembler": "RGBDS",
     "version": "1.0.1",
@@ -12,6 +74,7 @@
     "ci_archive": "rgbds-linux-x86_64.tar.xz",
     "ci_archive_sha256": "80a5cad8dae27e24e46a93041352c47cadbc165103983f41c2b3082c42f6dad9",
     "recipe": "rgbasm -o <work>/bus.o fixtures/cgb-dma-bus/bus.asm && rgblink -p 0xFF -o <work>/bus.gb <work>/bus.o && cp <work>/bus.gb <work>/bus-cgb.gb && cp <work>/bus.gb <work>/bus-dmg-header.gb && rgbfix -c -f hg -m 0x1A -r 0x02 -p 0xFF <work>/bus-cgb.gb && rgbfix -f hg -m 0x1A -r 0x02 -p 0xFF <work>/bus-dmg-header.gb",
+    "ported_recipe": "rgbasm -o <work>/cgb.o fixtures/cgb-dma-bus/dma-valid-sources.asm && rgbasm -D COMPAT_MODE -o <work>/compat.o fixtures/cgb-dma-bus/dma-valid-sources.asm && rgblink -p 0xFF -o <work>/dma-valid-sources-cgb.gb <work>/cgb.o && rgblink -p 0xFF -o <work>/dma-valid-sources-compat.gb <work>/compat.o && rgbfix -f hg -p 0xFF <work>/dma-valid-sources-cgb.gb && rgbfix -f hg -p 0xFF <work>/dma-valid-sources-compat.gb",
     "committed_bytes_toolchain": "RGBDS v1.0.1 macOS release archive (digest above); the reproduction script rebuilds every ROM here with the pinned tools and compares byte for byte"
   },
   "fixtures": [
@@ -32,34 +95,56 @@
       "mode": "compat",
       "protocol": "bus-cells",
       "timeout_half_dots": 2000000
+    },
+    {
+      "file": "dma-valid-sources-cgb.gb",
+      "size_bytes": 32768,
+      "sha256": "f8965732622cf44b580d497b1e72a64ceb1f04c0f186970c8021d02b78659b1a",
+      "model": "CGB-CPU-E",
+      "mode": "cgb",
+      "protocol": "sram-capture",
+      "capture": "real-gbc-gbc-mode.sav",
+      "timeout_half_dots": 16000000
+    },
+    {
+      "file": "dma-valid-sources-compat.gb",
+      "size_bytes": 32768,
+      "sha256": "b455832265a3bd7e4fbef7a85d7a375ff33c0ca5e669f29494c4d23c460d9750",
+      "model": "CGB-CPU-E",
+      "mode": "compat",
+      "protocol": "sram-capture",
+      "capture": "real-gbc-dmg-mode.sav",
+      "timeout_half_dots": 16000000
     }
   ],
   "cartridge": {
-    "mapper": "MBC5 with RAM",
-    "type": "0x1A",
+    "mapper": "MBC5 with RAM (bus guest); MBC5 with RAM and battery (ported test)",
+    "type": "bus 0x1A; ported test 0x1B",
     "rom_size_code": "0x00 (32 KiB)",
-    "ram_size_code": "0x02 (8 KiB)",
-    "cgb_flag": "bus-cgb.gb 0x80 (rgbfix -c); bus-dmg-header.gb 0x00",
+    "ram_size_code": "bus 0x02 (8 KiB); ported test 0x03 (32 KiB)",
+    "cgb_flag": "bus-cgb.gb 0x80 (rgbfix -c); bus-dmg-header.gb 0x00; dma-valid-sources-cgb.gb 0xC0; dma-valid-sources-compat.gb 0x00",
     "logo": "The 48 header logo bytes are zero in every ROM here"
   },
   "profile": {
     "name": "CGB-CPU-E, with a DMG-CPU-B baseline",
     "boot": "Skipped; starts at cartridge entry 0x0100.",
-    "applicability": "Software fixture for the deterministic bootless profiles. Both builds run on CGB-CPU-E (CGB mode and compatibility mode); bus-dmg-header.gb also runs on DMG-CPU-B as the baseline."
+    "applicability": "Software fixtures for the deterministic bootless profiles. Every ROM runs on CGB-CPU-E (CGB mode or compatibility mode); bus-dmg-header.gb also runs on DMG-CPU-B as the baseline."
   },
   "protocol": {
-    "markers": "WRAM C000=0xA5 is pass and 0xEE is fail; C001 is the run kind (1 CGB mode, 2 compatibility mode, 3 DMG profile); the guest then halts with interrupts disabled.",
+    "sram_capture": "The ported test halts after writing 260 bytes of cartridge RAM from 0xA000; they are compared with the capture named in its row.",
+    "markers":"WRAM C000=0xA5 is pass and 0xEE is fail; C001 is the run kind (1 CGB mode, 2 compatibility mode, 3 DMG profile); the guest then halts with interrupts disabled.",
     "result_bytes": "One byte per cell, 0x01 pass, 0xFF fail, 0x00 not run. C002 the usual wait loop run from ROM with the stack in WRAM and a WRAM source returns with the stack intact; C003 all 160 OAM bytes equal the copied page; C004 a small background map copies correctly afterwards; C005 the trap at 0x0038 was never reached; C006 during a WRAM source a WRAM read gives a source byte and a WRAM write is lost; C007 during a WRAM source a cartridge RAM write and a ROM bank switch both land; C008 from HRAM during a ROM source with page bit 4 clear, 0xDxxx reaches 0xCxxx; C009 FE00 and FEA0 read 0xFF during a transfer; C00A during a VRAM source WRAM is normal and a VRAM read gives a source byte.",
     "expectation_selection": "CGB mode and compatibility mode expect the same results. On the DMG profile the sprite copy blocks every bus, so the first transfer never returns: C002 and C005 are 0xFF and C000 is 0xEE.",
     "unpinned": "Which of the 160 bytes a conflicting read sees is not asserted; the source pages for C006 and C00A hold 0x20..0xBF and any of those values passes.",
     "negative_controls": "Removing all CGB blocking must fail C006, C008, C009 and C00A; blocking every bus again must fail C002 and C005; dropping the address bit 12 substitution must fail C008; keying the rule on the execution mode must fail bus-dmg-header.gb; removing the OAM range check must fail C009.",
     "timeout_half_dots": 2000000
   },
-  "evidence_class": "original software fixture whose expectations come from hardware captures and public documentation; not itself hardware evidence",
+  "evidence_class": "The bus guest is an original software fixture whose expectations come from hardware captures and public documentation; it is not itself hardware evidence. The real-gbc-*.sav files are third-party captures from real CGB hardware for the ported test.",
   "scope_limits": [
-    "No boot-ROM execution and no physical hardware observation of this guest",
+    "No boot-ROM execution and no physical hardware observation by this project",
     "A lost write's effect on the OAM byte in flight is not asserted",
-    "E0-FF source pages are not exercised by this guest",
+    "E0-FF source pages are not exercised by the bus guest",
+    "The captures do not name a CPU revision",
     "Not installed and not part of the install allowlist"
   ]
 }

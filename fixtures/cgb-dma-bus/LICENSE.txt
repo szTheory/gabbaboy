@@ -4,3 +4,7 @@ This original fixture (the CGB OAM DMA bus guest: bus.asm, bus-cgb.gb and
 bus-dmg-header.gb) is authored for the GabbaBoy project and is not derived from
 a commercial game or third-party ROM. It is licensed under the MIT License; see
 the repository LICENSE file for the full terms.
+
+The other files here (dma-valid-sources.asm, the two ROMs built from it and the
+two real-gbc-*.sav captures) come from AntonioND's gbc-hw-tests and are under
+its MIT License; see LICENSE.gbc-hw-tests.

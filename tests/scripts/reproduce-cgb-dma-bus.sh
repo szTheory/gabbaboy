@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Reproduce the CGB OAM DMA bus ROMs (bus-cgb.gb, bus-dmg-header.gb) with the pinned RGBDS.
-# Normal build and test runs consume the checked-in, digest-verified bytes.
+# Reproduce the CGB OAM DMA bus ROMs with the pinned RGBDS: the project's bus guest (bus-cgb.gb,
+# bus-dmg-header.gb) and the ported gbc-hw-tests program (dma-valid-sources-cgb.gb,
+# dma-valid-sources-compat.gb). Normal build and test runs consume the checked-in, digest-verified
+# bytes; nothing is downloaded from the upstream repository.
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -31,6 +33,14 @@ cp "$work_dir/bus.gb" "$work_dir/bus-dmg-header.gb"
 rgbfix -c -f hg -m 0x1A -r 0x02 -p 0xFF "$work_dir/bus-cgb.gb"
 rgbfix -f hg -m 0x1A -r 0x02 -p 0xFF "$work_dir/bus-dmg-header.gb"
 
+# The ported test sets its own header fields; its two variants differ only in the CGB flag.
+rgbasm -o "$work_dir/cgb.o" fixtures/cgb-dma-bus/dma-valid-sources.asm
+rgbasm -D COMPAT_MODE -o "$work_dir/compat.o" fixtures/cgb-dma-bus/dma-valid-sources.asm
+rgblink -p 0xFF -o "$work_dir/dma-valid-sources-cgb.gb" "$work_dir/cgb.o"
+rgblink -p 0xFF -o "$work_dir/dma-valid-sources-compat.gb" "$work_dir/compat.o"
+rgbfix -f hg -p 0xFF "$work_dir/dma-valid-sources-cgb.gb"
+rgbfix -f hg -p 0xFF "$work_dir/dma-valid-sources-compat.gb"
+
 python3 -I - "$repo_root" "$work_dir" <<'PY'
 import hashlib
 import json
@@ -48,6 +58,8 @@ reference = json.loads((root / 'fixtures/mbc5-banking/manifest.json').read_text(
 ROMS = {
     'bus-cgb.gb': (0x80, 0x1A, 0x02),
     'bus-dmg-header.gb': (0x00, 0x1A, 0x02),
+    'dma-valid-sources-cgb.gb': (0xC0, 0x1B, 0x03),
+    'dma-valid-sources-compat.gb': (0x00, 0x1B, 0x03),
 }
 
 def fail(message):
@@ -74,6 +86,15 @@ if not manifest.get('protocol') or not manifest.get('scope_limits'):
 source_sha = hashlib.sha256((fixture / manifest['source']).read_bytes()).hexdigest()
 if source_sha != manifest.get('source_sha256'):
     fail(f'assembly source SHA-256 mismatch: manifest={manifest.get("source_sha256")} actual={source_sha}')
+if manifest.get('ported_source') != 'dma-valid-sources.asm':
+    fail('manifest does not identify the ported test source')
+ported_sha = hashlib.sha256((fixture / manifest['ported_source']).read_bytes()).hexdigest()
+if ported_sha != manifest.get('ported_source_sha256'):
+    fail(f'ported source SHA-256 mismatch: manifest={manifest.get("ported_source_sha256")} actual={ported_sha}')
+for item in manifest.get('third_party', {}).get('upstream_files', []):
+    vendored = item.get('vendored_as')
+    if vendored and hashlib.sha256((fixture / vendored).read_bytes()).hexdigest() != item.get('sha256'):
+        fail(f'{vendored}: differs from the recorded upstream file')
 
 entries = manifest.get('fixtures', [])
 if [e.get('file') for e in entries] != list(ROMS):
@@ -91,7 +112,7 @@ for entry in entries:
         fail(f'{name}: rebuilt ROM differs from the checked-in bytes or manifest digest')
     flag, cartridge_type, ram_size = ROMS[name]
     if (rebuilt[0x143], rebuilt[0x147], rebuilt[0x148], rebuilt[0x149]) != (flag, cartridge_type, 0x00, ram_size):
-        fail(f'{name}: header is not the expected 32 KiB MBC5 image with CGB flag {flag:#04x}')
+        fail(f'{name}: header is not the expected 32 KiB image with CGB flag {flag:#04x}')
     if rebuilt[0x104:0x134] != bytes(48):
         fail(f'{name}: the header logo bytes must stay zero')
 
