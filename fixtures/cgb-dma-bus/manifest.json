@@ -1,0 +1,65 @@
+{
+  "id": "cgb-dma-bus",
+  "source": "bus.asm",
+  "source_identity": "Original GabbaBoy project-authored assembly",
+  "source_sha256": "ece35b7467e4bdf6a4ed376fed0c226f634146b378cbd4b8fbbe8166a5928291",
+  "license": "MIT; see LICENSE.txt and repository LICENSE",
+  "build": {
+    "assembler": "RGBDS",
+    "version": "1.0.1",
+    "archive": "rgbds-macos.zip",
+    "archive_sha256": "2f6f13c6ec984313656c07b08d97dfcd3a471c7d3901d3ff486e5814bb503645",
+    "ci_archive": "rgbds-linux-x86_64.tar.xz",
+    "ci_archive_sha256": "80a5cad8dae27e24e46a93041352c47cadbc165103983f41c2b3082c42f6dad9",
+    "recipe": "rgbasm -o <work>/bus.o fixtures/cgb-dma-bus/bus.asm && rgblink -p 0xFF -o <work>/bus.gb <work>/bus.o && cp <work>/bus.gb <work>/bus-cgb.gb && cp <work>/bus.gb <work>/bus-dmg-header.gb && rgbfix -c -f hg -m 0x1A -r 0x02 -p 0xFF <work>/bus-cgb.gb && rgbfix -f hg -m 0x1A -r 0x02 -p 0xFF <work>/bus-dmg-header.gb",
+    "committed_bytes_toolchain": "RGBDS v1.0.1 macOS release archive (digest above); the reproduction script rebuilds every ROM here with the pinned tools and compares byte for byte"
+  },
+  "fixtures": [
+    {
+      "file": "bus-cgb.gb",
+      "size_bytes": 32768,
+      "sha256": "748b6dea9e7d4893bde010819a25d53354ec89188d9d00e0932878a056a08c6d",
+      "model": "CGB-CPU-E",
+      "mode": "cgb",
+      "protocol": "bus-cells",
+      "timeout_half_dots": 2000000
+    },
+    {
+      "file": "bus-dmg-header.gb",
+      "size_bytes": 32768,
+      "sha256": "78d7b66918ff92cdfaefdaec6bf98e439c485f7fff6d16874014e0c90b182af0",
+      "model": "CGB-CPU-E",
+      "mode": "compat",
+      "protocol": "bus-cells",
+      "timeout_half_dots": 2000000
+    }
+  ],
+  "cartridge": {
+    "mapper": "MBC5 with RAM",
+    "type": "0x1A",
+    "rom_size_code": "0x00 (32 KiB)",
+    "ram_size_code": "0x02 (8 KiB)",
+    "cgb_flag": "bus-cgb.gb 0x80 (rgbfix -c); bus-dmg-header.gb 0x00",
+    "logo": "The 48 header logo bytes are zero in every ROM here"
+  },
+  "profile": {
+    "name": "CGB-CPU-E, with a DMG-CPU-B baseline",
+    "boot": "Skipped; starts at cartridge entry 0x0100.",
+    "applicability": "Software fixture for the deterministic bootless profiles. Both builds run on CGB-CPU-E (CGB mode and compatibility mode); bus-dmg-header.gb also runs on DMG-CPU-B as the baseline."
+  },
+  "protocol": {
+    "markers": "WRAM C000=0xA5 is pass and 0xEE is fail; C001 is the run kind (1 CGB mode, 2 compatibility mode, 3 DMG profile); the guest then halts with interrupts disabled.",
+    "result_bytes": "One byte per cell, 0x01 pass, 0xFF fail, 0x00 not run. C002 the usual wait loop run from ROM with the stack in WRAM and a WRAM source returns with the stack intact; C003 all 160 OAM bytes equal the copied page; C004 a small background map copies correctly afterwards; C005 the trap at 0x0038 was never reached; C006 during a WRAM source a WRAM read gives a source byte and a WRAM write is lost; C007 during a WRAM source a cartridge RAM write and a ROM bank switch both land; C008 from HRAM during a ROM source with page bit 4 clear, 0xDxxx reaches 0xCxxx; C009 FE00 and FEA0 read 0xFF during a transfer; C00A during a VRAM source WRAM is normal and a VRAM read gives a source byte.",
+    "expectation_selection": "CGB mode and compatibility mode expect the same results. On the DMG profile the sprite copy blocks every bus, so the first transfer never returns: C002 and C005 are 0xFF and C000 is 0xEE.",
+    "unpinned": "Which of the 160 bytes a conflicting read sees is not asserted; the source pages for C006 and C00A hold 0x20..0xBF and any of those values passes.",
+    "negative_controls": "Removing all CGB blocking must fail C006, C008, C009 and C00A; blocking every bus again must fail C002 and C005; dropping the address bit 12 substitution must fail C008; keying the rule on the execution mode must fail bus-dmg-header.gb; removing the OAM range check must fail C009.",
+    "timeout_half_dots": 2000000
+  },
+  "evidence_class": "original software fixture whose expectations come from hardware captures and public documentation; not itself hardware evidence",
+  "scope_limits": [
+    "No boot-ROM execution and no physical hardware observation of this guest",
+    "A lost write's effect on the OAM byte in flight is not asserted",
+    "E0-FF source pages are not exercised by this guest",
+    "Not installed and not part of the install allowlist"
+  ]
+}

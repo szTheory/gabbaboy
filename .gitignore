@@ -72,6 +72,12 @@ CMakeUserPresets.json
 !/fixtures/ppu/payloads/mooneye/intr_2_mode0_timing.gb
 !/fixtures/ppu/payloads/mooneye/hblank_ly_scx_timing-GS.gb
 !/fixtures/ppu/payloads/mooneye/intr_2_mode0_timing_sprites.gb
+!/fixtures/cgb-dma-bus/bus-cgb.gb
+!/fixtures/cgb-dma-bus/bus-dmg-header.gb
+!/fixtures/cgb-dma-bus/dma-valid-sources-cgb.gb
+!/fixtures/cgb-dma-bus/dma-valid-sources-compat.gb
+!/fixtures/cgb-dma-bus/real-gbc-gbc-mode.sav
+!/fixtures/cgb-dma-bus/real-gbc-dmg-mode.sav
 
 # Temporary OpenGSD runtime state (retain planning documents)
 .planning/.tmp/
