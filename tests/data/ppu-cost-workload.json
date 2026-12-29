@@ -4791,7 +4791,7 @@
   "source_blobs": {
     "src/core/gabbaboy.c": "267bb21a948f045498ad76a6eef1ee6d9568c1a2",
     "tests/CMakeLists.txt": "e6291ad6755fcaf0749348400e2f7e3417f02b62",
-    "tests/expected-tests.txt": "91aa0360587c49e71161a82e0c5bc17c893bb16f",
+    "tests/expected-tests.txt": "0baecf53cf5e9892ca610dcbbc06b9c6aebbfe7e",
     "tests/measure_ppu.c": "59fbc00c9ec1c41fc1449eec56765f0cfebdd371",
     "tests/scripts/verify-ppu-cost.py": "4dfc1e47ead5cf05de41b4f85fe88cce5b71a653"
   },
