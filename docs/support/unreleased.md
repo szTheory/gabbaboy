@@ -23,8 +23,9 @@ Optional Mealybug CGB-C cases are `not-run:rights-gate-G1`, informational only, 
 Earlier Mac players quit on games that HALT every frame, printing a "Guest stopped" line: the
 player ended the session on any stop other than a spent time budget or a full audio buffer. This is
 fixed. The player now keeps running through HALT, STOP and a locked-up processor, by the same rule
-as the libretro core. The checks use authored test cartridges and make no claim about any
-particular game.
+as the libretro core. A locked-up processor freezes the picture, so the window title now says
+"Game locked up, press R to reset" until the game is reset, replaced or restored from a save-state
+slot. The checks use authored test cartridges and make no claim about any particular game.
 
 The host runner had a related fault: it made one core run call per frame, so a game that halts the
 CPU many times per frame got far less guest time than the frames it was asked for. It now runs whole

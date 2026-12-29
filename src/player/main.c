@@ -107,7 +107,7 @@ typedef struct {
     bool save_retry_required;
     bool skip_final_save;
     bool transition_was_paused;
-    bool lockup_reported;      /* one diagnostic line per locked CPU; cleared when the guest is reset or replaced */
+    bool lockup_reported;      /* the CPU is locked: one stderr line and a title notice until reset or replaced */
     /* D-21: only the battery smoke modes can pin the clock, through argv. */
     bool clock_override;
     int64_t clock_override_unix;
@@ -119,6 +119,7 @@ typedef struct {
 extern char **environ;
 
 static void set_status(player *app, const char *status);
+static void update_window_title(player *app);
 static void slots_attach(player *app, gbb_profile profile);
 static void catch_up_on_open(const player *app, gbb_instance *machine,
                              player_save_identity *identity, bool battery_loaded,
@@ -698,6 +699,7 @@ static bool advance_to(player *app, uint64_t target_half_dots, bool finish_targe
             app->lockup_reported = true;
             fprintf(stderr, "The game's processor locked up [illegal opcode $%02X at PC $%04X]\n",
                     (unsigned)result.lockup_opcode, (unsigned)result.lockup_pc);
+            update_window_title(app);
         }
         if (result.consumed_half_dots == 0) return !finish_target || result.reason == GBB_STOP_OUTPUT_FULL;
     }
@@ -820,9 +822,13 @@ static void format_window_title(const player *app, char *title, size_t title_siz
     short_name[base_length] = '\0';
     char status_text[sizeof(app->save_status) + sizeof(app->slot_message) + 8u];
     format_status_text(app, status_text, sizeof(status_text));
+    /* A locked CPU freezes the picture and a player started from the Finder shows no stderr. The title leads with
+     * the notice, so a narrow window cannot cut it off and a later status line cannot replace it. */
     (void)snprintf(title, title_size,
-        "GabbaBoy | %s | %s | %s | Gain %u%% | %s | \xe2\x8c\x98O Open, \xe2\x8c\x98Q Quit, F1 Help | %s",
-        short_name, machine_model_token(app), app->user_paused || app->input.paused ? "Paused" : "Running",
+        "GabbaBoy | %s%s | %s | %s | Gain %u%% | %s | \xe2\x8c\x98O Open, \xe2\x8c\x98Q Quit, F1 Help | %s",
+        app->lockup_reported ? "Game locked up, press R to reset | " : "",
+        short_name, machine_model_token(app),
+        app->lockup_reported ? "Locked up" : app->user_paused || app->input.paused ? "Paused" : "Running",
         (unsigned)(player_audio_gain(app->audio) * 100.0f),
         status_text,
         player_audio_available(app->audio) ? "Audio ready" : "Audio unavailable");

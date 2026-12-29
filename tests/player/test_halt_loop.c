@@ -18,6 +18,8 @@
 /* CALL, the longest SM83 instruction, takes six machine cycles of 8 half-dots. */
 #define LOOP_LONGEST_STEP UINT64_C(48)
 #define LOOP_LOCKUP_LINE "The game's processor locked up [illegal opcode $D3 at PC $"
+/* How the window title starts while the guest CPU is locked up. */
+#define LOOP_LOCKUP_TITLE "GabbaBoy | Game locked up, press R to reset | "
 
 #define REQUIRE(condition) do { \
     if (!(condition)) { \
@@ -87,8 +89,24 @@ static bool check_stopped(player *app) {
     return true;
 }
 
-/* A locked CPU keeps the session and the timeline running and is reported once, and again after a reset. */
+static bool title_says_locked(player *app) {
+    return strstr(SDL_GetWindowTitle(app->window), LOOP_LOCKUP_TITLE) != NULL;
+}
+
+/* A locked CPU keeps the session and the timeline running and is reported once, and again after a reset. The
+ * window title says so until the guest is reset, because a player started from the Finder shows no stderr. */
 static bool check_lockup(player *app) {
+    /* The dummy video driver keeps a window title without putting anything on screen. */
+    REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+    REQUIRE(SDL_InitSubSystem(SDL_INIT_VIDEO));
+    app->window = SDL_CreateWindow("halt-loop", 160, 144, SDL_WINDOW_HIDDEN);
+    REQUIRE(app->window != NULL);
+    update_window_title(app);
+    REQUIRE(!title_says_locked(app));
+    bool shown = false;
+    bool kept = false;
+    bool cleared = false;
+    bool shown_again = false;
     FILE *log = tmpfile();
     REQUIRE(log != NULL);
     (void)fflush(stderr);
@@ -96,8 +114,14 @@ static bool check_lockup(player *app) {
     REQUIRE(console >= 0 && dup2(fileno(log), fileno(stderr)) >= 0);
     bool ran = run_frames(app, LOOP_FRAMES);
     if (ran) {
+        shown = title_says_locked(app);
+        /* A later status line, such as the one for a regained focus, must not hide it. */
+        set_status(app, "Running");
+        kept = title_says_locked(app);
         reset_session(app);
+        cleared = !title_says_locked(app);
         ran = run_frames(app, LOOP_FRAMES);
+        shown_again = title_says_locked(app);
     }
     (void)fflush(stderr);
     REQUIRE(dup2(console, fileno(stderr)) >= 0);
@@ -113,6 +137,10 @@ static bool check_lockup(player *app) {
     (void)fclose(log);
     REQUIRE(ran);
     REQUIRE(reports == 2u);
+    REQUIRE(shown);
+    REQUIRE(kept);
+    REQUIRE(cleared);
+    REQUIRE(shown_again);
     return true;
 }
 
@@ -129,6 +157,7 @@ int main(int argc, char **argv) {
         player app;
         const bool passed = setup(&app, argv[2], with_audio != 0u) && check(&app);
         destroy_player(&app);
+        SDL_Quit();
         if (!passed) {
             fprintf(stderr, "FAIL halt-loop: %s the audio path\n", with_audio != 0u ? "with" : "without");
             return 1;
