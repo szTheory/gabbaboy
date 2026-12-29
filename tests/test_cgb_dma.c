@@ -1,12 +1,17 @@
-/* CGB OAM DMA bus conflicts through the public API (Phase 41 D-01, D-03, D-04).
+/* CGB OAM DMA bus conflicts through the public API (Phase 41 D-01, D-03, D-04, D-06).
  *
- * Every case builds its own guest and runs it on the CGB profile in CGB mode ($143 = $80) and,
+ * Most cases build their own guest and run it on the CGB profile in CGB mode ($143 = $80) and,
  * where the guest can be expressed there, in compatibility mode ($143 = $00). Expected values come
  * from the conflict matrix decoded from the hardware captures (AntonioND gbc-hw-tests) and from
  * what the guest itself stored, never from the core. The DMG profile's rule is in test_banking.c.
  * The xfail_ cases pin behaviour that is declared as not modelled, so a change to it is deliberate.
  *
- * Usage: test_cgb_dma <case> */
+ * The fixture_ and capture_ cases run the committed ROMs of fixtures/cgb-dma-bus. The fixture_ cases
+ * read the authored cart's result bytes; the capture_ cases compare cartridge RAM with captures from
+ * real CGB hardware. CTest checks the files' digests against the manifest before these cases run.
+ *
+ * Usage: test_cgb_dma <case>
+ *        test_cgb_dma <fixture_ or capture_ case> <fixtures/cgb-dma-bus directory> */
 #include "gabbaboy/gabbaboy.h"
 
 #include <stdio.h>
@@ -809,7 +814,198 @@ static int case_xfail_joyp_post_boot(void) {
     return 0;
 }
 
+/* ---- committed guests ------------------------------------------------------------------------- */
+#define GUEST_ROM_SIZE 32768u
+
+/* Exactly `size` bytes of dir/name, no more and no fewer. */
+static int read_exact(const char *dir, const char *name, uint8_t *out, size_t size) {
+    char path[1024];
+    if (snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path)) return 0;
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) { fprintf(stderr, "cannot open %s\n", path); return 0; }
+    const int ok = fread(out, 1u, size, f) == size && fgetc(f) == EOF;
+    fclose(f);
+    if (!ok) fprintf(stderr, "%s is not %u bytes\n", name, (unsigned)size);
+    return ok;
+}
+
+/* Run dir/name until it halts or `timeout` half dots pass. NULL if it could not be loaded. A guest
+ * that does not halt is returned too, with *halted zero, so a failing run can still say what it saw. */
+static gbb_instance *run_file(const char *dir, const char *name, gbb_profile profile, uint64_t timeout,
+                              int *halted) {
+    uint8_t *rom = malloc(GUEST_ROM_SIZE);
+    gbb_instance *m = NULL;
+    *halted = 0;
+    if (rom != NULL && read_exact(dir, name, rom, GUEST_ROM_SIZE) &&
+        (gbb_create(profile, &m) != GBB_OK || gbb_load_rom(m, rom, GUEST_ROM_SIZE) != GBB_OK)) {
+        fprintf(stderr, "%s does not load\n", name);
+        gbb_destroy(m);
+        m = NULL;
+    }
+    free(rom);
+    for (uint64_t done = 0; m != NULL && !*halted && done < timeout;) {
+        const gbb_run_result r = gbb_run(m, 400000u, NULL, 0);
+        if (r.reason == GBB_STOP_HALTED_IDLE) *halted = 1;
+        else if (r.reason != GBB_STOP_BUDGET || r.consumed_half_dots == 0) break;
+        done += r.consumed_half_dots;
+    }
+    return m;
+}
+
+/* ---- the authored cart ------------------------------------------------------------------------
+ * C000 is the verdict, C001 the run kind, C002..C00A one byte for each of cells 1..9
+ * (fixtures/cgb-dma-bus/manifest.json "protocol"): $01 pass, $FF fail, $00 not run. */
+#define BUS_CELLS 9u
+#define BUS_TIMEOUT 2000000u
+
+static void list_cells(const uint8_t *got, int not_run) {
+    unsigned listed = 0;
+    for (unsigned i = 0; i < BUS_CELLS; ++i)
+        if (not_run ? got[i] == 0x00 : got[i] != 0x00 && got[i] != 0x01) {
+            printf(" %u", i + 1u);
+            ++listed;
+        }
+    if (listed == 0) printf(" -");
+}
+
+static int bus_guest(const char *dir, const char *name, gbb_profile profile, uint8_t verdict,
+                     uint8_t kind, const uint8_t *cells) {
+    int halted = 0;
+    gbb_instance *m = run_file(dir, name, profile, BUS_TIMEOUT, &halted);
+    if (m == NULL) return 0;
+    uint8_t got[BUS_CELLS];
+    for (unsigned i = 0; i < BUS_CELLS; ++i) got[i] = gbb_peek_ram(m, (uint16_t)(0xC002u + i));
+    const uint8_t got_verdict = gbb_peek_ram(m, 0xC000u), got_kind = gbb_peek_ram(m, 0xC001u);
+    gbb_destroy(m);
+    printf("%s: halted %d verdict %02X kind %u; cells failed:", name, halted, got_verdict, got_kind);
+    list_cells(got, 0);
+    printf(" not run:");
+    list_cells(got, 1);
+    printf("\n");
+    return halted && got_verdict == verdict && got_kind == kind && memcmp(got, cells, BUS_CELLS) == 0;
+}
+
+static const uint8_t ALL_CELLS_PASS[BUS_CELLS] = { 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+
+static int case_fixture_cgb(const char *dir) {
+    REQUIRE(bus_guest(dir, "bus-cgb.gb", GBB_PROFILE_CGB_CPU_E, 0xA5, 1, ALL_CELLS_PASS));
+    PASS("cgb_dma_fixture_cgb");
+    return 0;
+}
+
+static int case_fixture_compat(const char *dir) {
+    REQUIRE(bus_guest(dir, "bus-dmg-header.gb", GBB_PROFILE_CGB_CPU_E, 0xA5, 2, ALL_CELLS_PASS));
+    PASS("cgb_dma_fixture_compat");
+    return 0;
+}
+
+/* On the DMG profile the sprite copy blocks every bus, so cell 1's wait loop never returns: the
+ * guest lands in its trap, which fails cells 1 and 4 and runs nothing else. */
+static int case_fixture_dmg_baseline(const char *dir) {
+    static const uint8_t trapped[BUS_CELLS] = { 0xFF, 0, 0, 0xFF, 0, 0, 0, 0, 0 };
+    REQUIRE(bus_guest(dir, "bus-dmg-header.gb", GBB_PROFILE_DMG_CPU_B, 0xEE, 3, trapped));
+    PASS("cgb_dma_fixture_dmg_baseline");
+    return 0;
+}
+
+/* ---- the hardware captures --------------------------------------------------------------------
+ * The ported test reads 16 CPU addresses while a transfer runs from each of 16 source pages, and
+ * stores the 256 bytes at A000-A0FF (row = source, column = address), then 12 34 56 78. */
+#define CAPTURE_SIZE 260u
+#define CAPTURE_TIMEOUT 16000000u
+#define CART_RAM_SIZE 32768u
+
+static const uint16_t capture_at[16] = { 0x0000, 0x4000, 0x8000, 0x9000, 0xA000, 0xB000, 0xC000, 0xD000,
+                                         0xE000, 0xE800, 0xF000, 0xF800, 0xFC00, 0xFD00, 0xFE00, 0xFF00 };
+
+typedef enum { BUS_CART, BUS_VRAM, BUS_WRAM } bus_name;
+
+/* The bus an address below FE00 is on. A transfer source in E0-FF is on the cartridge bus. */
+static bus_name target_bus(uint16_t at) {
+    if (at >= 0xC000u) return BUS_WRAM;
+    return at >= 0x8000u && at < 0xA000u ? BUS_VRAM : BUS_CART;
+}
+static bus_name source_bus(uint16_t at) { return at >= 0xE000u ? BUS_CART : target_bus(at); }
+
+/* How a cell relates to the rule, so that a failure says which part of it broke. */
+typedef enum { CELL_SAME_BUS, CELL_FREE_BUS, CELL_REMAPPED, CELL_OAM, CELL_KINDS } cell_kind;
+
+static cell_kind kind_of(uint16_t source, uint16_t at) {
+    if (at >= 0xFE00u) return CELL_OAM;
+    if (target_bus(at) == source_bus(source)) return CELL_SAME_BUS;
+    if (target_bus(at) == BUS_WRAM && source_bus(source) == BUS_CART) return CELL_REMAPPED;
+    return CELL_FREE_BUS;
+}
+
+/* Every cell must match the capture, with two declared differences. E0-FF sources give $FF here
+ * (D-355) where the capture's cartridge answered, which shows in the cartridge-bus columns of those
+ * eight rows. In CGB mode the joypad column is the bootless P1 value ($FF) where the capture, taken
+ * after a boot ROM, reads $CF. */
+static int capture_case(const char *dir, const char *rom_name, const char *capture_name, int compat) {
+    uint8_t want[CAPTURE_SIZE];
+    uint8_t *ram = malloc(CART_RAM_SIZE);
+    gbb_instance *m = NULL;
+    size_t ram_size = 0;
+    int halted = 0;
+    int ok = ram != NULL && read_exact(dir, capture_name, want, CAPTURE_SIZE);
+    if (ok) m = run_file(dir, rom_name, GBB_PROFILE_CGB_CPU_E, CAPTURE_TIMEOUT, &halted);
+    ok = ok && m != NULL && halted && gbb_battery_size(m, &ram_size) == GBB_OK && ram_size == CART_RAM_SIZE &&
+         gbb_copy_battery(m, ram, CART_RAM_SIZE) == GBB_OK;
+    gbb_destroy(m);
+    if (!ok) {
+        fprintf(stderr, "harness failure %s (halted %d)\n", rom_name, halted);
+        free(ram);
+        return 0;
+    }
+
+    unsigned equal = 0, explained = 0, joypad = 0, joypad_wrong = 0, unexplained[CELL_KINDS] = { 0 };
+    for (unsigned row = 0; row < 16u; ++row)
+        for (unsigned col = 0; col < 16u; ++col) {
+            const uint16_t source = capture_at[row], at = capture_at[col];
+            const uint8_t hardware = want[row * 16u + col], got = ram[row * 16u + col];
+            if (at == 0xFF00u) { /* the joypad register, not a DMA cell */
+                if (compat ? hardware == 0xFF && got == 0xFF : hardware == 0xCF && got == 0xFF) ++joypad;
+                else ++joypad_wrong;
+                continue;
+            }
+            if (got == hardware) { ++equal; continue; }
+            if (source >= 0xE000u && at < 0xFE00u && target_bus(at) == BUS_CART && got == 0xFF) {
+                ++explained;
+                continue;
+            }
+            ++unexplained[kind_of(source, at)];
+            fprintf(stderr, "source %02X read %04X: got %02X, hardware %02X\n",
+                    (unsigned)(source >> 8), at, got, hardware);
+        }
+    const int trailer = memcmp(ram + 256, want + 256, 4) == 0;
+    free(ram);
+    printf("%s: equal=%u explained=%u joypad=%u joypad-wrong=%u trailer=%d\n",
+           rom_name, equal, explained, joypad, joypad_wrong, trailer);
+    printf("unexplained: same-bus=%u free-bus=%u remapped=%u oam=%u\n", unexplained[CELL_SAME_BUS],
+           unexplained[CELL_FREE_BUS], unexplained[CELL_REMAPPED], unexplained[CELL_OAM]);
+    return trailer && equal == 208u && explained == 32u && joypad == 16u && joypad_wrong == 0u;
+}
+
+static int case_capture_gbc(const char *dir) {
+    REQUIRE(capture_case(dir, "dma-valid-sources-cgb.gb", "real-gbc-gbc-mode.sav", 0));
+    PASS("cgb_dma_capture_gbc");
+    return 0;
+}
+
+static int case_capture_dmg_mode(const char *dir) {
+    REQUIRE(capture_case(dir, "dma-valid-sources-compat.gb", "real-gbc-dmg-mode.sav", 1));
+    PASS("cgb_dma_capture_dmg_mode");
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    static const struct { const char *name; int (*fn)(const char *); } file_cases[] = {
+        { "fixture_cgb", case_fixture_cgb },
+        { "fixture_compat", case_fixture_compat },
+        { "fixture_dmg_baseline", case_fixture_dmg_baseline },
+        { "capture_gbc", case_capture_gbc },
+        { "capture_dmg_mode", case_capture_dmg_mode },
+    };
     static const struct { const char *name; int (*fn)(void); } cases[] = {
         { "oam_range", case_oam_range },
         { "cart_source", case_cart_source },
@@ -826,12 +1022,12 @@ int main(int argc, char **argv) {
         { "xfail_double_speed", case_xfail_double_speed },
         { "xfail_joyp_post_boot", case_xfail_joyp_post_boot },
     };
-    if (argc != 2) {
-        fprintf(stderr, "usage: test_cgb_dma <case>\n");
-        return 2;
-    }
-    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
-        if (strcmp(argv[1], cases[i].name) == 0) return cases[i].fn();
-    fprintf(stderr, "unknown case %s\n", argv[1]);
+    if (argc == 2)
+        for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
+            if (strcmp(argv[1], cases[i].name) == 0) return cases[i].fn();
+    if (argc == 3)
+        for (size_t i = 0; i < sizeof(file_cases) / sizeof(file_cases[0]); ++i)
+            if (strcmp(argv[1], file_cases[i].name) == 0) return file_cases[i].fn(argv[2]);
+    fprintf(stderr, "usage: test_cgb_dma <case> [fixture directory]\n");
     return 2;
 }

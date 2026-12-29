@@ -2210,3 +2210,10 @@ cgb_dma_xfail_e0_source
 cgb_dma_xfail_operand_sample_time
 cgb_dma_xfail_double_speed
 cgb_dma_xfail_joyp_post_boot
+cgb_dma_fixture_digest
+cgb_dma_capture_digest
+cgb_dma_fixture_cgb
+cgb_dma_fixture_compat
+cgb_dma_fixture_dmg_baseline
+cgb_dma_capture_gbc
+cgb_dma_capture_dmg_mode
