@@ -447,11 +447,54 @@ if(NOT WIN32)
   gbb_add_host_signal_test(host_signal_inherited_ign inherited-ign PROCESSORS2)
   gbb_add_host_signal_test(host_exit_frames_clean frames-clean)
   gbb_add_host_signal_test(host_exit_failure_readonly failure-readonly)
-  gbb_add_host_signal_test(host_exit_core_stop core-stop)
+  # No guest can reach a fatal stop reason since Phase 31, and a lockup is not one (D-08). The core-stop
+  # path (final flush, then exit 1) is therefore driven by a variant whose rule treats lockup as fatal,
+  # which is also the negative control for that rule: host_halt_lockup_continues runs the same cart.
+  gbb_host_mutant_library(lockup_fatal host_run.c
+    "return false; /* a locked CPU still consumes its budget, so the run goes on */"
+    "return true; /* decoy: a lockup ends the run */")
+  gbb_host_mutant_runner(lockup_fatal gabbaboy_host_mutant_lockup_fatal)
+  add_test(NAME host_exit_core_stop
+    COMMAND "${Python3_EXECUTABLE}" -I "${GBB_HOST_SIGNALS_HARNESS}"
+      --runner $<TARGET_FILE:gabbaboy-runner-hostvariant-lockup_fatal>
+      --work "${PROJECT_BINARY_DIR}/host-signals/host_exit_core_stop"
+      --scenario core-stop)
+  set_tests_properties(host_exit_core_stop PROPERTIES
+    PASS_REGULAR_EXPRESSION "host-signals scenario=core-stop pass")
   gbb_add_host_signal_test(host_exit_refusal refusal)
   gbb_add_host_signal_test(host_exit_crash_storm crash-storm PROCESSORS2)
   # D-160 reserves every CTest slot for this process storm after measured full-suite contention.
   set_tests_properties(host_exit_crash_storm PROPERTIES PROCESSORS 4)
+
+  # ---- HOST-02 / D-08: the runner consumes whole frames of guest time (POSIX-only, as host mode is) --------
+  # The HALT carts count VBlanks in cartridge RAM, so a frame cut short at a HALT shows in the saved file.
+  set(GBB_HOST_HALT_HARNESS "${PROJECT_SOURCE_DIR}/tests/scripts/test_host_halt.py")
+  function(gbb_add_host_halt_test name scenario)
+    add_test(NAME ${name}
+      COMMAND "${Python3_EXECUTABLE}" -I "${GBB_HOST_HALT_HARNESS}"
+        --runner $<TARGET_FILE:gabbaboy-runner>
+        --work "${PROJECT_BINARY_DIR}/host-halt/${name}"
+        --scenario ${scenario})
+    set_tests_properties(${name} PROPERTIES
+      PASS_REGULAR_EXPRESSION "host-halt scenario=${scenario} pass")
+  endfunction()
+
+  gbb_add_host_halt_test(host_halt_frames_vblank frames-vblank)
+  gbb_add_host_halt_test(host_halt_frames_timer frames-timer)
+  gbb_add_host_halt_test(host_halt_lockup_continues lockup-continues)
+
+  # D-09 negative: the old loop made one gbb_run call per frame, so each HALT wake ended a frame early and
+  # the timer cart counts about 6 VBlanks. The pattern admits only counts below 60.
+  gbb_host_mutant_library(one_call_per_frame host_run.c
+    "while (used < budget && idle_passes < 2u) { /* a HALT ends a call early, so one call is not a frame */"
+    "for (unsigned call = 0u; call < 1u; ++call) { /* decoy: one gbb_run call per frame */")
+  gbb_host_mutant_runner(one_call_per_frame gabbaboy_host_mutant_one_call_per_frame)
+  add_test(NAME host_halt_frames_old_loop_variant
+    COMMAND ${CMAKE_COMMAND}
+      "-DGBB_CMD=${Python3_EXECUTABLE};-I;${GBB_HOST_HALT_HARNESS};--runner;$<TARGET_FILE:gabbaboy-runner-hostvariant-one_call_per_frame>;--work;${PROJECT_BINARY_DIR}/host-halt/host_halt_frames_old_loop_variant;--scenario;frames-timer"
+      -DGBB_EXPECT_CODE=1
+      "-DGBB_EXPECT_REGEX=FAIL frames-timer: counted [1-5]?[0-9] VBlanks in 120 frames"
+      -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
 
   # ---- D-13/D-15 below the process: dispositions, the exit table and the stop before the first frame ----
   # test_host_run needs sigaction, sigprocmask, dup2 and mkdtemp, so (B-3) it exists only on POSIX. It links
@@ -496,10 +539,10 @@ if(NOT WIN32)
   gbb_host_mutant_library(partial_frame host_run.c
     "stop_signal = host_signal_stop_requested(); /* frame boundary (D-14) */"
     "/* decoy: no boundary poll */"
-    "const gbb_run_result result = gbb_run(state.machine, GBB_HOST_FRAME_HALF_DOTS, NULL, 0u);"
-    "gbb_run_result result = gbb_run(state.machine, GBB_HOST_FRAME_HALF_DOTS / 2u, NULL, 0u);
+    "if (!run_frame(state.machine, GBB_HOST_FRAME_HALF_DOTS, &timeline)) { core_stop = true; break; }"
+    "if (!run_frame(state.machine, GBB_HOST_FRAME_HALF_DOTS / 2u, &timeline)) { core_stop = true; break; }
         if (host_signal_stop_requested() != 0) { stop_signal = host_signal_stop_requested(); break; }
-        result = gbb_run(state.machine, GBB_HOST_FRAME_HALF_DOTS / 2u, NULL, 0u);")
+        if (!run_frame(state.machine, GBB_HOST_FRAME_HALF_DOTS / 2u, &timeline)) { core_stop = true; break; }")
   gbb_host_mutant_runner(partial_frame gabbaboy_host_mutant_partial_frame)
   gbb_add_host_signal_decoy(host_signal_decoy_partial_frame gabbaboy-runner-hostvariant-partial_frame term
     "replay --frames [0-9]+ differs")

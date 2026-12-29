@@ -25,7 +25,9 @@ extern uint64_t gbb_p12_mutants;
 typedef struct { const char *path; uint64_t digest; } speed_pin;
 
 /* Recorded at the pre-phase head fb45111 from the unmodified core. These are
- * regression identities, not hardware evidence. */
+ * regression identities, not hardware evidence. The inline guest runs from ROM
+ * during a work-RAM OAM DMA, so its identity was recorded again when the CGB
+ * profile stopped blocking ROM fetches there (Phase 41 D-01). */
 static const speed_pin SPEED_PINS[] = {
     {"cgb-colour/colour-attr.gb", UINT64_C(0x20c5f5bcd3de4db5)},
     {"cgb-colour/colour-compat.gb", UINT64_C(0xcfb2b0a18be42fb5)},
@@ -34,7 +36,7 @@ static const speed_pin SPEED_PINS[] = {
     {"cgb-colour/colour-lcdc0.gb", UINT64_C(0x16eb0caed53fcdb5)},
     {"cgb-colour/colour-lcdoff.gb", UINT64_C(0x5612e439ca9135b5)},
     {"cgb-banking/banking-cgb.gb", UINT64_C(0x9d5155c3b02fcb95)},
-    {"<inline-timer-serial-dma>", UINT64_C(0xef296435e5cc0741)}
+    {"<inline-timer-serial-dma>", UINT64_C(0x48f3a15dd3444561)}
 };
 
 static void hash_bytes(uint64_t *hash, const void *data, size_t size) {

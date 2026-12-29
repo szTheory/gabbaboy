@@ -3333,6 +3333,13 @@ def load_disclosure(root: pathlib.Path = ROOT, bind: bool = True) -> dict:
 # exclusions live here so editing the JSON cannot widen the supported surface.
 CLAIMS_PATH = "tests/data/support-claims-v0.3.json"
 CLAIMS_V04_PATH = "tests/data/support-claims-v0.4.json"
+# The released claims describe the fork corpus as v0.3.0 shipped it. The live corpus has grown since, so this one
+# count is read from the release commit. The other corpus facts stay live.
+CLAIMS_RELEASED_CORPUS = {
+    "revision": "a3f3390451f9a893aa47475f15a722ada86daaa6",
+    "path": "tests/data/state-forks.json",
+    "blob_oid": "7e6216e83a5336600fae621fbe158ac05048514d",
+}
 MAX_CLAIMS_BYTES = 64 * 1024
 CLAIMS_TOP_KEYS = {"schema_version", "kind", "applies_from_version", "claims", "non_claims"}
 CLAIMS_V04_TOP_KEYS = {
@@ -3507,16 +3514,13 @@ def validate_claims(data: object, root: pathlib.Path, rev: str) -> dict:
     tree_version = _claims_tree_version(root, rev)
     facts: dict[str, int] = {}
     for path, key, name in (
-        ("tests/data/state-forks.json", "expected_case_count", "state-forks continuation cases"),
         ("tests/baseline/state-goldens-v1.json", "fixtures", "state portable golden pins"),
         ("docs/host-contract.json", "save_formats", "host save-format contract sections"),
         ("docs/host-contract.json", "exit_codes", "host exit-code definitions"),
     ):
         raw = immutable_git_file(root, rev, path, MAX_INPUT_BYTES)
         source = strict_json(raw, "claim-derived-input")
-        if key == "expected_case_count":
-            count = source.get(key)
-        elif path.endswith("state-goldens-v1.json"):
+        if path.endswith("state-goldens-v1.json"):
             count = len(source.get(key, [])) if type(source.get(key)) is list else None
             release = source.get("release")
             pin_version = ".".join(str(release.get(part)) for part in ("major", "minor", "patch")) \
@@ -3530,10 +3534,10 @@ def validate_claims(data: object, root: pathlib.Path, rev: str) -> dict:
             _claims_invalid(f"{path} does not contain a countable {key}")
         facts[name] = count
 
-    state_forks = strict_json(immutable_git_file(root, rev, "tests/data/state-forks.json", MAX_INPUT_BYTES),
-                              "claim-derived-input")
-    if type(state_forks.get("expected_case_count")) is not int:
-        _claims_invalid("state-forks expected_case_count is malformed")
+    released = strict_json(read_pinned_claim_source(
+        root, rev, CLAIMS_RELEASED_CORPUS["revision"], CLAIMS_RELEASED_CORPUS["path"],
+        CLAIMS_RELEASED_CORPUS["blob_oid"], "claim-corpus-boundary"), "claim-derived-input")
+    facts["state-forks continuation cases"] = released["expected_case_count"]
     inventories = {
         "tests/expected-tests.txt": _claim_inventory(
             immutable_git_file(root, rev, "tests/expected-tests.txt", MAX_INPUT_BYTES),

@@ -762,7 +762,12 @@ and the STOP/OAM bug on a speed switch (`expected-failure:speed-switch-stop-oam-
 | gabbaboy-model | speed-switch-held-button-oracle-only | expected-failure | expected-failure:speed-switch-held-button-oracle-only | 12 | cgb_speed_stop_cases |
 | gabbaboy-model | speed-switch-pending-irq-oracle-only | expected-failure | expected-failure:speed-switch-pending-irq-oracle-only | 12 | cgb_speed_stop_cases |
 | gabbaboy-model | speed-switch-wake-oracle-only | expected-failure | expected-failure:speed-switch-wake-oracle-only | 12 | cgb_speed_wake_ime_off |
-| gabbaboy-model | cgb-separate-buses | expected-failure | expected-failure:cgb-separate-buses | 11 | banking_bus_conflict_cgb_pin |
+| gabbaboy-model | cgb-dma-write-conflict-oam | expected-failure | expected-failure:cgb-dma-write-conflict-oam | 41 | cgb_dma_xfail_write_conflict_oam |
+| gabbaboy-model | cgb-dma-e0-source-cells | expected-failure | expected-failure:cgb-dma-e0-source-cells | 41 | cgb_dma_xfail_e0_source |
+| gabbaboy-model | cgb-dma-operand-sample-time | expected-failure | expected-failure:cgb-dma-operand-sample-time | 41 | cgb_dma_xfail_operand_sample_time |
+| gabbaboy-model | cgb-dma-double-speed-uncaptured | expected-failure | expected-failure:cgb-dma-double-speed-uncaptured | 41 | cgb_dma_xfail_double_speed |
+| gabbaboy-model | cgb-dma-hdma-overlap | expected-failure | expected-failure:cgb-dma-hdma-overlap | 41 | cgb_dma_overlap_gdma |
+| gabbaboy-model | cgb-dma-capture-joyp-post-boot | expected-failure | expected-failure:cgb-dma-capture-joyp-post-boot | 41 | cgb_dma_xfail_joyp_post_boot |
 | gambatte | speedchange | not-admitted | gpl-2.0-cgb-c-results | 12 | - |
 | not-applicable | mooneye | not-applicable | no-applicable-cgb-speed-switch-tests | 12 | - |
 | not-applicable | blargg | not-applicable | no-applicable-cgb-speed-switch-tests | 12 | - |
@@ -839,13 +844,43 @@ The cartridge and E0-FF cells are documentation or oracle claims. They are not h
 CGB-E, and no document, test or release note may describe them as such. `banking_dma_rom_page`,
 `banking_dma_cart_ram` and `banking_dma_high_pages` pin the implemented values.
 
+### OAM DMA bus conflicts
+
+On the CGB profile, in both CGB modes, the cartridge (ROM and RAM), work RAM and VRAM are three
+separate buses, and a CPU access conflicts with an OAM DMA only on the bus the DMA reads. Pages
+00-7F, A0-BF and E0-FF are cartridge sources, 80-9F is VRAM and C0-DF is work RAM.
+
+| CPU access during the transfer | Result |
+|--------------------------------|--------|
+| The DMA's own bus | a read returns the byte being copied; a write is lost |
+| Work RAM or echo, cartridge source | the access goes ahead, with address bit 12 taken from the source page |
+| Any other bus | the access goes ahead |
+| OAM and FEA0-FEFF | a read returns `$FF`; a write is lost |
+| FF00-FFFF (I/O, HRAM, IE) | the access goes ahead |
+
+During a VRAM-sourced transfer the PPU's mode-3 VRAM lock still comes first. The rule follows the
+hardware captures in AntonioND `gbc-hw-tests` (MIT) and applies to the profile, not the execution
+mode. The DMG profile is unchanged: only HRAM and FF46 answer during a transfer. The gate rows are
+GATE-16 (read) and GATE-25 (write) in `docs/model-gates.md`, and the `cgb_dma_*` cases check the
+rule through guest code.
+
 ### Limitations
 
-- **expected-failure:cgb-separate-buses (D-17).** Real CGB hardware has separate buses, so the DMG
-  rule that a CPU access outside HRAM sees `$FF` (reads) or is dropped (writes) during OAM DMA does
-  not hold there. This core keeps the DMG rule on the CGB profile. `banking_bus_conflict_cgb_pin`
-  pins the current behaviour so a later change is deliberate. The gate rows are GATE-16 (read) and
-  GATE-25 (write) in `docs/model-gates.md`.
+Each limit is a named expected failure in the disposition table above, with a case that pins the
+current behaviour so a later change is deliberate.
+
+- **cgb-dma-write-conflict-oam.** A lost write does not corrupt the OAM byte being copied. Hardware
+  can, and the sources disagree on how.
+- **cgb-dma-e0-source-cells.** E0-FF pages copy `$FF`. The capture cartridge decodes those addresses
+  as cartridge RAM, so 32 of its 120 cells for these sources differ.
+- **cgb-dma-operand-sample-time.** Operand bytes are read as of the start of the instruction. Code
+  running from the DMA's own bus can therefore see the byte of a neighbouring M-cycle.
+- **cgb-dma-double-speed-uncaptured.** The captures are single speed. Double speed applies the same
+  rule without a measurement.
+- **cgb-dma-hdma-overlap.** GDMA or HDMA during an OAM DMA runs independently of it. Hardware has
+  special behaviour there that is not modelled.
+- **cgb-dma-capture-joyp-post-boot.** The capture reads JOYP as `$CF`; this core's bootless
+  post-boot value reads `$FF`. This is not a bus conflict.
 
 ## Compatibility palette
 

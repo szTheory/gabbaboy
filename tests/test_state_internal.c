@@ -551,6 +551,15 @@ static int state_refusal(void) {
     state_internal_rechecksum(mutant, size);
     REQUIRE_CASE(case_name, state_expect_refusal(&snapshot, target, mutant, size,
                                                   GBB_STATE_INVALID_CONTENT));
+    /* A transfer that blocks the CPU has copied at least one byte; index 0 would make a
+     * same-bus read index in front of oam[]. */
+    memcpy(mutant, saved, size);
+    REQUIRE_CASE(case_name, state_internal_write_field(target, mutant, "dma_active", 1u));
+    REQUIRE_CASE(case_name, state_internal_write_field(target, mutant, "dma_cpu_blocked", 1u));
+    REQUIRE_CASE(case_name, state_internal_write_field(target, mutant, "dma_index", 0u));
+    state_internal_rechecksum(mutant, size);
+    REQUIRE_CASE(case_name, state_expect_refusal(&snapshot, target, mutant, size,
+                                                  GBB_STATE_INVALID_CONTENT));
     /* CRC-valid boolean-domain failure is late enough to catch apply-first. */
     memcpy(mutant, saved, size);
     REQUIRE_CASE(case_name, state_internal_write_field(target, mutant, "cart.ram_enabled", 2u));

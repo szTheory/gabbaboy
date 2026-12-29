@@ -38,13 +38,13 @@ function(gbb_player_mutant_binary target main_source colour_source)
   set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
 endfunction()
 
-# The player-slot test executable: tests/player/test_slots.c embeds a copy of src/player/main.c (the real one, or a
-# mutated copy named by `main_source`) the way test_reset_transition.c does. The mutant executables are named
-# *variant*, not *mutant*, because verify-core-linkage.py requires every *mutant* target that links the
-# acceptance helpers to carry a mutant core and only the player source is mutated here.
-function(gbb_player_slots_test_executable target main_source)
+# A test executable whose `test_source` embeds a copy of src/player/main.c (the real one, or a mutated copy named
+# by `main_source`) the way test_reset_transition.c does. The mutant executables are named *variant*, not
+# *mutant*, because verify-core-linkage.py requires every *mutant* target that links the acceptance helpers to
+# carry a mutant core and only the player source is mutated here.
+function(gbb_player_embedded_test_executable target test_source main_source)
   add_executable(${target}
-    test_slots.c
+    "${test_source}"
     "${PROJECT_SOURCE_DIR}/src/player/audio.c"
     "${PROJECT_SOURCE_DIR}/src/player/colour.c"
     "${PROJECT_SOURCE_DIR}/src/player/input.c"
@@ -62,6 +62,26 @@ function(gbb_player_slots_test_executable target main_source)
   endif()
   set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
 endfunction()
+
+# HOST-01 negative control (D-09): main.c with the previous stop-reason check, under which every reason other than
+# budget or output-full ends the session.
+set(GBB_PLAYER_OLD_LOOP_MAIN "${CMAKE_CURRENT_BINARY_DIR}/main_old_loop.c")
+gbb_player_mutate_source("${PROJECT_SOURCE_DIR}/src/player/main.c" "${GBB_PLAYER_OLD_LOOP_MAIN}"
+  "switch (result->reason) {"
+  "if (result->reason != GBB_STOP_BUDGET && result->reason != GBB_STOP_OUTPUT_FULL) return true;\n    switch (result->reason) {")
+
+# The interactive-loop carts, generated from host_fixture.py so their programs live in one place.
+set(GBB_PLAYER_LOOP_ROMS "")
+foreach(loop_kind IN ITEMS halt-vblank halt-vblank-timer stop illegal-opcode)
+  set(loop_rom "${CMAKE_CURRENT_BINARY_DIR}/loop-${loop_kind}.gb")
+  add_custom_command(OUTPUT "${loop_rom}"
+    COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/scripts/host_fixture.py"
+      ${loop_kind} 0x03 0x02 "${loop_rom}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/tests/scripts/host_fixture.py"
+    VERBATIM)
+  list(APPEND GBB_PLAYER_LOOP_ROMS "${loop_rom}")
+endforeach()
+add_custom_target(player_halt_loop_roms ALL DEPENDS ${GBB_PLAYER_LOOP_ROMS})
 
 # D-30: the pinned SHA-256 of the 160x144 RGBA buffer the player uploads for colour-attr.gb after
 # 30 frames. The close-out plan re-runs the player suite at the merged head, so a later core
@@ -430,6 +450,59 @@ foreach(test_name IN LISTS GABBABOY_PLAYER_EXPECTED_TESTS)
     add_test(NAME ${test_name} COMMAND test_player_continuation ${test_name}
       ${player_continuation_rom}
       ${CMAKE_CURRENT_BINARY_DIR}/${test_name}-data)
+  elseif(test_name MATCHES "^player_halt_smoke_(vblank|timer|variant_old_loop)$")
+    # HOST-01: the real player binary on a cart that HALTs every frame, with and without the extra timer
+    # wakes. The script sets the SDL dummy drivers and a private HOME itself and creates no window. The
+    # variant player carries the old stop-reason check and must quit on both carts.
+    set(halt_case "${CMAKE_MATCH_1}")
+    set(halt_player gabbaboy-player)
+    set(halt_exit 0)
+    if(halt_case STREQUAL "vblank")
+      set(halt_kinds halt-vblank)
+    elseif(halt_case STREQUAL "timer")
+      set(halt_kinds halt-vblank-timer)
+    else()
+      set(halt_kinds halt-vblank,halt-vblank-timer)
+      set(halt_player gabbaboy-player-playervariant-old-loop)
+      set(halt_exit 1)
+      gbb_player_mutant_binary(${halt_player} "${GBB_PLAYER_OLD_LOOP_MAIN}"
+        "${PROJECT_SOURCE_DIR}/src/player/colour.c")
+    endif()
+    add_test(NAME ${test_name} COMMAND "${Python3_EXECUTABLE}" -I
+      "${PROJECT_SOURCE_DIR}/tests/scripts/test_player_halt.py"
+      $<TARGET_FILE:${halt_player}> ${halt_kinds} ${halt_exit})
+    set_tests_properties(${test_name} PROPERTIES TIMEOUT 300)
+  elseif(test_name MATCHES "^player_halt_loop_(vblank|timer|stop|lockup)$")
+    # HOST-01: advance_to driven like the interactive loop, without and with the audio path.
+    set(loop_case "${CMAKE_MATCH_1}")
+    set(loop_mode halt)
+    if(loop_case STREQUAL "vblank")
+      set(loop_kind halt-vblank)
+    elseif(loop_case STREQUAL "timer")
+      set(loop_kind halt-vblank-timer)
+    elseif(loop_case STREQUAL "stop")
+      set(loop_kind stop)
+      set(loop_mode stop)
+    else()
+      set(loop_kind illegal-opcode)
+      set(loop_mode lockup)
+    endif()
+    if(NOT TARGET test_player_halt_loop)
+      gbb_player_embedded_test_executable(test_player_halt_loop test_halt_loop.c "")
+    endif()
+    add_test(NAME ${test_name} COMMAND test_player_halt_loop ${loop_mode}
+      "${CMAKE_CURRENT_BINARY_DIR}/loop-${loop_kind}.gb")
+    set_tests_properties(${test_name} PROPERTIES TIMEOUT 120)
+  elseif(test_name STREQUAL "player_halt_loop_variant_old_loop")
+    # The same interactive-loop case against the old stop-reason check: the first HALT must end it.
+    gbb_player_embedded_test_executable(test_player_halt_loop_variant_old_loop test_halt_loop.c
+      "${GBB_PLAYER_OLD_LOOP_MAIN}")
+    add_test(NAME ${test_name} COMMAND ${CMAKE_COMMAND}
+      "-DGBB_CMD=$<TARGET_FILE:test_player_halt_loop_variant_old_loop>;halt;${CMAKE_CURRENT_BINARY_DIR}/loop-halt-vblank.gb"
+      -DGBB_EXPECT_CODE=1
+      "-DGBB_EXPECT_REGEX=Guest stopped at half-dot [0-9]+ [(]reason 6[)].*advance_to returned false in frame 0"
+      -P "${PROJECT_SOURCE_DIR}/tests/expect_exit.cmake")
+    set_tests_properties(${test_name} PROPERTIES TIMEOUT 120)
   elseif(test_name STREQUAL "player_smoke")
     add_test(NAME player_smoke COMMAND gabbaboy-player --smoke)
     set(player_smoke_home "${CMAKE_CURRENT_BINARY_DIR}/player-smoke-home")
@@ -462,7 +535,7 @@ foreach(test_name IN LISTS GABBABOY_PLAYER_EXPECTED_TESTS)
     # queue. Each test gets its own HOME so the slot files of parallel tests never meet (the ROM digest, and so
     # the file names, are the same). The shared executable embeds src/player/main.c.
     if(NOT TARGET test_player_slots)
-      gbb_player_slots_test_executable(test_player_slots "")
+      gbb_player_embedded_test_executable(test_player_slots test_slots.c "")
     endif()
     set(slot_home "${CMAKE_CURRENT_BINARY_DIR}/${test_name}-home")
     file(MAKE_DIRECTORY "${slot_home}")
@@ -492,7 +565,7 @@ foreach(test_name IN LISTS GABBABOY_PLAYER_EXPECTED_TESTS)
       set(mutant_args ";${PROJECT_SOURCE_DIR}/fixtures/mbc1-continuation/continuation.gb")
     endif()
     set(mutant_target test_player_slots_variant_${mutant_kind})
-    gbb_player_slots_test_executable(${mutant_target} "${mutant_main}")
+    gbb_player_embedded_test_executable(${mutant_target} test_slots.c "${mutant_main}")
     set(slot_home "${CMAKE_CURRENT_BINARY_DIR}/${test_name}-home")
     file(MAKE_DIRECTORY "${slot_home}")
     add_test(NAME ${test_name} COMMAND ${CMAKE_COMMAND}

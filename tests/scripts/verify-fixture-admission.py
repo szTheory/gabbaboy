@@ -79,18 +79,58 @@ NOTICE_CGB_BANKING_NEW_ROW = (
     b"| `cgb-banking` | `7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcc` "
     b"| `e9c731fc409c8d8d54d361a2bc8fec6029a65119f5508ce111c8a14f7c42985f` |"
 )
+# Phase 41 adds only the two cgb-dma-bus rows, each after the CGB guests' row in its table.
+NOTICE_CGB_DMA_BUS_MATERIAL_ROW = (
+    b"| OAM DMA bus guest and the gbc-hw-tests DMA valid-source program (4 ROMs, 2 captures) | Bus guest: GabbaBoy contributors, MIT. `dma-valid-sources.asm`, its two ROMs and the two `real-gbc-*.sav` hardware captures: AntonioND `gbc-hw-tests` at pinned commit `631e60000c885154a8526df0b148847f9c34ce42`, MIT (the upstream copyright line reads \"Copyright (c) 2015\" and names no holder); header logo bytes left out; RGBDS 1.0.1 is build-time only; repository test fixtures only, not installed or packaged | `fixtures/cgb-dma-bus/manifest.json`; digest in the table below | per-ROM digests in the manifest | `fixtures/cgb-dma-bus/LICENSE.txt` (digest in the table below); `fixtures/cgb-dma-bus/LICENSE.gbc-hw-tests`: `2a50d5b85df79a0ad844670b1c93fbbbfa2d243e23109ab04c3b273950efa329` |\n"
+)
+NOTICE_CGB_DMA_BUS_DIGEST_ROW = (
+    b"| `cgb-dma-bus` | `aaad91d95b99362d885672c4e15f4f7fcee41e451206736c5d4eb80b8e0b14c3` "
+    b"| `fc13eee275e37ea550ec0aaced556ad78652a9bf535576f95bd3c1a4d6ac4c04` |\n"
+)
+NOTICE_CGB_DMA_BUS_MATERIAL_ANCHOR = b"| Original CGB banking, colour, HBlank-DMA and speed guests |"
+NOTICE_CGB_DMA_BUS_DIGEST_ANCHOR = b"| `cgb-colour` |"
 NOTICE_D209_APPROVED_INDEX_SHA256 = "38820b1dbf48d099438ccc5381d5d75d3b03ea18433e5ea46b7cbd744c1d0011"
 NOTICE_PHASE25_PPU_INDEX_SHA256 = "92aa14ca71e3d844fc64af0c315fc234cac2137d19f48ce01b86a8e0828683e9"
 NOTICE_PHASE35_INDEX_SHA256 = "9b8b07cc89fa5fa4affd7da9c2266fe385f588069cde49ca2abbe09e23db0adf"
-# Phase 35 rebuilds the original cgb-banking guest. That legacy fixture has no reviewed admission
-# record, so only these exact reviewed bytes may replace it; any other change still requires one.
-LEGACY_ADMITTED_FIXTURES = {
+NOTICE_PHASE41_INDEX_SHA256 = "56ef4f0db35aa739791e10d4cbe545aadc158037185d6961260f515c40b7ee2e"
+# Reviewed exact-byte fixtures. None carries an admission record: they land by squash merge, which
+# drops the in-branch commit an admission.commit would name. Only these exact reviewed bytes are
+# admitted; any other change to a listed fixture needs a new review.
+# - cgb-banking: Phase 35 rebuilds the original legacy guest.
+# - cgb-dma-bus: Phase 41 adds the authored OAM DMA bus guest, the ported gbc-hw-tests program,
+#   its hardware captures and licence.
+EXACT_BYTE_FIXTURES = {
+    "cgb-dma-bus": {
+        "fixtures/cgb-dma-bus/LICENSE.gbc-hw-tests": "2a50d5b85df79a0ad844670b1c93fbbbfa2d243e23109ab04c3b273950efa329",
+        "fixtures/cgb-dma-bus/LICENSE.txt": "fc13eee275e37ea550ec0aaced556ad78652a9bf535576f95bd3c1a4d6ac4c04",
+        "fixtures/cgb-dma-bus/bus-cgb.gb": "748b6dea9e7d4893bde010819a25d53354ec89188d9d00e0932878a056a08c6d",
+        "fixtures/cgb-dma-bus/bus-dmg-header.gb": "78d7b66918ff92cdfaefdaec6bf98e439c485f7fff6d16874014e0c90b182af0",
+        "fixtures/cgb-dma-bus/bus.asm": "ece35b7467e4bdf6a4ed376fed0c226f634146b378cbd4b8fbbe8166a5928291",
+        "fixtures/cgb-dma-bus/dma-valid-sources-cgb.gb": "f8965732622cf44b580d497b1e72a64ceb1f04c0f186970c8021d02b78659b1a",
+        "fixtures/cgb-dma-bus/dma-valid-sources-compat.gb": "b455832265a3bd7e4fbef7a85d7a375ff33c0ca5e669f29494c4d23c460d9750",
+        "fixtures/cgb-dma-bus/dma-valid-sources.asm": "958ffa01951860369e6acaed086dd875e067933fb847c313adec230697c27691",
+        "fixtures/cgb-dma-bus/manifest.json": "aaad91d95b99362d885672c4e15f4f7fcee41e451206736c5d4eb80b8e0b14c3",
+        "fixtures/cgb-dma-bus/real-gbc-dmg-mode.sav": "2d4814e3de209acbab112cb73fa7a2e709af2c6a4ae2497d1c23f2fb8f8d4a8c",
+        "fixtures/cgb-dma-bus/real-gbc-gbc-mode.sav": "31804c169c351d7b4d34e90bea3a7ed7a0439918d42103bf3c9cd06a2b45a926",
+    },
     "cgb-banking": {
         "fixtures/cgb-banking/LICENSE.txt": "e9c731fc409c8d8d54d361a2bc8fec6029a65119f5508ce111c8a14f7c42985f",
         "fixtures/cgb-banking/banking-dmg.gb": "22523bf18028cdef61c0cab9254449339af4bd2ef8acee06251246f3b92c0dbd",
         "fixtures/cgb-banking/banking-cgb.gb": "9015d2c723fe40e19b3fbd56c3440d824f295f9ee1eabc7f245f228c1992542a",
         "fixtures/cgb-banking/banking.asm": "4f9b44ed7cb992f093c17cae43f2a6a82ac85560bdafd0ef569db9d3034fb670",
         "fixtures/cgb-banking/manifest.json": "7d26e9c313870e6e015519a8f50a0cbee92f8b5ad3f0c74afcffd5dc28e75bcc",
+    },
+}
+# The grant each vendored third-party fixture must record. The byte table pins the manifest, but a
+# pin cannot say whether what it records is enough to keep the files here, so these are checked by
+# name.
+THIRD_PARTY_FIXTURES = {
+    "cgb-dma-bus": {
+        "repository": "https://github.com/AntonioND/gbc-hw-tests",
+        "revision": "631e60000c885154a8526df0b148847f9c34ce42",
+        "license": "MIT",
+        "distribution": "repository-test-only",
+        "vendored": ("LICENSE.gbc-hw-tests", "real-gbc-dmg-mode.sav", "real-gbc-gbc-mode.sav"),
     },
 }
 MAX_MANIFEST_BYTES = 2 * 1024 * 1024
@@ -912,15 +952,64 @@ def self_test_ppu_boundary() -> None:
         raise Reject("ppu-boundary-control-bypass", "excluded Mealybug payload was accepted")
 
 
-def _check_legacy_admitted_fixture(root: Path, fixture_id: str, paths: set[str]) -> None:
-    """Admit one reviewed legacy-fixture replacement only when every byte matches its exact pin."""
-    expected = LEGACY_ADMITTED_FIXTURES[fixture_id]
+def _check_exact_byte_fixture(root: Path, fixture_id: str, paths: set[str]) -> None:
+    """Admit one reviewed fixture only when every byte matches its exact pin."""
+    expected = EXACT_BYTE_FIXTURES[fixture_id]
     if paths != set(expected):
         raise Reject("fixture-admission-required",
-                     f"changed legacy fixture {fixture_id} has an unexpected file set")
+                     f"changed exact-byte fixture {fixture_id} has an unexpected file set")
     for path, digest in sorted(expected.items()):
         if sha256(read_regular(root, path)) != digest:
             raise Reject("fixture-admission-required", path)
+
+
+def _check_third_party_rights(root: Path, fixture_id: str) -> None:
+    """Require a vendored third-party fixture to record its source, grant and upstream bytes."""
+    expected = THIRD_PARTY_FIXTURES[fixture_id]
+    prefix = f"fixtures/{fixture_id}/"
+
+    def reject(detail: str):
+        raise Reject("third-party-rights", f"{fixture_id}: {detail}")
+
+    manifest = parse_json(read_regular(root, prefix + "manifest.json"), prefix + "manifest.json")
+    record = manifest.get("third_party") if isinstance(manifest, dict) else None
+    if not isinstance(record, dict):
+        reject("manifest has no third_party record")
+    for key in ("repository", "revision", "license", "distribution"):
+        if record.get(key) != expected[key]:
+            reject(f"{key} must be {expected[key]}")
+    permissions = record.get("permissions")
+    if not isinstance(permissions, dict) or any(permissions.get(name) is not True
+                                                for name in ("repository", "public_ci")):
+        reject("repository and public_ci permission must both be true")
+    copyright_line = record.get("copyright_line")
+    if (not isinstance(copyright_line, str) or not copyright_line.startswith("Copyright")
+            or record.get("copyright_holder_blank") is not True):
+        reject("the upstream copyright line and its blank holder must be recorded")
+    upstream = record.get("upstream_files")
+    if not isinstance(upstream, list) or not all(isinstance(item, dict) for item in upstream):
+        reject("upstream_files must list every upstream file used")
+    vendored = {}
+    for item in upstream:
+        digest = item.get("sha256")
+        if not isinstance(item.get("path"), str) or not isinstance(digest, str) or not HEX64.fullmatch(digest):
+            reject("every upstream file needs its path and sha256")
+        name = item.get("vendored_as")
+        if name is not None:
+            if name not in expected["vendored"]:
+                reject("an upstream file is vendored under an unreviewed name")
+            vendored[name] = digest
+    if set(vendored) != set(expected["vendored"]):
+        reject("the vendored upstream files differ from the reviewed set")
+    for name, digest in sorted(vendored.items()):
+        if sha256(read_regular(root, prefix + name)) != digest:
+            reject(f"{name} differs from its recorded upstream sha256")
+    license_file = record.get("license_file")
+    if not isinstance(license_file, str) or license_file not in vendored \
+            or record.get("license_sha256") != vendored[license_file]:
+        reject("license_file and license_sha256 must name the vendored upstream licence")
+    if copyright_line.encode("utf-8") not in read_regular(root, prefix + license_file):
+        reject("the recorded copyright line is not in the licence file")
 
 
 def check_repository(root: Path, baseline: str, baseline_root: Path | None = None) -> dict:
@@ -963,8 +1052,10 @@ def check_repository(root: Path, baseline: str, baseline_root: Path | None = Non
         if manifest_path not in new:
             raise Reject("fixture-admission-required", f"changed fixture {fixture_id} has no manifest")
         changed += 1
-        if fixture_id in LEGACY_ADMITTED_FIXTURES:
-            _check_legacy_admitted_fixture(root, fixture_id, new)
+        if fixture_id in EXACT_BYTE_FIXTURES:
+            if fixture_id in THIRD_PARTY_FIXTURES:
+                _check_third_party_rights(root, fixture_id)
+            _check_exact_byte_fixture(root, fixture_id, new)
             continue
         check_manifest(root, manifest_path)
 
@@ -1077,14 +1168,15 @@ def _check_product_policy_identity(policy_bytes: bytes) -> None:
 
 
 def _check_product_notice_index(baseline_index: bytes, current_index: bytes) -> None:
-    """Allow the baseline, reviewed product claim, or exact D-209/Phase 25 snapshots."""
+    """Allow the baseline, reviewed product claim, or an exact approved notice snapshot."""
     if baseline_index.count(NOTICE_BASELINE_PRODUCT_CLAIM) != 1:
         raise Reject("product-source-mismatch", "baseline product-policy paragraph is not uniquely identifiable")
     approved_index = baseline_index.replace(NOTICE_BASELINE_PRODUCT_CLAIM, NOTICE_APPROVED_PRODUCT_CLAIM, 1)
     if (current_index not in (baseline_index, approved_index)
             and sha256(current_index) not in (NOTICE_D209_APPROVED_INDEX_SHA256,
                                               NOTICE_PHASE25_PPU_INDEX_SHA256,
-                                              NOTICE_PHASE35_INDEX_SHA256)):
+                                              NOTICE_PHASE35_INDEX_SHA256,
+                                              NOTICE_PHASE41_INDEX_SHA256)):
         raise Reject("product-source-mismatch", "THIRD_PARTY_NOTICES.md differs from the exact approved notice snapshots")
 
 
@@ -1108,9 +1200,24 @@ def _insert_phase25_ppu_notice_rows(index: bytes) -> bytes | None:
     return b"".join(lines)
 
 
+def _insert_phase41_dma_notice_rows(index: bytes) -> bytes | None:
+    """Insert only the two exact cgb-dma-bus rows after the CGB guests' rows."""
+    lines = index.splitlines(keepends=True)
+    if (any(line.startswith(b"| OAM DMA bus guest ") for line in lines)
+            or any(line.startswith(b"| `cgb-dma-bus` |") for line in lines)):
+        return None
+    for anchor, row in ((NOTICE_CGB_DMA_BUS_MATERIAL_ANCHOR, NOTICE_CGB_DMA_BUS_MATERIAL_ROW),
+                        (NOTICE_CGB_DMA_BUS_DIGEST_ANCHOR, NOTICE_CGB_DMA_BUS_DIGEST_ROW)):
+        matches = [i for i, line in enumerate(lines) if line.startswith(anchor)]
+        if len(matches) != 1 or not lines[matches[0]].endswith(b"\n"):
+            return None
+        lines.insert(matches[0] + 1, row)
+    return b"".join(lines)
+
+
 def _notice_index_matches_admission_pin(pinned_index: bytes, current_index: bytes,
                                         index_path: str) -> bool:
-    """Permit exact Acid2, Phase 25 PPU and Phase 35 cgb-banking overlays; pin all other bytes."""
+    """Permit the exact reviewed Acid2, PPU, cgb-banking and cgb-dma-bus overlays; pin the rest."""
     if current_index == pinned_index:
         return True
     if index_path != "THIRD_PARTY_NOTICES.md":
@@ -1128,7 +1235,12 @@ def _notice_index_matches_admission_pin(pinned_index: bytes, current_index: byte
     if current_index == approved:
         return True
     ppu_overlay = _insert_phase25_ppu_notice_rows(approved)
-    return ppu_overlay is not None and current_index == ppu_overlay
+    if ppu_overlay is None:
+        return False
+    if current_index == ppu_overlay:
+        return True
+    dma_overlay = _insert_phase41_dma_notice_rows(ppu_overlay)
+    return dma_overlay is not None and current_index == dma_overlay
 
 
 def _product_source_expectations(root: Path, rules: dict, layout: str) -> tuple[dict[str, dict], set[str], bytes]:
@@ -1569,6 +1681,8 @@ def _self_test_product_notice_index(repo_root: Path) -> int:
 def _self_test_acid2_notice_admission_overlay() -> int:
     pinned = (b"prefix\n" + NOTICE_ACID2_STATUS_BEFORE + b"\n" +
               NOTICE_CGB_BANKING_OLD_ROW + b"\n" +
+              NOTICE_CGB_DMA_BUS_MATERIAL_ANCHOR + b" synthetic baseline row\n" +
+              NOTICE_CGB_DMA_BUS_DIGEST_ANCHOR + b" synthetic baseline row\n" +
               NOTICE_PPU_MATERIAL_ANCHOR + b" synthetic baseline row\n" +
               NOTICE_PPU_DIGEST_ANCHOR + b" synthetic baseline row\n" + b"suffix\n")
     approved = pinned.replace(NOTICE_ACID2_STATUS_BEFORE, NOTICE_ACID2_STATUS_AFTER, 1)
@@ -1576,9 +1690,18 @@ def _self_test_acid2_notice_admission_overlay() -> int:
     ppu_approved = _insert_phase25_ppu_notice_rows(approved)
     if ppu_approved is None:
         raise Reject("self-test-acid2-notice-admission-overlay", "could not construct exact Phase 25 overlay")
+    dma_approved = _insert_phase41_dma_notice_rows(ppu_approved)
+    if dma_approved is None:
+        raise Reject("self-test-acid2-notice-admission-overlay", "could not construct exact Phase 41 overlay")
     cases = (
         ("exact-acid2-status-update", approved, "THIRD_PARTY_NOTICES.md", True),
         ("exact-ppu-notice-addition", ppu_approved, "THIRD_PARTY_NOTICES.md", True),
+        ("exact-dma-notice-addition", dma_approved, "THIRD_PARTY_NOTICES.md", True),
+        ("altered-dma-notice-digest", dma_approved.replace(
+            b"aaad91d95b99362d885672c4e15f4f7fcee41e451206736c5d4eb80b8e0b14c3",
+            b"baad91d95b99362d885672c4e15f4f7fcee41e451206736c5d4eb80b8e0b14c3", 1),
+         "THIRD_PARTY_NOTICES.md", False),
+        ("dma-notice-with-unrelated-edit", dma_approved + b"unreviewed\n", "THIRD_PARTY_NOTICES.md", False),
         ("status-change-on-other-path", approved, "fixtures/acid2/LICENSE.txt", False),
         ("altered-status-result", approved.replace(b"19,840", b"19,839", 1),
          "THIRD_PARTY_NOTICES.md", False),
@@ -2279,10 +2402,66 @@ def _run_repository_controls() -> int:
         return 7
 
 
+def _run_third_party_fixture_controls() -> int:
+    """Prove the vendored fixture is admitted byte for byte and only with its recorded grant."""
+    project = Path(__file__).resolve().parents[2]
+    fixture_id = "cgb-dma-bus"
+    prefix = f"fixtures/{fixture_id}/"
+    with tempfile.TemporaryDirectory(prefix="gbb-fixture-admission-third-party-") as directory:
+        root = Path(directory)
+        _prepare_legacy_tree(root)
+        for path, digest in sorted(EXACT_BYTE_FIXTURES[fixture_id].items()):
+            data = read_regular(project, path)
+            if sha256(data) != digest:
+                raise Reject("self-test-third-party-pin", path)
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        result = _run_repository_cli(root)
+        if result.returncode != 0 or "PASS: fixture admission repository" not in result.stdout:
+            raise Reject("self-test-third-party-positive", result.stderr.strip() or result.stdout.strip())
+
+        controls = 0
+
+        def rejected(label: str, path: str, data: bytes, expected: str) -> None:
+            nonlocal controls
+            target = root / path
+            original = target.read_bytes() if target.exists() else None
+            target.write_bytes(data)
+            outcome = _run_repository_cli(root)
+            if original is None:
+                target.unlink()
+            else:
+                target.write_bytes(original)
+            if outcome.returncode == 0 or expected not in outcome.stderr:
+                raise Reject(f"self-test-third-party-{label}", outcome.stderr.strip() or f"{label} was accepted")
+            controls += 1
+
+        source = (root / (prefix + "bus.asm")).read_bytes()
+        rejected("byte", prefix + "bus.asm", source[:-1] + bytes([source[-1] ^ 0x01]),
+                 "REJECT fixture-admission-required:")
+        rejected("file-set", prefix + "unreviewed-extra.bin", b"unreviewed addition\n",
+                 "REJECT fixture-admission-required:")
+
+        manifest_path = prefix + "manifest.json"
+        manifest = parse_json((root / manifest_path).read_bytes(), manifest_path)
+
+        def rights(label: str, mutate) -> None:
+            candidate = copy.deepcopy(manifest)
+            mutate(candidate["third_party"])
+            rejected(label, manifest_path, json.dumps(candidate).encode("utf-8"), "REJECT third-party-rights:")
+
+        rights("public-ci", lambda record: record["permissions"].update(public_ci=False))
+        rights("license-missing", lambda record: record.pop("license"))
+        rights("short-revision", lambda record: record.update(revision=record["revision"][:12]))
+        rights("license-digest", lambda record: record.update(license_sha256="0" * 64))
+    return controls
+
+
 def _run_legacy_admitted_controls() -> int:
     """Prove the exact-byte legacy allowance admits only its pinned replacement."""
     project = Path(__file__).resolve().parents[2]
-    pinned = LEGACY_ADMITTED_FIXTURES["cgb-banking"]
+    pinned = EXACT_BYTE_FIXTURES["cgb-banking"]
     with tempfile.TemporaryDirectory(prefix="gbb-fixture-admission-legacy-admitted-") as directory:
         root = Path(directory)
         _prepare_legacy_tree(root)
@@ -2815,9 +2994,10 @@ def self_test() -> None:
         reject_case(label, mutate, expected)
     repository_controls = _run_repository_controls()
     legacy_admitted_controls = _run_legacy_admitted_controls()
+    third_party_controls = _run_third_party_fixture_controls()
     bounded_controls = _run_bounded_input_controls()
     print(f"PASS: fixture admission self-test positives=2 negative_controls="
-          f"{manifest_controls + notice_overlay_controls + len(cases) + repository_controls + legacy_admitted_controls + bounded_controls}")
+          f"{manifest_controls + notice_overlay_controls + len(cases) + repository_controls + legacy_admitted_controls + third_party_controls + bounded_controls}")
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -94,6 +94,8 @@ ppu_window_object_controls	Python-first self-test; no build-directory binary, so
 ppu_window_restart_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 save_format_freeze	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_codec_mutant_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
+state_doc_behaviour_version	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
+state_doc_behaviour_version_selftest	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_field_census_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_fork_inventory_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage
 state_globals_controls	Python-first self-test; no build-directory binary, so ASan adds no sanitized-binary coverage

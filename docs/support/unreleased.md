@@ -18,6 +18,25 @@ the versioned ledger and [CGB profile guide](../cgb-profile.md).
 
 Optional Mealybug CGB-C cases are `not-run:rights-gate-G1`, informational only, and outside the CGB-E denominator. Physical CGB-E remains UNKNOWN/POLICY.
 
+## v0.8.0 release note
+
+Earlier Mac players quit on games that HALT every frame, printing a "Guest stopped" line: the
+player ended the session on any stop other than a spent time budget or a full audio buffer. This is
+fixed. The player now keeps running through HALT, STOP and a locked-up processor, by the same rule
+as the libretro core. A locked-up processor freezes the picture, so the window title now says
+"Game locked up, press R to reset" until the game is reset, replaced or restored from a save-state
+slot. The checks use authored test cartridges and make no claim about any particular game.
+
+The host runner had a related fault: it made one core run call per frame, so a game that halts the
+CPU many times per frame got far less guest time than the frames it was asked for. It now runs whole
+frames. A locked-up game also no longer makes the runner exit with code 1. A lockup is not a core stop:
+the runner prints one `gbb-host: lockup` line and runs the requested frames. Scripts that relied on
+exit code 1 for a locked game must read that line.
+
+A Game Boy Color sprite copy (OAM DMA) now blocks only the memory it reads, not everything but high
+RAM, so games that keep running from cartridge code during the copy no longer hang there. Save states
+from earlier versions are refused; battery saves carry over.
+
 ## Phase 21 — native-CGB harness and game-candidate outcome
 
 No CGB game-level evidence exists. The original native-CGB harness passed on the CGB-CPU-E
@@ -96,9 +115,6 @@ decision that STOP with a held button halts or does nothing, and the timing of t
 Not covered:
 
 - DMG sprite DMA from ROM or cartridge RAM was not changed.
-- The SDL player and the host runner frame loops were not audited for guests that halt the CPU many
-  times per frame. HALT-04 covers the libretro core only, and a reading of the source suggests those
-  loops may not fill a frame. This is tracked as a pending todo in the planning notes.
 - The invalid-state fatal stop in the libretro adapter has no automated test, because public calls
   cannot reach that state.
 - The owner-game replay of the title-screen stop passed on the libretro adapter (3600 frames, with and

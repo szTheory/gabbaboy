@@ -110,6 +110,15 @@ fixtures/cgb-banking/LICENSE.txt text eol=lf
 fixtures/cgb-banking/banking-cgb.gb -text
 fixtures/cgb-banking/banking-dmg.gb -text
 
+# CGB OAM DMA bus fixtures: digested sources, manifest and licences keep LF; ROMs and hardware
+# captures are binary.
+fixtures/cgb-dma-bus/*.asm text eol=lf
+fixtures/cgb-dma-bus/manifest.json text eol=lf
+fixtures/cgb-dma-bus/LICENSE.txt text eol=lf
+fixtures/cgb-dma-bus/LICENSE.gbc-hw-tests text eol=lf
+fixtures/cgb-dma-bus/*.gb -text
+fixtures/cgb-dma-bus/*.sav -text
+
 # CGB colour fixtures: digested sources, manifest and licence keep LF; the ROMs are binary.
 fixtures/cgb-colour/*.asm text eol=lf
 fixtures/cgb-colour/*.inc text eol=lf

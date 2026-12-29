@@ -87,6 +87,10 @@ not authenticate data or detect same-size corruption. See the
   instruction boundaries. Check both `reason` and `consumed_half_dots`;
   output-full, no-progress, stopped, and unsupported/invalid states need caller
   handling. A too-small budget may make no progress.
+- One call is not one frame. A call returns at each HALT and when STOP begins,
+  usually with budget left, so call again until the frame budget is consumed and
+  end the frame when calls consume nothing. HALT, STOP and a locked CPU are
+  states of a running guest, not reasons to end a session.
 - `gbb_copy_frame` writes one DMG shade index per pixel into caller memory;
   check dimensions and generation. It may return `GBB_FRAME_NOT_READY` until
   the guest has completed a frame.
@@ -291,7 +295,17 @@ gabbaboy-runner --print-save-format --rom ROM [--profile dmg|cgb]
 runner is paced to real time and runs until it is stopped; if its monotonic clock fails it prints
 `gbb-host: pacing unavailable`, flushes and exits with code 1 instead of running unpaced. With
 `--frames N` (a decimal count from 1 to 4,294,967,295) it runs exactly `N` frames as fast as it can
-and exits. One frame is 70,224 dots.
+and exits. One frame is 70,224 dots of guest time. The runner calls the core until that time is
+consumed, because a call returns at each HALT; the instruction that crosses the frame boundary runs,
+and the next frame is shorter by the same amount.
+
+A halted or stopped guest runs its frames like any other. A lockup is not a core stop: after an
+illegal opcode the clock, picture, sound and timers keep running, and the runner prints
+`gbb-host: lockup opcode=0xNN pc=0xNNNN` once and runs the requested frames. A core stop
+(`reason=core-stop`, exit code 1) is only for a fatal stop reason, an invalid or unsupported machine
+state or a run that cannot advance; no cartridge is known to reach one. A supervisor that relied on
+exit code 1 for a locked game must read the lockup line.
+
 Each value flag takes its value as the next argument: `--flag=value`, positional arguments, unknown
 flags, repeated flags, missing or empty values and acceptance-mode flags are refused with
 `invalid-arguments: reason=<token>` and exit code 2. `--print-save-format` takes only `--rom` and

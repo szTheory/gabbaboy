@@ -1437,14 +1437,64 @@
           "flip_rule": "fails until wake behavior has broader independent hardware coverage"
         },
         {
-          "case": "cgb-separate-buses",
+          "case": "cgb-dma-write-conflict-oam",
           "disposition": "expected-failure",
-          "reason": "expected-failure:cgb-separate-buses",
-          "reason_detail": "CGB separate-bus OAM-DMA conflicts remain an evidence-qualified Phase 11 behavior.",
-          "owner_phase": 11,
-          "decision": "D-17",
-          "pinned_by": "banking_bus_conflict_cgb_pin",
-          "flip_rule": "fails until the CGB OAM-DMA bus conflict is independently resolved"
+          "reason": "expected-failure:cgb-dma-write-conflict-oam",
+          "reason_detail": "A write lost to a same-bus conflict does not change the OAM byte in flight. Hardware can corrupt it, and the sources disagree on how.",
+          "owner_phase": 41,
+          "decision": "D-03",
+          "pinned_by": "cgb_dma_xfail_write_conflict_oam",
+          "flip_rule": "fails until a CGB-E measurement fixes the corrupted byte for each source bus"
+        },
+        {
+          "case": "cgb-dma-e0-source-cells",
+          "disposition": "expected-failure",
+          "reason": "expected-failure:cgb-dma-e0-source-cells",
+          "reason_detail": "E0-FF source pages copy $FF (D-355). The capture cartridge decodes those addresses as cartridge RAM, so 32 of the 120 capture cells for these sources differ.",
+          "owner_phase": 41,
+          "decision": "D-04",
+          "pinned_by": "cgb_dma_xfail_e0_source",
+          "flip_rule": "fails until the E0-FF source map is changed for both profiles with cartridge-independent evidence"
+        },
+        {
+          "case": "cgb-dma-operand-sample-time",
+          "disposition": "expected-failure",
+          "reason": "expected-failure:cgb-dma-operand-sample-time",
+          "reason_detail": "Operand bytes are read as of the start of the instruction, so code fetched from the DMA's own bus can see a neighbouring M-cycle's byte.",
+          "owner_phase": 41,
+          "decision": "D-03",
+          "pinned_by": "cgb_dma_xfail_operand_sample_time",
+          "flip_rule": "fails until the core samples each operand byte on its own M-cycle"
+        },
+        {
+          "case": "cgb-dma-double-speed-uncaptured",
+          "disposition": "expected-failure",
+          "reason": "expected-failure:cgb-dma-double-speed-uncaptured",
+          "reason_detail": "The hardware captures are single speed. The same conflict rule is applied in double speed.",
+          "owner_phase": 41,
+          "decision": "D-03",
+          "pinned_by": "cgb_dma_xfail_double_speed",
+          "flip_rule": "fails until a redistributable double-speed conflict capture confirms or changes the rule"
+        },
+        {
+          "case": "cgb-dma-hdma-overlap",
+          "disposition": "expected-failure",
+          "reason": "expected-failure:cgb-dma-hdma-overlap",
+          "reason_detail": "GDMA or HDMA running during an OAM DMA has special hardware behaviour that is not modelled; the two transfers run independently.",
+          "owner_phase": 41,
+          "decision": "D-03",
+          "pinned_by": "cgb_dma_overlap_gdma",
+          "flip_rule": "fails until a measured expectation for the overlapping transfers is modelled"
+        },
+        {
+          "case": "cgb-dma-capture-joyp-post-boot",
+          "disposition": "expected-failure",
+          "reason": "expected-failure:cgb-dma-capture-joyp-post-boot",
+          "reason_detail": "The CGB capture reads JOYP as $CF. The core keeps its bootless post-boot P1 policy, which reads $FF; this is not a bus conflict.",
+          "owner_phase": 41,
+          "decision": "D-03",
+          "pinned_by": "cgb_dma_xfail_joyp_post_boot",
+          "flip_rule": "fails until the CGB post-boot P1 policy is reviewed"
         }
       ]
     },

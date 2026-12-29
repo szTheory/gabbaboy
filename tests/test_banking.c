@@ -6,9 +6,10 @@
  * expected values are derived here from the ROM image bytes or the guest's own write pattern, never
  * from the core, so a core that returned the wrong bank cannot make its own expectation.
  *
- * The same source is built a second time against two source-level core mutants (see
- * tests/CMakeLists.txt): one whose echo range F000-FDFF ignores SVBK, one whose CGB OAM DMA ignores
- * SVBK for D000-DFFF. Each mutant must fail its named case and still pass an unrelated one.
+ * The same source is built again against source-level core mutants (see tests/CMakeLists.txt): one
+ * whose echo range F000-FDFF ignores SVBK, one whose CGB OAM DMA ignores SVBK for D000-DFFF, one
+ * whose CGB profile blocks the whole bus during OAM DMA as the DMG does. Each mutant must fail its
+ * named case and still pass an unrelated one.
  *
  * Usage: test_banking <case> */
 #include "gabbaboy/gabbaboy.h"
@@ -69,6 +70,13 @@ static void fill160(prog *p, uint16_t addr, uint8_t base) {
     emit(p, 0x06); emit(p, 0xA0);                                         /* LD B,160 */
     ld_a(p, base);
     emit(p, 0x22); emit(p, 0x3C); emit(p, 0x05); emit(p, 0x20); emit(p, 0xFB); /* LD (HL+),A; INC A; DEC B; JR NZ */
+}
+/* Write the same value to 160 consecutive bytes from `addr`. */
+static void fill160_constant(prog *p, uint16_t addr, uint8_t value) {
+    emit(p, 0x21); emit(p, (uint8_t)addr); emit(p, (uint8_t)(addr >> 8)); /* LD HL,addr */
+    emit(p, 0x06); emit(p, 0xA0);                                         /* LD B,160 */
+    ld_a(p, value);
+    emit(p, 0x22); emit(p, 0x05); emit(p, 0x20); emit(p, 0xFC);           /* LD (HL+),A; DEC B; JR NZ */
 }
 /* Install a routine at FF80 byte by byte. */
 static void install_hram(prog *p, const uint8_t *code, size_t n) {
@@ -439,20 +447,64 @@ static int case_dmg_banks_frozen(void) {
     return 0;
 }
 
-/* D-17: the DMG "only HRAM during OAM DMA" CPU rule is kept on the CGB profile although real CGB
- * hardware uses separate buses (expected-failure:cgb-separate-buses, GATE-16 and GATE-25). This
- * pins today's behaviour so changing it is a deliberate edit of this case, the gate rows and the
- * limitation in docs/cgb-profile.md. The same guest on the DMG profile is the control. */
-static int bus_conflict_values(view v, uint8_t *read_value, uint8_t *c000_after) {
+/* ---- CPU bus during OAM DMA (Phase 41 D-01, D-02; expected values from the hardware captures) ----
+ * On the CGB profile, in both execution modes, cartridge, WRAM and VRAM are separate buses and only
+ * the bus the transfer reads conflicts. The DMG profile blocks everything except HRAM. */
+
+/* The wait loop a shipped cartridge runs from ROM while its sprites are copied out of work RAM. The
+ * stack is in WRAM, so the routine returns only if the ROM fetches go through and the transfer is
+ * over when RET pops. `completed` is set when the guest came back, parked OAM and halted with all
+ * 160 bytes equal to the source page. Returns 0 on a harness failure. */
+static int wait_loop_completes(view v, int *completed) {
+    static const uint8_t routine[] = {
+        0x3E, 0xC0, 0xE0, 0x46,   /* LD A,C0; LDH (46),A: DMA from WRAM */
+        0x3E, 0x28,               /* LD A,28 */
+        0x3D, 0x20, 0xFD,         /* DEC A; JR NZ */
+        0xC9 };                   /* RET */
     prog p = { {0}, 0 };
     write_io(&p, 0x40, 0x00);
-    poke(&p, 0xC000, 0x5A);
+    fill160(&p, 0xC000, 0x90);
+    emit(&p, 0x31); emit(&p, 0xFF); emit(&p, 0xDF);          /* LD SP,DFFF */
+    emit(&p, 0x18); emit(&p, (uint8_t)sizeof(routine));      /* JR over the routine, which stays in ROM */
+    const uint16_t entry = (uint16_t)(0x150u + p.n);
+    memcpy(p.b + p.n, routine, sizeof(routine));
+    p.n += sizeof(routine);
+    emit(&p, 0xCD); emit(&p, (uint8_t)entry); emit(&p, (uint8_t)(entry >> 8)); /* CALL */
+    write_io(&p, 0x80, 0x5A);                                /* marker: the routine returned */
+    park_oam(&p);
+    halt(&p);
+    gbb_instance *m = load_image(v, T_ROM_ONLY, RAM_NONE, &p);
+    if (m == NULL) return 0;
+    *completed = run_to_halt(m) && hram(m, 0) == 0x5A && oam_is_pattern(m, 0x90);
+    gbb_destroy(m);
+    return 1;
+}
+
+static int case_cgb_dma_wait_loop(void) {
+    int dmg_completed = 1, cgb_completed = 0, compat_completed = 0;
+    REQUIRE(wait_loop_completes(V_DMG, &dmg_completed));
+    REQUIRE(wait_loop_completes(V_CGB, &cgb_completed));
+    REQUIRE(wait_loop_completes(V_COMPAT, &compat_completed));
+    REQUIRE(cgb_completed);
+    REQUIRE(compat_completed);
+    REQUIRE(!dmg_completed); /* the DMG profile still reads $FF for the ROM fetches */
+    PASS("banking_cgb_dma_wait_loop");
+    return 0;
+}
+
+/* A same-bus conflict: the source page is one constant, so the byte in flight is known whatever the
+ * transfer index, and the WRAM target holds a different byte. */
+static int bus_conflict_values(view v, uint8_t *read_value, uint8_t *target_after) {
+    prog p = { {0}, 0 };
+    write_io(&p, 0x40, 0x00);
+    fill160_constant(&p, 0xC000, 0x3C);
+    poke(&p, 0xC100, 0xA7);
     static const uint8_t routine[] = {
         0x3E, 0xC0, 0xE0, 0x46,        /* LD A,C0; LDH (46),A: DMA from WRAM */
-        0x01, 0x00, 0xC0,              /* LD BC,C000 */
+        0x01, 0x00, 0xC1,              /* LD BC,C100 */
         0x0A,                          /* LD A,(BC): a CPU read of WRAM while the transfer runs */
-        0xE0, 0xB0,                    /* LDH (B0),A: HRAM is the one region the rule allows */
-        0x3E, 0x77, 0x02,              /* LD A,77; LD (BC),A: a CPU write to WRAM, dropped by the rule */
+        0xE0, 0xB0,                    /* LDH (B0),A: HRAM is reachable on every profile */
+        0x3E, 0x77, 0x02,              /* LD A,77; LD (BC),A: a CPU write to WRAM, lost on every profile */
         0x3E, 0x2C, 0x3D, 0x20, 0xFD,  /* wait out the transfer */
         0xC9 };
     install_hram(&p, routine, sizeof(routine));
@@ -462,20 +514,23 @@ static int bus_conflict_values(view v, uint8_t *read_value, uint8_t *c000_after)
     if (m == NULL) return 0;
     if (!run_to_halt(m)) { gbb_destroy(m); return 0; }
     *read_value = gbb_peek_ram(m, 0xFFB0u);
-    *c000_after = gbb_peek_ram(m, 0xC000u);
+    *target_after = gbb_peek_ram(m, 0xC100u);
     gbb_destroy(m);
     return 1;
 }
 
+/* The case keeps its name from when the CGB profile still used the DMG rule; it now pins what a
+ * same-bus read and write meet on each profile. */
 static int case_bus_conflict_cgb_pin(void) {
-    uint8_t dmg_read = 0, dmg_c000 = 0, cgb_read = 0, cgb_c000 = 0, compat_read = 0, compat_c000 = 0;
-    REQUIRE(bus_conflict_values(V_DMG, &dmg_read, &dmg_c000));
-    REQUIRE(bus_conflict_values(V_CGB, &cgb_read, &cgb_c000));
-    REQUIRE(bus_conflict_values(V_COMPAT, &compat_read, &compat_c000));
-    /* The DMG rule: the read returns $FF and the write is dropped, so C000 keeps $5A. */
-    REQUIRE(dmg_read == 0xFF && dmg_c000 == 0x5A);
-    REQUIRE(cgb_read == dmg_read && cgb_c000 == dmg_c000);
-    REQUIRE(compat_read == dmg_read && compat_c000 == dmg_c000);
+    uint8_t dmg_read = 0, dmg_target = 0, cgb_read = 0, cgb_target = 0, compat_read = 0, compat_target = 0;
+    REQUIRE(bus_conflict_values(V_DMG, &dmg_read, &dmg_target));
+    REQUIRE(bus_conflict_values(V_CGB, &cgb_read, &cgb_target));
+    REQUIRE(bus_conflict_values(V_COMPAT, &compat_read, &compat_target));
+    /* The DMG rule: the read returns $FF and the write is dropped. */
+    REQUIRE(dmg_read == 0xFF && dmg_target == 0xA7);
+    /* The CGB rule on the source bus: the read returns the DMA byte and the write is dropped. */
+    REQUIRE(cgb_read == 0x3C && cgb_target == 0xA7);
+    REQUIRE(compat_read == 0x3C && compat_target == 0xA7);
     PASS("banking_bus_conflict_cgb_pin");
     return 0;
 }
@@ -674,6 +729,7 @@ int main(int argc, char **argv) {
         { "dma_cart_ram", case_dma_cart_ram },
         { "dmg_banks_frozen", case_dmg_banks_frozen },
         { "bus_conflict_cgb_pin", case_bus_conflict_cgb_pin },
+        { "cgb_dma_wait_loop", case_cgb_dma_wait_loop },
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
         if (strcmp(argv[1], cases[i].name) == 0) return cases[i].fn();

@@ -233,7 +233,8 @@ target_link_libraries(test_banking PRIVATE GabbaBoy::core)
 target_compile_features(test_banking PRIVATE c_std_17)
 set_target_properties(test_banking PROPERTIES C_EXTENSIONS OFF)
 foreach(case dma_wram_bank vbk_independence svbk_readback echo_follows_bank dma_vram_bank
-  dma_rom_page dma_high_pages dma_cart_ram dmg_banks_frozen bus_conflict_cgb_pin)
+  dma_rom_page dma_high_pages dma_cart_ram dmg_banks_frozen bus_conflict_cgb_pin
+  cgb_dma_wait_loop)
   add_test(NAME banking_${case} COMMAND test_banking ${case})
 endforeach()
 
@@ -304,6 +305,12 @@ gbb_banking_mutant(dma banking_mutant_dma_wrong_bank banking_mutant_dma_control
   "    if (address >= 0xC000u && address <= 0xDFFFu)\n        return *wram_byte(m, address);\n    return 0xFFu;"
   "    if (address >= 0xC000u && address <= 0xDFFFu)\n        return m->wram[address < 0xD000u ? 0u : 1u][address & (GBB_WRAM_BANK_SIZE - 1u)];\n    return 0xFFu;"
   dma_wram_bank "oam_is_pattern.m, 0x20." svbk_readback)
+# CGB bus mutant: the CGB profile locks the whole bus during OAM DMA as the DMG profile does, so the
+# ROM wait loop never returns there.
+gbb_banking_mutant(dma_blanket_cgb banking_mutant_dma_blanket_cgb banking_mutant_dma_blanket_cgb_control
+  "if (!cgb) return OAM_DMA_LOCKED;"
+  "(void)cgb; return OAM_DMA_LOCKED;"
+  cgb_dma_wait_loop "not ok 1 - cgb_completed" dma_wram_bank)
 
 # Original banking guest (D-33): the committed 64 KiB ROM is run through the real CPU and bus.
 add_test(NAME mbc5_banking_guest
@@ -1715,7 +1722,7 @@ gbb_add_v02_contract(fixture_admission_controls 90
   verify-fixture-admission.py --self-test)
 set_tests_properties(fixture_admission_controls PROPERTIES PROCESSORS 4)
 gbb_add_v02_contract(fixture_admission_repository 30
-  [=[PASS: fixture admission repository legacy_files=[1-9][0-9]* admitted_changes=4 baseline=[0-9a-f]+]=]
+  [=[PASS: fixture admission repository legacy_files=[1-9][0-9]* admitted_changes=5 baseline=[0-9a-f]+]=]
   verify-fixture-admission.py --check-repository --repo-root "${PROJECT_SOURCE_DIR}")
 gbb_add_v02_contract(fixture_product_core_controls 120
   [=[PASS: fixture admission product layout=core positive=1 negative_controls=[1-9][0-9]*]=]
@@ -3310,7 +3317,7 @@ file(WRITE "${GBB_MODEL_GATE_REAL_DIR}/untagged-function.c"
   "${gbb_mg_source}\nstatic int gbb_model_gate_probe(void) { return 0; }\n")
 
 # (c) The read8 bus-conflict row claims research:14 instead of the declared expected failure.
-set(GBB_MG_ROW_ANCHOR "expected-failure:cgb-separate-buses | read8 |")
+set(GBB_MG_ROW_ANCHOR "expected-failure:cgb-dma-e0-source-cells | read8 |")
 string(FIND "${gbb_mg_doc}" "${GBB_MG_ROW_ANCHOR}" gbb_mg_row_first)
 string(FIND "${gbb_mg_doc}" "${GBB_MG_ROW_ANCHOR}" gbb_mg_row_last REVERSE)
 if(gbb_mg_row_first EQUAL -1 OR NOT gbb_mg_row_first EQUAL gbb_mg_row_last)
@@ -6186,6 +6193,9 @@ gbb_state_refusal_mutant(save_tail_write
   [=[state_put_u32(header + 60u, crc);
     out_bytes[total_size] = 0u;
     return GBB_OK;]=])
+gbb_state_refusal_mutant(dma_blocked_index_zero
+  [=[if (dma_active != 0u && dma_cpu_blocked != 0u && dma_index == 0u) return 0;]=]
+  [=[(void)dma_cpu_blocked; /* mutant: blocked transfer at index 0 accepted */]=])
 
 # Allocation/hash instrumentation includes the production core with allocator
 # wrappers and the private SHA call counter. The contract CTest validates every

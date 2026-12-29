@@ -835,7 +835,7 @@ static const state_field_treatment_rule STATE_FIELD_TREATMENT[] GBB_MAYBE_UNUSED
 #define GBB_STATE_HEADER_BYTES 64u
 #define GBB_STATE_MAX_CARTRIDGE_RAM_BYTES 131072u
 #define GBB_STATE_FORMAT_VERSION 2u
-#define GBB_STATE_BEHAVIOR_VERSION 10u
+#define GBB_STATE_BEHAVIOR_VERSION 11u
 #if !defined(GBB_STATE_RELEASE_MAJOR) || !defined(GBB_STATE_RELEASE_MINOR) || \
     !defined(GBB_STATE_RELEASE_PATCH)
 #error "CMake must define the validated GabbaBoy state release version"
@@ -2723,11 +2723,50 @@ static void hdma_register_write(gbb_instance *m, uint16_t address, uint8_t value
     }
 }
 
+/* What a CPU access outside HRAM meets while an OAM DMA holds the bus. */
+typedef enum {
+    OAM_DMA_CLEAR,  /* the access goes ahead */
+    OAM_DMA_SHARED, /* the DMA's own bus: a read sees the byte in flight, a write is lost */
+    OAM_DMA_LOCKED  /* a read sees $FF, a write is lost */
+} oam_dma_access;
+
+/* The DMG profile locks everything. On the CGB profile, in either execution mode, the cartridge,
+ * work RAM and VRAM are separate buses and only the bus the DMA reads conflicts (Phase 41 D-01,
+ * D-02; hardware captures in AntonioND gbc-hw-tests). E0-FF source pages sit on the cartridge bus.
+ * May move *address: during a cartridge-sourced DMA a work RAM access goes ahead but takes address
+ * bit 12 from the source page. A lost write's effect on the OAM byte is not modelled (D-03). */
+/* MODEL: BOTH GATE-00 basis=see-branch-gates */
+static oam_dma_access oam_dma_conflict(const gbb_instance *m, int cgb, uint16_t *address) {
+    const uint16_t at = *address;
+    const unsigned page = m->dma_page;
+    if (!cgb) return OAM_DMA_LOCKED;
+    if (at >= 0xFF00u) return OAM_DMA_CLEAR;  /* I/O, HRAM and IE */
+    if (at >= 0xFE00u) return OAM_DMA_LOCKED; /* OAM and FEA0-FEFF */
+    const int source_vram = page >= 0x80u && page <= 0x9Fu;
+    const int source_wram = page >= 0xC0u && page <= 0xDFu;
+    const int target_vram = at >= 0x8000u && at <= 0x9FFFu;
+    const int target_wram = at >= 0xC000u; /* echo included */
+    if (source_vram == target_vram && source_wram == target_wram) {
+        /* The PPU's mode-3 VRAM lock still comes first. dma_index is at least 1 whenever the CPU is
+         * blocked; the check keeps a state that says otherwise from indexing in front of oam[]. */
+        if (m->dma_index == 0u || (target_vram && !cpu_vram_access_allowed(m)))
+            return OAM_DMA_LOCKED;
+        return OAM_DMA_SHARED;
+    }
+    if (target_wram && !source_vram) /* the source is the cartridge bus */
+        *address = (uint16_t)(0xC000u | ((page & 0x10u) << 8) | (at & 0x0FFFu));
+    return OAM_DMA_CLEAR;
+}
+
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static uint8_t read8(const gbb_instance *m, uint16_t address) {
-    /* MODEL: UNKNOWN GATE-16 expected-failure:cgb-separate-buses -- OAM-DMA CPU bus conflict: CGB uses separate buses (D-17) */
+    /* MODEL: CGB_ONLY GATE-16 GUARD=model_is_cgb expected-failure:cgb-dma-e0-source-cells -- a CGB read during OAM DMA conflicts only on the DMA's source bus (D-01) */
     if (m->dma_active && m->dma_cpu_blocked &&
-        !cpu_hram_address(address) && address != 0xFF46u) return 0xFFu;
+        !cpu_hram_address(address) && address != 0xFF46u) {
+        const oam_dma_access access = oam_dma_conflict(m, model_is_cgb(m), &address);
+        if (access == OAM_DMA_SHARED) return m->oam[m->dma_index - 1u];
+        if (access == OAM_DMA_LOCKED) return 0xFFu;
+    }
     if (address == 0xFF00) return joypad_value(m);
     if (address == 0xFF04) return m->div;
     if (address == 0xFF05) return m->tima;
@@ -2886,9 +2925,10 @@ static void divider_reset(gbb_instance *m, int clock_apu_edge) {
 
 /* MODEL: BOTH GATE-00 basis=see-branch-gates */
 static void write8(gbb_instance *m, uint16_t address, uint8_t value) {
-    /* MODEL: UNKNOWN GATE-25 expected-failure:cgb-separate-buses -- OAM-DMA CPU bus conflict: CGB uses separate buses (D-17) */
+    /* MODEL: CGB_ONLY GATE-25 GUARD=model_is_cgb expected-failure:cgb-dma-write-conflict-oam -- a CGB write during OAM DMA is lost only on the DMA's source bus and OAM; the OAM byte in flight is not corrupted (D-03) */
     if (m->dma_active && m->dma_cpu_blocked &&
-        !cpu_hram_address(address) && address != 0xFF46u) return;
+        !cpu_hram_address(address) && address != 0xFF46u &&
+        oam_dma_conflict(m, model_is_cgb(m), &address) != OAM_DMA_CLEAR) return;
     /* MODEL: BOTH GATE-26 basis=cartridge-side -- mapper register writes are decided by the cartridge */
     if (address < 0x8000u) {
         switch (m->cart.kind) {
@@ -5328,7 +5368,7 @@ static int state_validate_relations(const gbb_instance *instance,
     uint64_t hdma_phase = 0u, hdma_source = 0u, hdma_destination = 0u;
     uint64_t svbk = 0u, wram_bank = 0u, vram_bank = 0u, key1_armed = 0u;
     uint64_t double_speed = 0u, cpu_stall = 0u, cpu_stall_time = 0u, switch_pending = 0u;
-    uint64_t dma_active = 0u;
+    uint64_t dma_active = 0u, dma_cpu_blocked = 0u;
 #define STATE_RELATION_READ(path, target) \
     if (!state_source_raw(instance, body, body_size, (path), 0u, &(target))) return 0
     STATE_RELATION_READ("ppu_objects_stalled", ppu_stalled);
@@ -5380,6 +5420,7 @@ static int state_validate_relations(const gbb_instance *instance,
     STATE_RELATION_READ("cpu_stall_half_dots", cpu_stall_time);
     STATE_RELATION_READ("stop_switch_pending", switch_pending);
     STATE_RELATION_READ("dma_active", dma_active);
+    STATE_RELATION_READ("dma_cpu_blocked", dma_cpu_blocked);
     uint64_t object_stage = 0u, object_slot = 0u, object_row = 0u;
     uint64_t object_tile = 0u, object_low_address = 0u, object_low_data = 0u;
     uint64_t object_high_address = 0u, object_high_data = 0u;
@@ -5572,6 +5613,9 @@ static int state_validate_relations(const gbb_instance *instance,
     }
     /* OAM DMA writes oam[dma_index] on its next byte tick; 160 is the finished value. */
     if (dma_active != 0u && dma_index >= GBB_OAM_BYTES) return 0;
+    /* A blocked CPU reads oam[dma_index - 1]. dma_start clears the flag with the index, and the
+     * first blocked tick increments the index in the same step. */
+    if (dma_active != 0u && dma_cpu_blocked != 0u && dma_index == 0u) return 0;
     static const uint8_t timer_taps[4] = {9u, 3u, 5u, 7u};
     const uint64_t expected_timer_signal = (tac & 4u) != 0u
         ? ((divider_counter >> timer_taps[tac & 3u]) & 1u) : 0u;

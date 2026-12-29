@@ -58,7 +58,7 @@ occurs exactly once in code and once in the table.
 | GATE-13 | UNKNOWN | - | research:14 | cpu_vram_access_allowed | VRAM CPU lock window during mode 3; CGB lock-edge offsets are unresearched and deferred by D-09/D-12 |
 | GATE-14 | UNKNOWN | - | research:14 | cpu_oam_access_allowed | OAM CPU lock window during modes 2 and 3; CGB lock-edge offsets are unresearched and deferred by D-09/D-12 |
 | GATE-15 | UNKNOWN | - | research:14 | apu_power_off | CGB-E state clear and Wave RAM retention are guest-tested; DMG length-counter retention has no executed case and remains outside the frozen baseline |
-| GATE-16 | UNKNOWN | - | expected-failure:cgb-separate-buses | read8 | OAM-DMA CPU bus conflict: CGB uses separate buses (D-17) |
+| GATE-16 | CGB_ONLY | model_is_cgb | expected-failure:cgb-dma-e0-source-cells | read8 | a CGB read during OAM DMA conflicts only on the DMA's source bus (D-01) |
 | GATE-17 | UNKNOWN | - | research:14 | read8 | SC unused bits read differently on CGB (fast clock bit) |
 | GATE-18 | BOTH | - | basis=PANDOCS | read8 | APU register masks and NR52 channel-status bits are covered by CGB guest readback and the DMG baseline |
 | GATE-19 | BOTH | - | basis="CGB current-byte alias; DMG alias remains scoped software policy" | read8 | active Wave RAM reads alias the current byte; CGB guest coverage and DMG revision baseline are separate evidence |
@@ -67,7 +67,7 @@ occurs exactly once in code and once in the table.
 | GATE-22 | BOTH | - | basis=cartridge-side | cart_read | ROM reads are decided by the mapper, not the console |
 | GATE-23 | BOTH | - | basis=wram-echo-map | read8 | work RAM and echo mapping; CGB WRAM banking is selected in wram_byte |
 | GATE-24 | UNKNOWN | - | research:14 | timer_increment | TIMA overflow and reload timing |
-| GATE-25 | UNKNOWN | - | expected-failure:cgb-separate-buses | write8 | OAM-DMA CPU bus conflict: CGB uses separate buses (D-17) |
+| GATE-25 | CGB_ONLY | model_is_cgb | expected-failure:cgb-dma-write-conflict-oam | write8 | a CGB write during OAM DMA is lost only on the DMA's source bus and OAM; the OAM byte in flight is not corrupted (D-03) |
 | GATE-26 | BOTH | - | basis=cartridge-side | write8 | mapper register writes are decided by the cartridge |
 | GATE-27 | UNKNOWN | - | research:14 | write8 | JOYP write select and IF side effects |
 | GATE-28 | UNKNOWN | - | research:14 | write8 | LCD on and off timing; the LCDC bit 0 meaning is carried by the CGB-mode siblings GATE-80 and GATE-81 |
@@ -148,6 +148,13 @@ GATE-51 is retired because both profiles now share one OAM DMA source map under 
 ROM and cartridge RAM read through the cartridge, VRAM and WRAM use the existing model-neutral
 helpers, and `$E000-$FFFF` still reads `$FF`. The single BOTH GATE-75 row replaces the former
 CGB_ONLY and DMG_ONLY pair.
+
+## CGB OAM DMA bus conflict (Phase 41)
+
+GATE-16 (reads) and GATE-25 (writes) are `CGB_ONLY`: on the CGB profile, in either execution mode,
+only the bus the DMA reads conflicts. The DMG profile keeps its rule that only HRAM and FF46 answer.
+The expected failure on each tag names a limit of the CGB model; the rule and the full list of limits
+are in the [CGB profile guide](cgb-profile.md#oam-dma-bus-conflicts).
 
 ## Phase 11 dispositions
 
@@ -329,6 +336,6 @@ names a phase that has not resolved it. Phase 10 resolved its own rows by turnin
 given (see the dispositions above). The double-speed switch gates are now resolved or explicitly
 re-assigned in the Phase 12 dispositions above; Phase 14 resolved the CGB-E APU cases listed above
 and retained only the explicit DMG length-retention exception. Timer, serial, STAT, JOYP and CGB
-PPU research remains. `expected-failure:cgb-separate-buses` is a declared, reasoned
-expected failure (D-17) and does not block release. The release-mode test becomes a pass gate in
-Phase 15.
+PPU research remains. The `expected-failure:` items on GATE-16 and GATE-25 are declared, reasoned
+limits of the CGB OAM DMA model and do not block release. The release-mode test becomes a pass gate
+in Phase 15.

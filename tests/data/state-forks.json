@@ -1,12 +1,12 @@
 {
   "schema": "gabbaboy-state-forks-v1",
-  "expected_case_count": 153,
+  "expected_case_count": 157,
   "corpus_union": {
-    "fixture_manifest_rom_rows": 147,
+    "fixture_manifest_rom_rows": 151,
     "acceptance_rows": 6,
     "oracle_replay_claim": false,
     "preserve_original_outcomes": true,
-    "note": "The fork matrix covers all 147 ROM rows in the 23 tracked fixture manifests plus six rows across the two existing acceptance lists (153 total). The Phase 25 PPU inventory is checked separately as metadata only: its four eligible ROM identities and five exclusions are not scheduled or executed, and continuation qualification remains for Phase 28. Expected failure, pass, prior observation and acceptance negative-control labels remain attached as provenance. Fork equality is snapshot-equivalence; it does not replay the original oracle."
+    "note": "The fork matrix covers all 151 ROM rows in the 24 tracked fixture manifests plus six rows across the two existing acceptance lists (157 total). The Phase 25 PPU inventory is checked separately as metadata only: its four eligible ROM identities and five exclusions are not scheduled or executed, and continuation qualification remains for Phase 28. Expected failure, pass, prior observation and acceptance negative-control labels remain attached as provenance. Fork equality is snapshot-equivalence; it does not replay the original oracle."
   },
   "contract": {
     "proof": "snapshot-equivalence",
@@ -1296,6 +1296,11 @@
       "rom_rows": 6
     },
     {
+      "path": "fixtures/cgb-dma-bus/manifest.json",
+      "sha256": "aaad91d95b99362d885672c4e15f4f7fcee41e451206736c5d4eb80b8e0b14c3",
+      "rom_rows": 4
+    },
+    {
       "path": "fixtures/cgb-hdma/manifest.json",
       "sha256": "450a022cf8afdc6d6b061ac6188dc7ebe18c8c6e8871f0a7751bd291963871e6",
       "rom_rows": 1
@@ -1472,7 +1477,7 @@
     },
     {
       "path": "tests/external/cgb-speed-dispositions.json",
-      "sha256": "9a5be5731e4b72be38dbded66dfbed2d15790ee550dbc05c4b3dbe1989dfa8cc"
+      "sha256": "0b92485bb27e00a23882ca3a41bc57ab0aa7c7da779fe2c64f4f896fd8fe1ed5"
     }
   ],
   "excluded": [
